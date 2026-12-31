@@ -86,6 +86,19 @@ describe('TicklerFile', () => {
     await waitFor(() => expect(called('habit-delete')).toBe(true));
   });
 
+  it('Import JSON is a label around a focusable input, so the whole button opens the picker', async () => {
+    render(<TicklerFile />);
+    await screen.findByText('TEST water plants');
+    const input = screen.getByLabelText('Import tickler JSON') as HTMLInputElement;
+    const label = input.closest('label')!;
+    expect(label).toBeTruthy();
+    expect(input.className.split(/\s+/)).toContain('sr-only');
+    const opened = vi.fn();
+    input.addEventListener('click', opened);
+    fireEvent.click(label);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
   it('quick-add previews before filing; confirm is the save', async () => {
     render(<TicklerFile />);
     await screen.findByText('TEST water plants');

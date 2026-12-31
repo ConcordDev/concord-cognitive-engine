@@ -816,7 +816,6 @@ function GoalsRoom({ goals, allOpen, act, busy }: any) {
 }
 
 function ExportImport({ act, busy }: any) {
-  const fileRef = useRef<HTMLInputElement>(null);
   const doExport = () => act(async () => {
     const r = await run('tickler-export');
     const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
@@ -841,10 +840,13 @@ function ExportImport({ act, busy }: any) {
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={doExport}
           className="min-h-[40px] rounded-full border border-[color:var(--tk-accent)] px-4 text-sm text-[color:var(--tk-accent-ink)] disabled:opacity-50">Export JSON</button>
-        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}
-          className="min-h-[40px] rounded-full border border-[color:var(--tk-rule-strong)] px-4 text-sm disabled:opacity-50">Import JSON</button>
-        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Import tickler JSON"
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
+        {/* A label around a focusable input: the whole button opens the picker, iPhone Safari included. */}
+        <label aria-disabled={busy || undefined}
+          className={`inline-flex min-h-[40px] items-center rounded-full border border-[color:var(--tk-rule-strong)] px-4 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-[color:var(--tk-accent-ink)] ${busy ? 'cursor-wait opacity-50' : 'cursor-pointer hover:bg-[color:var(--tk-tab)]'}`}>
+          Import JSON
+          <input type="file" accept="application/json,.json" className="sr-only" aria-label="Import tickler JSON" disabled={busy}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
+        </label>
       </div>
     </div>
   );
