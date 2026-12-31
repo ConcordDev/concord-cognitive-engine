@@ -930,7 +930,8 @@ function reserveGatewayCall(db, businessId, deps) {
       const total = db.prepare(
         "SELECT COALESCE(SUM(calls), 0) AS n FROM ops_gateway_usage WHERE day = ?",
       ).get(day).n;
-      // One answer can spend two provider calls (primary + fallback).
+      // Counted as two per answer (primary + fallback). Tool rounds are bounded
+      // by the gateway and paid from the dollar budget, not counted here.
       if (mine + 2 > perBusiness || total + 2 > globalCap) return false;
       db.prepare(
         `INSERT INTO ops_gateway_usage (day, business_id, calls) VALUES (?, ?, 2)

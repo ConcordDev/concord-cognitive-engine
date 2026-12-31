@@ -45769,10 +45769,17 @@ try { app.use("/api/brains", createBrainsRouter({ db, requireAuth, requireRole }
 
 import createChannelsRouter from "./routes/channels.js";
 import { createOpsAgentAnswerer } from "./lib/ops-agent-gateway.js";
+import { createOpsAgentTools } from "./lib/ops-agent-tools.js";
 // Hosted business-agent answerer (primary/fallback slots from server
 // environment only; unconfigured slots fall back to extractive answers).
 const opsDeps = {
-  answerer: createOpsAgentAnswerer(),
+  // Client agents get the public calculators, run as a signed-out caller.
+  answerer: createOpsAgentAnswerer({
+    tools: createOpsAgentTools({
+      runMacro: (...args) => runMcpTool(...args),
+      anonymousCtx: () => ({ ...makeCtx(null), db: STATE?.db || globalThis._concordDB, state: STATE }),
+    }),
+  }),
   // Budget warnings go to one private chat, set on the server only.
   alertFounder: async (text) => {
     const chatId = String(process.env.OPS_FOUNDER_TELEGRAM_CHAT_ID || "").trim();
