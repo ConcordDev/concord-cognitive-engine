@@ -19,10 +19,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import './prototypebox.css';
 
 const TABS = ['Design', 'Level', 'Economy', 'Story', 'Playtest', 'Export'] as const;
 type Tab = (typeof TABS)[number];
-const LILAC = '#C4B5FD';
+const LILAC = 'var(--pg-lilac)';
 
 function humaniseBoxError(raw: unknown): string {
   const msg = String((raw as any)?.message || raw || 'That did not work.');
@@ -42,28 +43,28 @@ function ScoreTrack({ board }: { board: any }) {
   const markers = board.scoreTrack || [];
   const slots = Math.max(12, markers.length);
   return (
-    <div aria-label="Score track — markers drop only on recorded playtest runs" className="rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
+    <div aria-label="Score track — markers drop only on recorded playtest runs" className="rounded-2xl border border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] bg-[color:var(--pg-well)] px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-[12px] font-bold uppercase tracking-wider text-[#E8E6F0]/70">Score track</span>
+        <span className="mr-1 text-[12px] font-bold uppercase tracking-wider text-[color:var(--pg-ink)]/70">Score track</span>
         {Array.from({ length: slots }, (_, i) => {
           const m = markers[i];
           if (!m) return (
             <span key={i} title={`Slot ${i + 1} — not recorded`} aria-label={`Slot ${i + 1} not recorded`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-dashed border-white/25 text-[10px] text-white/40">{i + 1}</span>
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-dashed border-[color:color-mix(in_srgb,var(--pg-ink)_25%,transparent)] text-[10px] text-[color:color-mix(in_srgb,var(--pg-ink)_40%,transparent)]">{i + 1}</span>
           );
           return (
             <span key={i} title={`Run ${m.n}: ${m.outcome}, ${m.deaths} deaths, ${m.collected} collected`}
               aria-label={`Run ${m.n} ${m.marker}`}
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[13px] font-black"
               style={m.marker === 'finish'
-                ? { backgroundColor: LILAC, color: '#241B3A' }
-                : { backgroundColor: '#343B49', color: '#E8E6F0', border: '1px solid rgba(255,255,255,0.25)' }}>
+                ? { backgroundColor: LILAC, color: 'var(--pg-on-lilac)' }
+                : { backgroundColor: 'var(--pg-chip)', color: 'var(--pg-ink)', border: '1px solid color-mix(in srgb, var(--pg-ink) 25%, transparent)' }}>
               {m.marker === 'finish' ? '◆' : m.marker === 'death' ? '✕' : m.marker === 'quit' ? '□' : m.marker === 'timeout' ? '◷' : '?'}
             </span>
           );
         })}
       </div>
-      <p className="mt-1.5 text-[12px] text-[#E8E6F0]/65">
+      <p className="mt-1.5 text-[12px] text-[color:var(--pg-ink)]/65">
         ◆ finish · ✕ died · □ quit · ◷ timeout — a marker drops only when a playtest run is recorded.
         Dashed slots are not recorded, never quit. {markers.length} recorded run{markers.length === 1 ? '' : 's'} on this track.
       </p>
@@ -143,10 +144,10 @@ export function PrototypeBox() {
 
   if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Opening the prototype box…'}</p>;
 
-  const panel = 'rounded-2xl border border-white/10 bg-[#2E3440] p-4';
-  const input = 'w-full min-h-11 rounded-xl border border-white/20 bg-[#1B1F27] px-3 py-2 text-sm text-[#E8E6F0] placeholder:text-[#E8E6F0]/40';
-  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-[#241B3A] disabled:opacity-50';
-  const ghost = 'min-h-11 rounded-full border border-white/25 bg-transparent px-4 py-2 text-sm font-bold text-[#E8E6F0] disabled:opacity-50';
+  const panel = 'rounded-2xl border border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] bg-[color:var(--pg-card)] p-4';
+  const input = 'w-full min-h-11 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_20%,transparent)] bg-[color:var(--pg-well)] px-3 py-2 text-sm text-[color:var(--pg-ink)] placeholder:text-[color:var(--pg-ink)]/40';
+  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-[color:var(--pg-on-lilac)] disabled:opacity-50';
+  const ghost = 'min-h-11 rounded-full border border-[color:color-mix(in_srgb,var(--pg-ink)_25%,transparent)] bg-transparent px-4 py-2 text-sm font-bold text-[color:var(--pg-ink)] disabled:opacity-50';
   const shownGames = board.games.filter((g: any) => g.title.toLowerCase().includes(search.toLowerCase()));
   const needGame = !sel && (
     <div className={`${panel} mt-4`}>
@@ -157,14 +158,14 @@ export function PrototypeBox() {
   );
 
   return (
-    <section aria-label="Game Design Prototype Box" className="rounded-[24px] bg-[#23272F] p-3 text-[#E8E6F0] sm:p-5"
-      style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px)', backgroundSize: '26px 26px' }}>
+    <section aria-label="Game Design Prototype Box" className="pg-root rounded-[24px] bg-[color:var(--pg-bg)] p-3 text-[color:var(--pg-ink)] sm:p-5"
+      style={{ backgroundImage: 'radial-gradient(color-mix(in srgb, var(--pg-ink) 5%, transparent) 1px, transparent 1px)', backgroundSize: '26px 26px' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <nav aria-label="Prototype Box rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
               className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-bold"
-              style={tab === t ? { backgroundColor: '#E8E6F0', color: '#23272F' } : { color: '#E8E6F0', opacity: 0.72 }}>
+              style={tab === t ? { backgroundColor: 'var(--pg-ink)', color: 'var(--pg-bg)' } : { color: 'var(--pg-ink)', opacity: 0.72 }}>
               {t}
             </button>
           ))}
@@ -175,11 +176,11 @@ export function PrototypeBox() {
         </span>
       </div>
       <div className="mt-3"><ScoreTrack board={board} /></div>
-      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-white/15 bg-[#2E3440] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl border border-white/30 bg-[#2E3440] px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_15%,transparent)] bg-[color:var(--pg-card)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_30%,transparent)] bg-[color:var(--pg-card)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
 
       {sel?.legacyIssues?.length > 0 && (
-        <p role="status" className="mt-3 rounded-xl border border-white/15 bg-[#2E3440] px-4 py-2.5 text-sm font-semibold">
+        <p role="status" className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_15%,transparent)] bg-[color:var(--pg-card)] px-4 py-2.5 text-sm font-semibold">
           Legacy records named, not hidden: {sel.legacyIssues.join(' ')}
         </p>
       )}
@@ -195,12 +196,12 @@ export function PrototypeBox() {
             {board.totalGames === 0 && <p className="mt-3 text-sm opacity-75">No prototypes yet. Name your first game on the right — it starts empty, and every number after that comes from what you place and record.</p>}
             <ul className="mt-3 space-y-2">
               {shownGames.slice(0, 8).map((g: any) => (
-                <li key={g.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
+                <li key={g.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] bg-[color:var(--pg-well)] px-3 py-2.5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-extrabold">{g.title}</span>
                     <span className="block text-[12.5px] opacity-70">{g.genre || 'genre not recorded'} · {g.levelCount} levels · {g.mechanicCount} mechanics · {g.entityCount} entities · {g.playtestRuns} recorded runs</span>
                   </span>
-                  <button type="button" disabled={busy} className={ghost} style={sel?.id === g.id ? { backgroundColor: '#E8E6F0', color: '#23272F', borderColor: '#E8E6F0' } : undefined}
+                  <button type="button" disabled={busy} className={ghost} style={sel?.id === g.id ? { backgroundColor: 'var(--pg-ink)', color: 'var(--pg-bg)', borderColor: 'var(--pg-ink)' } : undefined}
                     onClick={async () => { await load(g.id); setTab('Level'); }}>
                     {sel?.id === g.id ? 'Open level' : 'Open'}
                   </button>
@@ -213,14 +214,14 @@ export function PrototypeBox() {
             </ul>
             {shownGames.length > 8 && <p className="mt-2 text-[12.5px] opacity-65">Showing 8 of {shownGames.length} — search to narrow.</p>}
             {sel && (
-              <div className="mt-5 border-t border-white/10 pt-4">
+              <div className="mt-5 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-4">
                 <h3 className="text-[19px] font-black">{sel.title} — design summary</h3>
                 <p className="text-sm opacity-80">{sel.pitch || 'No pitch recorded yet.'} <span className="opacity-60">({sel.genre || 'genre not recorded'} · {sel.platform || 'platform not recorded'})</span></p>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   <div>
                     <p className="text-sm font-extrabold">Design doc ({sel.gdd.length})</p>
                     {sel.gdd.map((s: any) => (
-                      <p key={s.id} className="mt-1.5 rounded-lg bg-[#1B1F27] px-3 py-2 text-[13.5px]"><strong>{s.title}</strong>{s.content ? <span className="block opacity-75">{s.content}</span> : null}</p>
+                      <p key={s.id} className="mt-1.5 rounded-lg bg-[color:var(--pg-well)] px-3 py-2 text-[13.5px]"><strong>{s.title}</strong>{s.content ? <span className="block opacity-75">{s.content}</span> : null}</p>
                     ))}
                     {sel.gdd.length === 0 && <p className="text-[13px] opacity-65">No sections yet — the core loop belongs here first.</p>}
                     <form className="mt-2 space-y-2" onSubmit={async (e) => {
@@ -297,7 +298,7 @@ export function PrototypeBox() {
             <ul className="mt-2 space-y-1.5">
               {sel.levels.map((l: any) => (
                 <li key={l.id}>
-                  <button type="button" disabled={busy} className={ghost} style={level?.id === l.id ? { backgroundColor: '#E8E6F0', color: '#23272F', borderColor: '#E8E6F0' } : undefined}
+                  <button type="button" disabled={busy} className={ghost} style={level?.id === l.id ? { backgroundColor: 'var(--pg-ink)', color: 'var(--pg-bg)', borderColor: 'var(--pg-ink)' } : undefined}
                     onClick={async () => { setLayerId(''); await load(sel.id, l.id); }}>
                     {l.name} · {l.cols}×{l.rows}
                   </button>
@@ -322,19 +323,19 @@ export function PrototypeBox() {
               <button type="submit" disabled={busy} className={ghost}>Create level</button>
             </form>
             {level && (
-              <div className="mt-4 border-t border-white/10 pt-3">
+              <div className="mt-4 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-3">
                 <p className="text-sm font-extrabold">Tile palette</p>
                 <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tile palette">
                   {sel.tiles.map((t: any) => (
                     <button key={t.id} type="button" role="radio" aria-checked={tile === t.id} onClick={() => setTile(t.id)}
                       className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12.5px] font-bold"
-                      style={{ borderColor: tile === t.id ? LILAC : 'rgba(255,255,255,0.2)', backgroundColor: '#1B1F27' }}>
+                      style={{ borderColor: tile === t.id ? LILAC : 'color-mix(in srgb, var(--pg-ink) 20%, transparent)', backgroundColor: 'var(--pg-well)' }}>
                       <span className="h-3.5 w-3.5 rounded-sm" style={{ backgroundColor: t.color }} />{t.name}
                     </button>
                   ))}
                   <button type="button" role="radio" aria-checked={tile === ''} onClick={() => setTile('')}
                     className="inline-flex min-h-11 items-center rounded-lg border px-2.5 py-1.5 text-[12.5px] font-bold"
-                    style={{ borderColor: tile === '' ? LILAC : 'rgba(255,255,255,0.2)', backgroundColor: '#1B1F27' }}>
+                    style={{ borderColor: tile === '' ? LILAC : 'color-mix(in srgb, var(--pg-ink) 20%, transparent)', backgroundColor: 'var(--pg-well)' }}>
                     Eraser
                   </button>
                 </div>
@@ -357,7 +358,7 @@ export function PrototypeBox() {
                     Playtest this level
                   </button>
                 </div>
-                <div aria-label={`Level grid ${level.name}`} className="mt-3 grid gap-[3px] rounded-2xl bg-[#1B1F27] p-3"
+                <div aria-label={`Level grid ${level.name}`} className="mt-3 grid gap-[3px] rounded-2xl bg-[color:var(--pg-well)] p-3"
                   style={{ gridTemplateColumns: `repeat(${level.cols}, minmax(0, 1fr))` }}>
                   {(layer.tiles || []).map((cell: string | null, i: number) => {
                     const under = level.layers[0]?.tiles?.[i];
@@ -366,8 +367,8 @@ export function PrototypeBox() {
                       <button key={i} type="button" disabled={busy}
                         aria-label={`Cell ${i % level.cols + 1},${Math.floor(i / level.cols) + 1} ${shown || 'empty'}`}
                         title={`${shown || 'empty'} — tap to paint ${tile || 'eraser'}`}
-                        className="aspect-square min-h-[26px] rounded-[4px] border border-white/10 text-[10px] font-black text-black/60"
-                        style={{ backgroundColor: shown ? tileColor(shown) : '#262C38' }}
+                        className="aspect-square min-h-[26px] rounded-[4px] border border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] text-[10px] font-black text-[color:color-mix(in_srgb,var(--pg-on-lilac)_60%,transparent)]"
+                        style={{ backgroundColor: shown ? tileColor(shown) : 'var(--pg-cell)' }}
                         onClick={async () => {
                           const r = await act(() => run('level-paint', { levelId: level.id, layerId: layer.id, index: i, tile: tile || null }));
                           if (r) setNotice(tile ? `Painted ${tile} at cell ${i % level.cols + 1},${Math.floor(i / level.cols) + 1} — saved.` : 'Cell cleared — saved.');
@@ -397,7 +398,7 @@ export function PrototypeBox() {
                 <thead><tr className="opacity-60"><th className="py-1 pr-2">Entity</th><th className="pr-2">Kind</th><th className="pr-2">HP</th><th className="pr-2">DMG</th><th>SPD</th></tr></thead>
                 <tbody>
                   {sel.entities.map((en: any) => (
-                    <tr key={en.id} className="border-t border-white/10"><td className="py-1.5 pr-2 font-bold">{en.name}</td><td className="pr-2">{en.kind}</td><td className="pr-2">{en.health}</td><td className="pr-2">{en.damage}</td><td>{en.speed}</td></tr>
+                    <tr key={en.id} className="border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)]"><td className="py-1.5 pr-2 font-bold">{en.name}</td><td className="pr-2">{en.kind}</td><td className="pr-2">{en.health}</td><td className="pr-2">{en.damage}</td><td>{en.speed}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -407,11 +408,11 @@ export function PrototypeBox() {
               Run balance report
             </button>
             {balance && (
-              <p role="status" className="mt-2 rounded-xl bg-[#1B1F27] px-3 py-2 text-[13.5px]">
+              <p role="status" className="mt-2 rounded-xl bg-[color:var(--pg-well)] px-3 py-2 text-[13.5px]">
                 {balance.message || `${balance.entities} entities · difficulty band ${balance.difficultyBand} · ${balance.verdict}${balance.outliers?.length ? ` · outliers: ${balance.outliers.join(', ')}` : ''}. Computed from the design values above.`}
               </p>
             )}
-            <div className="mt-4 border-t border-white/10 pt-3 text-[13.5px]">
+            <div className="mt-4 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-3 text-[13.5px]">
               <p><strong>Placed collectibles:</strong> {sel.economy.chestsPlaced} chests · <strong>hazards:</strong> {sel.economy.hazardsPlaced} · <strong>spawn/exit:</strong> {sel.economy.spawnsPlaced}/{sel.economy.exitsPlaced}</p>
               <p className="opacity-70">{sel.economy.basis} Collected across recorded runs: {sel.playtest.collectedTotal}.{sel.economy.ghostTilesExcluded ? ` ${sel.economy.ghostTilesExcluded} placed tile(s) name a tile that does not exist — excluded from these counts.` : ''}</p>
             </div>
@@ -420,7 +421,7 @@ export function PrototypeBox() {
             <h3 className="text-[19px] font-black">Core loops</h3>
             {sel.loops.length === 0 && <p className="mt-2 text-sm opacity-75">No loops modelled yet. A loop's net is the sum of its step deltas — traceable, not a verdict from nowhere.</p>}
             {sel.loops.map((l: any) => (
-              <div key={l.id} className="mt-2.5 rounded-xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
+              <div key={l.id} className="mt-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] bg-[color:var(--pg-well)] px-3 py-2.5">
                 <p className="font-extrabold">{l.name} <span className="text-[12px] opacity-60">{l.kind} · net {l.netDelta > 0 ? '+' : ''}{l.netDelta}</span></p>
                 <p className="text-[13px] opacity-75">{l.steps.map((s: any) => `${s.label} (${s.delta > 0 ? '+' : ''}${s.delta}${s.resource ? ` ${s.resource}` : ''})`).join(' → ') || 'No steps yet.'}</p>
                 <button type="button" disabled={busy} className={`${ghost} mt-2`}
@@ -457,7 +458,7 @@ export function PrototypeBox() {
             <h3 className="text-[19px] font-black">Story branch</h3>
             <p className="text-[13px] opacity-70">{sel.narrative.nodes.length} nodes · {sel.narrative.links.length} links. Orphans and unreachable nodes are named by the graph check, not hidden.</p>
             {sel.narrative.nodes.map((n: any) => (
-              <div key={n.id} className="mt-2.5 rounded-xl border border-white/10 bg-[#1B1F27] px-3 py-2.5">
+              <div key={n.id} className="mt-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] bg-[color:var(--pg-well)] px-3 py-2.5">
                 <p className="font-extrabold">{n.title} <span className="text-[12px] opacity-60">{n.kind}</span></p>
                 {n.body && <p className="text-[13.5px] opacity-80">{n.body}</p>}
                 <p className="text-[12.5px] opacity-65">
@@ -489,7 +490,7 @@ export function PrototypeBox() {
               <textarea aria-label="Node body" className={input} rows={3} value={nodeForm.body} onChange={(e) => setNodeForm({ ...nodeForm, body: e.target.value })} placeholder="What happens here" />
               <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: LILAC }}>Add node</button>
             </form>
-            <form className="mt-5 space-y-2 border-t border-white/10 pt-4" onSubmit={async (e) => {
+            <form className="mt-5 space-y-2 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-4" onSubmit={async (e) => {
               e.preventDefault();
               const fromId = linkForm.fromId || sel.narrative.nodes[0]?.id;
               const toId = linkForm.toId || sel.narrative.nodes[1]?.id;
@@ -559,7 +560,7 @@ export function PrototypeBox() {
                   <p className="text-[13.5px] opacity-80">Deaths tally {sel.playtest.deathsTally} (sum of recorded deaths) · collected {sel.playtest.collectedTotal} of {sel.economy.chestsPlaced} chests placed · average run {Math.round((sel.playtest.avgDurationMs || 0) / 1000)}s</p>
                   <ul className="mt-3 space-y-1.5">
                     {sel.playtest.recent.map((r: any) => (
-                      <li key={r.id} className="rounded-lg bg-[#1B1F27] px-3 py-2 text-[13.5px]">
+                      <li key={r.id} className="rounded-lg bg-[color:var(--pg-well)] px-3 py-2 text-[13.5px]">
                         <strong>{r.outcome}</strong> · {Math.round(r.durationMs / 1000)}s · {r.deaths} deaths · {r.collected} collected
                         {r.note ? <span className="block opacity-70">{r.note}</span> : null}
                       </li>
@@ -604,7 +605,7 @@ export function PrototypeBox() {
                 e.target.value = '';
               }} />
           </div>
-          <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-white/10 pt-4">
+          <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-4">
             <label className="text-sm font-bold">Calendar playtest reminder
               <input aria-label="Playtest reminder date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
             </label>
@@ -620,7 +621,7 @@ export function PrototypeBox() {
         </div>
       )}
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3 text-[12.5px] font-semibold opacity-75">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-3 text-[12.5px] font-semibold opacity-75">
         <span>Atelier art · Liner Notes sound · Concordia world · Concord Local files — link-only neighbours, nothing transferred until you export</span>
         <span>{board.note}</span>
       </footer>
