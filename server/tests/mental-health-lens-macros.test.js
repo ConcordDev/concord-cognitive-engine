@@ -412,8 +412,9 @@ describe("mental-health — worksheets (CBT/DBT) + safety plan", () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe("mental-health — reminders + therapist report", () => {
-  it("reminder-set normalizes kind/time, reminder-due hides completed kinds", () => {
-    call("reminder-set", ctxA, { kind: "bogus", time: "99:99" }); // → mood @ 20:00
+  it("reminder-set refuses bogus kind/time (audit 11-14), reminder-due hides completed kinds", () => {
+    assert.equal(call("reminder-set", ctxA, { kind: "bogus", time: "99:99" }).ok, false);
+    call("reminder-set", ctxA, { kind: "mood", time: "20:00" });
     const list = call("reminder-list", ctxA, {});
     assert.equal(list.result.count, 1);
     assert.equal(list.result.reminders[0].kind, "mood");
