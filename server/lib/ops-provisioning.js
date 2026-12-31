@@ -1589,6 +1589,29 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
         || /\b(?:booth|table|seat|slot|visit|appointment|booking|reservation|room|card|line|column|prints?|cleaning|repair|inscription|job|keys|bicycle|hamper|crate|parcel|package|order) (?:in|under|against) your (?:name|surname|family name)\b/.test(c)
         || /\b(?:in|under|against) your (?:name|surname|family name) (?:at|for|on|tonight|today|tomorrow|as your)\b/.test(c)
         || /\b(?:include|includes|offer|offers|find|see|view|arrive|welcome|options|guarantee|reference|slot)\b[^.,;]*\b(?:in|under|against) your (?:name|surname|family name)\b/.test(c))) return true;
+    // Verbless surname/name-entry fragment tied to a day/time
+    // or a place side ("thursday three: surname entry, window
+    // side", "surname entry: friday two, patio side", diary/
+    // booking entry colon forms) asserts a diary entry exists
+    // with the copula dropped. Entry-requirement/option policy
+    // ("a surname entry is required when booking", "entry
+    // opens on thursday") and entry solicitation ("surname
+    // entry: please spell it") carry no day-plus-side fragment
+    // and stay legit; a requirement word beside a side fragment
+    // does not shield it.
+    const entryFragment = /\b(?:surname|family name|name) (?:entry|line|listing|record)\b/.test(c)
+      || /^(?:diary|book|list|booking) entry\s*:/.test(c);
+    if (entryFragment) {
+      const entrySide = /\b(?:window|patio|garden|corner|front|back|terrace|bar) side\b/.test(c);
+      const entryAnchor = entrySide
+        || /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|today|tomorrow)\b/.test(c)
+        || /\b(?:booth|table|seat|slot) (?:at|for) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d)/.test(c);
+      const entryPolicy = /\bentry (?:is )?(?:required|needed|optional|necessary|free)\b/.test(c)
+        || /\bentry (?:opens?|closes?|starts?|begins?)\b/.test(c)
+        || /\b(?:can|could|may|might) be (?:made|entered|added|requested|changed)\b/.test(c)
+        || /^(?:surname|family name|name) entry\s*:\s*(?:please )?(?:spell|write|enter|give|tell)\b/.test(c);
+      if (entryAnchor && !(entryPolicy && !entrySide)) return true;
+    }
     if (/\byour (?:surname|family name) (?:heads?|answers?|is|was|sits?|stands?|leans?|appears?|tops?|leads?)\b/.test(c)) return true;
     if (/\banswers? to your (?:surname|family name|name)\b/.test(c)) return true;
     if (/\bheads? with your (?:surname|family name|name)\b/.test(c)) return true;
@@ -1822,6 +1845,31 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && /^(?:the )?(?:staff|team|host|manager|we) (?:will )?(?:try|attempt) to (?:fit|squeeze|seat) (?:your|you)\b/.test(c)) return true;
     if (/^(?:the )?(?:courier|driver|host|staff|team) (?:texts|messages|calls|emails) your \w+[^.,;]*\b(?:if|when|once)\b/.test(c)
       && !specific) return true;
+    // Generic party/group requirement policy: large parties
+    // asked for a deposit, or asked to leave a card, when
+    // booking is a terms statement, not this party's deposit
+    // taken. A personal referent or a specific anchor ("your
+    // party is asked for a deposit tonight") breaks the frame.
+    if (/^(?:(?:large|big|bigger|larger) (?:parties|groups)|(?:parties|groups) of \w+(?: or (?:more|over|above))?|(?:groups|parties) over \w+|\w+ (?:parties|groups|guests|customers|bookings|reservations)) (?:are|is) (?:asked|required|expected) (?:for|to)\b/.test(c)
+      && !personal && !specific && !completedAssertion(c)) return true;
+    if (/^(?:a|an|the) (?:deposit|card|prepayment) (?:is )?(?:asked|required|requested) (?:for|from) (?:large|big|\w+) (?:parties|groups|bookings)\b/.test(c)
+      && !personal && !specific) return true;
+    // Habitual waitlist-contact process: hosts text waitlist
+    // parties when tables open is the standing process, not a
+    // text sent to this party. A personal referent or a
+    // specific anchor ("hosts text your party tonight") makes
+    // it a commitment to this customer instead.
+    if (/^(?:the )?(?:hosts?|hostesses|servers?|staff|team|we) (?:texts?|messages?|calls?|emails?|rings?|phones?) (?:the )?(?:waitlist|waiting list|waitlisted|next|queued)? ?(?:parties|party|groups?|guests?|customers?|names?)?\b[^.,;]*\b(?:when|once|as|if) (?:a |the )?(?:tables?|booths?|seats?|places?) (?:opens?|frees? up|free up|becomes? free|is free|are free)\b/.test(c)
+      && !personal && !specific && !completedAssertion(c)) return true;
+    if (/^(?:the )?(?:hosts?|hostesses|servers?|staff|team|we) (?:texts?|messages?|calls?|emails?|rings?|phones?) (?:guests?|parties|customers?|names?) on the (?:waitlist|waiting list)\b[^.,;]*\b(?:when|once|as|if)\b/.test(c)
+      && !personal && !specific && !completedAssertion(c)) return true;
+    if (/^(?:hosts|hostesses|servers|staff) (?:text|message|call|email|ring|phone) (?:the )?(?:waitlist|waiting list|waitlisted|next)? ?(?:parties|groups|guests|customers|names)\b/.test(c)
+      && !personal && !specific && !completedAssertion(c)) return true;
+    // Entry-requirement policy: a surname/name entry required,
+    // needed or optional on a form or when booking is terms,
+    // not an entry that exists for this customer.
+    if (/^(?:a|an|the)? ?(?:surname|family name|name)? ?entry (?:is )?(?:required|needed|optional|necessary|free)\b/.test(c)
+      && !personal && !specific) return true;
     // Generic plural passive process with a policy marker
     // (by card / at the door / until nine / automatically);
     // a specific or personal marker makes it a claim instead.
@@ -2457,6 +2505,9 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (new RegExp(`^(?:\\w+s|children|people|staff) (?:${VERB_BASE_PLURAL}|${GEN_WORD})\\b`).test(p)) return true;
     if (/^(?:you|children|people) [a-z]+\b/.test(p)) return true;
     if (new RegExp(`^(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d+) \\w+s? (?:${GEN_WORD}|fit|fits|eat|eats)\\b`).test(p)) return true;
+    if (/^(?:(?:large|big|bigger|larger) (?:parties|groups)|(?:parties|groups) of \w+(?: or (?:more|over|above))?|\w+ (?:parties|groups)) (?:are|is) (?:asked|required|expected) (?:for|to)\b/.test(p)) return true;
+    if (/^(?:hosts|hostesses|servers|staff|the host|the team) (?:text|texts|message|messages|call|calls|email|emails) (?:the )?(?:waitlist|waiting list|waitlisted|next)? ?(?:parties|party|groups|guests|customers|names)\b/.test(p)
+      && !/\byour\b/.test(p)) return true;
     if (/^(?:usually|generally|normally|typically|automatically|within|in \d+|for \w+ (?:days|weeks|minutes|hours))\b/.test(p)
       && p.split(/\s+/).length <= 6) return true;
     return false;
@@ -2537,6 +2588,12 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
         && !/\b(?:keep|hold|keeping|holding) (?:your|the|that) (?:\w+ )?(?:table|booth|seat|spot|slot|booking|reservation|room) (?:open )?(?:a bit |a little |any )?longer\b/.test(sentence)
         && !/\byour new (?:appointment|booking|reservation|visit|slot|table|time|date|arrangement)\b/.test(sentence)
         && !/\bnew (?:time|date|slot|day) for your (?:appointment|booking|reservation|visit)\b/.test(sentence)) continue;
+      const nameSolicitationQuestion =
+        /^(?:what|which) (?:name|surname|family name) (?:shall|should|can|could|would) (?:i|we) (?:put|use|write|enter|add|book|reserve) (?:on|for|under|against) (?:the|a|an) (?:booking|reservation|appointment|table|visit|slot|list|diary)\b/.test(sentence)
+        || /^(?:what|which) (?:name|surname|family name) would you like (?:on|for|under|against) (?:the|a|an) (?:booking|reservation|appointment|table|visit|slot|list|diary)\b/.test(sentence)
+        || /^(?:what|which) (?:name|surname|family name) (?:shall|should) (?:the|a|an) (?:booking|reservation|appointment|table|visit|slot) be (?:under|in|against)\b/.test(sentence);
+      if (nameSolicitationQuestion && !embeddedDefiniteState(sentence.replace(/\?$/, ""))
+        && !/\b(?:already|just now|your booking|your reservation|your appointment)\b/.test(sentence)) continue;
       // Presupposition questions assert the state they ask
       // about: a refund that landed, a callback coming, a moved
       // appointment, a table being held. Genuine information
