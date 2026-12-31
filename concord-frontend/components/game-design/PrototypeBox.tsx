@@ -72,6 +72,23 @@ function ScoreTrack({ board }: { board: any }) {
   );
 }
 
+/** A destructive action asks on the page first: the first press opens an
+ *  inline ask, the second confirms, Keep cancels. */
+function ConfirmButton({ question, onConfirm, children, className, disabled, ...rest }:
+  { question: string; onConfirm: () => unknown; children: React.ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span role="alertdialog" aria-label={question} className="mt-2 inline-flex flex-wrap items-center gap-2 text-[13.5px] font-semibold">
+        {question}
+        <button type="button" disabled={disabled} className={className} onClick={() => { setAsking(false); void onConfirm(); }}>{children}</button>
+        <button type="button" className="min-h-11 px-2 font-extrabold underline" onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    );
+  }
+  return <button {...rest} type="button" className={className} disabled={disabled} onClick={() => setAsking(true)}>{children}</button>;
+}
+
 export function PrototypeBox() {
   const [board, setBoard] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
@@ -205,10 +222,10 @@ export function PrototypeBox() {
                     onClick={async () => { await load(g.id); setTab('Level'); }}>
                     {sel?.id === g.id ? 'Open level' : 'Open'}
                   </button>
-                  <button type="button" disabled={busy} className={ghost}
-                    onClick={() => { if (window.confirm(`Delete “${g.title}” with its levels and records?`)) void act(async () => { const r = await run('game-delete', { id: g.id }); return { ...r, note: `Deleted “${g.title}”.` }; }); }}>
+                  <ConfirmButton disabled={busy} className={ghost} question={`Delete “${g.title}” with its levels and records?`}
+                    onConfirm={() => act(async () => { const r = await run('game-delete', { id: g.id }); return { ...r, note: `Deleted “${g.title}”.` }; })}>
                     Delete
-                  </button>
+                  </ConfirmButton>
                 </li>
               ))}
             </ul>
@@ -424,10 +441,10 @@ export function PrototypeBox() {
               <div key={l.id} className="mt-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] bg-[color:var(--pg-well)] px-3 py-2.5">
                 <p className="font-extrabold">{l.name} <span className="text-[12px] opacity-60">{l.kind} · net {l.netDelta > 0 ? '+' : ''}{l.netDelta}</span></p>
                 <p className="text-[13px] opacity-75">{l.steps.map((s: any) => `${s.label} (${s.delta > 0 ? '+' : ''}${s.delta}${s.resource ? ` ${s.resource}` : ''})`).join(' → ') || 'No steps yet.'}</p>
-                <button type="button" disabled={busy} className={`${ghost} mt-2`}
-                  onClick={() => void act(async () => { const r = await run('loop-delete', { id: l.id }); return { ...r, note: `Deleted loop “${l.name}”.` }; })}>
+                <ConfirmButton disabled={busy} className={`${ghost} mt-2`} question={`Delete the loop “${l.name}” and its steps?`}
+                  onConfirm={() => act(async () => { const r = await run('loop-delete', { id: l.id }); return { ...r, note: `Deleted loop “${l.name}”.` }; })}>
                   Delete loop
-                </button>
+                </ConfirmButton>
               </div>
             ))}
             <form className="mt-4 space-y-2" onSubmit={async (e) => {
@@ -464,10 +481,10 @@ export function PrototypeBox() {
                 <p className="text-[12.5px] opacity-65">
                   {sel.narrative.links.filter((l: any) => l.fromId === n.id).map((l: any) => `→ ${sel.narrative.nodes.find((x: any) => x.id === l.toId)?.title || 'removed node'} (${l.label})`).join(' · ') || 'No outgoing link'}
                 </p>
-                <button type="button" disabled={busy} className={`${ghost} mt-1.5`}
-                  onClick={() => void act(async () => { const r = await run('narrative-node-delete', { id: n.id }); return { ...r, note: `Deleted node “${n.title}” and its links.` }; })}>
+                <ConfirmButton disabled={busy} className={`${ghost} mt-1.5`} question={`Delete the node “${n.title}” and its links?`}
+                  onConfirm={() => act(async () => { const r = await run('narrative-node-delete', { id: n.id }); return { ...r, note: `Deleted node “${n.title}” and its links.` }; })}>
                   Delete node
-                </button>
+                </ConfirmButton>
               </div>
             ))}
             {sel.narrative.nodes.length === 0 && <p className="mt-2 text-sm opacity-75">No story nodes yet. Start with the opening scene.</p>}
@@ -596,14 +613,16 @@ export function PrototypeBox() {
               }}>
               Export prototype JSON
             </button>
-            <button type="button" disabled={busy} className={ghost} onClick={() => fileRef.current?.click()}>Import prototype JSON</button>
-            <input ref={fileRef} type="file" accept="application/json" aria-label="Import prototype JSON file" className="hidden"
+            <label className={`${ghost} inline-flex cursor-pointer items-center focus-within:ring-2 focus-within:ring-[color:var(--pg-lilac)]`}>
+            Import prototype JSON
+            <input ref={fileRef} type="file" accept="application/json" aria-label="Import prototype JSON file" className="sr-only" disabled={busy}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 await act(async () => run('box-import', { content: await file.text() }));
                 e.target.value = '';
               }} />
+            </label>
           </div>
           <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[color:color-mix(in_srgb,var(--pg-ink)_10%,transparent)] pt-4">
             <label className="text-sm font-bold">Calendar playtest reminder

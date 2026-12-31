@@ -114,3 +114,23 @@ describe('AUDIT-16 pass2 frontend', () => {
     expect(dirtyEv.defaultPrevented).toBe(true);
   });
 });
+
+describe('prototype box deletes ask first', () => {
+  it('deleting a game asks on the page, not in window.confirm; Keep cancels', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(<PrototypeBox />);
+    await screen.findAllByText('Crate Relay TEST');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    const deletes = () => lensRun.mock.calls.filter(([s]: any[]) => s?.action === 'game-delete').length;
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(deletes()).toBe(0);
+    expect(screen.getByRole('alertdialog', { name: 'Delete “Crate Relay TEST” with its levels and records?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    const ask = screen.getByRole('alertdialog');
+    fireEvent.click(Array.from(ask.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Delete')!);
+    await vi.waitFor(() => expect(deletes()).toBe(1));
+    confirmSpy.mockRestore();
+  });
+});
