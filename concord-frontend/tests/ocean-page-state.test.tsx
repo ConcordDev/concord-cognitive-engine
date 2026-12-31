@@ -55,7 +55,7 @@ describe('Tide Staff — fetched tide state survives room switches', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Logbook' }));
     expect(await screen.findByText(/Spots \(0\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Tides' }));
-    expect(screen.getByText(/0\.21 m above prediction/)).toBeTruthy();
+    expect(await screen.findByText(/0\.21 m above prediction/)).toBeTruthy();
     expect(screen.getByText(/Next high 2\.8 m/)).toBeTruthy();
   });
 });

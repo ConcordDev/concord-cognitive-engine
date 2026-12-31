@@ -19,6 +19,7 @@
   --ts-red: #c0392b;
   --ts-off: #8aa0b0;
   --ts-enamel: #f7f5ef;
+  --ts-on-deep: #f7f5ef;
   --ts-timber: #7a5636;
   --ts-timber-dark: #5d4028;
   --ts-timber-edge: #6b4a2f;
@@ -45,6 +46,7 @@ html:not(.light) .ts-root {
   --ts-red: #e5594d;
   --ts-off: #4b6072;
   --ts-dot: #0e1c29;
+  --ts-on-deep: #0b1520;
   --ts-timber-edge: #a07850;
   --ts-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
   --ts-paper-rule: rgba(100, 168, 220, 0.06);
