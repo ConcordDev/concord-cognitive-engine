@@ -52,7 +52,7 @@ describe("fashion.item-* wardrobe", () => {
   it("wearing accrues count and cost-per-wear", () => {
     const item = newItem(ctxA, { cost: 50 });
     call("item-wear", ctxA, { id: item.id });
-    call("item-wear", ctxA, { id: item.id });
+    call("item-wear", ctxA, { id: item.id, date: "2020-01-02" }); // distinct day: same piece+date dedupes (figma-refine)
     const list = call("item-list", ctxA, {});
     assert.equal(list.result.items[0].timesWorn, 2);
     assert.equal(list.result.items[0].costPerWear, 25);
@@ -221,7 +221,7 @@ describe("fashion.analytics", () => {
     const a = newItem(ctxA, { name: "Worn lots" });
     newItem(ctxA, { name: "Never worn" });
     call("item-wear", ctxA, { id: a.id });
-    call("item-wear", ctxA, { id: a.id });
+    call("item-wear", ctxA, { id: a.id, date: "2020-01-02" }); // distinct day: same piece+date dedupes (figma-refine)
     const ins = call("wear-insights", ctxA, {});
     assert.equal(ins.result.mostWorn[0].name, "Worn lots");
     assert.equal(ins.result.deadStock, 1);
@@ -754,7 +754,7 @@ describe("fashion.capsule + #30wears", () => {
     const ch = call("challenge-enroll", ctxA, { itemId: item.id, target: 3 }).result.challenge;
     assert.ok(ch.id);
     call("item-wear", ctxA, { id: item.id });
-    call("item-wear", ctxA, { id: item.id });
+    call("item-wear", ctxA, { id: item.id, date: "2020-01-02" }); // distinct day: same piece+date dedupes (figma-refine)
     const list = call("challenge-list", ctxA, {});
     assert.equal(list.result.challenges[0].progress, 2);
     assert.equal(list.result.challenges[0].complete, false);
