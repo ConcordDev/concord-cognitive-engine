@@ -72,6 +72,28 @@ const focusLens = process.argv.find(a => a.startsWith('--lens='))?.split('=')[1]
 
 const MAX_FILES_PER_LENS = 60;
 
+// Shared components are reachable from many lenses; reading
+// and stat-ing them per lens dominated the full scan
+// (readFileUtf8 ~7s of ~16s). Cache both for the run.
+const fileCache = new Map<string, string>();
+const existsCache = new Map<string, boolean>();
+function readCached(file: string): string {
+  let src = fileCache.get(file);
+  if (src === undefined) {
+    src = readFileSync(file, 'utf-8');
+    if (fileCache.size < 8192) fileCache.set(file, src);
+  }
+  return src;
+}
+function existsCached(path: string): boolean {
+  let hit = existsCache.get(path);
+  if (hit === undefined) {
+    hit = existsSync(path);
+    if (existsCache.size < 32768) existsCache.set(path, hit);
+  }
+  return hit;
+}
+
 interface LensCheck {
   lensId: string;
   loc: number;
@@ -115,7 +137,7 @@ function resolveImport(fromFile: string, spec: string): string | null {
   else return null;
   for (const cand of [base + '.tsx', base + '.ts', join(base, 'index.tsx'), join(base, 'index.ts'), base]) {
     try {
-      if (existsSync(cand) && statSync(cand).isFile()) return cand;
+      if (existsCached(cand) && statSync(cand).isFile()) return cand;
     } catch { /* keep trying */ }
   }
   return null;
@@ -137,7 +159,7 @@ function gatherSources(pagePath: string): { sources: Map<string, string>; trunca
     if (sources.has(file)) continue;
     let src: string;
     try {
-      src = readFileSync(file, 'utf-8');
+      src = readCached(file);
     } catch {
       continue;
     }
@@ -295,7 +317,17 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       n.forEachChild(collectDecl);
     };
     collectDecl(sf);
-    const reactCreateContext = new Set<string>();
+    // React provenance by identity, not spelling: an aliased
+    // import (useState as us), a destructure from the default
+    // or namespace import (const {useContext} = React), and a
+    // local alias (const us = useState) all carry the same
+    // hook/context identity as the literal name.
+    const reactHooks: Record<string, Set<string>> = {
+      useState: new Set(), useMemo: new Set(),
+      useCallback: new Set(), useContext: new Set(),
+      createContext: new Set(),
+    };
+    const reactCreateContext = reactHooks.createContext;
     const reactDefault = new Set<string>();
     for (const stmt of sf.statements) {
       if (!ts.isImportDeclaration(stmt) || !stmt.importClause
@@ -307,13 +339,60 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       const nb = stmt.importClause.namedBindings;
       if (nb && ts.isNamedImports(nb)) {
         for (const el of nb.elements) {
-          if ((el.propertyName?.text ?? el.name.text)
-            === 'createContext') reactCreateContext.add(el.name.text);
+          const orig = el.propertyName?.text ?? el.name.text;
+          if (reactHooks[orig]) reactHooks[orig].add(el.name.text);
         }
       }
       if (nb && ts.isNamespaceImport(nb)) {
         reactDefault.add(nb.name.text);
       }
+    }
+    const reactAliasOf = (e: ts.Node | undefined): string | null => {
+      if (!e) return null;
+      if (ts.isIdentifier(e)) {
+        for (const [orig, names] of Object.entries(reactHooks)) {
+          if (names.has(e.text)) return orig;
+        }
+        return null;
+      }
+      if (ts.isPropertyAccessExpression(e)
+          && ts.isIdentifier(e.expression)
+          && reactDefault.has(e.expression.text)
+          && reactHooks[e.name.text]) return e.name.text;
+      return null;
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      const scanAlias = (n: ts.Node): void => {
+        if (ts.isVariableDeclaration(n) && n.initializer) {
+          const orig = reactAliasOf(n.initializer);
+          if (orig && ts.isIdentifier(n.name)) {
+            reactHooks[orig].add(n.name.text);
+          }
+          if (ts.isIdentifier(n.initializer)
+              && reactDefault.has(n.initializer.text)
+              && !ts.isIdentifier(n.name)) {
+            for (const el of n.name.elements) {
+              if (!ts.isBindingElement(el)) continue;
+              const prop = el.propertyName
+                && ts.isIdentifier(el.propertyName)
+                ? el.propertyName.text
+                : ts.isIdentifier(el.name) ? el.name.text : null;
+              if (prop && reactHooks[prop]
+                  && ts.isIdentifier(el.name)) {
+                reactHooks[prop].add(el.name.text);
+              }
+            }
+          }
+        }
+        if (ts.isBinaryExpression(n)
+            && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
+            && ts.isIdentifier(n.left)) {
+          const orig = reactAliasOf(n.right);
+          if (orig) reactHooks[orig].add(n.left.text);
+        }
+        n.forEachChild(scanAlias);
+      };
+      scanAlias(sf);
     }
     let exportMasks = new Map<string, ExportMask>();
     importedNames.forEach(n => fnNames.add(n));
@@ -739,6 +818,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           ok = false; return;
         }
         if (ts.isPropertyAccessExpression(node)
+          && !(node.name.text === 'createContext'
+            && ts.isIdentifier(node.expression)
+            && reactDefault.has(node.expression.text))
           && !(ts.isIdentifier(node.expression)
             && node.expression.text === 'process')
           && !(ts.isPropertyAccessExpression(node.expression)
@@ -803,7 +885,21 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             || ts.isArrayBindingPattern(node.name))
           && node.initializer
           && !ts.isObjectLiteralExpression(node.initializer)
-          && !ts.isArrayLiteralExpression(node.initializer)) {
+          && !ts.isArrayLiteralExpression(node.initializer)
+          // Legit React destructure: const {createContext,
+          // useContext} = React binds only known hook names;
+          // their provenance is tracked like the imports.
+          && !(ts.isObjectBindingPattern(node.name)
+            && ts.isIdentifier(node.initializer)
+            && reactDefault.has(node.initializer.text)
+            && node.name.elements.every((el) =>
+              ts.isBindingElement(el)
+              && !el.dotDotDotToken
+              && reactHooks[
+                el.propertyName && ts.isIdentifier(el.propertyName)
+                  ? el.propertyName.text
+                  : ts.isIdentifier(el.name) ? el.name.text : '']
+              !== undefined))) {
           ok = false; return;
         }
       }
@@ -1189,6 +1285,8 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       const propTaint = new Map(seed.propTaint);
       const fnReturn = new Map(seed.fnReturn);
       const stringVars = new Set<string>();
+      const stringValues = new Map<string, string>();
+      const blobVars = new Set<string>();
       const dangerVars = new Map<string, number>();
       let throwTaint = 0;
       const bump = (map: Map<string, number>, key: string,
@@ -1213,6 +1311,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       const foldedString = (e: ts.Node): string | null => {
         if (ts.isStringLiteral(e)
           || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+        // A const string folds through its name: const
+        // html = '<div>hi</div>'; el.innerHTML = html and
+        // const tag = 'script'; createElement(tag) decide
+        // by the literal, exactly like the inline form.
+        if (ts.isIdentifier(e)) {
+          return stringValues.get(e.text) ?? null;
+        }
         if (ts.isBinaryExpression(e)
           && e.operatorToken.kind === ts.SyntaxKind.PlusToken) {
           const l = foldedString(e.left);
@@ -1285,7 +1390,13 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           // React provenance: useState/useMemo invoke the
           // initializer/factory and hold its result, so a
           // timer returned from it labels the state value.
-          if ((hookName === 'useState' || hookName === 'useMemo')
+          const hookOrig = reactAliasOf(callee)
+            ?? (hookName === 'useState' || hookName === 'useMemo'
+              || hookName === 'useCallback'
+              || hookName === 'createContext'
+              || hookName === 'useContext' ? hookName : null);
+          if ((hookOrig === 'useState' || hookOrig === 'useMemo'
+              || hookOrig === 'createContext')
             && e.arguments?.[0]
             && (ts.isArrowFunction(e.arguments[0])
               || ts.isFunctionExpression(e.arguments[0]))) {
@@ -1453,7 +1564,9 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
                 const hook = ts.isIdentifier(callee) ? callee.text
                   : ts.isPropertyAccessExpression(callee)
                     ? callee.name.text : null;
-                if (hook === 'useCallback') {
+                if (hook === 'useCallback'
+                    || (ts.isIdentifier(callee)
+                      && reactHooks.useCallback.has(callee.text))) {
                   changed = bump(fnReturn, n.name.text,
                     returnTaint(n.initializer.arguments[0]))
                     || changed;
@@ -1465,11 +1578,25 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
                   stringVars.add(n.name.text);
                   changed = true;
                 }
+                if (stringValues.get(n.name.text) !== folded) {
+                  stringValues.set(n.name.text, folded);
+                  changed = true;
+                }
                 const dm = dangerMask(folded);
                 if (dm) {
                   changed = bump(dangerVars, n.name.text, dm)
                     || changed;
                 }
+              }
+              const isBlobUrl = (e: ts.Node): boolean =>
+                (ts.isCallExpression(e)
+                  && ts.isPropertyAccessExpression(e.expression)
+                  && e.expression.name.text === 'createObjectURL')
+                || (ts.isIdentifier(e) && blobVars.has(e.text));
+              if (isBlobUrl(n.initializer)
+                  && !blobVars.has(n.name.text)) {
+                blobVars.add(n.name.text);
+                changed = true;
               }
             }
           }
@@ -1535,11 +1662,21 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               const folded = foldedString(n.right);
               if (folded !== null) {
                 stringVars.add(n.left.text);
+                stringValues.set(n.left.text, folded);
                 const dm = dangerMask(folded);
                 if (dm) {
                   changed = bump(dangerVars, n.left.text, dm)
                     || changed;
                 }
+              }
+              if ((ts.isCallExpression(n.right)
+                    && ts.isPropertyAccessExpression(
+                      n.right.expression)
+                    && n.right.expression.name.text
+                      === 'createObjectURL')
+                  || (ts.isIdentifier(n.right)
+                    && blobVars.has(n.right.text))) {
+                blobVars.add(n.left.text);
               }
             } else if (ts.isPropertyAccessExpression(n.left)) {
               changed = bump(propTaint, n.left.name.text, mask)
@@ -1782,6 +1919,25 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
       };
       const sinkWalk2 = (n: ts.Node): void => {
         if (!ok) return;
+        if (ts.isJsxAttribute(n)
+          && ['href', 'src', 'action', 'formAction', 'xlinkHref']
+            .includes(n.name.text)
+          && n.initializer) {
+          const value = ts.isStringLiteral(n.initializer)
+            ? n.initializer.text
+            : ts.isJsxExpression(n.initializer)
+              && n.initializer.expression
+              ? foldedString(n.initializer.expression)
+                ?? (ts.isTemplateExpression(
+                      n.initializer.expression)
+                    ? n.initializer.expression.head.text : null)
+              : null;
+          if (value !== null
+              && /^\s*(?:javascript:|data:text\/html)/i
+                .test(value)) {
+            ok = false; return;
+          }
+        }
         if (ts.isBinaryExpression(n)
           && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
           && ts.isPropertyAccessExpression(n.left)
@@ -1804,8 +1960,10 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
           const name = ts.isIdentifier(callee) ? callee.text
             : ts.isPropertyAccessExpression(callee)
               ? callee.name.text : null;
-          if (name === 'createElement' && n.arguments[0]
-            && foldedString(n.arguments[0]) === 'script') {
+          if ((name === 'createElement'
+              || name === 'createElementNS')
+            && n.arguments.some((arg) =>
+              foldedString(arg)?.toLowerCase() === 'script')) {
             ok = false; return;
           }
           if (name === 'insertAdjacentHTML'
@@ -1830,9 +1988,10 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
             && n.arguments?.[0]) {
             const arg = n.arguments[0];
             const folded = foldedString(arg);
-            const blob = ts.isCallExpression(arg)
+            const blob = (ts.isCallExpression(arg)
               && ts.isPropertyAccessExpression(arg.expression)
-              && arg.expression.name.text === 'createObjectURL';
+              && arg.expression.name.text === 'createObjectURL')
+              || (ts.isIdentifier(arg) && blobVars.has(arg.text));
             if (blob || (folded !== null
                 && !/\.(js|ts|mjs)(\?|$)/.test(folded))
               || (folded === null && stringish(arg))) {
@@ -1982,6 +2141,18 @@ function isDevOnlyFixture(sources: Map<string, string>, truncated = false): bool
               if (name !== 'default') {
                 seed.reExports.set(name, mask);
               }
+            }
+          } else if (ts.isNamespaceExport(stmt.exportClause)) {
+            // export * as ns from './timer': the namespace
+            // object carries every export's label, so
+            // ns.t('x') sinks exactly like t('x').
+            let all = 0;
+            for (const mask of exports.values()) {
+              all |= mask.value | mask.ret;
+            }
+            if (all) {
+              seed.reExports.set(stmt.exportClause.name.text,
+                { value: all, ret: all });
             }
           }
         }

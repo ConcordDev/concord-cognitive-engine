@@ -20,8 +20,19 @@ import { join } from 'node:path';
 
 const FRONTEND = join(__dirname, '..');
 const SCRIPT = join(FRONTEND, 'scripts', 'validate-production-grade-lens.ts');
-// Same invocation as the npm script the CI gate runs (tsx is fetched by npx).
+// Node >= 22.18 strips erasable types natively, so the gate
+// script runs directly: npx --yes tsx paid a package fetch
+// check on every spawn (~8s x 13 spawns) and timed the
+// frontend suite out. Older Node keeps the tsx invocation
+// the npm script uses.
+const [nodeMajor, nodeMinor] = process.versions.node
+  .split('.').map(Number);
+const USE_NODE = nodeMajor > 22
+  || (nodeMajor === 22 && nodeMinor >= 18);
 const NPX = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+const RUNNER: [string, string[]] = USE_NODE
+  ? [process.execPath, [SCRIPT]]
+  : [NPX, ['--yes', 'tsx', SCRIPT]];
 
 const redirectPage = (target: string) => `'use client';
 import { useEffect } from 'react';
@@ -60,7 +71,7 @@ function lens(id: string, files: Record<string, string>) {
 }
 
 function run(args: string[]) {
-  const r = spawnSync(NPX, ['--yes', 'tsx', SCRIPT, `--lenses-dir=${dir}`, ...args], { cwd: FRONTEND, encoding: 'utf-8' });
+  const r = spawnSync(RUNNER[0], [...RUNNER[1], `--lenses-dir=${dir}`, ...args], { cwd: FRONTEND, encoding: 'utf-8' });
   return r;
 }
 
@@ -338,8 +349,166 @@ export default function Page() {
     }
   });
 
+  it('cure22: hook alias, export namespace, sinks, context FPs', () => {
+    const page = `import { notFound } from 'next/navigation';
+import Panel from './Panel';
+export default function Page() {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return <Panel />;
+}
+`;
+    const wrap = (body: string) =>
+      `export default function Panel(){ const f=()=>{ ${body} };`
+      + ` return <button onClick={f}>hi</button>; }\n`;
+    const timer = `export const t = setTimeout;\n`;
+    const cases: Record<string, Record<string, string>> = {
+      // Hook identity survives aliasing in every spelling.
+      'x22-hook-alias': {
+        'Panel.tsx': `import { useState as us } from 'react';\n`
+          + `export default function Panel(){`
+          + ` const [t]=us(()=>setTimeout);`
+          + ` const f=()=>t('x');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x22-hook-alias-memo': {
+        'Panel.tsx': `import { useMemo as um } from 'react';\n`
+          + `export default function Panel(){`
+          + ` const t=um(()=>setTimeout, []);`
+          + ` const f=()=>t('x');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x22-hook-local-alias': {
+        'Panel.tsx': `import { useState } from 'react';\n`
+          + `const us=useState;\n`
+          + `export default function Panel(){`
+          + ` const [t]=us(()=>setTimeout);`
+          + ` const f=()=>t('x');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      // export * as ns carries the namespace label.
+      'x22-export-ns': {
+        'Panel.tsx': `import { ns } from './barrel';\n`
+          + wrap(`ns.t('x');`),
+        'barrel.ts': `export * as ns from './timer';\n`,
+        'timer.ts': timer,
+      },
+      // Script element: case and tag variable spellings.
+      'x22-script-upper': {
+        'Panel.tsx': wrap(
+          `const s=document.createElement('SCRIPT');`
+          + ` s.textContent='x'; document.body.appendChild(s);`),
+      },
+      'x22-script-tag-var': {
+        'Panel.tsx': wrap(
+          `const tag='script';`
+          + ` const s=document.createElement(tag);`
+          + ` s.textContent='x';`),
+      },
+      'x22-script-tag-concat': {
+        'Panel.tsx': wrap(
+          `const tag='scr'+'ipt';`
+          + ` const s=document.createElement(tag);`),
+      },
+      // Worker blob URL through a variable.
+      'x22-worker-blob-var': {
+        'Panel.tsx': wrap(
+          `const u=URL.createObjectURL(new Blob(['x']));`
+          + ` const w=new Worker(u);`),
+      },
+      // JSX javascript: href in every spelling.
+      'x22-jsx-js': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` return <a href="javascript:alert(1)">hi</a>; }\n`,
+      },
+      'x22-jsx-js-expr': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` return <a href={'javascript:alert(1)'}>hi</a>; }\n`,
+      },
+      'x22-jsx-js-var': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const u='javascript:alert(1)';`
+          + ` return <a href={u}>hi</a>; }\n`,
+      },
+      // False positives: React context in every spelling,
+      // const literal markup, bundled worker file variable,
+      // plain https href stay exempt.
+      'x22-react-context': {
+        'Panel.tsx': `import React from 'react';\n`
+          + `const Ctx=React.createContext(()=>{});\n`
+          + `export default function Panel(){`
+          + ` const save=React.useContext(Ctx);`
+          + ` const f=()=>save('hello');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x22-react-ns-context': {
+        'Panel.tsx': `import * as React from 'react';\n`
+          + `const Ctx=React.createContext(()=>{});\n`
+          + `export default function Panel(){`
+          + ` const save=React.useContext(Ctx);`
+          + ` const f=()=>save('hello');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x22-context-destructure': {
+        'Panel.tsx': `import React from 'react';\n`
+          + `const {createContext,useContext}=React;\n`
+          + `const Ctx=createContext(()=>{});\n`
+          + `export default function Panel(){`
+          + ` const save=useContext(Ctx);`
+          + ` const f=()=>save('hello');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x22-context-alias': {
+        'Panel.tsx': `import { createContext as cc,`
+          + ` useContext as uc } from 'react';\n`
+          + `const Ctx=cc(()=>{});\n`
+          + `export default function Panel(){`
+          + ` const save=uc(Ctx);`
+          + ` const f=()=>save('hello');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x22-innerhtml-const': {
+        'Panel.tsx': wrap(
+          `const html='<div>hi</div>';`
+          + ` const d=document.createElement('div');`
+          + ` d.innerHTML=html;`),
+      },
+      'x22-innerhtml-const-danger': {
+        'Panel.tsx': wrap(
+          `const html='<img src=x onerror=alert(1)>';`
+          + ` const d=document.createElement('div');`
+          + ` d.innerHTML=html;`),
+      },
+      'x22-worker-file-var': {
+        'Panel.tsx': wrap(
+          `const u='/worker.js'; const w=new Worker(u);`),
+      },
+      'x22-jsx-https': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` return <a href="https://example.com/docs">hi</a>; }\n`,
+      },
+    };
+    for (const [id, files] of Object.entries(cases)) {
+      lens(id, { 'page.tsx': page, ...files });
+    }
+    const t = tiers();
+    const exempt = ['x22-react-context', 'x22-react-ns-context',
+      'x22-context-destructure', 'x22-context-alias',
+      'x22-innerhtml-const', 'x22-worker-file-var',
+      'x22-jsx-https'];
+    for (const id of Object.keys(cases)) {
+      if (exempt.includes(id)) {
+        expect(t[id].tier, id).toBe('DEV-ONLY');
+      } else {
+        expect(t[id].tier, id).not.toBe('DEV-ONLY');
+      }
+    }
+    for (const id of Object.keys(cases)) {
+      rmSync(join(dir, id), { recursive: true });
+    }
+  });
+
   it('the real retired routes are REDIRECT to the lens that took them over', () => {
-    const r = spawnSync(NPX, ['--yes', 'tsx', SCRIPT, '--json'], { cwd: FRONTEND, encoding: 'utf-8', maxBuffer: 1e8 });
+    const r = spawnSync(RUNNER[0], [...RUNNER[1], '--json'], { cwd: FRONTEND, encoding: 'utf-8', maxBuffer: 1e8 });
     const out = JSON.parse(r.stdout) as Array<{ lensId: string; tier: string; redirectsTo?: string }>;
     const law = out.find((x) => x.lensId === 'law');
     expect(law).toMatchObject({ tier: 'REDIRECT', redirectsTo: 'legal' });

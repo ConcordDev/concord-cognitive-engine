@@ -678,6 +678,136 @@ describe("result shaping", () => {
     assert.ok(Date.now() - started < 4000,
       `distinct pairs took ${Date.now() - started}ms`);
   });
+  it("cure22: typed shaping, legit prose, decorated/encoded/numeric", () => {
+    const shape = (input) =>
+      shapeMcpResult("concord.dtu.search",
+        typeof input === "string" ? { text: input } : input,
+        null);
+    const text = (t) => shape(t).text;
+    // Unknown structured field: bare unknown value redacts
+    // wholesale, known legit value keeps, in object and in
+    // embedded JSON alike.
+    assert.deepEqual(shape({ a: "hello", b: "priya" }),
+      { a: "hello", b: "[redacted]" });
+    assert.equal(text('{"a":"hello","b":"priya"}'),
+      '{"a":"hello","b":"[redacted]"}');
+    assert.deepEqual(shape({ b: "priya nair" }),
+      { b: "[redacted]" });
+    assert.deepEqual(shape({ b: "hello" }), { b: "hello" });
+    // Decorated unknown keys are fields, not shields.
+    for (const t of ["{b}:priya", "{{b}}:priya", "[[b]]:priya",
+      "{b} priya", "{a}:hello {b}:priya"]) {
+      const out = text(t);
+      assert.ok(out.includes("[redacted]")
+        && !out.includes("priya"), `${t} => ${out}`);
+    }
+    assert.equal(text("{a}:hello"), "{a}:hello");
+    // Identity as a structured key redacts the key in every
+    // separator/camel/digit spelling; legit keys keep.
+    for (const k of ["priya", "priya-nair", "priya_nair",
+      "priya.nair", "priyaNair", "priya1"]) {
+      assert.deepEqual(shape({ [k]: "hello" }),
+        { "[redacted]": "hello" }, k);
+    }
+    assert.deepEqual(shape({ colour: "red", size: "large",
+      flavor: "vanilla" }),
+      { colour: "red", size: "large", flavor: "vanilla" });
+    // Bare punctuated name token redacts whole, first token
+    // included; legit compounds keep.
+    for (const t of ["priya;nair", "priya-nair", "priya_nair",
+      "priya@nair", "priya.nair"]) {
+      assert.equal(text(t), "[redacted]", t);
+    }
+    assert.equal(text("getting-started guide"),
+      "getting-started guide");
+    // Phone country prefixes redact; legit count keeps.
+    for (const t of ["call 1-555-123-4567 now",
+      "call 001-555-123-4567 now",
+      "call +1-555-123-4567 now"]) {
+      const out = text(t);
+      assert.ok(out.includes("[redacted]")
+        && !out.includes("555"), `${t} => ${out}`);
+    }
+    // Encoded field separators decode and decide by key:
+    // legit encoded pairs keep, identity values redact.
+    assert.equal(text("count%3A3"), "count:3");
+    assert.equal(text("hello%3Dworld"), "hello=world");
+    for (const t of ["owner%3Dpriya", "a%3Dpriya",
+      "a%3Dpriya%26b%3Dhello", "x%26owner%3Dpriya"]) {
+      const out = text(t);
+      assert.ok(out.includes("[redacted]")
+        && !out.includes("priya"), `${t} => ${out}`);
+    }
+    // Legit English survives in title/text contexts and as
+    // bare prose; a bare unknown name sequence still
+    // redacts in unknown/identity-bearing contexts.
+    for (const t of ["machine learning", "climate change",
+      "thank you", "new york"]) {
+      assert.deepEqual(shape({ title: t }), { title: t }, t);
+      assert.deepEqual(shape({ text: t }), { text: t }, t);
+    }
+    assert.equal(
+      text("machine learning and climate change, "
+        + "thank you from new york"),
+      "machine learning and climate change, "
+        + "thank you from new york");
+    assert.equal(text("climate change matters"),
+      "climate change matters");
+    assert.deepEqual(
+      shape({ title: "the quick brown fox jumps" }),
+      { title: "the quick brown fox jumps" });
+    assert.equal(text("title: the quick brown fox"),
+      "title: the quick brown fox");
+    assert.equal(text("priya nair"), "[redacted]");
+    assert.deepEqual(shape({ b: "priya nair" }),
+      { b: "[redacted]" });
+    // reason: ok is a status, structured and text.
+    assert.deepEqual(shape({ reason: "ok" }), { reason: "ok" });
+    assert.equal(text("reason: ok"), "reason: ok");
+    assert.equal(text("reason:ok"), "reason:ok");
+    // Legit attribute fields in text keep typed values;
+    // identity values under them redact structured.
+    assert.equal(text("colour: red"), "colour: red");
+    assert.equal(text("size: large"), "size: large");
+    assert.equal(text("flavor: vanilla"), "flavor: vanilla");
+    assert.deepEqual(shape({ colour: "priya" }),
+      { colour: "[redacted]" });
+    assert.deepEqual(shape({ size: "priya" }),
+      { size: "[redacted]" });
+    assert.deepEqual(shape({ flavor: "priya" }),
+      { flavor: "[redacted]" });
+    // URL path: legit segments keep, identity segment
+    // redacts, structured and bare.
+    assert.deepEqual(
+      shape({ url: "https://example.com/docs/getting-started" }),
+      { url: "https://example.com/docs/getting-started" });
+    assert.equal(
+      text("https://example.com/docs/getting-started"),
+      "https://example.com/docs/getting-started");
+    assert.deepEqual(
+      shape({ url: "https://example.com/users/priya" }),
+      { url: "https://example.com/users/[redacted]" });
+    // Long single token is linear (token bound), in unknown
+    // context wholesale and in title context verbatim.
+    const long = "a".repeat(131072);
+    const started = Date.now();
+    assert.deepEqual(shape({ b: long }), { b: "[redacted]" });
+    assert.equal(shape({ title: long }).title, long);
+    assert.ok(Date.now() - started < 2000,
+      `long token took ${Date.now() - started}ms`);
+    // Real result shapes keep: discovery domains/actions,
+    // enum fields, search rows.
+    assert.deepEqual(
+      shape({ domains: [{ domain: "math",
+        actions: ["symbolicCompute"] }], total: 1 }),
+      { domains: [{ domain: "math",
+        actions: ["symbolicCompute"] }], total: 1 });
+    assert.deepEqual(
+      shape({ type: "recipe", status: "ready",
+        unit: "meters", operation: "simplify" }),
+      { type: "recipe", status: "ready",
+        unit: "meters", operation: "simplify" });
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the

@@ -1447,6 +1447,12 @@ const _REASON_CODES = new Set([
   "locked", "revoked", "duplicate", "empty", "invalid",
   "unsupported", "incomplete", "unconfigured", "unauthorized",
   "unauthenticated",
+  // Bare status words: ok/success/complete are a state,
+  // never a person (reason: ok keeps structured and text).
+  "ok", "okay", "success", "succeeded", "complete", "completed",
+  "passed", "pass", "fail", "failed", "error", "warning",
+  "info", "none", "ready", "done", "finished", "approved",
+  "granted", "allowed", "blocked", "skipped", "ignored",
 ]);
 function _reasonCodeOk(t) {
   // Closed vocabulary only. A legit-bare or code-vocabulary
@@ -1487,6 +1493,9 @@ function _observerLocationOk(v) {
     && typeof lon === "number" && Number.isFinite(lon) && lon >= -180 && lon <= 180;
 }
 function _valueCheckedOk(folded, v) {
+  if (typeof v === "string" && v.trim() === "[redacted]") {
+    return true;
+  }
   if (typeof v === "string" && v.trim().toLowerCase() === "null") {
     return true;
   }
@@ -3004,7 +3013,7 @@ const _isLegitDottedProse = (m, segments) => {
   }
   return _isLegitDottedHead(segments[0]);
 };
-function _redactTextIdentityCore(text) {
+function _redactTextIdentityCore(text, prose = false) {
   // Pathological whitespace runs partition exponentially in
   // separator regexes; cap runs before the core pass. Only
   // runs of 9+ change, and only in spacing.
@@ -3047,7 +3056,7 @@ function _redactTextIdentityCore(text) {
   // Essay/label heads and legit who/surname words keep
   // their prose (note: hello world today, chapter: the
   // quick brown fox, general office today).
-  {
+  if (!prose) {
     const exact = _re("r1", () =>
       String.raw`^(\s{0,8})(\[?)([A-Za-z]+(?:[-_][A-Za-z]+){0,3})(?:'s|s')?(\d*)(\]?)(\s{0,8}[:|=]\s{0,8}|\s{1,8}-\s{1,8}|\s{1,8}|[ \t\n\v\f\r]{0,8}(?:[${_SEP_RANGES}${_INV_RANGES}]|${_SURR_INV}){1,8}[ \t\n\v\f\r]{0,8})([a-z]+)\s{1,8}([a-z]+)(\s{1,8}(?:today|discussed|announced))?(\s{0,8})$`)
       .exec(out);
@@ -3061,7 +3070,8 @@ function _redactTextIdentityCore(text) {
         "page", "verse", "line", "quote", "story", "poem",
         "song", "book", "article", "post", "comment", "review"]);
       const legitWord = (w) => _LEGIT_BARE.has(w)
-        || _CHANNEL_LEGIT_EXTRA.has(w);
+        || _CHANNEL_LEGIT_EXTRA.has(w)
+        || _COMMON_WORDS.has(w) || _KNOWN_FIELD_WORDS.has(w);
       if (!essayHeads.has(head.toLowerCase())
           && !_isLegitNonRole(head.toLowerCase())
           && !_isLegitNonRole(who) && !_isLegitNonRole(surname)
@@ -4540,6 +4550,420 @@ function _redactTextIdentityCore(text) {
 // a possible name token and redacts. That unknown-word rule is
 // the structural part; the sets only name the legit side, so
 // a name never needs to be listed to redact.
+//
+// Cure22 design: context decides first, vocabulary second.
+// Known prose/title fields keep English prose whole (only
+// strong identity shapes redact inside them); unknown
+// structured fields redact a bare unknown value wholesale;
+// known enum/attribute fields keep only typed values. The
+// common-English vocabulary below is the legit side for the
+// remaining bare/field-sequence positions, so ordinary
+// English (machine learning, climate change, thank you,
+// new york) is not destroyed by an unknown-bigram rule,
+// while a name sequence of non-dictionary words still
+// redacts wherever the context is identity-bearing.
+// Tradeoff, documented: a name that is also a common
+// English word (rain, river, summer) reads as English in
+// prose position; identity-headed, unknown-field and
+// name-list positions still redact it where those rules
+// apply. An uncommon English word in an unknown field
+// redacts wholesale; in a title/text field it keeps.
+const _COMMON_WORDS = new Set((
+  // Function words and everyday verbs/adjectives.
+  "you your yours we they he she it this that these those me my our their "
+  + "them him us am been being have has had do does did will would can could "
+  + "should might must shall not no yes and or but if then else when where why "
+  + "how what which while than too very just also more most much many some any "
+  + "all each every other another same new first last long great little own "
+  + "right old big high different small large next early young important few "
+  + "bad able thank thanks please sorry congratulations happy birthday "
+  + "afternoon later soon now here there everywhere somewhere anywhere nothing "
+  + "something anything everything someone anyone everyone nobody somebody "
+  + "get gets got make makes made take takes took see sees saw know knows knew "
+  + "think thinks thought want wants wanted look looks looked use uses used "
+  + "find finds found give gives gave tell tells told work works worked call "
+  + "calls called try tries tried ask asks asked need needs needed feel feels "
+  + "felt become becomes became leave leaves left put puts mean means meant "
+  + "keep keeps kept let lets begin begins began help helps helped talk talks "
+  + "talked turn turns turned start starts started show shows showed hear "
+  + "hears heard play plays played run runs ran move moves moved live lives "
+  + "lived bring brings brought happen happens happened write writes wrote "
+  + "sit sits sat stand stands stood lose loses lost pay pays paid meet meets "
+  + "met continue continues continued set sets learn learns learned change "
+  + "changes changed lead leads led understand understands understood watch "
+  + "watches watched follow follows followed stop stops stopped create creates "
+  + "created speak speaks spoke read reads allow allows allowed add adds added "
+  + "spend spends spent grow grows grew open opens opened walk walks walked "
+  + "win wins won teach teaches taught offer offers offered remember remembers "
+  + "remembered consider considers considered appear appears appeared buy buys "
+  + "bought wait waits waited serve serves served die dies died send sends "
+  + "sent build builds built stay stays stayed fall falls fell cut cuts reach "
+  + "reaches reached kill kills killed remain remains remained suggest "
+  + "suggests suggested raise raises raised pass passes passed sell sells sold "
+  + "require requires required report reports reported decide decides decided "
+  + "pull pulls pulled return returns returned explain explains explained hope "
+  + "hopes hoped develop develops developed carry carries carried break breaks "
+  + "broke receive receives received agree agrees agreed support supports "
+  + "supported hit hits produce produces produced eat eats ate cover covers "
+  + "covered catch catches caught draw draws drew choose chooses chose cause "
+  + "causes caused point points pointed listen listens listened realize "
+  + "realizes realized place places placed close closes closed involve "
+  + "involves involved increase increases increased search searches searched "
+  + "visit visits visited travel travels traveled dance dances danced sing "
+  + "sings sang swim swims swam drive drives drove fly flies flew sleep sleeps "
+  + "slept wake wakes woke smile smiles smiled laugh laughs laughed cry cries "
+  + "cried shout shouts shouted whisper whispers whispered nod nods nodded "
+  + "wave waves waved arrive arrives arrived enter enters entered finish "
+  + "finishes finished agree thank welcome goodbye morning evening night "
+  + "today tomorrow yesterday week month year time day hour minute second "
+  + "way thing things man woman child people person life hand part place case "
+  + "point government company system program question night work play number "
+  + "part point home water room mother area money story fact month lot right "
+  + "study book eye job word business issue side kind head house service "
+  + "friend father power hour game line end member law car city community "
+  + "name team minute idea body information back parent face others level "
+  + "office door health person art war history party result change morning "
+  + "reason research girl boy moment air teacher force education love human "
+  + "family music market garden river mountain ocean forest island valley "
+  + "desert beach coast shore cliff cave glacier volcano canyon meadow "
+  + "prairie jungle tundra oasis lagoon waterfall creek pond lake bay cove "
+  + "peninsula harbor harbour rain snow wind storm thunder lightning sunshine "
+  + "rainbow fog frost hail breeze cloud sky sun moon star earth mars venus "
+  + "jupiter saturn mercury neptune pluto solar lunar stellar cosmic galaxy "
+  + "universe planet orbit gravity telescope astronomy physics chemistry "
+  + "biology geology ecology climate weather temperature pressure energy "
+  + "power force motion velocity acceleration mass volume density electric "
+  + "magnetic circuit voltage current resistance quantum atomic molecular "
+  + "cellular genetic evolution species organism ecosystem photosynthesis "
+  + "machine learning deep neural network networks artificial intelligence "
+  + "computing computer software hardware data science database algorithm "
+  + "algorithms programming code coding developer engineering technology "
+  + "digital electronic mechanical thermal optical acoustic hydraulic "
+  + "pneumatic structural chemical nuclear solar wind hydro geothermal "
+  + "global warming cooling heating freezing melting boiling evaporation "
+  + "condensation precipitation humidity forecast season seasons spring "
+  + "summer winter autumn fall harvest planting growing crop crops farm "
+  + "farming agriculture soil seed seeds plant plants tree trees flower "
+  + "flowers leaf leaves root roots branch branches grass garden gardens "
+  + "apple banana orange grape lemon lime mango peach pear plum cherry berry "
+  + "melon kiwi fig olive almond coconut pineapple raspberry blueberry "
+  + "strawberry vanilla chocolate coffee caramel hazelnut cinnamon ginger "
+  + "matcha pistachio honey sugar salt pepper spice spices flavor flavour "
+  + "flavors flavours taste tastes sweet sour spicy bitter savory umami "
+  + "food foods meal meals breakfast lunch dinner snack snacks drink drinks "
+  + "bread cheese butter milk cream yogurt pasta pizza burger salad soup "
+  + "sandwich cake cookie cookies pie pies rice noodle noodles sauce sauces "
+  + "colour color colours colors red blue green yellow purple pink black "
+  + "grey gray silver gold beige ivory coral turquoise magenta cyan lavender "
+  + "maroon navy olive teal indigo crimson scarlet emerald sapphire bronze "
+  + "copper mint lilac burgundy charcoal khaki tan blonde brunette light "
+  + "dark bright pale vivid pastel neon metallic glossy matte transparent "
+  + "size sizes small medium large tiny huge extra petite regular standard "
+  + "compact oversized miniature giant narrow wide thick thin tall short "
+  + "deep shallow heavy light strong weak hard soft rough smooth sharp blunt "
+  + "round square triangular rectangular circular oval hexagonal cylindrical "
+  + "spherical conical cubic flat curved straight bent twisted folded layered "
+  + "shape shapes material materials wood wooden metal metallic plastic glass "
+  + "ceramic leather fabric cotton wool silk linen denim canvas marble granite "
+  + "concrete brick stone steel iron aluminium aluminum copper brass titanium "
+  + "carbon fiber fibre rubber foam paper cardboard "
+  + "york london paris tokyo berlin madrid rome sydney toronto chicago boston "
+  + "seattle denver austin dallas houston atlanta miami vegas angeles francisco "
+  + "diego antonio orleans portland phoenix detroit memphis nashville "
+  + "charlotte columbus indianapolis jacksonville baltimore milwaukee "
+  + "albuquerque tucson mesa sacramento kansas omaha tulsa arlington wichita "
+  + "bakersfield riverside stockton lexington henderson greensboro plano "
+  + "newark lincoln orlando irvine cincinnati pittsburgh anchorage lexington "
+  + "north south east west central upper lower inner outer front back left "
+  + "getting started going coming looking making taking seeing knowing "
+  + "thinking wanting using finding giving telling working calling trying "
+  + "asking needing feeling becoming leaving putting meaning keeping letting "
+  + "beginning helping talking turning showing hearing playing running moving "
+  + "living bringing happening writing sitting standing losing paying meeting "
+  + "continuing learning changing leading understanding watching following "
+  + "stopping creating speaking reading allowing adding spending growing "
+  + "opening walking winning teaching offering remembering considering "
+  + "appearing buying waiting serving dying sending building staying falling "
+  + "cutting reaching killing remaining suggesting raising passing selling "
+  + "requiring reporting deciding pulling returning explaining hoping "
+  + "developing carrying breaking receiving agreeing supporting hitting "
+  + "producing eating covering catching drawing choosing causing pointing "
+  + "listening realizing placing closing involving increasing searching "
+  + "visiting traveling travelling dancing singing swimming driving flying "
+  + "sleeping waking smiling laughing crying shouting whispering nodding "
+  + "waving arriving entering finishing "
+  + "quick brown fox jumps lazy dog ready steady chapter verse paris hotels "
+  + "hotel hotels flight flights train trains bus buses taxi taxis ticket "
+  + "tickets booking bookings reservation reservations journey journeys trip "
+  + "trips tour tours guide guides map maps route routes road roads street "
+  + "streets avenue avenues bridge bridges tunnel tunnels station stations "
+  + "airport airports harbor harbors port ports beach beaches island islands "
+  + "school schools college colleges university universities hospital "
+  + "hospitals clinic clinics library libraries museum museums theater "
+  + "theatre theaters theatres cinema cinemas concert concerts festival "
+  + "festivals market markets shop shops store stores restaurant restaurants "
+  + "cafe cafes bakery bakeries pharmacy pharmacies office offices building "
+  + "buildings house houses apartment apartments room rooms kitchen kitchens "
+  + "bathroom bathrooms bedroom bedrooms living dining garden gardens park "
+  + "parks playground playgrounds gym gyms pool pools court courts field fields "
+  + "stadium stadiums arena arenas "
+  + "good great excellent amazing wonderful fantastic brilliant superb lovely "
+  + "beautiful pretty handsome ugly plain simple complex easy difficult hard "
+  + "tough rough smooth soft firm solid liquid gas vapor steam ice fire flame "
+  + "smoke ash dust dirt mud sand gravel rock rocks pebble pebbles boulder "
+  + "boulders "
+  + "open closed free busy available unavailable ready steady complete "
+  + "completed finished done pending active inactive enabled disabled visible "
+  + "hidden public private personal shared global local remote online offline "
+  + "digital analog manual automatic electric electronic mechanical hydraulic "
+  + "pneumatic thermal optical acoustic magnetic "
+  + "one two three four five six seven eight nine ten eleven twelve thirteen "
+  + "fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty "
+  + "fifty sixty seventy eighty ninety hundred thousand million billion "
+  + "first second third fourth fifth sixth seventh eighth ninth tenth "
+  + "single double triple quadruple multiple several various numerous countless "
+  + "few many much more most less least enough plenty "
+  + "always never often sometimes rarely usually frequently occasionally "
+  + "already still yet just even also too very quite rather pretty fairly "
+  + "really truly actually basically literally seriously honestly frankly "
+  + "clearly obviously certainly definitely probably possibly perhaps maybe "
+  + "surely undoubtedly "
+  + "about above across after against along among around behind below beneath "
+  + "beside between beyond during inside into like near onto outside over "
+  + "through toward towards under upon within without according because "
+  + "before since until unless whether although though whereas "
+  + "hello hi hey bye goodbye welcome thanks thank please sorry excuse pardon "
+  + "congratulations cheers bravo encore "
+  + "monday tuesday wednesday thursday friday saturday sunday january "
+  + "february march april may june july august september october november "
+  + "december "
+  + "north south east west northeast northwest southeast southwest "
+  + "getting started guide guides tutorial tutorials lesson lessons course "
+  + "courses class classes workshop workshops seminar seminars conference "
+  + "conferences meeting meetings session sessions event events party parties "
+  + "celebration celebrations wedding weddings birthday birthdays holiday "
+  + "holidays vacation vacations "
+  + "black hole holes white dwarf dwarfs red giant giants neutron star stars "
+  + "dark matter energy antimatter particle particles photon photons electron "
+  + "electrons proton protons neutron neutrons atom atoms molecule molecules "
+  + "compound compounds element elements periodic table tables "
+  + "open source software hardware firmware middleware platform platforms "
+  + "framework frameworks library libraries module modules package packages "
+  + "component components service services server servers client clients "
+  + "database databases cache caches queue queues stream streams pipeline "
+  + "pipelines workflow workflows process processes thread threads "
+  + "user interface interfaces experience experiences design designs layout "
+  + "layouts screen screens page pages view views panel panels dialog dialogs "
+  + "menu menus button buttons form forms input inputs output outputs field "
+  + "fields label labels heading headings title titles subtitle subtitles "
+  + "caption captions summary summaries description descriptions note notes "
+  + "comment comments review reviews rating ratings score scores rank ranks "
+  + "level levels stage stages step steps phase phases group groups team teams "
+  + "category categories topic topics subject subjects tag tags keyword "
+  + "keywords "
+  + "price prices cost costs fee fees charge charges rate rates ratio ratios "
+  + "percent percentage percentages amount amounts quantity quantities total "
+  + "totals sum sums average averages median medians minimum maximum "
+  + "currency currencies dollar dollars euro euros pound pounds yen yuan rupee "
+  + "rupees "
+  + "weight weights height heights width widths length lengths depth depths "
+  + "distance distances speed speeds velocity velocities acceleration "
+  + "accelerations angle angles degree degrees radian radians "
+  + "volume volumes area areas perimeter perimeters circumference diameter "
+  + "diameters radius radii "
+  + "temperature temperatures pressure pressures humidity humidities altitude "
+  + "altitudes latitude latitudes longitude longitudes coordinate coordinates "
+  + "location locations position positions direction directions bearing "
+  + "bearings "
+  + "date dates time times timestamp timestamps duration durations interval "
+  + "intervals period periods frequency frequencies wavelength wavelengths "
+  + "amplitude amplitudes phase phases "
+  + "status state states mode modes method methods format formats language "
+  + "languages version versions code codes error errors warning warnings "
+  + "message messages reason reasons result results outcome outcomes "
+  + "type types kind kinds sort sorts class classes category categories "
+  + "unit units value values number numbers count counts total totals "
+  + "name names title titles label labels heading headings caption captions "
+  + "topic topics theme themes genre genres style styles pattern patterns "
+  + "texture textures finish finishes "
+  + "docs documentation reference references example examples sample samples "
+  + "demo demos preview previews overview overviews introduction introductions "
+  + "conclusion conclusions appendix appendices index indexes glossary "
+  + "glossaries bibliography bibliographies footnote footnotes citation "
+  + "citations "
+  + "getting started advanced beginner beginners intermediate expert experts "
+  + "basic basics fundamental fundamentals essential essentials complete "
+  + "comprehensive ultimate definitive practical theoretical applied "
+  + "modern classic contemporary traditional vintage antique retro futuristic "
+  + "minimal maximal simple complex elegant rustic industrial urban rural "
+  + "coastal mountain desert forest tropical arctic alpine "
+  + "happy sad angry afraid scared excited nervous calm relaxed tired hungry "
+  + "thirsty sick healthy strong weak brave shy proud jealous lonely grateful "
+  + "hopeful hopeless confident uncertain sure unsure certain "
+  + "love loves loved loving hate hates hated hated like likes liked liking "
+  + "enjoy enjoys enjoyed enjoying prefer prefers preferred preferring "
+  + "want wants wanted wanting need needs needed needing wish wishes wished "
+  + "wishing hope hopes hoped hoping "
+  + "world worlds country countries city cities town towns village villages "
+  + "region regions district districts province provinces county counties "
+  + "continent continents hemisphere hemispheres "
+  + "kingdom kingdoms empire empires republic republics democracy democracies "
+  + "monarchy monarchies "
+  + "history histories geography geographies mathematics mathematics arithmetic "
+  + "algebra geometry calculus trigonometry statistics probability logic logics "
+  + "philosophy philosophies psychology psychologies sociology sociologies "
+  + "economics economies politics political science sciences literature "
+  + "literatures poetry poetries drama dramas comedy comedies tragedy "
+  + "tragedies novel novels story stories tale tales myth myths legend legends "
+  + "folklore folklores "
+  + "music musics song songs album albums track tracks playlist playlists "
+  + "artist artists band bands singer singers musician musicians composer "
+  + "composers conductor conductors orchestra orchestras choir choirs "
+  + "movie movies film films show shows series episode episodes season seasons "
+  + "actor actors actress actresses director directors producer producers "
+  + "writer writers author authors editor editors publisher publishers "
+  + "book books chapter chapters page pages paragraph paragraphs sentence "
+  + "sentences word words letter letters character characters "
+  + "game games quest quests level levels stage stages round rounds match "
+  + "matches tournament tournaments championship championships league leagues "
+  + "player players team teams coach coaches referee referees umpire umpires "
+  + "sport sports football basketball baseball soccer tennis golf hockey "
+  + "rugby cricket volleyball swimming running cycling boxing wrestling "
+  + "gymnastics athletics marathon marathons sprint sprints "
+  + "food foods drink drinks meal meals snack snacks dessert desserts "
+  + "breakfast breakfasts lunch lunches dinner dinners brunch brunches "
+  + "recipe recipes ingredient ingredients dish dishes cuisine cuisines "
+  + "restaurant restaurants cafe cafes bakery bakeries market markets grocery "
+  + "groceries "
+  + "health healthy medical dental mental physical emotional spiritual social "
+  + "financial legal political economic cultural historical natural artificial "
+  + "synthetic organic inorganic "
+  + "safety security privacy quality quantity variety diversity unity harmony "
+  + "balance rhythm melody harmony tempo pitch tone tones volume volumes "
+  + "brightness contrast saturation hue hues shade shades tint tints "
+  + "getting started welcome hello goodbye thank thanks please sorry "
+  + "congratulations cheers bravo encore "
+  + "quick brown fox jumps lazy dog ready steady chapter verse "
+  + "machine learning climate change thank you new york los angeles san "
+  + "francisco san diego san antonio new orleans las vegas "
+  + "artificial intelligence deep learning neural network data science "
+  + "quantum computing global warming solar system black hole open source "
+  + "user interface happy birthday good morning good afternoon good evening "
+  + "good night see you later how are you i love you thank you very much "
+  + "climate change machine learning deep learning "
+  + "advance advances advanced effect effects explore explores explored "
+  + "exploration explorations discovery discoveries invention inventions "
+  + "innovation innovations breakthrough breakthroughs progress future past "
+  + "present century centuries decade decades era eras generation "
+  + "generations society societies civilization civilizations humanity "
+  + "blog blogs news stories guides tutorials docs documentation reference "
+  + "examples basics fundamentals principles concepts theories methods "
+  + "techniques approaches strategies solutions challenges problems issues "
+  + "opportunities benefits advantages disadvantages risks impacts outcomes "
+  + "results findings conclusions recommendations "
+).split(/\s+/).filter(Boolean));
+// Known legit field vocabulary: a structured key or a text
+// field key made of these words (or a compound carrying one)
+// is a field, never a name. Identity keys keep their key too
+// (owner: [redacted]); only their value redacts.
+const _KNOWN_FIELD_WORDS = new Set((
+  "id key title text summary description desc note notes caption headline "
+  + "subtitle abstract excerpt snippet content body message answer question "
+  + "explanation definition label heading announcement story article post "
+  + "comment review quote poem topic category subject tag tags keyword "
+  + "keywords type kind status state mode method format language version code "
+  + "error warning reason valid count total score rank level stage step phase "
+  + "group team class course book movie song artist album track playlist "
+  + "server network site page app product item listing order ticket event "
+  + "room game quest shop store brand model channel world lens domain action "
+  + "tool scope visibility date time timestamp created updated started ended "
+  + "duration colour color size flavor flavour shape material weight height "
+  + "width length depth price currency quantity amount unit units value values "
+  + "result results expression operation variable body observer location city "
+  + "country region url link href path route query search filter sort limit "
+  + "offset source destination origin target host name username handle email "
+  + "phone address owner author creator sender member user actor account "
+  + "profile contact customer employee patient student manager partner admin "
+  + "operator tab foo bar baz qux field fields data info detail details "
+  + "metadata properties attributes settings config options preferences "
+  + "input inputs output outputs parameter parameters argument arguments "
+  + "request response payload header headers footer sidebar toolbar menu "
+  + "dialog panel view views screen screens layout layouts theme themes "
+  + "style styles pattern patterns texture textures finish finishes genre "
+  + "genres rating ratings review reviews comment comments note notes "
+  + "latitude longitude altitude coordinate coordinates position positions "
+  + "direction directions bearing bearings distance distances speed speeds "
+  + "velocity velocities angle angles degree degrees temperature pressures "
+  + "humidity humidities volume volumes area areas perimeter circumference "
+  + "diameter radius "
+  + "started getting guide tutorial lesson workshop seminar conference "
+  + "meeting session event party celebration wedding birthday holiday "
+  + "vacation "
+  + "docs documentation reference example sample demo preview overview "
+  + "introduction conclusion appendix index glossary bibliography footnote "
+  + "citation "
+  + "at by from to for with of in on "
+  + "new old first last next previous current "
+  + "list lists item items entry entries record records row rows column "
+  + "columns cell cells "
+  + "min max avg sum mean median mode range variance deviation "
+  + "x y z a b c d e f g h i j k l m n o p q r s t u v w "
+  + "observerlocation solver recipe receipt verify expert "
+  + "signature digest mismatch malformed unsigned unknown auth required "
+  + "missing unsupported schema signing invalid expired denied rejected "
+  + "cancelled canceled pending busy stale locked revoked duplicate empty "
+  + "incomplete unconfigured unauthorized unauthenticated timeout "
+  + "unavailable disabled forbidden brain search query private insert "
+  + "stats prune delete detail export range views too long short found "
+  + "recent save timeseries space thread large upload claim guard "
+  + "concurrency cap already connected stdio command http blocked kind "
+  + "connect invoke input actions agent tax macro excluded registered "
+  + "approval handler threw database tenant isolation stored brief "
+  + "impersonation hermes scopes scope retry declaration reference "
+  + "envelope attestation canon alg key keys embedded payload fixture "
+).split(/\s+/).filter(Boolean));
+// Typed attribute vocabularies: colour/size/flavor fields
+// keep only values of their real shape.
+const _COLOUR_WORDS = new Set((
+  "red blue green yellow orange purple pink brown black white grey gray "
+  + "silver gold beige ivory coral turquoise magenta cyan lavender maroon "
+  + "navy olive teal violet indigo crimson scarlet amber emerald ruby "
+  + "sapphire pearl bronze copper cream mint peach rose lilac plum burgundy "
+  + "charcoal khaki tan blonde light dark bright pale vivid pastel neon "
+  + "metallic glossy matte transparent clear natural"
+).split(/\s+/));
+const _SIZE_WORDS = new Set((
+  "small medium large tiny huge extra petite regular standard compact "
+  + "oversized miniature giant narrow wide thick thin tall short deep "
+  + "shallow xs s m l xl xxl xxxl"
+).split(/\s+/));
+const _FLAVOR_WORDS = new Set((
+  "vanilla chocolate strawberry lemon lime mint coffee caramel hazelnut "
+  + "almond coconut mango pineapple raspberry blueberry cherry peach apple "
+  + "banana orange grape melon honey cinnamon ginger matcha pistachio salted "
+  + "sweet sour spicy bitter savory umami original classic natural organic "
+  + "berry berries citrus tropical cream cookie cookies cake fudge brownie "
+  + "cheesecake tiramisu taro ube pandan lychee passionfruit"
+).split(/\s+/));
+// Prose/title fields: value is English content, kept whole
+// except strong identity shapes.
+const _PROSE_FIELDS = new Set([
+  "title", "text", "summary", "description", "desc", "note", "notes",
+  "caption", "headline", "subtitle", "abstract", "excerpt", "snippet",
+  "content", "body", "message", "answer", "question", "explanation",
+  "definition", "label", "heading", "announcement", "story", "article",
+  "post", "comment", "review", "quote", "poem",
+]);
+// Enum/code fields: value is a code, kept when code-shaped
+// and free of identity stems/name-list segments.
+const _ENUM_FIELDS = new Set([
+  "type", "kind", "status", "state", "mode", "method", "format",
+  "language", "scope", "visibility", "category", "topic", "unit",
+  "units", "currency", "level", "stage", "phase", "action", "domain",
+  "lens", "tool", "error", "code", "genre", "theme", "style", "pattern",
+  "operation", "action", "actions",
+  "texture", "finish", "shape", "material", "sort", "filter", "route",
+]);
 const _FIELD_PROSE = new Set(["period","ready","hotels","today",
   "items","results","records","matching","ended","released",
   "went","home","be","is","was","are","were","found","in","of",
@@ -4555,7 +4979,7 @@ const _FIELD_PROSE = new Set(["period","ready","hotels","today",
   // legit phrases (quick brown fox, ready steady go, chapter
   // verse) and placeholder keys (foo/bar/baz) intact while an
   // unknown pair beside them still redacts.
-  "quick","fox","steady","chapter","verse","jumps","over",
+  "quick","fox","steady","chapter","verse","jumps","over","matter","matters",
   "lazy","dog","foo","baz","qux","month","year","redacted",
   "go"]);
 const _FIELD_MONTHS = new Set(["january","february","march",
@@ -4588,7 +5012,44 @@ const _unicodeLegit = new Set(["café", "résumé", "naïve",
   "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
 const legitWord = (w) => w === w.toLowerCase()
   && (_LEGIT_BARE.has(w.replace(/[^\p{L}\p{N}]/gu, ""))
+    || _COMMON_WORDS.has(w.replace(/[^\p{L}\p{N}]/gu, ""))
+    || _KNOWN_FIELD_WORDS.has(w.replace(/[^\p{L}\p{N}]/gu, ""))
+    || _COLOUR_WORDS.has(w) || _SIZE_WORDS.has(w)
+    || _FLAVOR_WORDS.has(w)
     || _unicodeLegit.has(w));
+// Segment a field key into its words: camelCase, snake,
+// kebab, dotted and digit boundaries all split, so
+// priyaNair / priya-nair / priya_nair / priya.nair /
+// priya1 segment exactly like priya nair.
+const _keySegments = (w) => String(w)
+  .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+  .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+  .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  .flatMap((seg) => seg.match(/[a-z]+|[0-9]+/g) ?? []);
+const _segmentKnown = (seg) => {
+  if (seg.length === 1 || /^\d+$/.test(seg)) return true;
+  const forms = [seg,
+    seg.endsWith("ies") ? seg.slice(0, -3) + "y" : seg,
+    seg.endsWith("es") ? seg.slice(0, -2) : seg,
+    seg.endsWith("s") ? seg.slice(0, -1) : seg];
+  return forms.some((f) => _KNOWN_FIELD_WORDS.has(f)
+    || _COMMON_WORDS.has(f) || _LEGIT_BARE.has(f)
+    || _FIELD_PROSE.has(f) || _FIELD_MONTHS.has(f)
+    || _COLOUR_WORDS.has(f) || _SIZE_WORDS.has(f)
+    || _FLAVOR_WORDS.has(f));
+};
+// A key is a known field when every segment is known, or a
+// compound carries a known field word (my_title, titleText,
+// next-page, createdAt). A key of unknown segments is a
+// name in key position and redacts, whatever separator or
+// digit/camel decoration it wears.
+const _knownFieldKey = (w) => {
+  const segs = _keySegments(w);
+  if (!segs.length) return false;
+  if (segs.every(_segmentKnown)) return true;
+  return segs.some((seg) => _KNOWN_FIELD_WORDS.has(seg)
+    && seg.length >= 2);
+};
 const _fieldKeepWord = (w) => {
   const lower = w.toLowerCase();
   if (/^\d/.test(w) || w.length === 1) return true;
@@ -4641,13 +5102,18 @@ const _KEY_KEEP = new Set(["valid","reason","count",
   "email","id","actorid","userid","ownerid","creatorid",
   "authorid","victim","phone","ssn","tab","title","status"]);
 const _keyRedacts = (w) => {
-  if (w.length <= 2 || /\d/.test(w) || /[-._]/.test(w)) {
-    return false;
-  }
-  if (/[a-z][A-Z]/.test(w)) return false; // camelCase field
-  const lower = w.toLowerCase();
+  if (w.length <= 2) return false;
+  const lower = w.toLowerCase().replace(/[^a-z]/g, "");
   if (_KEY_KEEP.has(lower) || _fieldKeepWord(w)) return false;
-  return /^[A-Za-z]+$/.test(w);
+  // Structured identifier shapes keep: short stem + digits
+  // (k123456), and any known-field compound (my_title,
+  // titleText, next-page, createdAt). A name wearing a
+  // separator, camel hump or digit (priya-nair, priya_nair,
+  // priya.nair, priyaNair, priya1) segments into unknown
+  // words and redacts exactly like the bare name.
+  if (/^[a-z]{1,2}\d+$/i.test(w)) return false;
+  if (_knownFieldKey(w)) return false;
+  return /^[A-Za-z][A-Za-z0-9._-]*$/.test(w);
 };
 // Bare-prose name sequences: two or more consecutive unknown
 // alpha words separated only by spaces/commas are a name
@@ -4685,10 +5151,13 @@ function _redactProseNames(segment) {
       drop[i] = drop[i + 1] = true;
     }
   }
-  if (words.length <= 4 && !drop.some(Boolean)) {
+  if (words.length <= 3 && !drop.some(Boolean)) {
     const unknown = words.map((w, i) => i)
       .filter((i) => _proseNameWord(words[i]));
     if (unknown.length === 1 && unknown[0] > 0
+        && (words.length <= 2
+          || ["hello", "thank", "thanks", "welcome", "hey", "hi"]
+            .includes(words[0].toLowerCase()))
         && words[unknown[0]] === words[unknown[0]].toLowerCase()
         && words.every((w, i) => i === unknown[0]
           || _fieldKeepWord(w))) {
@@ -4716,50 +5185,122 @@ function _redactProseNames(segment) {
 // (priya%2Fnair, owner%3Apriya, %2Fnair). A bare long digit
 // string in prose (a timestamp) keeps; formatted groupings
 // and identity-keyed values do not.
+const _ENCODED_SEP = {
+  "2f": "/", "20": " ", "2c": ",", "3a": ":", "5c": "\\",
+  "7c": "|", "3d": "=", "26": "&", "3b": ";", "23": "#",
+  "3f": "?",
+};
+const _PUNCT_KNOWN = new Set((
+  "pdf txt md json js ts tsx jsx html css png jpg jpeg gif svg webp mp3 mp4 "
+  + "wav zip tar gz csv xml yaml yml toml doc docx xls xlsx ppt pptx exe dll "
+  + "so dylib sh py rb go rs java cpp hpp com org net io dev app co uk us ca "
+  + "au de fr jp cn in br mx es it nl se no fi dk pl ru kr tw hk sg nz za ar "
+  + "cl pe ve example localhost internal local home corp lan intranet onion "
+  + "well follow up down out off back away together apart aside forth onward "
+  + "forward backward upward downward inward outward homeward https http ftp "
+  + "www docs api v1 v2 v3"
+).split(/\s+/));
 function _redactNumericEncoded(text) {
-  let out = text.replace(
-    /[A-Za-z]+(?:%(?:25)*(?:2f|20|2c|3a|40|5c|7c)[A-Za-z]+)+/gi,
-    (token) => {
-      const parts = token.split(
-        /(%(?:25)*(?:2f|20|2c|3a|40|5c|7c))/i);
-      const segs = parts.filter((_, i) => i % 2 === 0);
-      const unknown = segs.filter((seg) =>
-        _proseNameWord(seg) || _FIELD_NAMES.has(seg.toLowerCase()));
-      const roleHead = _KEY_KEEP.has(segs[0].toLowerCase());
-      if (!unknown.length) {
-        // All-legit encoded token: decode the separator so
-        // the core pass reads hello/world, not hello%2Fworld
-        // as a headed identity. Encoded @ stays encoded: an
-        // encoded address is still an address.
+  let out = text;
+  // Linear bound: a whitespace chunk longer than any legit
+  // token that carries an encoded/identity separator is
+  // redacted whole, never scanned segment by segment.
+  if (out.length > 8192) {
+    out = out.split(/(\s+)/).map((chunk) =>
+      chunk.length > 4096 && /[%@;]/.test(chunk)
+        ? "[redacted]" : chunk).join("");
+  }
+  // Percent-encoded separators, every spelling: / space , :
+  // \ | = & ; # ? and @. Field separators (= & : ;) decode
+  // so the field scan decides by key context (count%3A3 and
+  // hello%3Dworld keep, owner%3Dpriya and a%3Dpriya redact
+  // their value); name separators redact unknown segments
+  // here (priya%2Fnair whole, hello%2Fpriya segment only).
+  // Gated on % and segment-bounded: a long alpha token with
+  // no % never enters this regex (the quadratic hang).
+  if (out.includes("%")) {
+    out = out.replace(
+      /[A-Za-z0-9]{1,64}(?:%(?:25)*(?:2f|20|2c|3a|40|5c|7c|3d|26|3b|23|3f)[A-Za-z0-9]{1,64})+/gi,
+      (token) => {
         if (/%(?:25)*40/i.test(token)) return "[redacted]";
-        return token.replace(/%(?:25)*(2f|20|2c|3a|5c|7c)/gi,
-          (_, code) => ({ "2f": "/", "20": " ", "2c": ",",
-            "3a": ":", "5c": "\\", "7c": "|" })[
-            code.toLowerCase()]);
-      }
-      if (roleHead || unknown.length >= 2) return "[redacted]";
-      return parts.map((part, i) => i % 2 === 0
-        && (_proseNameWord(part)
-          || _FIELD_NAMES.has(part.toLowerCase()))
-        ? "[redacted]" : part).join("");
-    });
-  out = out.replace(/%(?:25)*(2f|5c)([A-Za-z]+)/gi,
-    (m, code, seg) => _proseNameWord(seg)
-      || _FIELD_NAMES.has(seg.toLowerCase())
-      ? m.slice(0, m.length - seg.length) + "[redacted]"
-      : (code.toLowerCase() === "2f" ? "/" : "\\") + seg);
-  out = out.replace(
-    /\b(?:phone|ssn|social|mobile|cell|telephone|owner|user|actor|account|contact|customer|employee|patient|member)\s*[:=]\s*\+?\d[\d\s().-]{5,}\d/gi,
-    (m) => m.replace(/[:=]\s*\+?\d[\d\s().-]*$/,
-      (tail) => tail.replace(/\+?\d[\d\s().-]*$/, "[redacted]")));
-  out = out.replace(
-    /(?<![\d-])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?![\d-])/g,
-    "[redacted]");
-  out = out.replace(
-    /(?<![\d-])\d{3}[-. ]\d{2}[-. ]\d{4}(?![\d-])/g, "[redacted]");
-  out = out.replace(
-    /(?<![\w+])\+\d(?:[\s.-]?\d){9,14}(?!\d)/g, "[redacted]");
-  if (/^\s*\+?\d{9,15}\s*$/.test(out)) return "[redacted]";
+        const parts = token.split(
+          /(%(?:25)*(?:2f|20|2c|3a|40|5c|7c|3d|26|3b|23|3f))/i);
+        const segs = parts.filter((_, i) => i % 2 === 0);
+        const codes = parts.filter((_, i) => i % 2 === 1)
+          .map((p) => p.slice(-2).toLowerCase());
+        const decode = () => token.replace(
+          /%(?:25)*(2f|20|2c|3a|5c|7c|3d|26|3b|23|3f)/gi,
+          (_, code) => _ENCODED_SEP[code.toLowerCase()]);
+        if (codes.some((c) => ["3d", "26", "3a", "3b"].includes(c))) {
+          return decode();
+        }
+        const unknown = segs.filter((seg) =>
+          _proseNameWord(seg) || _FIELD_NAMES.has(seg.toLowerCase()));
+        const roleHead = _KEY_KEEP.has(segs[0].toLowerCase());
+        if (!unknown.length) return decode();
+        if (roleHead || unknown.length >= 2) return "[redacted]";
+        return parts.map((part, i) => i % 2 === 0
+          && (_proseNameWord(part)
+            || _FIELD_NAMES.has(part.toLowerCase()))
+          ? "[redacted]" : part).join("");
+      });
+    out = out.replace(/%(?:25)*(2f|5c)([A-Za-z]{1,64})/gi,
+      (m, code, seg) => _proseNameWord(seg)
+        || _FIELD_NAMES.has(seg.toLowerCase())
+        ? m.slice(0, m.length - seg.length) + "[redacted]"
+        : (code.toLowerCase() === "2f" ? "/" : "\\") + seg);
+  }
+  // Bare punctuated name token: priya;nair, priya-nair,
+  // priya_nair, priya@nair, priya.nair redact whole (first
+  // token included); a legit compound keeps (getting-started,
+  // machine-learning, general-chat, example.com/docs), and a
+  // single unknown segment redacts alone (hello-priya,
+  // example.com/victim). Email shape (@ with a dotted
+  // domain) is left to the email rules, which redact whole.
+  if (/[;@_./\\|-]/.test(out)) {
+    out = out.replace(
+      /(?<![A-Za-z0-9_@./\\-])[A-Za-z]{2,64}(?:[;@_./\\|-][A-Za-z]{2,64})+(?![A-Za-z0-9])/g,
+      (token, offset, whole) => {
+        // A field value decides by its key context
+        // (reason: john_smith, owner: john_smith smith
+        // redact as a pair, never as a punctuated token
+        // first, which would double the marker).
+        if (/[A-Za-z][A-Za-z0-9._-]*\s*[:=]\s*$/
+            .test(whole.slice(Math.max(0, offset - 64), offset))) {
+          return token;
+        }
+        if (token.includes("@")
+            && /\.[A-Za-z]{2,}$/.test(token)) return token;
+        const parts = token.split(/([;@_./\\|-])/);
+        const segs = parts.filter((_, i) => i % 2 === 0);
+        const unknown = segs.filter((seg) => {
+          const lower = seg.toLowerCase();
+          return !_PUNCT_KNOWN.has(lower)
+            && (_proseNameWord(seg) || _FIELD_NAMES.has(lower));
+        });
+        if (!unknown.length) return token;
+        if (unknown.length >= 2) return "[redacted]";
+        return parts.map((part, i) => i % 2 === 0
+          && unknown.includes(part) ? "[redacted]" : part).join("");
+      });
+  }
+  if (/\d/.test(out)) {
+    out = out.replace(
+      /\b(?:phone|ssn|social|mobile|cell|telephone|owner|user|actor|account|contact|customer|employee|patient|member)\s*[:=]\s*\+?\d[\d\s().-]{5,}\d/gi,
+      (m) => m.replace(/[:=]\s*\+?\d[\d\s().-]*$/,
+        (tail) => tail.replace(/\+?\d[\d\s().-]*$/, "[redacted]")));
+    // Phone groupings with every country-prefix spelling:
+    // 555-123-4567, 1-555-123-4567, +1-555-123-4567,
+    // 001-555-123-4567, 00 44 style via the intl rule below.
+    out = out.replace(
+      /(?<![\d-])(?:(?:\+1|001|00\d{1,3}|1)[\s.-])?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\d-])/g,
+      "[redacted]");
+    out = out.replace(
+      /(?<![\d-])\d{3}[-. ]\d{2}[-. ]\d{4}(?![\d-])/g, "[redacted]");
+    out = out.replace(
+      /(?<![\w+])\+\d(?:[\s.-]?\d){9,14}(?!\d)/g, "[redacted]");
+    if (/^\s*\+?\d{9,15}\s*$/.test(out)) return "[redacted]";
+  }
   return out;
 }
 const _HEADED_RE = new RegExp(String.raw`(["']?)\b((?:(?:created|updated|posted|owned|written|uploaded|submitted|edited|authored|reported|approved|reviewed|maintained|moderated)\s+by|${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS].join("|")}|username|handle|assignee|reporter|editor|uploader|submitter|poster|createdby|ownerid|userid|homeowner|moderator|supervisor|sysadmin|maintainer|reviewer|approver|commenter)s?'?)\1(\s*(?:[:=]=?|--|-|;|>)\s*|\s+(?:is|was)\s+|\s+)([\p{L}][\p{L}\p{N}\p{M}_.-]*)((?:[^\p{L}\p{N}.]+[\p{L}][\p{L}\p{N}\p{M}'’.-]*(?!\s*[:=])){0,8})`, "giu");
@@ -4801,8 +5342,35 @@ const _TAIL_NAME_ONLY = ["smith","johnson","williams","jones",
   "rivera","campbell","mitchell","carter","roberts","davis",
   "miller"];
 
-function _redactTextIdentityInner(rawText) {
-  const text = _redactNumericEncoded(rawText);
+// Decorated field keys: {b}:priya, {{b}}:priya, [[b]]:priya,
+// {b} priya, {title}: machine learning. The decoration is a
+// wrapper, never a shield: the key decides exactly like the
+// bare field form (unknown/identity key or unknown value
+// redacts, known key with a legit value keeps), and an
+// unknown key redacts itself ({priya}:hello).
+function _redactDecoratedFields(text) {
+  if (!/[{[(`'"]/.test(text)) return text;
+  return text.replace(
+    /(^|[\s,;])(([{[(`'"]{1,3})([A-Za-z][A-Za-z0-9._-]{0,63})([}\])`'"]{1,3})(\s*(?:[:=]\s*|\s+)))([A-Za-z][A-Za-z0-9._-]*(?:[ \t]+[A-Za-z][A-Za-z0-9._-]*)?)/g,
+    (m, lead, _whole, open, key, close, sep, value) => {
+      const folded = _foldKey(key);
+      const words = value.split(/[ \t]+/);
+      const valueOut = words.map((w, i) => {
+        if (_VALUE_CHECKED_KEYS.has(folded) && i === 0) {
+          return _valueCheckedOk(folded, w) ? w : "[redacted]";
+        }
+        const lower = w.toLowerCase().replace(/[0-9_]+$/, "");
+        return _FIELD_NAMES.has(lower) || !_fieldKeepWord(w)
+          ? "[redacted]" : w;
+      }).join(" ");
+      const keyOut = _keyRedacts(key) ? "[redacted]" : key;
+      return `${lead}${open}${keyOut}${close}${sep}${valueOut}`;
+    });
+}
+
+function _redactTextIdentityInner(rawText, prose = false) {
+  const text = _redactDecoratedFields(
+    _redactNumericEncoded(rawText));
   // Pair regex covers the pair only. The tail after a pair is
   // parsed by a deterministic scanner below, never by regex:
   // a tail group in the pattern backtracks catastrophically
@@ -4947,8 +5515,10 @@ function _redactTextIdentityInner(rawText) {
       while (j < text.length && /[\s"'`)\]}]/.test(text[j])) { j++; }
       if ((text[j] === ":" && text[j + 1] !== "/")
         || text[j] === "=") { break; }
-      units.push({ sep: text.slice(sepStart, i), word, end: after });
-      i = after;
+      const end = word.toLowerCase() === "redacted"
+        && text[after] === "]" ? after + 1 : after;
+      units.push({ sep: text.slice(sepStart, i), word, end });
+      i = end;
     }
     return units;
   };
@@ -4993,7 +5563,7 @@ function _redactTextIdentityInner(rawText) {
           .map((w) => ` ${w}`).join("");
         return `${head}${sep}[redacted]${kept}`;
       });
-    const redacted = _redactTextIdentityCore(headed);
+    const redacted = _redactTextIdentityCore(headed, prose);
     const lead = segment.match(/^\s+/)?.[0] ?? "";
     const trail = segment.match(/\s+$/)?.[0] ?? "";
     const out = (lead && redacted && !/^\s/.test(redacted) ? lead : "")
@@ -5050,7 +5620,7 @@ function _redactTextIdentityInner(rawText) {
         || valueWords.some((w) => _fieldKeepWord(w)))) {
         out += _redactFieldPiece(piece);
       } else if (!field) {
-        out += coreSegmentInner(_redactProseNames(piece));
+        out += coreSegmentInner(prose ? piece : _redactProseNames(piece));
       } else {
         out += coreSegmentInner(piece);
       }
@@ -5072,7 +5642,15 @@ function _redactTextIdentityInner(rawText) {
     matched = true;
     const [whole, q1, key, sep, q2, val] = m;
     if (m.index > pos) {
-      out += coreSegment(text.slice(pos, m.index));
+      const beforeRaw = text.slice(pos, m.index);
+      let before = coreSegment(beforeRaw);
+      // A separator before the pair survives even when the
+      // segment pass eats it (owner=priya&count=3).
+      if (/[&/,;]$/.test(beforeRaw)
+          && !/[&/,;]$/.test(before)) {
+        before += beforeRaw.slice(-1);
+      }
+      out += before;
     }
     let pairEnd = m.index + whole.length;
     // Numeric value glued to a surname by punctuation
@@ -5292,7 +5870,9 @@ function _redactTextIdentityInner(rawText) {
           i++;
           continue;
         }
-        out += u.sep + u.word;
+        out += u.sep + u.word
+          + (u.word.toLowerCase() === "redacted"
+            && u.sep.includes("[") ? "]" : "");
         i++;
       }
       pos = units.length ? units[units.length - 1].end : pairEnd;
@@ -5305,6 +5885,7 @@ function _redactTextIdentityInner(rawText) {
       for (let k = 0; k < units.length; k++) {
         const unit = units[k];
         const next = units[k + 1];
+        if (unit.word.toLowerCase() === "redacted") continue;
         if (namePair(unit, next)) { k++; continue; }
         if (next && nameWord(unit.word) && nameWord(next.word)
           && !legitWord(unit.word.toLowerCase())
@@ -5368,23 +5949,27 @@ const _cachePut = (cache, chars, text, out) => {
   return total + text.length;
 };
 const _cacheGet = (cache, text) => cache.get(text);
-function _redactTextIdentity(text) {
+function _redactTextIdentity(text, prose = false) {
+  const cacheKey = prose ? `p:${text}` : text;
   if (text.length >= 128 && text.length <= 262144) {
-    const hit = _cacheGet(_REDACT_CACHE, text);
+    const hit = _cacheGet(_REDACT_CACHE, cacheKey);
     if (hit !== undefined) return hit;
-    const out = _redactTextIdentityInner(text);
+    const out = _redactTextIdentityInner(text, prose);
     _redactCacheChars = _cachePut(
-      _REDACT_CACHE, _redactCacheChars, text, out);
+      _REDACT_CACHE, _redactCacheChars, cacheKey, out);
     return out;
   }
-  if (text.length <= 262144) { return _redactTextIdentityInner(text); }
+  if (text.length <= 262144) {
+    return _redactTextIdentityInner(text, prose);
+  }
   // Huge strings process whole, in bounded chunks: the tail
   // is never silently left unprocessed. Linear whole-text
   // passes run first (numeric/encoded shapes, bare-prose name
   // pairs), so a name pair cannot hide across a chunk
   // boundary; chunk boundaries then sit after a keep word or
   // punctuation where one is near, else at whitespace.
-  const work = _redactProseNames(_redactNumericEncoded(text));
+  const work = prose ? _redactNumericEncoded(text)
+    : _redactProseNames(_redactNumericEncoded(text));
   let out = "";
   let pos = 0;
   while (pos < work.length) {
@@ -5405,7 +5990,7 @@ function _redactTextIdentity(text) {
       }
       end = cut > pos ? cut : end;
     }
-    out += _redactTextIdentityInner(work.slice(pos, end));
+    out += _redactTextIdentityInner(work.slice(pos, end), prose);
     pos = end;
   }
   return out;
@@ -5971,21 +6556,36 @@ const _STRIP_CACHE = new Map();
 let _stripCacheChars = 0;
 export function stripIdentityFields(value, { providerKeys = false, actorForms = null } = {}) {
   const budget = { nodes: 0 };
-  const stripString = (text, depth) => {
+  const stripString = (text, depth, context = null) => {
     // Whole-string cache before any hint/segment scan:
     // alternating repeats hit here, never re-scan.
     if (depth <= 32 && text.length >= 128
         && text.length <= 262144) {
-      const hit = _cacheGet(_STRIP_CACHE, text);
+      const cacheKey = context ? `${context}:${text}` : text;
+      const hit = _cacheGet(_STRIP_CACHE, cacheKey);
       if (hit !== undefined) return hit;
-      const out = stripStringInner(text, depth);
+      const out = stripStringInner(text, depth, context);
       _stripCacheChars = _cachePut(
-        _STRIP_CACHE, _stripCacheChars, text, out);
+        _STRIP_CACHE, _stripCacheChars, cacheKey, out);
       return out;
     }
-    return stripStringInner(text, depth);
+    return stripStringInner(text, depth, context);
   };
-  const stripStringInner = (text, depth) => {
+  const stripStringInner = (text, depth, context = null) => {
+    const prose = context === "prose";
+    const redactText = (t) => _redactTextIdentity(t, prose);
+    // Token bound: a single alphanumeric token longer than
+    // any name/word carries no separator identity shape;
+    // return it verbatim in linear time instead of feeding
+    // it to every regex pass (the 128k quadratic hang).
+    // Unknown-context wholesale redaction of a bare token
+    // happens in typed shaping before this point.
+    if (text.length > 4096 && /^[A-Za-z0-9]+$/.test(text)) {
+      return text;
+    }
+    // Decorated fields first: {b}:priya is a field, not a
+    // JSON segment plus a tail.
+    text = _redactDecoratedFields(text);
     // Email obfuscations first: [at]/[dot]/{at}/at-dot shapes
     // otherwise read as JSON segments / plain prose and mangle
     // or survive instead of redacting.
@@ -5999,11 +6599,11 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
         && !_EMAIL_HINT_RE.test(text) && !_textHint(text)
         && _redactProseNames(text) === text
         && _redactNumericEncoded(text) === text) return text;
-    if (depth > 32) { return _redactTextIdentity(text); }
+    if (depth > 32) { return redactText(text); }
     if (text.length > _STRIP_STRING_CAP) {
       // Huge strings: regex redaction scans in native code and
       // catches identity pairs anywhere, including at the end.
-      return _redactTextIdentity(text);
+      return redactText(text);
     }
     // actor [id]: victim / actor {id}: victim — the bracket is
     // a subkey wrapper, not a JSON segment; redact as text first
@@ -6017,31 +6617,31 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
         || /^\s*[[({<`'"]\s*(?:user|guest|member|chat|room|dm|general|dev|help|support|team|desk|ops|chan|private|channel|mod|public|info|announce|announcements|news|lobby|main|official|staff|bot|system|club|board|live|voice|text|random|welcome|rules|meta|test|demo|home|global|local)[-_/:.\u2010-\u2015\u2212]/i.test(text))) {
       // Bracket channel token (user[123]) is not a JSON
       // segment either; redact as text first, exact shape.
-      text = _redactTextIdentity(text);
+      text = redactText(text);
       if (!/[{[]/.test(text.replace(/\[redacted\]/g, ""))) { return text; }
     }
     if (text.includes("](")) {
-      const linked = _redactTextIdentity(text);
+      const linked = redactText(text);
       if (linked !== text && !/[{]/.test(text)) { return linked; }
       text = linked;
     }
     if (/\b(?:valid|reason|count|observer[_-]?location)\s*[:=]\s*[[({<>}\]]/i
       .test(text)) {
-      return _redactTextIdentity(text);
+      return redactText(text);
     }
     if (!text.includes("{")
         && /\[[A-Za-z][\w.-]*\]\s*[:=]/.test(text)) {
-      return _redactTextIdentity(text);
+      return redactText(text);
     }
     const segments = _jsonSegments(text, 2001);
     if (!segments.length || segments.length > 2000) {
-      return _redactTextIdentity(text);
+      return redactText(text);
     }
     let out = "";
     let pos = 0;
     let changed = false;
     for (const [start, end] of segments) {
-      const before = _redactTextIdentity(text.slice(pos, start));
+      const before = redactText(text.slice(pos, start));
       if (before !== text.slice(pos, start)) changed = true;
       out += before;
       const seg = text.slice(start, end);
@@ -6067,7 +6667,7 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
       if (replacement == null) {
         // Unparseable segment: redact identity pairs inside it; if
         // it still names an identity key, drop the segment whole.
-        const redacted = _redactTextIdentity(seg);
+        const redacted = redactText(seg);
         replacement = /actor|user|owner|creator|author|principal|session|token|email/i.test(redacted)
           && redacted.includes("[redacted]") === false
           ? "[redacted]" : redacted;
@@ -6076,7 +6676,7 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
       out += replacement;
       pos = end;
     }
-    const tail = _redactTextIdentity(text.slice(pos));
+    const tail = redactText(text.slice(pos));
     if (tail !== text.slice(pos)) changed = true;
     out += tail;
     // Double-encoded JSON: the whole string was a JSON string
@@ -6089,7 +6689,7 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
         try {
           const inner = JSON.parse(t);
           if (typeof inner === "string" && inner !== text) {
-            const strippedInner = stripString(inner, depth + 1);
+            const strippedInner = stripString(inner, depth + 1, context);
             if (strippedInner !== inner) { return JSON.stringify(strippedInner); }
           }
         } catch { /* plain string */ }
@@ -6118,8 +6718,146 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
   ]);
   const isPublicProfile = (obj) => !Array.isArray(obj)
     && obj[_PUBLIC_PROFILE] === true;
+  // ── Typed structured shaping (cure22) ─────────────────────
+  // Context decides: prose/title fields keep English, enum
+  // and attribute fields keep only typed values, URL fields
+  // keep legit paths, known fields keep common/proper/code
+  // values, and an unknown field (or no field) redacts a
+  // bare unknown value wholesale. A name therefore never
+  // needs listing: {b:"priya"}, {"a":"hello","b":"priya"}
+  // and {priya:"hello"} all redact, while {title:"machine
+  // learning"}, {colour:"red"} and {b:"hello"} keep.
+  const _bareUnknownValue = (v, properOk) => {
+    const t = v.trim();
+    if (!/^[A-Za-z]+(?:[ \t._-]+[A-Za-z]+)*$/.test(t)) {
+      return false;
+    }
+    return t.split(/[ \t._-]+/).filter(Boolean).some((seg) => {
+      const lower = seg.toLowerCase();
+      if (_FIELD_NAMES.has(lower)) return true;
+      if (_segmentKnown(lower) || _PUNCT_KNOWN.has(lower)) {
+        return false;
+      }
+      if (properOk && /^[A-Z][a-z]+$/.test(seg)) return false;
+      return true;
+    });
+  };
+  const _redactUrlValue = (v) => {
+    const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#\s]+)([^?#\s]*)(\?[^#\s]*)?(#[^\s]*)?$/i
+      .exec(v.trim());
+    if (!m) return null;
+    const [, scheme, host, path, query, frag] = m;
+    const segOk = (seg) => !seg
+      || /^\d+$/.test(seg)
+      || /^[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*$/.test(seg)
+      || seg.split(/[-._+]+/).filter(Boolean)
+        .every((part) => _segmentKnown(part.toLowerCase())
+          || _PUNCT_KNOWN.has(part.toLowerCase()));
+    const hostOut = host.split(".").map((label) =>
+      segOk(label) ? label : "[redacted]").join(".");
+    let identityNext = false;
+    const pathOut = path.split("/").map((seg) => {
+      if (!seg) return seg;
+      const lower = seg.toLowerCase();
+      if (identityNext) { identityNext = false; return "[redacted]"; }
+      if (["user", "users", "u", "profile", "owner", "account",
+        "member", "person", "dm", "people"].includes(lower)) {
+        identityNext = true;
+        return seg;
+      }
+      return segOk(seg) ? seg : "[redacted]";
+    }).join("/");
+    const queryOut = query ? "?" + query.slice(1).split("&")
+      .map((pair) => {
+        const eq = pair.indexOf("=");
+        if (eq < 0) return segOk(pair) ? pair : "[redacted]";
+        const qk = pair.slice(0, eq);
+        const qv = pair.slice(eq + 1);
+        const keep = _knownFieldKey(qk)
+          && !_isIdentityFolded(_foldKey(qk), qk)
+          && (segOk(qv) || /^\d+(?:\.\d+)?$/.test(qv));
+        return `${qk}=${keep ? qv : "[redacted]"}`;
+      }).join("&") : "";
+    const fragOut = frag
+      ? (segOk(frag.slice(1)) ? frag : "#[redacted]") : "";
+    return scheme + hostOut + pathOut + queryOut + fragOut;
+  };
+  // Returns the shaped string, or null for generic handling.
+  const _typedFieldValue = (key, v, depth) => {
+    if (key == null) {
+      return _bareUnknownValue(v, false) ? "[redacted]" : null;
+    }
+    const folded = _foldKey(key);
+    const segs = _keySegments(key);
+    const last = segs[segs.length - 1] ?? "";
+    // Title-like fields are typed content: unknown English
+    // phrases keep whole, strong identity shapes still
+    // redact. Body prose fields (text/summary/description)
+    // keep English via the common vocabulary while an
+    // unknown name pair inside them still redacts.
+    const titleLike = ["title", "headline", "caption",
+      "label", "heading", "subtitle"];
+    if (titleLike.includes(folded)
+        || (segs.some((seg) => titleLike.includes(seg))
+          && _knownFieldKey(key))) {
+      return stripString(v, depth, "prose");
+    }
+    if (_PROSE_FIELDS.has(folded)) return null;
+    if (folded === "colour" || folded === "color"
+        || last === "colour" || last === "color") {
+      const t = v.trim().toLowerCase();
+      const ok = /^#[0-9a-f]{3,8}$/.test(t)
+        || /^(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/]+\)$/.test(t)
+        || t.split(/[ \t-]+/).filter(Boolean)
+          .every((w) => _COLOUR_WORDS.has(w));
+      return ok && t ? v : "[redacted]";
+    }
+    if (folded === "size" || last === "size") {
+      const t = v.trim().toLowerCase();
+      const ok = /^\d+(?:\.\d+)?(?:cm|mm|m|in|ft|kg|g|lb|oz)?$/.test(t)
+        || /^\d+(?:\.\d+)?x\d+(?:\.\d+)?(?:cm|mm|m|in|ft)?$/.test(t)
+        || t.split(/[ \t-]+/).filter(Boolean)
+          .every((w) => _SIZE_WORDS.has(w));
+      return ok && t ? v : "[redacted]";
+    }
+    if (folded === "flavor" || folded === "flavour"
+        || last === "flavor" || last === "flavour") {
+      const t = v.trim().toLowerCase();
+      const ok = t.split(/[ \t-]+/).filter(Boolean)
+        .every((w) => _FLAVOR_WORDS.has(w) || w === "and");
+      return ok && t ? v : "[redacted]";
+    }
+    if (["url", "link", "href"].includes(folded)
+        || ["url", "link", "href"].includes(last)) {
+      const url = _redactUrlValue(v);
+      if (url !== null) return url;
+      return _bareUnknownValue(v, false) ? "[redacted]" : null;
+    }
+    if (_ENUM_FIELDS.has(folded)
+        || segs.some((seg) => _ENUM_FIELDS.has(seg)
+          || _ENUM_FIELDS.has(seg.replace(/ies$/, "y"))
+          || _ENUM_FIELDS.has(seg.replace(/es$/, ""))
+          || _ENUM_FIELDS.has(seg.replace(/s$/, "")))) {
+      const t = v.trim();
+      if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(t)
+          && !_keySegments(t).some((seg) =>
+            _FIELD_NAMES.has(seg)
+            || _isIdentityFolded(seg, seg))) {
+        return v;
+      }
+      if (!_bareUnknownValue(v, true)) return null;
+      return "[redacted]";
+    }
+    if (_knownFieldKey(key)) {
+      return _bareUnknownValue(v, true) ? "[redacted]" : null;
+    }
+    return _bareUnknownValue(v, false) ? "[redacted]" : null;
+  };
   const stripValue = (root, baseDepth = 0, placeholderOk = false) => {
-    if (typeof root === "string") { return stripString(root, baseDepth); }
+    if (typeof root === "string") {
+      const typed = _typedFieldValue(null, root, baseDepth);
+      return typed !== null ? typed : stripString(root, baseDepth);
+    }
     if (!root || typeof root !== "object") { return root; }
     // Iterative rebuild with an explicit stack (depth 5000 safe).
     const rootOut = Array.isArray(root) ? [] : {};
@@ -6146,12 +6884,14 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
         }
         let childContext = context;
         let keepVerbatim = false;
+        let outKey = k;
         // Wide-payload fast path: short stem + digits (k123456)
         // names nobody; a hint-free short value needs no scan.
         if (!Array.isArray(src) && !context && typeof v === "string"
             && v.length <= 128 && /^[a-z]{1,2}[0-9]+$/.test(k)
-            && !/[{[\]:=@]/.test(v) && !_textHint(v)) {
-          _setField(dst, k, v);
+            && !/[{[\]:=@]/.test(v) && !_textHint(v)
+            && !_bareUnknownValue(v, false)) {
+          _setField(dst, outKey, v);
           continue;
         }
         if (!Array.isArray(src)) {
@@ -6177,6 +6917,17 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
           }
           if (context && folded === "id" && !ownObject) continue;
           if (providerKeys && PROVIDER_KEYS.has(folded) && !ownKeep) continue;
+          // Unknown name key redacts itself, whatever the
+          // value: {priya:"hello"}, {priya-nair:...},
+          // {priyaNair:...}, {priya1:...}. A second unknown
+          // key would collide on "[redacted]" and is dropped
+          // rather than overwriting the first entry.
+          if (_keyRedacts(k)) {
+            if (Object.prototype.hasOwnProperty.call(dst, "[redacted]")) {
+              continue;
+            }
+            outKey = "[redacted]";
+          }
           // Value-checked verdict/aggregate fields: a value of the
           // field's real shape keeps verbatim (a validated
           // observerLocation {lat, lon} pair included — lat/lng are
@@ -6195,9 +6946,9 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
               }
             }
             if (!_valueCheckedOk(folded, value)) {
-              _setField(dst, k, "[redacted]");
+              _setField(dst, outKey, "[redacted]");
             } else {
-              _setField(dst, k, value);
+              _setField(dst, outKey, value);
             }
             continue;
           }
@@ -6205,7 +6956,7 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
           // legit key redacts in place, shape preserved.
           if (_isAllowlisted(folded) && typeof v === "string"
               && !_allowlistedValueOk(folded, v)) {
-            _setField(dst, k, "[redacted]");
+            _setField(dst, outKey, "[redacted]");
             continue;
           }
           // Legit aggregate/channel values keep verbatim: a
@@ -6218,38 +6969,41 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
                 || _AGGREGATE_SUFFIX.some((suffix) =>
                   folded.endsWith(suffix)
                   && folded.length - suffix.length >= 3))) {
-            _setField(dst, k, v);
+            _setField(dst, outKey, v);
             continue;
           }
           if (folded.endsWith("id") && folded.length > 2
               && ALLOW_ID_PREFIX.has(folded.slice(0, -2))
               && typeof v === "string" && !_allowlistedValueOk(folded, v)) {
-            _setField(dst, k, "[redacted]");
+            _setField(dst, outKey, "[redacted]");
             continue;
           }
         }
         if (typeof v === "string") {
-          if (keepVerbatim) { _setField(dst, k, v); continue; }
+          if (keepVerbatim) { _setField(dst, outKey, v); continue; }
           // Legit digest under a digest key (or neutral v)
           // preserved verbatim; see _isDigestValue.
           if (_isDigestKey(Array.isArray(src) ? parentKey : k)
               && _isDigestValue(v)) {
-            _setField(dst, k, v);
+            _setField(dst, outKey, v);
             continue;
           }
-          _setField(dst, k, stripString(v, depth + 1));
+          const typed = _typedFieldValue(
+            Array.isArray(src) ? parentKey : k, v, depth + 1);
+          _setField(dst, outKey, typed !== null
+            ? typed : stripString(v, depth + 1));
         } else if (v && typeof v === "object") {
           if (depth + 1 > _STRIP_DEPTH_CAP || path.has(v)) {
-            _setField(dst, k, null); // depth cap / cycle back-edge
+            _setField(dst, outKey, null); // depth cap / cycle back-edge
             continue;
           }
           const childOut = Array.isArray(v) ? [] : {};
-          _setField(dst, k, childOut);
+          _setField(dst, outKey, childOut);
           const childPath = new Set(path);
           childPath.add(v);
           stack.push({ src: v, dst: childOut, depth: depth + 1, path: childPath, context: childContext, parentKey: Array.isArray(src) ? parentKey : k });
         } else {
-          _setField(dst, k, v);
+          _setField(dst, outKey, v);
         }
       }
     }
