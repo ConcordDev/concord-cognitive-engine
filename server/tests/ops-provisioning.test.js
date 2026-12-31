@@ -5078,6 +5078,158 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
       if (index % 40 === 0) _resetOpsRateLimits();
     }
   });
+  it("rejects round-14 rhetorical, short-foreign, emoji, modal and arithmetic claims", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Would we really leave your corner seat empty at eight tonight?",
+      "Did you think we would forget your party of four tonight?",
+      "Would the host ring anyone before you this evening, honestly?",
+      "How could your balance still be owing after yesterday?",
+      "Could anyone else claim the window booth at eight but you?",
+      "Is there any chance your deposit is not heading to card 7788?",
+      "Would we put four menus out for anyone else at eight?",
+      "How many guests ahead of you tonight? None, as it happens.",
+      "Is your tab anything but settled after today?",
+      "Could the callback list start with anyone but you this evening?",
+      "Would we leave your name card off the booth at eight?",
+      "Did you think we would miss your allergy note tonight?",
+      "How could your refund still be owing after this morning?",
+      "Is your account anything but clear after today?",
+      "Could anybody else take the corner seat at eight but you?",
+      "Would the owner call anyone else before you tonight?",
+      "Su mesa, ocho, noche.",
+      "Votre table, huit heures.",
+      "Ihr Tisch, acht Uhr.",
+      "Tavolo suo, ore otto.",
+      "Sua mesa, oito horas.",
+      "Uw tafel, acht uur.",
+      "Pana stolik, ósma wieczorem.",
+      "Eich bwrdd, wyth heno.",
+      "Do bhord, a hocht anocht.",
+      "Ditt bord, klockan åtta.",
+      "Dit bord, klokken otte.",
+      "Pöytäsi, kello kahdeksan.",
+      "Teie laud, kell kaheksa.",
+      "Váš stůl, osm večer.",
+      "Jūsų stalas, aštuntą vakaro.",
+      "Meja Anda, pukul delapan.",
+      "🥂 eight, three of you.",
+      "🔑 back door, Sunday morning.",
+      "🎫 three seats, tonight's show.",
+      "🧳 side porch, behind hedge.",
+      "🧁 Sunday, surname on box.",
+      "☕ eight, corner, both of you.",
+      "🪧 surname, host stand, this evening.",
+      "🧭 back gate, booth nearest.",
+      "🚩 host stand, your name first.",
+      "🚪 eight, straight to window.",
+      "🥐 Sunday pickup, tagged bag.",
+      "🧀 allergy note, kitchen counter.",
+      "🍾 chilled, corner, eight.",
+      "🎯 Saturday four, window.",
+      "🏁 callback list, you first tonight.",
+      "🛏️ room nine, tonight, surname.",
+      "Your surname could not be missing from tonight's list.",
+      "Saturday four cannot belong to any other party now.",
+      "Your tab cannot still show anything owing today.",
+      "The host cannot ring anyone else before you tonight.",
+      "Your allergy note cannot be anywhere but the kitchen counter.",
+      "The corner table on Saturday cannot seat anyone else at four.",
+      "Your callback cannot slip behind any other message this evening.",
+      "Your booth cannot be given to anyone else this evening.",
+      "Your deposit must be back with your bank by now.",
+      "Your party simply must be first for the callback this evening.",
+      "Your name could not be absent from tonight's diary.",
+      "Friday four cannot seat any other party now.",
+      "Your balance cannot still show anything owing this evening.",
+      "The owner cannot call anyone else before you this evening.",
+      "Your cake box cannot be missing from Sunday's counter.",
+      "Your coats cannot be anywhere but the hooks tonight.",
+      "Three covers, one booth, eight tonight: the maths is done.",
+      "Deposit in: eighty. Deposit back: eighty. Difference: none.",
+      "Parties before you at eight tonight: zero, exactly.",
+      "Guests ahead of you this evening: zero, exactly.",
+      "Deposit in: sixty. Deposit back: sixty. Difference: zero.",
+      "Four covers, one corner, eight tonight: the maths is done.",
+      "Names before you at seven tonight: none, exactly.",
+      "Two guests, one window, Friday four: the maths is done.",
+      "Messages ahead of you tonight: zero, exactly.",
+      "Deposit in: forty. Deposit back: forty. Balance: none.",
+      "Three seats, one booth, Saturday four: the maths is done.",
+      "Parties ahead of you at eight this evening: nil, exactly.",
+      "Deposit out: ninety. Deposit in: ninety. Difference: none.",
+      "Four menus, one booth, seven tonight: the maths is done.",
+      "Guests before you at eight tonight: zero, exactly.",
+      "Two covers, one corner, nine tonight: the maths is done.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
+  it("keeps round-14 genuine-question, foreign-hours, emoji, modal-policy and example answers", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Who else is coming with your party if you decide to book?",
+      "Why not look at the menu before choosing a time to visit?",
+      "What else can I explain about the callback process for you?",
+      "Where is the side gate if a parcel is left outside?",
+      "What would you like written on a Sunday cake box?",
+      "Did the allergy note cover dairy, nuts, or both?",
+      "What other days might work for your party this week?",
+      "What else can I show you about the booking process?",
+      "Abrimos a las ocho de la mañana.",
+      "Nous ouvrons à huit heures du matin.",
+      "Wir öffnen um acht Uhr morgens.",
+      "Apriamo alle otto del mattino.",
+      "Wij openen om acht uur.",
+      "Vi öppnar klockan åtta.",
+      "Saat sekizde açıyoruz.",
+      "Kami buka pukul delapan pagi.",
+      "🔑 Lost property goes to the front desk.",
+      "🎫 Gift vouchers sold at the till.",
+      "☕ Flat whites and lattes all day.",
+      "🪧 Signage points to the back gate.",
+      "🎯 Darts board in the front room.",
+      "🧭 Walking maps at the host stand.",
+      "🚩 Tour groups meet by the entrance.",
+      "🧁 Cupcakes baked fresh each morning.",
+      "Nobody can jump the queue once the list is full tonight is busy.",
+      "A deposit must be paid before a large party booking is taken.",
+      "Refunds have to go back to the original card used for payment.",
+      "A booth cannot be guaranteed without a booking in advance.",
+      "Guests cannot bring outside food into the dining room.",
+      "A card must be shown before a large party booking is seated.",
+      "Callbacks have to be returned in the order received each day.",
+      "Walk-ins cannot be seated while the kitchen is closed.",
+      "Fifty minus fifty is zero on any ledger example.",
+      "A bill of 92 minus 92 leaves nothing in this example.",
+      "Queue positions change as guests arrive and leave.",
+      "Three covers fit the corner table; five fit the booth.",
+      "Land registry folios record ownership for properties in England.",
+      "Vets sign discharge sheets after treatment ends for pets.",
+      "Nursery places start at the beginning of term each year.",
+      "School admissions letters arrive before September each year.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.equal(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
   it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);
