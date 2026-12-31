@@ -156,7 +156,7 @@ describe("defense lens — threatAssessment (the DefenseActionPanel threat card)
     const phishing = res.threats.find((t) => t.threat === "Phishing");
     assert.equal(phishing.riskScore, 24); // 0.6 × 0.4 × 100
     assert.equal(phishing.severity, "medium"); // 24 → [20,40) medium
-    assert.equal(phishing.mitigation, "Develop response plan");
+    assert.equal(phishing.mitigation, null); // lens 30: no invented mitigation
     const supply = res.threats.find((t) => t.threat === "Supply tamper");
     assert.equal(supply.riskScore, 15); // 0.3 × 0.5 × 100
     assert.equal(supply.severity, "low"); // <20 low
@@ -176,19 +176,16 @@ describe("defense lens — threatAssessment (the DefenseActionPanel threat card)
     assert.equal(r.result.threats, undefined);
   });
 
-  it("VALIDATION: a non-array threats payload is tolerated → CTA message, never a crash", () => {
+  it("VALIDATION: a non-array threats payload refuses plainly, never a crash (lens 30 strict)", () => {
     const r = callViaComponent("threatAssessment", ctxA, { threats: "not-an-array" });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.message, "Add threats with likelihood and impact to assess.");
+    assert.equal(r.ok, false);
   });
 
-  it("VALIDATION: non-object threat entries are dropped, not exploded", () => {
+  it("VALIDATION: non-object threat entries refuse plainly, not exploded (lens 30 strict)", () => {
     const r = callViaComponent("threatAssessment", ctxA, {
       threats: [null, "junk", 42, { name: "Real threat", likelihood: 0.5, impact: 0.6 }],
     });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.total, 1);
-    assert.equal(r.result.threats[0].threat, "Real threat");
+    assert.equal(r.ok, false);
   });
 });
 
@@ -265,72 +262,51 @@ describe("defense lens — incidentResponse (the DefenseActionPanel incident car
     assert.ok(r.result.immediateActions.includes("Secure perimeter"));
   });
 
-  it("an unknown severity falls back to the medium protocol (never undefined)", () => {
+  it("an unknown severity refuses plainly — no silent medium protocol (lens 30 strict)", () => {
     const r = callViaComponent("incidentResponse", ctxA, { type: "anomaly", severity: "weird" });
-    assert.equal(r.result.responseTime, "< 1 hour");
-    assert.equal(r.result.escalationLevel, "Watch officer");
+    assert.equal(r.ok, false);
   });
 
-  it("defaults incidentType to 'unspecified' when no type is supplied (the card's <strong> source)", () => {
+  it("refuses when no incident type is supplied — nothing is labelled unspecified (lens 30 strict)", () => {
     const r = callViaComponent("incidentResponse", ctxA, { severity: "low" });
-    assert.equal(r.result.incidentType, "unspecified");
-    assert.equal(r.result.responseTime, "< 4 hours");
+    assert.equal(r.ok, false);
   });
 });
 
 /* ───── FAIL-CLOSED: poisoned numerics must sanitise, never leak NaN/Infinity ───── */
 
 describe("defense lens — fail-closed on poisoned numeric inputs", () => {
-  it("readinessScore: NaN/Infinity/zero-total/garbage inputs produce finite, clamped numbers (no NaN/Infinity leak)", () => {
-    // parseFloat("Infinity") === Infinity would slip through a `parseFloat||d`
-    // guard; finiteNum rejects it. personnelReady:Infinity → 0, total:0 → 1,
-    // training:"Infinity" string → 0, supplies:1e999 (→Infinity) → 0.
+  // Lens 30 strict contract: poisoned numerics refuse plainly —
+  // no clamped/defaulted number is ever rendered as if supplied.
+  it("readinessScore: NaN/Infinity/zero-total/garbage inputs refuse", () => {
     const r = callViaComponent("readinessScore", ctxA, {
       personnelReady: Infinity, personnelTotal: 0, equipmentOperational: NaN, equipmentTotal: "abc",
       trainingCompletionPercent: "Infinity", suppliesPercent: 1e999,
     });
-    assert.equal(r.ok, true);
-    for (const k of ["personnelReadiness", "equipmentReadiness", "trainingCompletion", "supplyLevel", "overallReadiness"]) {
-      assert.ok(Number.isFinite(r.result[k]), `${k} = ${r.result[k]} must be finite`);
-    }
-    assert.equal(r.result.overallReadiness, 0);
-    assert.equal(r.result.status, "not-ready");
+    assert.equal(r.ok, false);
   });
 
-  it("readinessScore: a percent over 100 clamps so the rendered bar can't exceed 100", () => {
+  it("readinessScore: counts over totals / percents over 100 refuse, never clamp", () => {
     const r = callViaComponent("readinessScore", ctxA, {
       personnelReady: 500, personnelTotal: 100, equipmentOperational: 1000, equipmentTotal: 100,
       trainingCompletionPercent: 9999, suppliesPercent: 9999,
     });
-    assert.equal(r.result.personnelReadiness, 100);
-    assert.equal(r.result.equipmentReadiness, 100);
-    assert.equal(r.result.trainingCompletion, 100);
-    assert.equal(r.result.supplyLevel, 100);
-    assert.equal(r.result.overallReadiness, 100);
+    assert.equal(r.ok, false);
   });
 
-  it("threatAssessment: NaN/Infinity likelihood & impact fall to finite defaults — riskScore never NaN/Infinity", () => {
+  it("threatAssessment: NaN/Infinity likelihood & impact refuse — no finite defaults", () => {
     const r = callViaComponent("threatAssessment", ctxA, {
       threats: [{ name: "Poisoned", likelihood: Infinity, impact: "NaN" }],
     });
-    assert.equal(r.ok, true);
-    const t = r.result.threats[0];
-    assert.ok(Number.isFinite(t.riskScore), `riskScore = ${t.riskScore} must be finite`);
-    assert.ok(Number.isFinite(t.likelihood) && Number.isFinite(t.impact));
-    // Infinity likelihood → default 0.5 → 50% ; "NaN" → default 0.5 → 50% ; 25 risk
-    assert.equal(t.likelihood, 50);
-    assert.equal(t.impact, 50);
-    assert.equal(t.riskScore, 25);
+    assert.equal(r.ok, false);
   });
 
-  it("resourceAllocation: an Infinity resourcesNeeded clamps so availableAfter stays finite", () => {
+  it("resourceAllocation: an Infinity resourcesNeeded refuses", () => {
     const r = callViaComponent("resourceAllocation", ctxA, {
       resources: ["sqd-1", "sqd-2", "sqd-3"],
       missions: [{ name: "Hold ridge", priority: "critical", resourcesNeeded: Infinity }],
     });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.availableAfter));
-    assert.ok(Number.isFinite(r.result.allocations[0].resourcesNeeded));
+    assert.equal(r.ok, false);
   });
 });
 
