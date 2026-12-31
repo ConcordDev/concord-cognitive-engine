@@ -20,9 +20,11 @@ import {
   Tractor, Trash2, Upload, Wheat, Wind,
 } from 'lucide-react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { useLensData, type LensItem } from '@/lib/hooks/use-lens-data';
 import type { AgricultureArtifact } from './ag-types';
+import './fieldrows.css';
 
 export const ROOMS = [
   ['fields', 'Fields'], ['crops', 'Crops'], ['livestock', 'Livestock'],
@@ -44,9 +46,9 @@ interface Board {
 }
 
 const ORANGE = '#e8590c';
-const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-emerald-700 focus:outline-none';
-const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50';
-const cardCls = 'min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_1px_2px_rgba(41,37,36,0.06)]';
+const inputCls = 'min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--fr-line-2)] bg-[color:var(--fr-card)] px-3 py-2 text-sm text-[color:var(--fr-ink)] placeholder:text-[color:var(--fr-faint)] focus:border-[color:var(--fr-green)] focus:outline-none';
+const btnCls = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[color:var(--fr-line-2)] bg-[color:var(--fr-card)] px-3 py-2 text-sm font-medium text-[color:var(--fr-ink-2)] hover:bg-[color:var(--fr-well)] disabled:opacity-50';
+const cardCls = 'min-w-0 rounded-2xl border border-[color:var(--fr-line)] bg-[color:var(--fr-card)] p-4 shadow-[0_1px_2px_rgba(41,37,36,0.06)]';
 
 function validDayStr(v: unknown): string | null {
   if (typeof v !== 'string') return null;
@@ -108,7 +110,7 @@ function num(v: unknown, digits = 0): string {
 function Lbl({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</span>
+      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[color:var(--fr-muted)]">{label}</span>
       {children}
     </label>
   );
@@ -118,8 +120,8 @@ function Section({ title, sub, children, action }: { title: string; sub?: string
     <section className={cardCls} aria-label={title}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-stone-900">{title}</h3>
-          {sub ? <p className="mt-0.5 text-sm text-stone-500">{sub}</p> : null}
+          <h3 className="text-base font-semibold text-[color:var(--fr-ink)]">{title}</h3>
+          {sub ? <p className="mt-0.5 text-sm text-[color:var(--fr-muted)]">{sub}</p> : null}
         </div>
         {action}
       </div>
@@ -128,20 +130,20 @@ function Section({ title, sub, children, action }: { title: string; sub?: string
   );
 }
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg bg-stone-50 px-3 py-3 text-sm text-stone-500">{children}</p>;
+  return <p className="rounded-lg bg-[color:var(--fr-well)] px-3 py-3 text-sm text-[color:var(--fr-muted)]">{children}</p>;
 }
 function ArmDelete({ label, consequence, onConfirm }: { label: string; consequence: string; onConfirm: () => void }) {
   const [armed, setArmed] = useState(false);
   if (!armed) {
     return (
-      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-red-700 hover:bg-red-50" onClick={() => setArmed(true)}>
+      <button type="button" aria-label={label} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-[color:var(--fr-red-ink)] hover:bg-[color:var(--fr-red-wash)]" onClick={() => setArmed(true)}>
         <Trash2 className="h-4 w-4" aria-hidden /> Delete
       </button>
     );
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-red-800">{consequence}</span>
+      <span className="text-[color:var(--fr-red-ink)]">{consequence}</span>
       <button type="button" aria-label={`Confirm ${label}`} className="min-h-11 rounded-lg bg-red-700 px-3 py-2 font-medium text-white" onClick={onConfirm}>Confirm delete</button>
       <button type="button" className={btnCls} onClick={() => setArmed(false)}>Keep</button>
     </span>
@@ -184,7 +186,7 @@ function SchematicMap({ board, selectedId, onSelect, layers }: {
   }, [fields]);
   const byId = new Map(rects.map((r) => [r.f.id, r]));
   return (
-    <div className="relative min-w-0 overflow-hidden rounded-2xl border border-stone-300 bg-[#8a7a5c]">
+    <div className="relative min-w-0 overflow-hidden rounded-2xl border border-[color:var(--fr-line-2)] bg-[#8a7a5c]">
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img"
         aria-label={fields.length ? `Schematic map of ${fields.length} recorded fields` : 'Schematic field map, no fields recorded yet'}>
         <defs>
@@ -268,16 +270,16 @@ function SchematicMap({ board, selectedId, onSelect, layers }: {
           </text>
         )}
       </svg>
-      <div className="absolute bottom-3 left-3 max-w-[min(92%,430px)] rounded-xl bg-white/95 px-3 py-2 text-sm text-stone-800 shadow">
+      <div className="absolute bottom-3 left-3 max-w-[min(92%,430px)] rounded-xl bg-[color:var(--fr-card)]/95 px-3 py-2 text-sm text-[color:var(--fr-ink-2)] shadow">
         <p className="font-medium">A pass line appears only when a planting or harvest pass is logged.</p>
-        <p className="mt-0.5 text-xs text-stone-500 sm:hidden">Schematic from your records — not satellite imagery or a surveyed boundary.</p>
-        <p className="mt-0.5 hidden text-xs text-stone-500 sm:block">
+        <p className="mt-0.5 text-xs text-[color:var(--fr-muted)] sm:hidden">Schematic from your records — not satellite imagery or a surveyed boundary.</p>
+        <p className="mt-0.5 hidden text-xs text-[color:var(--fr-muted)] sm:block">
           Schematic field map drawn from your field records (rectangle size follows recorded acreage) — not satellite
           imagery and not a surveyed boundary. Blue/yellow bands are your recorded zones, a different basis from the
           modelled greenness proxy.
         </p>
       </div>
-      <div className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-sm font-bold text-stone-800 shadow" aria-hidden>N↑</div>
+      <div className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-[color:var(--fr-card)]/95 text-sm font-bold text-[color:var(--fr-ink-2)] shadow" aria-hidden>N↑</div>
     </div>
   );
 }
@@ -421,9 +423,9 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
 
   if (!board) {
     return (
-      <div className="min-w-0 bg-[#f4f1e8] p-4 text-stone-900 sm:p-6">
+      <div className="fr-root min-w-0 bg-[color:var(--fr-bg)] p-4 text-[color:var(--fr-ink)] sm:p-6">
         <RoomTabs room={room} onRoomChange={onRoomChange} />
-        <p className="mt-6 text-sm text-stone-600">{loadError || 'Loading your field records…'}</p>
+        <p className="mt-6 text-sm text-[color:var(--fr-muted-2)]">{loadError || 'Loading your field records…'}</p>
         {loadError ? <button type="button" className={`${btnCls} mt-3`} onClick={() => void load()}>Try again</button> : null}
       </div>
     );
@@ -566,18 +568,21 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
   })();
 
   return (
-    <div className="min-w-0 overflow-x-clip bg-[#f4f1e8] text-stone-900">
+    <div className="fr-root min-w-0 overflow-x-clip bg-[color:var(--fr-bg)] text-[color:var(--fr-ink)]">
       <div className="mx-auto min-w-0 max-w-[1680px] px-3 pb-10 pt-3 sm:px-5">
         <RoomTabs room={room} onRoomChange={onRoomChange} />
         {board && loadError ? (
-          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--fr-amber-line)] bg-[color:var(--fr-amber-wash)] px-4 py-3 text-sm text-[color:var(--fr-amber-ink)]">
             <span>Field records could not be reloaded — the counts below are the last loaded board ({fmtDate(board.generatedAt)}) and may be stale, not current.</span>
             <button type="button" className={btnCls} onClick={() => void load()}>Try again</button>
           </div>
         ) : null}
-        {notice ? <p role="status" className="mt-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p> : null}
-        {error ? <p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">{error}</p> : null}
+        {notice ? <p role="status" className="mt-3 rounded-xl border border-[color:var(--fr-green-line)] bg-[color:var(--fr-green-wash)] px-4 py-3 text-sm text-[color:var(--fr-green-ink)]">{notice}</p> : null}
+        {error ? <p role="alert" className="mt-3 rounded-xl border border-[color:var(--fr-red-line)] bg-[color:var(--fr-red-wash)] px-4 py-3 text-sm text-[color:var(--fr-red-ink)]">{error}</p> : null}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'fields' && (
           <>
             <div className="mt-3 grid min-w-0 gap-3 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
@@ -585,12 +590,12 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
               <div className="order-2 min-w-0 space-y-3 xl:order-1">
                 <section className={cardCls} aria-label="Fields aggregate">
                   <h2 className="text-lg font-semibold">Fields</h2>
-                  <p className="text-sm text-stone-500">
+                  <p className="text-sm text-[color:var(--fr-muted)]">
                     {c.fields} field{c.fields === 1 ? '' : 's'} · {num(c.totalAcres, 1)} acres recorded
                     {legacyFields.isError ? ' · legacy field records could not be loaded (count unknown)' : legacyFields.items.length ? ` · plus ${legacyFields.items.length} legacy field record${legacyFields.items.length === 1 ? '' : 's'} (separate basis, below)` : ''}
                   </p>
                   <div className="relative mt-3">
-                    <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-stone-400" aria-hidden />
+                    <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[color:var(--fr-faint)]" aria-hidden />
                     <input aria-label="Search to narrow fields" className={`${inputCls} pl-9`} placeholder="Search to narrow fields"
                       value={search} onChange={(e) => setSearch(e.target.value)} />
                   </div>
@@ -599,13 +604,13 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                       <li key={f.id}>
                         <button type="button" onClick={() => { setSelectedId(f.id); setWeather(null); setSpray(null); weatherSeq.current += 1; spraySeq.current += 1; }}
                           aria-pressed={f.id === selectedId}
-                          className={`flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl border px-3 py-2 text-left ${f.id === selectedId ? 'border-emerald-700 bg-emerald-50' : 'border-stone-200 bg-white hover:bg-stone-50'}`}>
+                          className={`flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl border px-3 py-2 text-left ${f.id === selectedId ? 'border-[color:var(--fr-green)] bg-[color:var(--fr-green-wash)]' : 'border-[color:var(--fr-line)] bg-[color:var(--fr-card)] hover:bg-[color:var(--fr-well)]'}`}>
                           <span className="h-9 w-9 shrink-0 rounded-md" style={{ background: fieldColor(f) }} aria-hidden />
                           <span className="min-w-0 flex-1">
                             <span className="block break-words font-medium">{f.name}</span>
-                            <span className="block truncate text-sm text-stone-500">{[f.currentCrop || 'No crop recorded', `${num(f.acreage, 1)} ac`, f.soilType].filter(Boolean).join(' · ')}</span>
+                            <span className="block truncate text-sm text-[color:var(--fr-muted)]">{[f.currentCrop || 'No crop recorded', `${num(f.acreage, 1)} ac`, f.soilType].filter(Boolean).join(' · ')}</span>
                           </span>
-                          <span className="shrink-0 text-xs text-stone-500">
+                          <span className="shrink-0 text-xs text-[color:var(--fr-muted)]">
                             {board.passLines.filter((p) => p.fieldId === f.id).length} pass{board.passLines.filter((p) => p.fieldId === f.id).length === 1 ? '' : 'es'} logged
                           </span>
                         </button>
@@ -632,7 +637,7 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                     <li className="flex justify-between gap-2"><span>Fields without coordinates (no weather basis)</span><strong>{c.fields - c.fieldsWithCoords}</strong></li>
                     <li className="flex justify-between gap-2"><span>Certifications expired or expiring within 90 days</span><strong>{certs.isError ? 'unknown — records could not be loaded' : certAttention}</strong></li>
                   </ul>
-                  <p className="mt-2 text-xs text-stone-500">Each count is records on file in its stated basis — nothing here is sensed or forecast.</p>
+                  <p className="mt-2 text-xs text-[color:var(--fr-muted)]">Each count is records on file in its stated basis — nothing here is sensed or forecast.</p>
                 </section>
 
                 <section className={cardCls} aria-label="Farm groups">
@@ -650,16 +655,16 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                 <SchematicMap board={board} selectedId={selectedId} layers={layers}
                   onSelect={(id) => { setSelectedId(id); setWeather(null); setSpray(null); weatherSeq.current += 1; spraySeq.current += 1; }} />
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-medium text-stone-600">Layers:</span>
+                  <span className="font-medium text-[color:var(--fr-muted-2)]">Layers:</span>
                   {([['passes', 'Logged passes'], ['zones', 'Recorded zones'], ['scouts', 'Scouting pins']] as const).map(([k, label]) => (
                     <button key={k} type="button" aria-pressed={layers[k]} onClick={() => setLayers((l) => ({ ...l, [k]: !l[k] }))}
-                      className={`min-h-11 rounded-full border px-3 py-2 ${layers[k] ? 'border-emerald-800 bg-emerald-800 text-white' : 'border-stone-300 bg-white text-stone-700'}`}>
+                      className={`min-h-11 rounded-full border px-3 py-2 ${layers[k] ? 'border-[color:var(--fr-green)] bg-[color:var(--fr-green-solid)] text-white' : 'border-[color:var(--fr-line-2)] bg-[color:var(--fr-card)] text-[color:var(--fr-ink-3)]'}`}>
                       {label}
                     </button>
                   ))}
-                  <span className="text-stone-500">Greenness proxy is listed per field — it is modelled from weather archive data, not an imagery layer.</span>
+                  <span className="text-[color:var(--fr-muted)]">Greenness proxy is listed per field — it is modelled from weather archive data, not an imagery layer.</span>
                 </div>
-                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-stone-600">
+                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[color:var(--fr-muted-2)]">
                   <span>Forecast · Atlas fields · Files · Accounting costs — <em>link only, nothing transfers from here:</em></span>
                   <Link className="underline" href="/lenses/forecast">Forecast</Link>
                   <Link className="underline" href="/lenses/atlas">Atlas</Link>
@@ -673,16 +678,16 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                   <>
                     <section className={cardCls} aria-label="Selected field">
                       <h2 className="truncate text-xl font-semibold">{selected.name}</h2>
-                      <p className="text-sm text-stone-500">
+                      <p className="text-sm text-[color:var(--fr-muted)]">
                         {[selected.currentCrop || 'No crop recorded', `${num(selected.acreage, 1)} acres`, selected.soilType ? `${selected.soilType} soil (recorded)` : null].filter(Boolean).join(' · ')}
                       </p>
                       <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                        <div><dt className="text-xs uppercase tracking-wide text-stone-500">Passes logged</dt><dd className="font-semibold">{board.passLines.filter((p) => p.fieldId === selected.id).length}</dd></div>
-                        <div><dt className="text-xs uppercase tracking-wide text-stone-500">Zones</dt><dd className="font-semibold">{selZones.length}{selZones.length ? ` · ${num(selZones.reduce((s, z) => s + (Number(z.areaAcres) || 0), 0), 1)} ac zoned` : ''}</dd></div>
-                        <div><dt className="text-xs uppercase tracking-wide text-stone-500">Coordinates</dt><dd className="font-semibold">{selected.lat != null && selected.lng != null ? `${num(selected.lat, 3)}, ${num(selected.lng, 3)}` : 'Not recorded'}</dd></div>
+                        <div><dt className="text-xs uppercase tracking-wide text-[color:var(--fr-muted)]">Passes logged</dt><dd className="font-semibold">{board.passLines.filter((p) => p.fieldId === selected.id).length}</dd></div>
+                        <div><dt className="text-xs uppercase tracking-wide text-[color:var(--fr-muted)]">Zones</dt><dd className="font-semibold">{selZones.length}{selZones.length ? ` · ${num(selZones.reduce((s, z) => s + (Number(z.areaAcres) || 0), 0), 1)} ac zoned` : ''}</dd></div>
+                        <div><dt className="text-xs uppercase tracking-wide text-[color:var(--fr-muted)]">Coordinates</dt><dd className="font-semibold">{selected.lat != null && selected.lng != null ? `${num(selected.lat, 3)}, ${num(selected.lng, 3)}` : 'Not recorded'}</dd></div>
                       </dl>
                       {selZones.length > 0 && (
-                        <p className="mt-2 text-xs text-stone-500">
+                        <p className="mt-2 text-xs text-[color:var(--fr-muted)]">
                           Zone areas sum to {num(selZones.reduce((s, z) => s + (Number(z.areaAcres) || 0), 0), 1)} of {num(selected.acreage, 1)} recorded acres — zones cover the whole field only if those match.
                         </p>
                       )}
@@ -691,14 +696,14 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                         style={{ background: ORANGE }}>
                         <Plus className="h-5 w-5" aria-hidden /> Log a pass
                       </button>
-                      <p className="mt-1 text-center text-xs text-stone-500">Log a planting or harvest pass you actually made — the map line comes from this record.</p>
+                      <p className="mt-1 text-center text-xs text-[color:var(--fr-muted)]">Log a planting or harvest pass you actually made — the map line comes from this record.</p>
                       {passFormOpen && <PassForm field={selected} busy={busy} run={run} onDone={() => setPassFormOpen(false)} />}
                     </section>
 
                     <section className={cardCls} aria-label="Weather and spray window">
-                      <h3 className="flex items-center gap-2 font-semibold"><CloudSun className="h-5 w-5 text-emerald-800" aria-hidden /> Weather &amp; spray window</h3>
+                      <h3 className="flex items-center gap-2 font-semibold"><CloudSun className="h-5 w-5 text-[color:var(--fr-green-ink)]" aria-hidden /> Weather &amp; spray window</h3>
                       {selected.lat == null || selected.lng == null ? (
-                        <p className="mt-2 text-sm text-stone-600">No coordinates recorded for {selected.name}, so there is no weather basis. Add latitude/longitude in the field form below — weather is never invented for a place.</p>
+                        <p className="mt-2 text-sm text-[color:var(--fr-muted-2)]">No coordinates recorded for {selected.name}, so there is no weather basis. Add latitude/longitude in the field form below — weather is never invented for a place.</p>
                       ) : (
                         <>
                           <div className="mt-3 flex flex-wrap gap-2">
@@ -730,16 +735,16 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
     (isFieldLocalToday !== true), is labelled by its date. */}
                               <p><strong>{wxToday?.isFieldLocalToday !== true ? `Forecast day ${wxToday?.date ? fmtDate(wxToday?.date) : 'date not returned'} (${wxToday?.isFieldLocalToday === false ? 'not field-local today' : 'field-local today could not be checked — labelled by date, not as today'}):` : wxToday?.date ? `Today (${fmtDate(wxToday?.date)}):` : 'Today:'}</strong> {wxTempC(wxToday?.tempMax) != null ? `${num(cToF(wxTempC(wxToday?.tempMax)))}°F` : 'high not returned'} / {wxTempC(wxToday?.tempMin) != null ? `${num(cToF(wxTempC(wxToday?.tempMin)))}°F` : 'low not returned'} · rain {wxMm(wxToday?.precipSum, 500) != null ? `${num(mmToIn(wxMm(wxToday?.precipSum, 500)), 2)} in` : 'not returned'} · ET₀ {wxMm(wxToday?.et0, 20) != null ? `${num(mmToIn(wxMm(wxToday?.et0, 20)), 2)} in` : 'not returned'}</p>
                               <p className="mt-1">Modelled soil moisture (0–1 cm): {currentSoilMoistureChecked != null && currentSoilMoistureChecked >= 0 && currentSoilMoistureChecked <= 1 ? `${num(currentSoilMoistureChecked * 100)}% by volume` : 'not returned (or outside the possible 0–1 m³/m³ range)'}{wxSoilAt ? ` as of ${fmtFieldLocal(wxSoilAt)} field-local${wxZone ? ` (${wxZone})` : ''} (first forecast hour)` : wxSoilBogusZone ? ` — the returned timezone ${String(weatherForSelected.timeZone)} is not a known IANA zone, so the soil as-of hour cannot be checked as field-local and no soil value is attributed to it` : wxSoilNonexistent ? ` — the returned as-of hour ${fmtFieldLocal(wxSoilAtRaw)} is a nonexistent field-local hour in ${wxZone} (DST spring-forward gap, that wall hour never occurs), so no soil value is attributed to it` : ''} — an Open-Meteo forecast value, not a field sensor reading and not a current measurement.</p>
-                              <ul className="mt-2 space-y-1 text-stone-600">
+                              <ul className="mt-2 space-y-1 text-[color:var(--fr-muted-2)]">
                                 {wxDays.map((d: Rec, di: number) => (
                                   <li key={`${d.date}-${di}`} className="flex justify-between gap-2"><span>{fmtDate(d.date)}</span><span>{wxTempC(d.tempMax) != null ? `${num(cToF(wxTempC(d.tempMax)))}°` : 'high not returned'} / {wxTempC(d.tempMin) != null ? `${num(cToF(wxTempC(d.tempMin)))}°F` : 'low not returned'} · rain {wxMm(d.precip, 500) != null ? `${num(mmToIn(wxMm(d.precip, 500)), 2)} in` : 'not returned'}</span></li>
                                 ))}
                               </ul>
-                              <p className="mt-2 text-xs text-stone-500">Source: Open-Meteo forecast for {num(weatherForSelected.weatherCoords.lat, 3)}, {num(weatherForSelected.weatherCoords.lng, 3)} (coordinates this forecast was loaded for), loaded {new Date(weatherForSelected.weatherLoadedAt).toLocaleString('en-US')}{weatherForSelected.fetchedAt ? `; upstream ${weatherForSelected.stale ? 'cache was stale when served, fetched' : 'fetched'} ${new Date(weatherForSelected.fetchedAt).toLocaleString('en-US')}` : ''}{wxZone ? `; forecast dates are field-local days in ${wxZone}` : ''}{wxSkippedDays.length ? `; forecast date(s) ${wxSkippedDays.join(', ')} never occur in ${wxZone} (skipped date — that calendar day does not occur field-locally) and are not presented as forecast days` : ''}. Temperatures converted °C→°F and rain mm→in from the source values.</p>
+                              <p className="mt-2 text-xs text-[color:var(--fr-muted)]">Source: Open-Meteo forecast for {num(weatherForSelected.weatherCoords.lat, 3)}, {num(weatherForSelected.weatherCoords.lng, 3)} (coordinates this forecast was loaded for), loaded {new Date(weatherForSelected.weatherLoadedAt).toLocaleString('en-US')}{weatherForSelected.fetchedAt ? `; upstream ${weatherForSelected.stale ? 'cache was stale when served, fetched' : 'fetched'} ${new Date(weatherForSelected.fetchedAt).toLocaleString('en-US')}` : ''}{wxZone ? `; forecast dates are field-local days in ${wxZone}` : ''}{wxSkippedDays.length ? `; forecast date(s) ${wxSkippedDays.join(', ')} never occur in ${wxZone} (skipped date — that calendar day does not occur field-locally) and are not presented as forecast days` : ''}. Temperatures converted °C→°F and rain mm→in from the source values.</p>
                             </div>
                           )}
                           {sprayForSelected && (
-                            <div className="mt-3 rounded-lg bg-stone-50 p-3 text-sm">
+                            <div className="mt-3 rounded-lg bg-[color:var(--fr-well)] p-3 text-sm">
                               <p className="font-medium">{sprayNextWindow
                                 ? `Next modelled window opens ${fmtFieldLocal(sprayNextWindow.start)} field-local${sprayZone ? ` (${sprayZone})` : ''} for about ${sprayWindowHours ?? sprayNextWindow.hours}h (score ${sprayNextWindow.avgScore}/100).`
                                 : sprayNextNonexistent
@@ -747,14 +752,14 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                                 : sprayForSelected.elapsedCheckable === false
                                   ? 'Next modelled spray window unknown — the field timezone/UTC offset could not be checked, so no window is presented as next.'
                                   : `No future ideal modelled spray window in the forecast horizon${Number(sprayForSelected.elapsedIdealHourCount) > 0 ? ` — ${sprayForSelected.elapsedIdealHourCount} ideal hour(s) are already elapsed/past and are not a next window` : ''}.`}{sprayRepeatedLabels.length ? ` Window includes the repeated fall-back hour label(s) ${sprayRepeatedLabels.map((label) => fmtFieldLocal(label)).join(', ')} — two real hours with one field-local label, counted as real consecutive hours.` : ''}{sprayPartialNote}</p>
-                              <p className="mt-1 text-stone-600">
+                              <p className="mt-1 text-[color:var(--fr-muted-2)]">
                                 Scoring basis: wind 3–10 mph ideal, 50–85°F, no rain in the hour, night inversion and saturation penalties,
                                 over the Open-Meteo hourly forecast. This is weather arithmetic, not permission to spray — the product
                                 label and local rules govern, and conditions at the field decide.
                                 {' '}Hours are field-local wall time{sprayZone ? ` in ${sprayZone}` : ' in the field timezone'}, scored on that field-local hour — not your browser timezone. The spray horizon is clamped to 12–168 hours{sprayForSelected.horizonBasis ? ` (${sprayForSelected.horizonBasis})` : ''}.
                                 {' '}Source: Open-Meteo hourly forecast for {num(sprayForSelected.sprayCoords.lat, 3)}, {num(sprayForSelected.sprayCoords.lng, 3)}, loaded {new Date(sprayForSelected.sprayLoadedAt).toLocaleString('en-US')}{sprayForSelected.fetchedAt ? `; upstream ${sprayForSelected.stale ? 'cache was stale when served, fetched' : 'fetched'} ${new Date(sprayForSelected.fetchedAt).toLocaleString('en-US')}` : ''}.
                               </p>
-                              <ul className="mt-2 space-y-1 text-stone-600">
+                              <ul className="mt-2 space-y-1 text-[color:var(--fr-muted-2)]">
                                 {(sprayForSelected.hours || []).slice(0, 6).map((h: Rec, hi: number) => {
                                   const nonexistent = !!sprayZone && fmtFieldLocal(h.time) !== 'invalid hour label' && !wallLabelExists(sprayZone, h.time);
                                   return (
@@ -777,7 +782,7 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                 ) : (
                   <section className={cardCls} aria-label="Selected field">
                     <h2 className="text-lg font-semibold">No field selected</h2>
-                    <p className="mt-1 text-sm text-stone-600">Add a field record below and it becomes the selected field here — with its passes, prescription state, weather basis and yield estimate.</p>
+                    <p className="mt-1 text-sm text-[color:var(--fr-muted-2)]">Add a field record below and it becomes the selected field here — with its passes, prescription state, weather basis and yield estimate.</p>
                   </section>
                 )}
               </div>
@@ -800,6 +805,8 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
           <MapRoom board={board} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); weatherSeq.current += 1; spraySeq.current += 1; }} layers={layers} setLayers={setLayers}
             busy={busy} run={run} bench={bench} setBench={setBench} setError={setError} setNotice={setNotice} />
         )}
+        </motion.div>
+        </AnimatePresence>
 
         <footer className="mt-6 space-y-3">
           <section className={cardCls} aria-label="Export and import">
@@ -810,14 +817,14 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
               <input ref={fileRef} type="file" accept="application/json" className="hidden" aria-label="Import Field Rows JSON file"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
             </div>
-            <p className="mt-2 text-sm text-stone-500">
+            <p className="mt-2 text-sm text-[color:var(--fr-muted)]">
               Export scope: domain records only (fields, scouting pins, equipment, zones, prescriptions, passes, nitrogen plans,
               imagery links, tank mixes, work orders, grain bins, cost entries, trial entries) with exported-at provenance.
               Generic records in the Crops/Livestock/Water/Harvest/Certifications rooms are a separate basis and are not in the
               file. Import dedupes on natural keys and remaps field ids — importing the same file twice adds nothing the second time.
             </p>
-            <p className="mt-1 text-sm text-stone-500">{board.basis}</p>
-            <p className="mt-1 text-sm text-stone-500">
+            <p className="mt-1 text-sm text-[color:var(--fr-muted)]">{board.basis}</p>
+            <p className="mt-1 text-sm text-[color:var(--fr-muted)]">
               Older Farm Desk panels (Ops, Ops Center, FieldView, Plans, Scout) are unmounted in Field Rows; their records are
               preserved and surfaced here. Buying, selling and payouts are off — harvest price/buyer and cost entries are records only.
             </p>
@@ -926,14 +933,19 @@ function wallBucketPartialShiftMinutes(zone: string, label: string, occurrence: 
 
 function RoomTabs({ room, onRoomChange }: { room: Room; onRoomChange: (r: Room) => void }) {
   return (
-    <nav aria-label="Agriculture rooms" className="flex min-w-0 gap-1 overflow-x-auto border-b border-stone-300 pb-0">
+    <nav aria-label="Agriculture rooms" className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto border-b border-[color:var(--fr-line-2)] pb-0">
       {ROOMS.map(([id, label]) => {
         const Icon = ROOM_ICONS[id];
         const active = room === id;
         return (
           <button key={id} type="button" aria-current={active ? 'page' : undefined} onClick={() => onRoomChange(id)}
-            className={`flex min-h-11 shrink-0 items-center gap-1.5 border-b-[3px] px-3 py-2 text-sm font-medium ${active ? 'border-emerald-800 text-emerald-900' : 'border-transparent text-stone-600 hover:text-stone-900'}`}>
+            className={`relative flex min-h-11 shrink-0 items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors ${active ? 'text-[color:var(--fr-green-ink)]' : 'text-[color:var(--fr-muted-2)] hover:text-[color:var(--fr-ink)]'}`}>
             <Icon className="h-4 w-4" aria-hidden /> {label}
+            {/* A planted row slides under the open room. */}
+            {active && (
+              <motion.span layoutId="fr-room-row" aria-hidden className="absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-[color:var(--fr-green)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+            )}
           </button>
         );
       })}
@@ -942,9 +954,9 @@ function RoomTabs({ room, onRoomChange }: { room: Room; onRoomChange: (r: Room) 
 }
 function GroupCount({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="min-h-11 min-w-0 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left hover:bg-stone-100">
+    <button type="button" onClick={onClick} className="min-h-11 min-w-0 rounded-xl border border-[color:var(--fr-line)] bg-[color:var(--fr-well)] px-3 py-2 text-left hover:bg-[color:var(--fr-well-2)]">
       <span className="block font-semibold">{label}</span>
-      <span className="block text-stone-600">{value}</span>
+      <span className="block text-[color:var(--fr-muted-2)]">{value}</span>
     </button>
   );
 }
@@ -996,7 +1008,7 @@ function PassForm({ field, busy, run, onDone }: { field: Rec; busy: boolean; run
   const [kind, setKind] = useState<'planting' | 'harvest'>('planting');
   const { form, set } = useForm({ crop: String(field.currentCrop || ''), variety: '', acres: '', seedingRate: '', yieldBushels: '', moisturePct: '', date: '' });
   return (
-    <form className="mt-3 space-y-2 rounded-xl bg-stone-50 p-3" onSubmit={async (e) => {
+    <form className="mt-3 space-y-2 rounded-xl bg-[color:var(--fr-well)] p-3" onSubmit={async (e) => {
       e.preventDefault();
       const res = kind === 'planting'
         ? await run('planting-log', {
@@ -1014,7 +1026,7 @@ function PassForm({ field, busy, run, onDone }: { field: Rec; busy: boolean; run
       <div className="flex gap-2" role="group" aria-label="Pass kind">
         {(['planting', 'harvest'] as const).map((k) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
-            className={`min-h-11 flex-1 rounded-lg border px-3 py-2 text-sm font-medium capitalize ${kind === k ? 'border-emerald-800 bg-emerald-800 text-white' : 'border-stone-300 bg-white'}`}>
+            className={`min-h-11 flex-1 rounded-lg border px-3 py-2 text-sm font-medium capitalize ${kind === k ? 'border-[color:var(--fr-green)] bg-[color:var(--fr-green-solid)] text-white' : 'border-[color:var(--fr-line-2)] bg-[color:var(--fr-card)]'}`}>
             {k} pass
           </button>
         ))}
@@ -1038,7 +1050,7 @@ function PassForm({ field, busy, run, onDone }: { field: Rec; busy: boolean; run
       <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg px-4 py-2 font-semibold text-white disabled:opacity-50" style={{ background: ORANGE }}>
         Record this {kind} pass
       </button>
-      <p className="text-xs text-stone-500">Only passes you record here draw a line. Planned work orders and draft prescriptions do not.</p>
+      <p className="text-xs text-[color:var(--fr-muted)]">Only passes you record here draw a line. Planned work orders and draft prescriptions do not.</p>
     </form>
   );
 }
@@ -1059,18 +1071,18 @@ function PrescriptionCard({ field, prescriptions, nitrogen, busy, run }: {
           </p>
           {latest.status === 'draft' ? (
             <>
-              <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 font-medium text-amber-900">Draft — not approved yet. No rate applied until approved.</p>
+              <p className="mt-2 rounded-lg bg-[color:var(--fr-amber-wash)] px-3 py-2 font-medium text-[color:var(--fr-amber-ink)]">Draft — not approved yet. No rate applied until approved.</p>
               <button type="button" disabled={busy} className={`${btnCls} mt-2`}
                 onClick={() => void run('prescriptions-approve', { id: latest.id }, `Prescription approved for ${field.name}. Approval records your decision — it applies nothing by itself.`)}>
                 Approve this prescription
               </button>
             </>
           ) : (
-            <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-emerald-900">
+            <p className="mt-2 rounded-lg bg-[color:var(--fr-green-wash)] px-3 py-2 text-[color:var(--fr-green-ink)]">
               Approved {fmtDate(latest.approvedAt)} — approval is a recorded decision. What was actually applied is tracked separately in the nitrogen plan below.
             </p>
           )}
-          {prescriptions.length > 1 && <p className="mt-1 text-xs text-stone-500">{prescriptions.length} prescriptions on file for this field; showing the latest. Full list in the field desk below.</p>}
+          {prescriptions.length > 1 && <p className="mt-1 text-xs text-[color:var(--fr-muted)]">{prescriptions.length} prescriptions on file for this field; showing the latest. Full list in the field desk below.</p>}
         </div>
       ) : <Empty>No prescription on file for {field.name}. Draft one below — it stays a draft until you approve it.</Empty>}
 
@@ -1090,15 +1102,15 @@ function PrescriptionCard({ field, prescriptions, nitrogen, busy, run }: {
         <Lbl label="Unit"><input aria-label="Prescription unit" className={inputCls} value={form.unit} onChange={set('unit')} /></Lbl>
         <button type="submit" disabled={busy} className={`${btnCls} col-span-2`}>Save draft prescription</button>
       </form>
-      <p className="mt-2 text-xs text-stone-500">Rates here are your records. Field Rows does not recommend a rate — follow soil tests, product labels and local rules.</p>
+      <p className="mt-2 text-xs text-[color:var(--fr-muted)]">Rates here are your records. Field Rows does not recommend a rate — follow soil tests, product labels and local rules.</p>
 
-      <div className="mt-4 border-t border-stone-200 pt-3">
+      <div className="mt-4 border-t border-[color:var(--fr-line)] pt-3">
         <h4 className="text-sm font-semibold">Nitrogen plan — target vs recorded applied</h4>
         {nitrogen.length ? nitrogen.map((plan) => (
-          <div key={plan.id} className="mt-2 rounded-lg bg-stone-50 p-3 text-sm">
+          <div key={plan.id} className="mt-2 rounded-lg bg-[color:var(--fr-well)] p-3 text-sm">
             <p><strong>{num(plan.targetLbsPerAcre)} lbs/acre target</strong> · {plan.crop || 'crop not recorded'} · season {plan.season}</p>
-            <div className="mt-2 h-3 overflow-hidden rounded-full bg-stone-200" role="img" aria-label={`${num(plan.totalApplied)} of ${num(plan.targetLbsPerAcre)} lbs per acre recorded applied`}>
-              <div className="h-full bg-emerald-700" style={{ width: `${Math.min(100, plan.targetLbsPerAcre ? (plan.totalApplied / plan.targetLbsPerAcre) * 100 : 0)}%` }} />
+            <div className="mt-2 h-3 overflow-hidden rounded-full bg-[color:var(--fr-chip)]" role="img" aria-label={`${num(plan.totalApplied)} of ${num(plan.targetLbsPerAcre)} lbs per acre recorded applied`}>
+              <div className="h-full bg-[color:var(--fr-green-solid)]" style={{ width: `${Math.min(100, plan.targetLbsPerAcre ? (plan.totalApplied / plan.targetLbsPerAcre) * 100 : 0)}%` }} />
             </div>
             <p className="mt-1">{num(plan.totalApplied, 1)} lbs/acre recorded applied · {num(plan.remaining, 1)} remaining against target
               {(plan.applications || []).length ? ` · ${(plan.applications || []).map((a: Rec) => `${num(a.lbsPerAcre, 1)} ${a.product || 'product not recorded'} ${fmtDate(a.appliedAt)}`).join('; ')}` : ' · no applications recorded'}</p>
@@ -1112,7 +1124,7 @@ function PrescriptionCard({ field, prescriptions, nitrogen, busy, run }: {
               <button type="submit" disabled={busy} className={btnCls}>Record application</button>
             </form>
           </div>
-        )) : <p className="mt-1 text-sm text-stone-500">No nitrogen plan for this field yet.</p>}
+        )) : <p className="mt-1 text-sm text-[color:var(--fr-muted)]">No nitrogen plan for this field yet.</p>}
         <form className="mt-2 flex flex-wrap gap-2" onSubmit={async (e) => {
           e.preventDefault();
           const res = await run('nitrogen-plan-create', { fieldId: field.id, targetLbsPerAcre: optNum(form.target), crop: field.currentCrop || '' },
@@ -1137,29 +1149,29 @@ function YieldCard({ field, board, bench, benchRun }: { field: Rec; board: Board
   return (
     <section className={cardCls} aria-label="Yield estimate and seed trials">
       <h3 className="font-semibold">Yield estimate</h3>
-      <p className="text-sm text-stone-500">From your records and a simple band model — not a guarantee, and not a harvested quantity.</p>
+      <p className="text-sm text-[color:var(--fr-muted)]">From your records and a simple band model — not a guarantee, and not a harvested quantity.</p>
       <button type="button" className={`${btnCls} mt-2`} onClick={() => void benchRun('yieldEstimate', 'predict-yield', {
         fieldId: field.id,
         crop: field.currentCrop ? String(field.currentCrop).toLowerCase() : undefined, acreage: field.acreage,
         soilType: field.soilType ? String(field.soilType).toLowerCase() : undefined, history,
       })}>Estimate from records + model</button>
-      {est?.status === 'NOT_COMPUTED' && <p className="mt-2 text-sm text-stone-600">{est.message || 'No yield band for this crop — no estimate was invented.'}</p>}
+      {est?.status === 'NOT_COMPUTED' && <p className="mt-2 text-sm text-[color:var(--fr-muted-2)]">{est.message || 'No yield band for this crop — no estimate was invented.'}</p>}
       {est && est.status !== 'NOT_COMPUTED' && (
         <div className="mt-2 text-sm">
           <p className="text-lg font-semibold">{num(est.estimatedYieldPerAcre, 1)} {est.unit}/ac
-            {est.totalYield != null ? <span className="text-sm font-normal text-stone-600"> · ≈{num(est.totalYield)} {est.unit} over {num(est.acreage, 1)} ac</span> : null}</p>
-          <p className="text-stone-600">
+            {est.totalYield != null ? <span className="text-sm font-normal text-[color:var(--fr-muted-2)]"> · ≈{num(est.totalYield)} {est.unit} over {num(est.acreage, 1)} ac</span> : null}</p>
+          <p className="text-[color:var(--fr-muted-2)]">
             Basis: {est.crop} band {est.band?.low}–{est.band?.high} {est.unit}/ac, {est.soilType} soil adjustment
             {est.historyAvg != null ? `, blended with your ${est.historyCount ?? 0} recorded harvest pass${est.historyCount === 1 ? '' : 'es'} on this field (avg ${num(est.historyAvg, 1)}/ac)` : ', no recorded harvest history on this field yet'}.
             Weather, pests and timing are not in this model.
           </p>
         </div>
       )}
-      <div className="mt-4 border-t border-stone-200 pt-3">
+      <div className="mt-4 border-t border-[color:var(--fr-line)] pt-3">
         <h4 className="text-sm font-semibold">Seed trial comparison</h4>
         {trials.length ? (
           <>
-            <p className="text-sm text-stone-600">{trials.length} trial entr{trials.length === 1 ? 'y' : 'ies'} recorded across {trialNames.length} trial{trialNames.length === 1 ? '' : 's'}: {trialNames.join(', ')}.</p>
+            <p className="text-sm text-[color:var(--fr-muted-2)]">{trials.length} trial entr{trials.length === 1 ? 'y' : 'ies'} recorded across {trialNames.length} trial{trialNames.length === 1 ? '' : 's'}: {trialNames.join(', ')}.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {trialNames.map((name) => (
                 <button key={name} type="button" className={btnCls}
@@ -1171,17 +1183,17 @@ function YieldCard({ field, board, bench, benchRun }: { field: Rec; board: Board
                 <p className="font-medium">{cmp.trialName}: trial average {num(cmp.trialAvgYield, 1)} bu/ac over {cmp.entryCount} entries.</p>
                 <ul className="mt-1 space-y-1">
                   {(cmp.ranked || []).map((r: Rec) => (
-                    <li key={r.hybrid} className="flex flex-wrap justify-between gap-2 rounded bg-stone-50 px-2 py-1">
+                    <li key={r.hybrid} className="flex flex-wrap justify-between gap-2 rounded bg-[color:var(--fr-well)] px-2 py-1">
                       <span>{r.hybrid}{r.brand ? ` (${r.brand})` : ''} · {r.replicates} replicate{r.replicates === 1 ? '' : 's'}</span>
                       <span>{num(r.avgYieldPerAcre, 1)} bu/ac · {r.vsTrialAvgPct >= 0 ? '+' : ''}{num(r.vsTrialAvgPct, 1)}% vs trial avg{r.avgMoisturePct != null ? ` · ${num(r.avgMoisturePct, 1)}% moisture` : ''}</span>
                     </li>
                   ))}
                 </ul>
-                <p className="mt-1 text-xs text-stone-500">Ranked on recorded yields only. One season on one field does not prove a hybrid — replicates and years are the basis that matters.</p>
+                <p className="mt-1 text-xs text-[color:var(--fr-muted)]">Ranked on recorded yields only. One season on one field does not prove a hybrid — replicates and years are the basis that matters.</p>
               </div>
             )}
           </>
-        ) : <p className="mt-1 text-sm text-stone-500">No seed trial entries recorded yet. Add entries in the Crops room and the comparison builds from your measured yields.</p>}
+        ) : <p className="mt-1 text-sm text-[color:var(--fr-muted)]">No seed trial entries recorded yet. Add entries in the Crops room and the comparison builds from your measured yields.</p>}
       </div>
     </section>
   );
@@ -1244,7 +1256,7 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                 </span>
               </div>
               {editingId === f.id && (
-                <form className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-stone-50 p-3" onSubmit={async (e) => {
+                <form className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-[color:var(--fr-well)] p-3" onSubmit={async (e) => {
                   e.preventDefault();
                   const res = await run('field-update', {
                     id: f.id, name: editForm.form.name, acreage: optNum(editForm.form.acreage),
@@ -1268,13 +1280,13 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
           {!board.fields.length && <li className="py-2"><Empty>No domain field records yet.</Empty></li>}
         </ul>
         {legacyFields.isError && (
-          <div className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900" role="alert">
+          <div className="mt-3 rounded-lg bg-[color:var(--fr-red-wash)] p-3 text-sm text-[color:var(--fr-red-ink)]" role="alert">
             <p>Legacy field records could not be loaded — the count is unknown, not zero.</p>
             <button type="button" className={`${btnCls} mt-2`} onClick={() => void legacyFields.refetch()}>Try again</button>
           </div>
         )}
         {legacyFields.items.length > 0 && (
-          <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          <div className="mt-3 rounded-lg bg-[color:var(--fr-amber-wash)] p-3 text-sm text-[color:var(--fr-amber-ink)]">
             <p className="font-medium">{legacyFields.items.length} legacy field record{legacyFields.items.length === 1 ? '' : 's'} (generic artifact basis)</p>
             <p>These older records are preserved and listed here, but they are not summed into the map or acreage totals — the two bases can describe the same ground. Re-enter a legacy field above to bring it onto the map basis.</p>
             <ul className="mt-1 list-disc pl-5">
@@ -1291,13 +1303,13 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
             <h4 className="text-sm font-semibold">Zones ({selZones.length})</h4>
             <ul className="mt-1 space-y-1 text-sm">
               {selZones.map((z) => (
-                <li key={z.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-stone-50 px-2 py-1">
+                <li key={z.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-[color:var(--fr-well)] px-2 py-1">
                   <span>{z.name} · {num(z.areaAcres, 1)} ac · {z.productivityClass ? `${z.productivityClass} productivity (recorded)` : 'productivity not recorded'}{z.soilType ? ` · ${z.soilType}` : ''}</span>
                   <ArmDelete label={`Delete zone ${z.name}`} consequence={`Delete zone ${z.name}?`}
                     onConfirm={() => void run('zones-delete', { id: z.id }, `Zone ${z.name} deleted.`)} />
                 </li>
               ))}
-              {!selZones.length && <li className="text-stone-500">No zones recorded for this field — the map shows no zone bands for it.</li>}
+              {!selZones.length && <li className="text-[color:var(--fr-muted)]">No zones recorded for this field — the map shows no zone bands for it.</li>}
             </ul>
             <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
               e.preventDefault();
@@ -1319,13 +1331,13 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
             <h4 className="mt-4 flex items-center gap-1.5 text-sm font-semibold"><Bug className="h-4 w-4" aria-hidden /> Scouting pins ({selScouts.length})</h4>
             <ul className="mt-1 space-y-1 text-sm">
               {selScouts.map((pin) => (
-                <li key={pin.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-stone-50 px-2 py-1">
-                  <span><strong className="capitalize">{pin.severity}</strong> · {pin.category} · {pin.note} <span className="text-stone-500">({fmtDate(pin.createdAt)}{pin.lat != null && pin.lng != null ? ` · ${num(pin.lat, 3)}, ${num(pin.lng, 3)}` : pin.lat != null ? ` · lat ${num(pin.lat, 3)} only, no longitude recorded` : pin.lng != null ? ` · lng ${num(pin.lng, 3)} only, no latitude recorded` : ' · no coordinates recorded'})</span></span>
+                <li key={pin.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-[color:var(--fr-well)] px-2 py-1">
+                  <span><strong className="capitalize">{pin.severity}</strong> · {pin.category} · {pin.note} <span className="text-[color:var(--fr-muted)]">({fmtDate(pin.createdAt)}{pin.lat != null && pin.lng != null ? ` · ${num(pin.lat, 3)}, ${num(pin.lng, 3)}` : pin.lat != null ? ` · lat ${num(pin.lat, 3)} only, no longitude recorded` : pin.lng != null ? ` · lng ${num(pin.lng, 3)} only, no latitude recorded` : ' · no coordinates recorded'})</span></span>
                   <ArmDelete label={`Delete scouting pin ${pin.note}`} consequence="Delete this scouting pin?"
                     onConfirm={() => void run('scout-delete', { id: pin.id }, 'Scouting pin deleted.')} />
                 </li>
               ))}
-              {!selScouts.length && <li className="text-stone-500">No scouting observations recorded for this field.</li>}
+              {!selScouts.length && <li className="text-[color:var(--fr-muted)]">No scouting observations recorded for this field.</li>}
             </ul>
             <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
               e.preventDefault();
@@ -1350,7 +1362,7 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
             <h4 className="mt-4 text-sm font-semibold">Work orders ({board.workOrders.filter((o) => o.fieldId === selected.id).length} on this field · {board.counts.openWorkOrders} open farm-wide)</h4>
             <ul className="mt-1 space-y-1 text-sm">
               {board.workOrders.filter((o) => o.fieldId === selected.id).map((o) => (
-                <li key={o.id} className="rounded bg-stone-50 px-2 py-2">
+                <li key={o.id} className="rounded bg-[color:var(--fr-well)] px-2 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span><strong>{o.operation}</strong> · {o.kind || 'kind not recorded'} · {o.status}{o.scheduledFor ? ` · scheduled ${fmtDate(o.scheduledFor)}` : ' · no date set'}{o.completedAt ? ` · completed ${fmtDate(o.completedAt)}` : ''}</span>
                     <span className="flex flex-wrap gap-1">
@@ -1369,10 +1381,10 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                       </button>
                     </span>
                   </div>
-                  {o.calendarEventId && <p className="mt-1 text-xs text-stone-500">Calendar event {o.calendarEventId} · sent {fmtDate(o.calendarSentAt)}. The calendar entry carries the operation and field; completing work is recorded here.</p>}
+                  {o.calendarEventId && <p className="mt-1 text-xs text-[color:var(--fr-muted)]">Calendar event {o.calendarEventId} · sent {fmtDate(o.calendarSentAt)}. The calendar entry carries the operation and field; completing work is recorded here.</p>}
                 </li>
               ))}
-              {!board.workOrders.some((o) => o.fieldId === selected.id) && <li className="text-stone-500">No work orders for this field. A work order is a plan — it draws no pass line.</li>}
+              {!board.workOrders.some((o) => o.fieldId === selected.id) && <li className="text-[color:var(--fr-muted)]">No work orders for this field. A work order is a plan — it draws no pass line.</li>}
             </ul>
             <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
               e.preventDefault();
@@ -1404,25 +1416,25 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                   'Greenness proxy computed from Open-Meteo archive drivers — modelled, not satellite imagery.')}>
                 Compute greenness proxy (30-day weather archive)
               </button>
-              {selected.lat == null && <span className="self-center text-sm text-stone-500">Needs field coordinates first.</span>}
+              {selected.lat == null && <span className="self-center text-sm text-[color:var(--fr-muted)]">Needs field coordinates first.</span>}
             </div>
             <ul className="mt-2 space-y-2 text-sm">
               {selGreenness.map((l) => (
-                <li key={l.id} className="rounded bg-stone-50 px-3 py-2">
+                <li key={l.id} className="rounded bg-[color:var(--fr-well)] px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span><strong>Greenness proxy {num(l.latestIndex, 3)}</strong> latest · avg {num(l.avgIndex, 3)} · peak {num(l.peakIndex, 3)} over {l.windowDays} days · proxy class {l.proxyClass}</span>
                     <ArmDelete label="Delete greenness proxy layer" consequence="Delete this greenness proxy record?"
                       onConfirm={() => void run('satellite-ndvi-delete', { id: l.id }, 'Greenness proxy record deleted.')} />
                   </div>
-                  <p className="mt-1 text-xs text-stone-500">{l.sourceLabel} Computed {fmtDate(l.capturedAt)} for {num(l.lat, 3)}, {num(l.lng, 3)}. Formula: soil-moisture-led index scaled by temperature and radiation — a weather-driver estimate of canopy conditions, not a measured vegetation index and not a yield or health diagnosis.</p>
+                  <p className="mt-1 text-xs text-[color:var(--fr-muted)]">{l.sourceLabel} Computed {fmtDate(l.capturedAt)} for {num(l.lat, 3)}, {num(l.lng, 3)}. Formula: soil-moisture-led index scaled by temperature and radiation — a weather-driver estimate of canopy conditions, not a measured vegetation index and not a yield or health diagnosis.</p>
                   <div className="mt-2 flex h-10 items-end gap-[2px]" aria-hidden>
                     {(l.series || []).map((p: Rec) => (
-                      <div key={p.date} title={`${p.date}: ${p.value}`} className="min-w-[3px] flex-1 rounded-t bg-emerald-700/70" style={{ height: `${Math.max(6, Number(p.value) * 100)}%` }} />
+                      <div key={p.date} title={`${p.date}: ${p.value}`} className="min-w-[3px] flex-1 rounded-t bg-[color:var(--fr-green-solid)]/70" style={{ height: `${Math.max(6, Number(p.value) * 100)}%` }} />
                     ))}
                   </div>
                 </li>
               ))}
-              {!selGreenness.length && <li className="text-stone-500">No greenness proxy computed for this field. There is no satellite NDVI imagery in Field Rows — attached imagery below is your own linked record with its stated source.</li>}
+              {!selGreenness.length && <li className="text-[color:var(--fr-muted)]">No greenness proxy computed for this field. There is no satellite NDVI imagery in Field Rows — attached imagery below is your own linked record with its stated source.</li>}
             </ul>
 
             <h4 className="mt-4 flex items-center gap-1.5 text-sm font-semibold"><FlaskConical className="h-4 w-4" aria-hidden /> Soil sampling grids ({selGrids.length})</h4>
@@ -1436,7 +1448,7 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
             </form>
             <ul className="mt-2 space-y-2 text-sm">
               {selGrids.map((g) => (
-                <li key={g.id} className="rounded bg-stone-50 px-3 py-2">
+                <li key={g.id} className="rounded bg-[color:var(--fr-well)] px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span><strong>{g.sampleCount} sampling points</strong> · 1 per {g.actualAcresPerSample ?? g.acresPerSample} ac{g.densityBasis ? ` (${g.densityBasis})` : ''} · generated {fmtDate(g.generatedAt)}
                       {g.pointsWithResults ? ` · lab results on ${g.pointsWithResults} point${g.pointsWithResults === 1 ? '' : 's'}` : ' · no lab results imported yet'}</span>
@@ -1444,7 +1456,7 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                       onConfirm={() => void run('soil-grid-delete', { id: g.id }, 'Soil grid deleted.')} />
                   </div>
                   {g.averages && Object.keys(g.averages).length > 0 && (
-                    <p className="mt-1 text-stone-600">Lab averages, each over the points carrying that field{g.averageCounts ? `: ${Object.entries(g.averages).map(([k, v]) => `${k} ${v} (n=${g.averageCounts[k] ?? '?'})`).join(' · ')}` : `: ${Object.entries(g.averages).map(([k, v]) => `${k} ${v}`).join(' · ')}`} (units as imported: pH, % organic matter, ppm){g.averagesBasis ? ` — ${g.averagesBasis}` : ''}.</p>
+                    <p className="mt-1 text-[color:var(--fr-muted-2)]">Lab averages, each over the points carrying that field{g.averageCounts ? `: ${Object.entries(g.averages).map(([k, v]) => `${k} ${v} (n=${g.averageCounts[k] ?? '?'})`).join(' · ')}` : `: ${Object.entries(g.averages).map(([k, v]) => `${k} ${v}`).join(' · ')}`} (units as imported: pH, % organic matter, ppm){g.averagesBasis ? ` — ${g.averagesBasis}` : ''}.</p>
                   )}
                   <form className="mt-2 flex flex-wrap gap-2" onSubmit={async (e) => {
                     e.preventDefault();
@@ -1466,30 +1478,30 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                   )}
                 </li>
               ))}
-              {!selGrids.length && <li className="text-stone-500">No sampling grid yet. Generating one needs field coordinates and acreage — it plans points, it does not measure soil.</li>}
+              {!selGrids.length && <li className="text-[color:var(--fr-muted)]">No sampling grid yet. Generating one needs field coordinates and acreage — it plans points, it does not measure soil.</li>}
             </ul>
             {soilBench && (
-              <div className="mt-2 rounded-lg bg-stone-50 p-3 text-sm">
+              <div className="mt-2 rounded-lg bg-[color:var(--fr-well)] p-3 text-sm">
                 <p className="font-medium">Range comparison (typical Midwest row-crop ranges, from your imported lab averages)</p>
                 <ul className="mt-1 space-y-1">
                   {Object.entries((soilBench.trends || {}) as Record<string, Rec>).map(([k, t]) => (
                     <li key={k} className="flex justify-between gap-2"><span>{k}</span><span>{t.latest ?? 'no data'} · {t.status}</span></li>
                   ))}
                 </ul>
-                <p className="mt-1 text-stone-600">Amendment ideas from the bench are general information, not a prescription for this field: {(soilBench.recommendations || []).map((r: Rec) => r.action).join('; ') || 'none flagged'}. Confirm with your lab report, extension advice and local rules before applying anything.</p>
+                <p className="mt-1 text-[color:var(--fr-muted-2)]">Amendment ideas from the bench are general information, not a prescription for this field: {(soilBench.recommendations || []).map((r: Rec) => r.action).join('; ') || 'none flagged'}. Confirm with your lab report, extension advice and local rules before applying anything.</p>
               </div>
             )}
 
             <h4 className="mt-4 text-sm font-semibold">Attached imagery records ({selImagery.length})</h4>
             <ul className="mt-1 space-y-1 text-sm">
               {selImagery.map((img) => (
-                <li key={img.id} className="rounded bg-stone-50 px-2 py-1">
+                <li key={img.id} className="rounded bg-[color:var(--fr-well)] px-2 py-1">
                   <a className="underline" href={img.url} target="_blank" rel="noreferrer">{img.kind || 'kind not recorded'} imagery</a>
                   {' '}· source stated: {img.source || 'not recorded'} · captured {img.capturedAt ? fmtDate(img.capturedAt) : 'date not recorded'}{img.cloudCoverPct != null ? ` · cloud ${img.cloudCoverPct}% (stated)` : ''}
                   {img.notes ? ` · ${img.notes}` : ''}
                 </li>
               ))}
-              {!selImagery.length && <li className="text-stone-500">No imagery attached. Attaching a link records your stated source and capture date — Field Rows does not fetch or verify the image.</li>}
+              {!selImagery.length && <li className="text-[color:var(--fr-muted)]">No imagery attached. Attaching a link records your stated source and capture date — Field Rows does not fetch or verify the image.</li>}
             </ul>
             <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
               e.preventDefault();
@@ -1521,13 +1533,13 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
           <>
             <ul className="space-y-1 text-sm">
               {selCosts.map((e) => (
-                <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-stone-50 px-2 py-1">
+                <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-[color:var(--fr-well)] px-2 py-1">
                   <span>{e.label} · {e.category} · ${num(e.amount, 2)}{e.perAcre ? '/acre' : ' total'} · season {e.season}</span>
                   <ArmDelete label={`Delete cost ${e.label}`} consequence={`Delete cost entry ${e.label}?`}
                     onConfirm={() => void run('cost-entry-delete', { id: e.id }, 'Cost entry deleted.')} />
                 </li>
               ))}
-              {!selCosts.length && <li className="text-stone-500">No cost entries for this field yet.</li>}
+              {!selCosts.length && <li className="text-[color:var(--fr-muted)]">No cost entries for this field yet.</li>}
             </ul>
             <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
               e.preventDefault();
@@ -1559,9 +1571,9 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
               <button type="submit" disabled={busy} className={btnCls}>Run cost scenario</button>
             </form>
             {profit && profit.fieldId === selected.id && (
-              <div className="mt-2 rounded-lg bg-stone-50 p-3 text-sm">
+              <div className="mt-2 rounded-lg bg-[color:var(--fr-well)] p-3 text-sm">
                 <p className="font-medium">Scenario at ${num(profit.commodityPrice, 2)}/bu — arithmetic on your records, not a sale or a forecast.</p>
-                {profit.acreageBasis ? <p className="mt-1 text-stone-600">Acreage basis: {profit.acreageBasis}.</p> : null}
+                {profit.acreageBasis ? <p className="mt-1 text-[color:var(--fr-muted-2)]">Acreage basis: {profit.acreageBasis}.</p> : null}
                 <ul className="mt-1 space-y-1">
                   <li className="flex justify-between"><span>Recorded harvest basis</span><span>{num(profit.totalBushels)} bu ({num(profit.yieldPerAcre, 1)} bu/ac over {num(profit.acreage, 1)} ac)</span></li>
                   <li className="flex justify-between"><span>Scenario gross</span><span>${num(profit.grossRevenue, 2)}</span></li>
@@ -1569,10 +1581,10 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                   <li className="flex justify-between font-semibold"><span>Scenario net</span><span>${num(profit.netProfit, 2)} (${num(profit.profitPerAcre, 2)}/ac)</span></li>
                   <li className="flex justify-between"><span>Breakeven price on these records</span><span>{profit.breakevenPrice != null ? `$${num(profit.breakevenPrice, 2)}/bu` : 'not computable — no recorded bushels'}</span></li>
                 </ul>
-                <p className="mt-1 text-xs text-stone-500">Costs by category: {Object.entries(profit.costBreakdown || {}).map(([k, v]) => `${k} $${num(v as number, 2)}`).join(' · ') || 'none recorded'}. Missing costs make the net look better than reality — the scenario is only as complete as your entries.</p>
+                <p className="mt-1 text-xs text-[color:var(--fr-muted)]">Costs by category: {Object.entries(profit.costBreakdown || {}).map(([k, v]) => `${k} $${num(v as number, 2)}`).join(' · ') || 'none recorded'}. Missing costs make the net look better than reality — the scenario is only as complete as your entries.</p>
               </div>
             )}
-            <p className="mt-2 text-xs text-stone-500">Accounting costs connection is link-only from Field Rows — nothing transfers until a populated, deduped handoff exists. <Link className="underline" href="/lenses/accounting">Open Accounting</Link></p>
+            <p className="mt-2 text-xs text-[color:var(--fr-muted)]">Accounting costs connection is link-only from Field Rows — nothing transfers until a populated, deduped handoff exists. <Link className="underline" href="/lenses/accounting">Open Accounting</Link></p>
           </>
         )}
       </Section>
@@ -1609,8 +1621,8 @@ function RecordRoom({ title, sub, store, typeName, specs, summary, statusWords }
   return (
     <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
       <Section title={editing ? `Edit ${title.toLowerCase()} record` : `Add ${title.toLowerCase()} record`} sub={sub}>
-        {msg && <p role="status" className="mb-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{msg}</p>}
-        {err && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900">{err}</p>}
+        {msg && <p role="status" className="mb-2 rounded-lg bg-[color:var(--fr-green-wash)] px-3 py-2 text-sm text-[color:var(--fr-green-ink)]">{msg}</p>}
+        {err && <p role="alert" className="mb-2 rounded-lg bg-[color:var(--fr-red-wash)] px-3 py-2 text-sm text-[color:var(--fr-red-ink)]">{err}</p>}
         <form className="grid grid-cols-2 gap-2" onSubmit={async (e) => {
           e.preventDefault(); setMsg(''); setErr('');
           const d = payload();
@@ -1645,23 +1657,23 @@ function RecordRoom({ title, sub, store, typeName, specs, summary, statusWords }
           <button type="submit" className={`${btnCls} col-span-2`}>{editing ? 'Save changes' : `Record ${title.toLowerCase()}`}</button>
           {editing && <button type="button" className={`${btnCls} col-span-2`} onClick={() => { setEditing(null); setForm({}); }}>Cancel edit</button>}
         </form>
-        <p className="mt-2 text-xs text-stone-500">Blank numbers stay absent — Field Rows never stores an invented 0 for a value you did not enter.</p>
+        <p className="mt-2 text-xs text-[color:var(--fr-muted)]">Blank numbers stay absent — Field Rows never stores an invented 0 for a value you did not enter.</p>
       </Section>
       <Section title={`${title} records (${store.isError ? 'count unknown' : store.items.length})`} sub="Generic artifact basis — preserved from the older Farm Desk and kept separate from domain counts.">
-        {store.isSample ? <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">Sample records are shown below — they are not your farm records.</p> : null}
+        {store.isSample ? <p className="mb-2 rounded-lg bg-[color:var(--fr-amber-wash)] px-3 py-2 text-sm text-[color:var(--fr-amber-ink)]">Sample records are shown below — they are not your farm records.</p> : null}
         {store.isError ? (
-          <div className="text-sm text-red-900" role="alert">
+          <div className="text-sm text-[color:var(--fr-red-ink)]" role="alert">
             <p>{title} records could not be loaded — this room is not empty, the count is unknown. Nothing was changed.</p>
             <button type="button" className={`${btnCls} mt-2`} onClick={() => void store.refetch()}>Try again</button>
           </div>
-        ) : store.isLoading ? <p className="text-sm text-stone-500">Loading records…</p> : (
+        ) : store.isLoading ? <p className="text-sm text-[color:var(--fr-muted)]">Loading records…</p> : (
           <ul className="divide-y divide-stone-100">
             {store.items.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <span className="min-w-0">
                   <strong>{item.data.name || item.title}</strong>
-                  <span className="block text-stone-600">{summary(item.data)}</span>
-                  {item.data.notes ? <span className="block text-stone-500">{item.data.notes}</span> : null}
+                  <span className="block text-[color:var(--fr-muted-2)]">{summary(item.data)}</span>
+                  {item.data.notes ? <span className="block text-[color:var(--fr-muted)]">{item.data.notes}</span> : null}
                 </span>
                 <span className="flex items-center gap-1">
                   <button type="button" className={btnCls} aria-label={`Edit ${item.data.name || item.title}`} onClick={() => {
@@ -1714,9 +1726,9 @@ function CropsRoom({ board, crops, busy, run, bench, benchRun }: {
           <ul className="space-y-1 text-sm">
             {board.plantingPasses.map((p) => {
               const f = board.fields.find((x) => x.id === p.fieldId);
-              return <li key={p.id} className="rounded bg-stone-50 px-2 py-1">{fmtDate(p.plantedAt)} · {p.crop}{p.variety ? ` ${p.variety}` : ''} on {f?.name || 'a deleted field'} · {num(p.acresPlanted, 1)} ac{p.seedingRate ? ` · ${num(p.seedingRate)} ${p.seedingRateUnit}` : ''}</li>;
+              return <li key={p.id} className="rounded bg-[color:var(--fr-well)] px-2 py-1">{fmtDate(p.plantedAt)} · {p.crop}{p.variety ? ` ${p.variety}` : ''} on {f?.name || 'a deleted field'} · {num(p.acresPlanted, 1)} ac{p.seedingRate ? ` · ${num(p.seedingRate)} ${p.seedingRateUnit}` : ''}</li>;
             })}
-            {!board.plantingPasses.length && <li className="text-stone-500">No planting passes logged yet.</li>}
+            {!board.plantingPasses.length && <li className="text-[color:var(--fr-muted)]">No planting passes logged yet.</li>}
           </ul>
         </Section>
 
@@ -1733,7 +1745,7 @@ function CropsRoom({ board, crops, busy, run, bench, benchRun }: {
             <button type="submit" className={`${btnCls} col-span-2`}>Rank next-crop options (Midwest rotation table)</button>
           </form>
           {plan && (
-            <div className="mt-2 rounded-lg bg-stone-50 p-3 text-sm">
+            <div className="mt-2 rounded-lg bg-[color:var(--fr-well)] p-3 text-sm">
               <p>Table ranking after {plan.lastCrop} on {plan.field?.soilType}: {(plan.candidates || []).map((x: Rec) => `${x.crop} (soil ${x.soilFit}, rotation ${x.historyAvoidance})`).join(' · ')}.</p>
               <p className="mt-1">Top-ranked {plan.recommended}: typical window {plan.plantingWindow?.start}–{plan.plantingWindow?.end}, yield band {plan.expectedYield?.low}–{plan.expectedYield?.high} {plan.expectedYield?.unit}. Bands are generic table values, not a promise for your field or season.</p>
             </div>
@@ -1751,7 +1763,7 @@ function CropsRoom({ board, crops, busy, run, bench, benchRun }: {
             <button type="submit" className={btnCls}>Estimate growth stage (GDD model)</button>
           </form>
           {season && (
-            <p className="mt-2 rounded-lg bg-stone-50 p-3 text-sm">
+            <p className="mt-2 rounded-lg bg-[color:var(--fr-well)] p-3 text-sm">
               Model estimate: {season.cropCycle?.crop} at {season.gddToDate} growing degree-days over {season.cropCycle?.daysElapsed} days — {season.stage} stage, {season.pctThroughCycle}% through the modelled cycle.
               Basis: your plant date and mean temperature against fixed GDD thresholds. It is not an observed growth stage — scout the field for that.
             </p>
@@ -1765,7 +1777,7 @@ function CropsRoom({ board, crops, busy, run, bench, benchRun }: {
             <button type="submit" className={`${btnCls} col-span-2`}>Find possible matches (keyword library)</button>
           </form>
           {pest && (
-            <div className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+            <div className="mt-2 rounded-lg bg-[color:var(--fr-amber-wash)] p-3 text-sm text-[color:var(--fr-amber-ink)]">
               <p className="font-medium">Possible matches from your words — not a diagnosis.</p>
               <ul className="mt-1 list-disc pl-5">
                 {(pest.candidates || []).filter((x: Rec) => x.confidence > 0).map((x: Rec) => (
@@ -1798,13 +1810,13 @@ function CropsRoom({ board, crops, busy, run, bench, benchRun }: {
           </form>
           <ul className="mt-2 space-y-1 text-sm">
             {board.trialEntries.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-stone-50 px-2 py-1">
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-[color:var(--fr-well)] px-2 py-1">
                 <span>{t.trialName} · {t.hybrid}{t.brand ? ` (${t.brand})` : ''} · rep {t.replicate} · {num(t.yieldPerAcre, 1)} bu/ac{t.moisturePct != null ? ` · ${num(t.moisturePct, 1)}% moisture` : ''}</span>
                 <ArmDelete label={`Delete trial entry ${t.hybrid}`} consequence={`Delete trial entry ${t.hybrid}?`}
                   onConfirm={() => void run('trial-entry-delete', { id: t.id }, 'Trial entry deleted.')} />
               </li>
             ))}
-            {!board.trialEntries.length && <li className="text-stone-500">No trial entries recorded yet.</li>}
+            {!board.trialEntries.length && <li className="text-[color:var(--fr-muted)]">No trial entries recorded yet.</li>}
           </ul>
         </Section>
       </div>
@@ -1817,7 +1829,7 @@ function LivestockRoom({ animals }: { animals: ReturnType<typeof useLensData<Agr
   const missingHead = animals.items.filter((a) => a.data.headCount == null).length;
   return (
     <>
-      <p className="mt-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm">
+      <p className="mt-3 rounded-xl border border-[color:var(--fr-line)] bg-[color:var(--fr-card)] px-4 py-3 text-sm">
         {animals.isError
           ? <strong>Livestock count unknown — records could not be loaded</strong>
           : <><strong>{num(head)} head</strong> across {animals.items.length} recorded group{animals.items.length === 1 ? '' : 's'}</>}
@@ -1855,14 +1867,14 @@ function EquipmentRoom({ board, legacyEquipment, busy, run }: {
         sub="Domain equipment records. Fuel/DEF/speed show only after a recorded update or import — a new machine's levels are unknown, never a default 100%.">
         <ul className="space-y-2 text-sm">
           {board.equipment.map((eq) => (
-            <li key={eq.id} className="rounded-xl bg-stone-50 px-3 py-2">
+            <li key={eq.id} className="rounded-xl bg-[color:var(--fr-well)] px-3 py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span><strong>{eq.name}</strong> · {eq.kind || 'kind not recorded'}{eq.make || eq.model ? ` · ${eq.make} ${eq.model}` : ''}{eq.year ? ` · ${eq.year}` : ''} · {eq.hoursEngine != null ? `${num(eq.hoursEngine, 1)} engine hours recorded` : 'engine hours not recorded'}</span>
                 <ArmDelete label={`Delete equipment ${eq.name}`} consequence={`Delete machine record ${eq.name}? Work orders naming it keep their text.`}
                   onConfirm={() => void run('equipment-delete', { id: eq.id }, `Machine record ${eq.name} deleted.`)} />
               </div>
               {eq.hasTelemetry ? (
-                <p className="mt-1 text-stone-600">
+                <p className="mt-1 text-[color:var(--fr-muted-2)]">
                   Last recorded update {new Date(eq.telemetryUpdatedAt).toLocaleString('en-US')}: status {eq.status}
                   {eq.fuelLevelPct != null ? ` · fuel ${num(eq.fuelLevelPct)}%` : ''}
                   {eq.defLevelPct != null ? ` · DEF ${num(eq.defLevelPct)}%` : ''}
@@ -1872,11 +1884,11 @@ function EquipmentRoom({ board, legacyEquipment, busy, run }: {
                   <span className="block text-xs">{eq.telemetryBasis}</span>
                 </p>
               ) : (
-                <p className="mt-1 font-medium text-amber-900">No telemetry recorded yet — fuel, DEF, speed and position are unknown for this machine.</p>
+                <p className="mt-1 font-medium text-[color:var(--fr-amber-ink)]">No telemetry recorded yet — fuel, DEF, speed and position are unknown for this machine.</p>
               )}
             </li>
           ))}
-          {!board.equipment.length && <li className="text-stone-500">No machines recorded yet.</li>}
+          {!board.equipment.length && <li className="text-[color:var(--fr-muted)]">No machines recorded yet.</li>}
         </ul>
         <form className="mt-3 grid grid-cols-2 gap-2" onSubmit={async (e) => {
           e.preventDefault();
@@ -1899,13 +1911,13 @@ function EquipmentRoom({ board, legacyEquipment, busy, run }: {
           <button type="submit" disabled={busy} className={`${btnCls} col-span-2`}><Tractor className="h-4 w-4" aria-hidden /> Record machine</button>
         </form>
         {legacyEquipment.isError && (
-          <div className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900" role="alert">
+          <div className="mt-3 rounded-lg bg-[color:var(--fr-red-wash)] p-3 text-sm text-[color:var(--fr-red-ink)]" role="alert">
             <p>Legacy equipment records could not be loaded — the count is unknown, not zero.</p>
             <button type="button" className={`${btnCls} mt-2`} onClick={() => void legacyEquipment.refetch()}>Try again</button>
           </div>
         )}
         {legacyEquipment.items.length > 0 && (
-          <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          <div className="mt-3 rounded-lg bg-[color:var(--fr-amber-wash)] p-3 text-sm text-[color:var(--fr-amber-ink)]">
             <p className="font-medium">{legacyEquipment.items.length} legacy equipment record{legacyEquipment.items.length === 1 ? '' : 's'} (generic basis, not counted above)</p>
             <ul className="mt-1 list-disc pl-5">
               {legacyEquipment.items.map((x) => <li key={x.id}>{x.data.name || x.title}{x.data.equipmentType ? ` · ${x.data.equipmentType}` : ''}{x.data.condition ? ` · condition ${x.data.condition} (recorded)` : ''}{x.data.nextService ? ` · next service on file ${fmtDate(x.data.nextService)}` : ''}</li>)}
@@ -1953,10 +1965,10 @@ function EquipmentRoom({ board, legacyEquipment, busy, run }: {
               <textarea aria-label="Telemetry rows JSON" className={`${inputCls} min-h-20`} value={importForm.form.rows} onChange={importForm.set('rows')}
                 placeholder='[{"fuelLevelPct": 63, "engineHours": 1204, "speedMph": 0}]' />
             </Lbl>
-            {importErr && <p role="alert" className="text-sm text-red-800">{importErr}</p>}
+            {importErr && <p role="alert" className="text-sm text-[color:var(--fr-red-ink)]">{importErr}</p>}
             <button type="submit" disabled={busy || !board.equipment.length} className={btnCls}>Import batch for selected machine</button>
           </form>
-          <ul className="mt-2 space-y-1 text-sm text-stone-600">
+          <ul className="mt-2 space-y-1 text-sm text-[color:var(--fr-muted-2)]">
             {board.telemetrySyncs.slice(0, 5).map((s) => {
               const eq = board.equipment.find((x) => x.id === s.equipmentId);
               return <li key={s.id}>Imported {fmtDate(s.importedAt)} · {eq?.name || 'machine'} · {s.rowsApplied}/{s.rowsReceived} rows applied{s.rowsRejected ? ` · ${s.rowsRejected} rejected` : ''}{s.rowsStale ? ` · ${s.rowsStale} stale (older than the recorded state — not applied${s.staleAreaWorkedAcres ? `, ${num(s.staleAreaWorkedAcres, 2)} ac stale area excluded` : ', area not counted'})` : ''}{s.rowsDuplicate ? ` · ${s.rowsDuplicate} duplicate (already applied — not counted again${s.duplicateAreaWorkedAcres ? `, ${num(s.duplicateAreaWorkedAcres, 2)} ac duplicate area excluded` : ''})` : ''}{s.areaDuplicateRows ? ` · ${s.areaDuplicateRows} enriched-duplicate area row(s) counted once${s.duplicateAreaWorkedAcres ? ` (${num(s.duplicateAreaWorkedAcres, 2)} ac duplicate area excluded)` : ''}` : ''}{s.aliasConflictRows ? ` · ${s.aliasConflictRows} row(s) with alias conflicts dropped and named (${(s.aliasConflicts || []).join(', ')})` : ''}{s.areaWorkedAcres != null ? ` · area counted ${num(s.areaWorkedAcres, 2)} ac (applied rows only)` : ''} · protocol stated: {s.protocol || 'not stated'}</li>;
@@ -1968,14 +1980,14 @@ function EquipmentRoom({ board, legacyEquipment, busy, run }: {
         <Section title="Tank mixes" sub="Your mix records. Compatibility is never inferred from a component count — labels govern.">
           <ul className="space-y-1 text-sm">
             {board.tankMixes.map((m) => (
-              <li key={m.id} className="rounded bg-stone-50 px-2 py-1">
+              <li key={m.id} className="rounded bg-[color:var(--fr-well)] px-2 py-1">
                 <strong>{m.name}</strong> · {(m.components || []).map((x: Rec) => `${x.name || x.product || 'component'}${x.rate ? ` ${x.rate}` : ''}`).join(' + ')}
                 {m.carrierGalPerAcre != null ? ` · carrier ${m.carrierGalPerAcre} gal/ac` : ' · carrier not recorded'}
                 {m.totalCostPerAcre != null ? ` · recorded component cost $${num(m.totalCostPerAcre, 2)}/ac` : ' · component cost not recorded'}
-                <span className="block text-xs text-amber-900">{m.compatibility}</span>
+                <span className="block text-xs text-[color:var(--fr-amber-ink)]">{m.compatibility}</span>
               </li>
             ))}
-            {!board.tankMixes.length && <li className="text-stone-500">No tank mixes recorded.</li>}
+            {!board.tankMixes.length && <li className="text-[color:var(--fr-muted)]">No tank mixes recorded.</li>}
           </ul>
           <form className="mt-2 grid grid-cols-2 gap-2" onSubmit={async (e) => {
             e.preventDefault();
@@ -2011,7 +2023,7 @@ function WaterRoom({ board, waterSystems, bench, benchRun }: {
   const sched = schedRaw?.fields?.[0]?.fieldId && field && schedRaw.fields[0].fieldId === field.id ? schedRaw : null;
   return (
     <>
-      <p className="mt-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm">
+      <p className="mt-3 rounded-xl border border-[color:var(--fr-line)] bg-[color:var(--fr-card)] px-4 py-3 text-sm">
         {waterSystems.isError
           ? <strong>Water system count unknown — records could not be loaded</strong>
           : <strong>{waterSystems.items.length} water system{waterSystems.items.length === 1 ? '' : 's'} recorded</strong>}
@@ -2052,7 +2064,7 @@ function WaterRoom({ board, waterSystems, bench, benchRun }: {
                 })}><Droplets className="h-4 w-4" aria-hidden /> Estimate 7-day need for {field.name}</button>
               </div>
               {sched && (
-                <div className="mt-2 rounded-lg bg-stone-50 p-3 text-sm">
+                <div className="mt-2 rounded-lg bg-[color:var(--fr-well)] p-3 text-sm">
                   {(sched.fields || []).map((s: Rec) => (
                     <div key={s.fieldName || s.name}>
                       {s.status === 'NOT_COMPUTED' ? (
@@ -2071,7 +2083,7 @@ function WaterRoom({ board, waterSystems, bench, benchRun }: {
                       </ul>
                     </div>
                   ))}
-                  <p className="mt-1 text-xs text-stone-500">Basis: simplified inches/day by crop, adjusted by a soil-retention factor; gallons = inches × acres × 27,154. Crop stage, measured soil moisture and system capacity are not in the model.{sched.dateBasis ? ` Date basis: ${sched.dateBasis}.` : ''}{sched.forecastProvenance?.note ? ` Forecast provenance: ${sched.forecastProvenance.note}.` : ''}{(sched.fields || [])[0]?.totalsBasis ? ` Totals: ${(sched.fields || [])[0].totalsBasis}.` : ''}</p>
+                  <p className="mt-1 text-xs text-[color:var(--fr-muted)]">Basis: simplified inches/day by crop, adjusted by a soil-retention factor; gallons = inches × acres × 27,154. Crop stage, measured soil moisture and system capacity are not in the model.{sched.dateBasis ? ` Date basis: ${sched.dateBasis}.` : ''}{sched.forecastProvenance?.note ? ` Forecast provenance: ${sched.forecastProvenance.note}.` : ''}{(sched.fields || [])[0]?.totalsBasis ? ` Totals: ${(sched.fields || [])[0].totalsBasis}.` : ''}</p>
                 </div>
               )}
             </>
@@ -2098,14 +2110,14 @@ function HarvestRoom({ board, harvestLots, busy, run }: {
             {board.harvestPasses.map((h) => {
               const f = board.fields.find((x) => x.id === h.fieldId);
               return (
-                <li key={h.id} className="rounded bg-stone-50 px-2 py-1">
+                <li key={h.id} className="rounded bg-[color:var(--fr-well)] px-2 py-1">
                   {fmtDate(h.harvestedAt)} · {h.crop} on {f?.name || 'a deleted field'} · {num(h.acresHarvested, 1)} ac · <strong>{num(h.yieldBushels)} bu recorded</strong>
                   {' '}({num(h.yieldPerAcre, 1)} bu/ac derived){h.moisturePct != null ? ` · ${num(h.moisturePct, 1)}% moisture` : ''}
-                  <span className="block text-xs text-stone-500">Record id {h.ticketNumber} — generated by Concord when you logged the pass.</span>
+                  <span className="block text-xs text-[color:var(--fr-muted)]">Record id {h.ticketNumber} — generated by Concord when you logged the pass.</span>
                 </li>
               );
             })}
-            {!board.harvestPasses.length && <li className="text-stone-500">No harvest passes logged yet. Log one from a selected field in the Fields room.</li>}
+            {!board.harvestPasses.length && <li className="text-[color:var(--fr-muted)]">No harvest passes logged yet. Log one from a selected field in the Fields room.</li>}
           </ul>
           <p className="mt-2 text-sm">Total recorded harvested: <strong>{num(board.counts.harvestedBushelsRecorded)} bu</strong> across {board.harvestPasses.length} pass{board.harvestPasses.length === 1 ? '' : 'es'}.</p>
         </Section>
@@ -2114,17 +2126,17 @@ function HarvestRoom({ board, harvestLots, busy, run }: {
           sub="Inventory arithmetic on your load/unload records. Loads past capacity and unloads past inventory are refused.">
           <ul className="space-y-2 text-sm">
             {board.bins.map((b) => (
-              <li key={b.id} className="rounded bg-stone-50 px-3 py-2">
+              <li key={b.id} className="rounded bg-[color:var(--fr-well)] px-3 py-2">
                 <div className="flex flex-wrap justify-between gap-2">
                   <span><strong>{b.name}</strong>{b.crop ? ` · ${b.crop}` : ''}{b.location ? ` · ${b.location}` : ''}</span>
                   <span>{num(b.currentBushels)} / {num(b.capacityBushels)} bu</span>
                 </div>
-                <div className="mt-1 h-3 overflow-hidden rounded-full bg-stone-200" role="img" aria-label={`${b.name} ${num(b.currentBushels)} of ${num(b.capacityBushels)} bushels`}>
+                <div className="mt-1 h-3 overflow-hidden rounded-full bg-[color:var(--fr-chip)]" role="img" aria-label={`${b.name} ${num(b.currentBushels)} of ${num(b.capacityBushels)} bushels`}>
                   <div className="h-full bg-amber-600" style={{ width: `${b.capacityBushels ? Math.min(100, (b.currentBushels / b.capacityBushels) * 100) : 0}%` }} />
                 </div>
               </li>
             ))}
-            {!board.bins.length && <li className="text-stone-500">No grain bins recorded yet.</li>}
+            {!board.bins.length && <li className="text-[color:var(--fr-muted)]">No grain bins recorded yet.</li>}
           </ul>
           <form className="mt-3 grid grid-cols-2 gap-2" onSubmit={async (e) => {
             e.preventDefault();
@@ -2175,28 +2187,28 @@ function HarvestRoom({ board, harvestLots, busy, run }: {
               <textarea aria-label="Yield monitor points JSON" className={`${inputCls} min-h-20`} value={mapForm.form.points} onChange={mapForm.set('points')}
                 placeholder='[{"lat":41.70,"lng":-73.90,"yieldPerAcre":182},{"lat":41.71,"lng":-73.89,"yieldPerAcre":165}]' />
             </Lbl>
-            {mapErr && <p role="alert" className="text-sm text-red-800">{mapErr}</p>}
+            {mapErr && <p role="alert" className="text-sm text-[color:var(--fr-red-ink)]">{mapErr}</p>}
             <button type="submit" disabled={busy || !board.fields.length} className={btnCls}>Build yield map from these points</button>
           </form>
           <ul className="mt-2 space-y-2 text-sm">
             {board.yieldMaps.map((m) => {
               const f = board.fields.find((x) => x.id === m.fieldId);
               return (
-                <li key={m.id} className="rounded bg-stone-50 px-3 py-2">
+                <li key={m.id} className="rounded bg-[color:var(--fr-well)] px-3 py-2">
                   <strong>{f?.name || 'Field'}</strong> · {m.pointCount} points · field average {num(m.fieldAvgYield, 1)} bu/ac · range {num(m.fieldMinYield, 1)}–{num(m.fieldMaxYield, 1)} · built {fmtDate(m.builtAt)}
                   <span className="mt-1 flex flex-wrap gap-1">
                     {(m.cells || []).slice(0, 24).map((cell: Rec, i: number) => (
                       <span key={i} title={`${cell.sampleCount} point(s)`}
-                        className={`rounded px-1.5 py-0.5 text-xs ${cell.tier === 'high' ? 'bg-emerald-700 text-white' : cell.tier === 'low' ? 'bg-amber-200 text-amber-950' : 'bg-stone-200 text-stone-800'}`}>
+                        className={`rounded px-1.5 py-0.5 text-xs ${cell.tier === 'high' ? 'bg-[color:var(--fr-green-solid)] text-white' : cell.tier === 'low' ? 'bg-amber-200 text-amber-950' : 'bg-[color:var(--fr-chip)] text-[color:var(--fr-ink-2)]'}`}>
                         {num(cell.avgYieldPerAcre, 0)}
                       </span>
                     ))}
                   </span>
-                  <span className="mt-1 block text-xs text-stone-500">Cell values are averages of your supplied points in that cell (bu/ac); empty ground has no cell and no invented yield.</span>
+                  <span className="mt-1 block text-xs text-[color:var(--fr-muted)]">Cell values are averages of your supplied points in that cell (bu/ac); empty ground has no cell and no invented yield.</span>
                 </li>
               );
             })}
-            {!board.yieldMaps.length && <li className="text-stone-500">No yield maps built yet.</li>}
+            {!board.yieldMaps.length && <li className="text-[color:var(--fr-muted)]">No yield maps built yet.</li>}
           </ul>
         </Section>
       </div>
@@ -2225,7 +2237,7 @@ function HarvestRoom({ board, harvestLots, busy, run }: {
 function CertificationsRoom({ certs }: { certs: ReturnType<typeof useLensData<AgricultureArtifact>> }) {
   return (
     <>
-      <p className="mt-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm">
+      <p className="mt-3 rounded-xl border border-[color:var(--fr-line)] bg-[color:var(--fr-card)] px-4 py-3 text-sm">
         These are <strong>your records of certifications</strong> — dates and numbers as you entered them.
         Field Rows does not verify certification status with any certifying body, and an unexpired date on file is not proof of current certification.
       </p>
@@ -2260,12 +2272,12 @@ function MapRoom({ board, selectedId, onSelect, layers, setLayers, busy, run, be
         <div className="mt-2 flex flex-wrap gap-2 text-sm">
           {([['passes', 'Logged passes'], ['zones', 'Recorded zones'], ['scouts', 'Scouting pins']] as const).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={layers[k]} onClick={() => setLayers((l) => ({ ...l, [k]: !l[k] }))}
-              className={`min-h-11 rounded-full border px-3 py-2 ${layers[k] ? 'border-emerald-800 bg-emerald-800 text-white' : 'border-stone-300 bg-white text-stone-700'}`}>
+              className={`min-h-11 rounded-full border px-3 py-2 ${layers[k] ? 'border-[color:var(--fr-green)] bg-[color:var(--fr-green-solid)] text-white' : 'border-[color:var(--fr-line-2)] bg-[color:var(--fr-card)] text-[color:var(--fr-ink-3)]'}`}>
               {label}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-sm text-stone-600">
+        <p className="mt-2 text-sm text-[color:var(--fr-muted-2)]">
           {board.passLines.length} pass line{board.passLines.length === 1 ? '' : 's'} from {board.counts.plantingPasses} planting + {board.counts.harvestPasses} harvest
           pass records. Scouting markers sit inside their field rectangle for legibility — a pin without recorded coordinates has no surveyed position,
           and rectangle placement is schematic, not geographic. {withCoords.length} of {board.fields.length} fields carry coordinates for weather and proxy basis.
@@ -2275,14 +2287,14 @@ function MapRoom({ board, selectedId, onSelect, layers, setLayers, busy, run, be
         <Section title="Field coordinates on file" sub="The geographic basis that actually exists — everything else on the map is schematic.">
           <ul className="space-y-1 text-sm">
             {board.fields.map((f) => (
-              <li key={f.id} className="flex flex-wrap justify-between gap-2 rounded bg-stone-50 px-2 py-1">
+              <li key={f.id} className="flex flex-wrap justify-between gap-2 rounded bg-[color:var(--fr-well)] px-2 py-1">
                 <button type="button" className="min-h-11 font-medium hover:underline" onClick={() => onSelect(f.id)}>{f.name}</button>
                 <span>{f.lat != null && f.lng != null ? `${num(f.lat, 4)}, ${num(f.lng, 4)}` : 'not recorded'}</span>
               </li>
             ))}
-            {!board.fields.length && <li className="text-stone-500">No fields recorded yet.</li>}
+            {!board.fields.length && <li className="text-[color:var(--fr-muted)]">No fields recorded yet.</li>}
           </ul>
-          <p className="mt-2 text-xs text-stone-500">Atlas fields connection is link-only from Field Rows — coordinates do not transfer until a populated, deduped handoff exists. <Link className="underline" href="/lenses/atlas">Open Atlas</Link></p>
+          <p className="mt-2 text-xs text-[color:var(--fr-muted)]">Atlas fields connection is link-only from Field Rows — coordinates do not transfer until a populated, deduped handoff exists. <Link className="underline" href="/lenses/atlas">Open Atlas</Link></p>
         </Section>
         <Section title="World Bank cereal yields" sub="External reference data with source and year — context, never your farm's yield.">
           <div className="flex flex-wrap gap-2">
@@ -2299,12 +2311,12 @@ function MapRoom({ board, selectedId, onSelect, layers, setLayers, busy, run, be
           {feed && (
             <ul className="mt-2 space-y-1 text-sm">
               {(feed.items || []).map((x: Rec) => (
-                <li key={x.id} className="rounded bg-stone-50 px-2 py-1">
+                <li key={x.id} className="rounded bg-[color:var(--fr-well)] px-2 py-1">
                   {x.country || x.title} · {x.year} · {x.yieldKgHa != null ? `${num(x.yieldKgHa)} kg/ha` : 'value not carried'}
-                  <span className="block text-xs text-stone-500">Source: {x.sourceName} (AG.YLD.CREL.KG) · ingested {fmtDate(x.publishedAt)}</span>
+                  <span className="block text-xs text-[color:var(--fr-muted)]">Source: {x.sourceName} (AG.YLD.CREL.KG) · ingested {fmtDate(x.publishedAt)}</span>
                 </li>
               ))}
-              {!(feed.items || []).length && <li className="text-stone-500">Nothing ingested yet — use Ingest, or leave it empty. No reference values are invented.</li>}
+              {!(feed.items || []).length && <li className="text-[color:var(--fr-muted)]">Nothing ingested yet — use Ingest, or leave it empty. No reference values are invented.</li>}
             </ul>
           )}
         </Section>
