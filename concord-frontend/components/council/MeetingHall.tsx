@@ -133,6 +133,16 @@ export function MeetingHall() {
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty]);
 
+  // Council → Productivity: a meeting action becomes one of your own
+  // to-dos, labelled from-council, due on the action's date. The hall
+  // board is unchanged, so act() reloads it as usual.
+  const toProductivity = async (a: any) => {
+    const r: any = await lensRun({ domain: 'productivity', action: 'task-add', inlineError: true,
+      input: { content: a.description, dueDate: a.dueDate || undefined, labels: ['from-council'] } });
+    const d = r?.data;
+    if (!d || d.ok === false || d.result?.ok === false) throw new Error(humanise(d?.message || d?.error || d?.result?.error));
+    return {};
+  };
   const act = async (fn: () => Promise<any>, note?: string) => {
     setBusy(true); setError('');
     try {
@@ -644,6 +654,12 @@ export function MeetingHall() {
                       a.status === 'done' ? 'Action reopened.' : 'Action marked done.')}>
                     {a.status === 'done' ? 'Reopen' : 'Mark done'}
                   </button>
+                  {a.status !== 'done' && (
+                    <button type="button" disabled={busy} className="min-h-11 px-2 text-[12.5px] font-extrabold underline"
+                      onClick={() => void act(() => toProductivity(a), `“${a.description}” is in your Productivity to-dos${a.dueDate ? `, due ${a.dueDate}` : ''}.`)}>
+                      Add to my to-dos
+                    </button>
+                  )}
                 </p>
               ))}
               <form className="mt-3 grid grid-cols-2 gap-2 border-t border-[color:var(--ch-line)] pt-3" onSubmit={async (e) => {

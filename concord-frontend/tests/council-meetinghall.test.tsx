@@ -101,6 +101,20 @@ describe('council meeting hall hardening (lens 21)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('heading', { name: 'Your ballot' })).toBeTruthy();
   });
+  it('a meeting action goes to Productivity as a from-council to-do due on its date', async () => {
+    const withAction = { ...BOARD, actions: [{ id: 'act1', description: 'Get roof quotes TEST', owner: 'Ana TEST', dueDate: '2027-01-15', status: 'open' }], counts: { ...BOARD.counts, openActions: 1 } };
+    lensRun.mockImplementation(async (...args: unknown[]) => {
+      if (args[1] === 'hall-board') return { data: { ok: true, result: withAction } };
+      if ((args[0] as any)?.domain === 'productivity') return { data: { ok: true, result: { task: { id: 't1' } } } };
+      return { data: { ok: true, result: {} } };
+    });
+    render(<MeetingHall />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Minutes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to my to-dos' }));
+    expect(await screen.findByText('“Get roof quotes TEST” is in your Productivity to-dos, due 2027-01-15.')).toBeTruthy();
+    expect(lensRun).toHaveBeenCalledWith({ domain: 'productivity', action: 'task-add', inlineError: true,
+      input: { content: 'Get roof quotes TEST', dueDate: '2027-01-15', labels: ['from-council'] } });
+  });
   it('raw error codes are humanised inline, never shown raw', async () => {
     lensRun.mockImplementation(async (...args: unknown[]) => {
       if (args[1] === 'hall-board') return { data: { ok: true, result: BOARD } };
