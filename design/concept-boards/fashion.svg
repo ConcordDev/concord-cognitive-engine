@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<title>Fashion — Cleaner&#x27;s Rail concept board (illustrative)</title>
+<rect width="1440" height="900" fill="#FAF7F0"/>
+<text x="60" y="90" font-family="Georgia,serif" font-size="52" fill="#1E1B18">Fashion — Cleaner&#x27;s Rail</text>
+<text x="60" y="140" font-family="sans-serif" font-size="24" fill="#5E5852">Archetype: Closet Rail &amp; Wear Record · illustrative board, not product data</text>
+<text x="60" y="200" font-family="sans-serif" font-size="22" fill="#1E1B18">A closet rail with a wear record; garments, outfits and care from the owner&#x27;s own entries.</text>
+<rect x="60" y="300" width="100" height="64" rx="10" fill="#7C7FA3"/><text x="60" y="388" font-family="monospace" font-size="15" fill="#222">#7C7FA3</text><rect x="180" y="300" width="100" height="64" rx="10" fill="#23233A"/><text x="180" y="388" font-family="monospace" font-size="15" fill="#222">#23233A</text><rect x="300" y="300" width="100" height="64" rx="10" fill="#EEF0FA"/><text x="300" y="388" font-family="monospace" font-size="15" fill="#222">#EEF0FA</text><rect x="420" y="300" width="100" height="64" rx="10" fill="#5B5BD6"/><text x="420" y="388" font-family="monospace" font-size="15" fill="#222">#5B5BD6</text><rect x="540" y="300" width="100" height="64" rx="10" fill="#DFE1EE"/><text x="540" y="388" font-family="monospace" font-size="15" fill="#222">#DFE1EE</text><rect x="660" y="300" width="100" height="64" rx="10" fill="#C9CCE0"/><text x="660" y="388" font-family="monospace" font-size="15" fill="#222">#C9CCE0</text>
+<rect x="60" y="440" width="860" height="360" rx="16" fill="#FFFFFF" stroke="#8A9096"/>
+<text x="90" y="490" font-family="sans-serif" font-size="22" fill="#1E1B18">Desktop 1440 — rooms once, one primary action per room,</text>
+<text x="90" y="530" font-family="sans-serif" font-size="22" fill="#1E1B18">detail beside list, honest empty/loading/error states,</text>
+<text x="90" y="570" font-family="sans-serif" font-size="22" fill="#1E1B18">success motion only after server confirmation.</text>
+<rect x="980" y="440" width="390" height="360" rx="16" fill="#FFFFFF" stroke="#8A9096"/>
+<text x="1010" y="490" font-family="sans-serif" font-size="22" fill="#1E1B18">Phone 390 — single column,</text>
+<text x="1010" y="530" font-family="sans-serif" font-size="22" fill="#1E1B18">no horizontal scroll,</text>
+<text x="1010" y="570" font-family="sans-serif" font-size="22" fill="#1E1B18">44px+ tap targets,</text>
+<text x="1010" y="610" font-family="sans-serif" font-size="22" fill="#1E1B18">primary action reachable.</text>
+<text x="60" y="860" font-family="sans-serif" font-size="18" fill="#5E5852">States: empty · loading · error/refusal · partial · success · dirty · guest · offline. AA contrast, keyboard path, reduced motion.</text>
+</svg>

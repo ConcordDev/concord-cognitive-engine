@@ -4,6 +4,7 @@ import { checkTitle, checkMoney, checkQuantity, firstBoundsFailure } from "../li
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { openMeteoJson } from "../lib/weather-feed-sources.js";
 import { listFriends, areFriends } from "../lib/friendships.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerFashionActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -93,6 +94,83 @@ export default function registerFashionActions(registerLensAction) {
   const fsCostError = (v) => checkMoney("cost", v);
   const fsClean = (v, max = 200) => String(v == null ? "" : v).trim().slice(0, max);
   const fsDay = (v) => fsClean(v, 10).slice(0, 10);
+  // Figma-refine standing guard: non-string / over-long refuse by name,
+  // never coerce "[object Object]" or silently truncate.
+  const fsStrict = (v, max, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "string") return { error: `${field} must be text — nothing was changed.` };
+    const t = v.trim();
+    if (t.length > max) return { error: `${field} is too long (max ${max} characters) — nothing was changed.` };
+    return { value: t };
+  };
+  const fsFirstErr = (...rs) => rs.find((r) => r.error)?.error || null;
+  const fsCivilDay = (v) => {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return null;
+    const d = v.trim(); const parsed = new Date(`${d}T12:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d ? d : null;
+  };
+  // Audit 11-14 pass2: numeric fields take real numbers only — bool,
+  // hex-string and decimal-string coercion refused by name (UI sends
+  // Number(...)). Enums refuse bogus values instead of silently
+  // defaulting; id lists must name real records, duplicates dedupe.
+  const fsStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
+      {return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };}
+    return { value: v };
+  };
+  const fsStrictBool = (v, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "boolean") return { error: `${field} must be true or false — nothing was changed.` };
+    return { value: v };
+  };
+  const FS_SEASONS = ["spring", "summer", "fall", "winter", "all"];
+  const FS_OCCASIONS = ["casual", "work", "formal", "date", "travel", "workout"];
+  const FS_WEATHER_KINDS = ["clear", "cloudy", "rain", "snow", "fog", "storm"];
+  const fsEnum = (v, allowed, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    const t = fsStrict(v, 40, field);
+    if (t.error) return t;
+    const val = (t.value || "").toLowerCase();
+    if (!allowed.includes(val)) return { error: `${field} must be one of ${allowed.join(", ")} — nothing was changed.` };
+    return { value: val };
+  };
+  const fsSafeRef = (v, field, { image = false } = {}) => {
+    const t = fsStrict(v, 500, field);
+    if (t.error || !t.value) return t;
+    const ok = image ? /^(https?:\/\/|data:image\/)/i.test(t.value) : /^https?:\/\//i.test(t.value);
+    return ok ? t : { error: `${field} must be an http(s) link${image ? " or image reference" : ""} — nothing was changed.` };
+  };
+  const fsIdList = (v, field, exists) => {
+    if (v === undefined || v === null) return { value: [] };
+    if (!Array.isArray(v)) return { error: `${field} must be a list of piece ids — nothing was changed.` };
+    const out = [];
+    for (const id of v) {
+      if (typeof id !== "string" || !id.trim()) return { error: `${field} must name real pieces — nothing was changed.` };
+      if (!exists(id)) return { error: `${field} names a piece that is not in your closet: ${id} — nothing was changed.` };
+      if (!out.includes(id)) out.push(id);
+    }
+    return { value: out };
+  };
+  const fsValidTime = (v) => {
+    if (v === undefined || v === null || v === "") return { value: "09:00" };
+    if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
+      {return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };}
+    return { value: v.trim() };
+  };
+  const fsTodayOrErr = (v) => {
+    if (v === undefined || v === null) return { value: fsDay(fsNow()) };
+    const d = fsCivilDay(v);
+    return d ? { value: d } : { error: "Give a real date (YYYY-MM-DD) — nothing was changed." };
+  };
+  const fsBlockedWear = (items) => items.filter((i) => ["at_cleaner", "lent_out"].includes(i.laundryStatus));
+  const fsWearDate = (v, { required = false } = {}) => {
+    if ((v === undefined || v === null) && !required) return { value: fsDay(fsNow()) };
+    const d = fsCivilDay(v);
+    if (!d) return { error: "Give a real wear date (YYYY-MM-DD) — nothing was changed." };
+    if (d > fsDay(fsNow())) return { error: "Wear cannot be recorded in the future — log it when it happens." };
+    return { value: d };
+  };
   const findItem = (s, userId, id) => (s.items.get(userId) || []).find((i) => i.id === id) || null;
   const findOutfit = (s, userId, id) => (s.outfits.get(userId) || []).find((o) => o.id === id) || null;
 
@@ -158,12 +236,19 @@ export default function registerFashionActions(registerLensAction) {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
     // GB-1539: name over the title limit and negative wear counts refuse
     // in the policy shape too — no silent truncation or Math.max coercion.
+    const numErr = fsFirstErr(fsStrictNum(params.cost, "Cost", { min: -Infinity }),
+      fsStrictNum(params.timesWorn, "Times worn", { max: 10000, integer: true }));
+    if (numErr) return { ok: false, error: numErr };
     const badBounds = firstBoundsFailure(
       checkTitle("name", params.name),
       fsCostError(params.cost),
       checkQuantity("timesWorn", params.timesWorn),
     );
     if (badBounds) return badBounds;
+    const strictErr = fsFirstErr(fsStrict(params.brand, 80, "Brand"), fsStrict(params.color, 40, "Colour"),
+      fsSafeRef(params.photo, "Photo", { image: true }), fsEnum(params.category, CATEGORIES, "Category"),
+      fsEnum(params.season, FS_SEASONS, "Season"));
+    if (strictErr) return { ok: false, error: strictErr };
     const item = buildWardrobeItem(params);
     if (!item) return { ok: false, error: "item name required" };
     fsListB(s.items, fsAid(ctx)).push(item);
@@ -189,28 +274,28 @@ export default function registerFashionActions(registerLensAction) {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const item = findItem(s, fsAid(ctx), params.id);
     if (!item) return { ok: false, error: "item not found" };
-    // Validate laundryStatus BEFORE mutating anything else, so an invalid
-    // value rejects the whole call rather than partially applying other
-    // fields and then failing.
-    let nextLaundryStatus = null;
-    if (params.laundryStatus != null) {
-      const ls = String(params.laundryStatus).toLowerCase();
-      if (!LAUNDRY_STATUSES.includes(ls)) return { ok: false, error: `invalid laundryStatus (must be one of ${LAUNDRY_STATUSES.join(", ")})` };
-      nextLaundryStatus = ls;
+    // Validate everything before mutating anything (atomic).
+    const updErr = fsFirstErr(fsStrict(params.brand, 80, "Brand"), fsStrict(params.color, 40, "Colour"),
+      fsSafeRef(params.photo, "Photo", { image: true }), fsEnum(params.category, CATEGORIES, "Category"),
+      fsEnum(params.season, FS_SEASONS, "Season"), fsEnum(params.laundryStatus, LAUNDRY_STATUSES, "invalid laundryStatus"),
+      fsStrictNum(params.cost, "Cost", { min: -Infinity }), fsStrictBool(params.archived, "Archived"));
+    if (updErr) return { ok: false, error: updErr };
+    if (params.cost != null) { const costError = fsCostError(params.cost); if (costError) return costError; }
+    let nextName = null;
+    if (params.name != null) {
+      const badName = checkTitle("name", params.name); if (badName) return badName;
+      nextName = fsClean(params.name, 200);
+      if (!nextName) return { ok: false, error: "item name required — nothing was changed." };
     }
-    if (params.cost != null) {
-      const costError = fsCostError(params.cost);
-      if (costError) return costError;
-    }
-    if (params.name != null) { const badName = checkTitle("name", params.name); if (badName) return badName; const n = fsClean(params.name, 200); if (n) item.name = n; }
+    if (nextName != null) item.name = nextName;
     if (params.brand != null) item.brand = fsClean(params.brand, 80) || null;
     if (params.color != null) item.color = fsClean(params.color, 40).toLowerCase() || null;
-    if (params.cost != null) item.cost = Math.max(0, fsNum(params.cost));
-    if (params.category != null && CATEGORIES.includes(String(params.category).toLowerCase())) {
-      item.category = String(params.category).toLowerCase();
-    }
-    if (params.archived != null) item.archived = params.archived === true;
-    if (nextLaundryStatus != null) item.laundryStatus = nextLaundryStatus;
+    if (params.photo != null) item.photo = fsClean(params.photo, 500) || null;
+    if (params.cost != null) item.cost = params.cost;
+    if (params.category != null) item.category = String(params.category).toLowerCase();
+    if (params.season != null) item.season = String(params.season).toLowerCase();
+    if (params.archived != null) item.archived = params.archived;
+    if (params.laundryStatus != null) item.laundryStatus = String(params.laundryStatus).toLowerCase();
     saveFashionState();
     return { ok: true, result: { item: itemView(item) } };
   });
@@ -228,6 +313,25 @@ export default function registerFashionActions(registerLensAction) {
     const kept = log.filter((w) => w.itemId !== params.id);
     const removedWearLogs = log.length - kept.length;
     if (removedWearLogs > 0) s.wearLog.set(userId, kept);
+    for (const o of s.outfits.get(userId) || []) o.itemIds = (o.itemIds || []).filter((id) => id !== params.id);
+    for (const pk of s.packing.get(userId) || []) pk.itemIds = (pk.itemIds || []).filter((id) => id !== params.id);
+    const ext = getFashionStateExt();
+    if (ext?.capsules instanceof Map) for (const c of ext.capsules.get(userId) || []) c.itemIds = (c.itemIds || []).filter((id) => id !== params.id);
+    if (ext?.challenges instanceof Map) {
+      const ch = ext.challenges.get(userId) || [];
+      ext.challenges.set(userId, ch.filter((c) => c.itemId !== params.id));
+    }
+    // Feed snapshot withdrawal: a deleted piece's name leaves the
+    // owner's shared posts too (names/ids stay parallel).
+    if (Array.isArray(ext?.communityPosts)) {
+      for (const post of ext.communityPosts) {
+        if (post.ownerId !== userId || !Array.isArray(post.itemIds)) continue;
+        const keep = post.itemIds.map((id, idx) => ({ id, name: (post.itemNames || [])[idx] }))
+          .filter((x) => x.id !== params.id);
+        post.itemIds = keep.map((x) => x.id);
+        post.itemNames = keep.map((x) => x.name);
+      }
+    }
     saveFashionState();
     return { ok: true, result: { deleted: params.id, removedWearLogs } };
   });
@@ -237,7 +341,13 @@ export default function registerFashionActions(registerLensAction) {
     const userId = fsAid(ctx);
     const item = findItem(s, userId, params.id);
     if (!item) return { ok: false, error: "item not found" };
-    const date = fsDay(params.date) || fsDay(fsNow());
+    const date = params.date === undefined ? fsDay(fsNow()) : fsCivilDay(params.date);
+    if (!date) return { ok: false, error: "Give a real wear date (YYYY-MM-DD) — nothing was changed." };
+    if (date > fsDay(fsNow())) return { ok: false, error: "Wear cannot be recorded in the future — log it when it happens." };
+    if (item.laundryStatus === "at_cleaner" || item.laundryStatus === "lent_out")
+      {return { ok: false, error: `${item.name} is ${item.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"} — mark it back before wearing.` };}
+    if ((s.wearLog.get(userId) || []).some((w) => w.itemId === item.id && w.date === date))
+      {return { ok: true, result: { deduped: true, item: itemView(item), note: `${item.name} already logged worn on ${date} — counts unchanged.` } };}
     item.timesWorn += 1;
     item.lastWorn = date;
     fsListB(s.wearLog, userId).push({ id: fsId("wl"), itemId: item.id, outfitId: null, date, at: fsNow() });
@@ -249,18 +359,18 @@ export default function registerFashionActions(registerLensAction) {
   registerLensAction("fashion", "outfit-create", (ctx, _a, params = {}) => {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = fsAid(ctx);
-    const name = fsClean(params.name, 120);
+    const nameS = fsStrict(params.name, 120, "Outfit name");
+    const occS = fsEnum(params.occasion, FS_OCCASIONS, "Occasion");
+    const seaS = fsEnum(params.season, FS_SEASONS, "Season");
+    const idsS = fsIdList(params.itemIds, "Outfit pieces", (id) => !!findItem(s, userId, id));
+    const err = fsFirstErr(nameS, occS, seaS, idsS);
+    if (err) return { ok: false, error: err };
+    const name = nameS.value || "";
     if (!name) return { ok: false, error: "outfit name required" };
-    const itemIds = Array.isArray(params.itemIds)
-      ? params.itemIds.map(String).filter((id) => findItem(s, userId, id)) : [];
     const outfit = {
-      id: fsId("oft"), name, itemIds,
-      occasion: fsClean(params.occasion, 60).toLowerCase() || "casual",
-      season: ["spring", "summer", "fall", "winter", "all"].includes(String(params.season).toLowerCase())
-        ? String(params.season).toLowerCase() : "all",
-      // Per-item spatial arrangement on the collage canvas (Wave 4 #171 —
-      // see outfit-set-item-position below). Empty on creation; populated
-      // lazily as the user drags/resizes items, never fabricated up front.
+      id: fsId("oft"), name, itemIds: idsS.value,
+      occasion: occS.value || "casual",
+      season: seaS.value || "all",
       layout: [],
       timesWorn: 0, lastWorn: null, createdAt: fsNow(),
     };
@@ -320,17 +430,21 @@ export default function registerFashionActions(registerLensAction) {
   // moodboard-update's shape and outfit-create's validation.
   registerLensAction("fashion", "outfit-update", (ctx, _a, params = {}) => {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const outfit = findOutfit(s, fsAid(ctx), params.id);
+    const userId = fsAid(ctx);
+    const outfit = findOutfit(s, userId, params.id);
     if (!outfit) return { ok: false, error: "outfit not found" };
-    if (params.name != null) {
-      const n = fsClean(params.name, 120);
-      if (!n) return { ok: false, error: "outfit name cannot be empty" };
-      outfit.name = n;
-    }
-    if (params.occasion != null) outfit.occasion = fsClean(params.occasion, 60).toLowerCase() || outfit.occasion;
-    if (params.season != null && ["spring", "summer", "fall", "winter", "all"].includes(String(params.season).toLowerCase())) {
-      outfit.season = String(params.season).toLowerCase();
-    }
+    const nameS = fsStrict(params.name, 120, "Outfit name");
+    const occS = fsEnum(params.occasion, FS_OCCASIONS, "Occasion");
+    const seaS = fsEnum(params.season, FS_SEASONS, "Season");
+    const idsS = params.itemIds === undefined ? { value: undefined }
+      : fsIdList(params.itemIds, "Outfit pieces", (id) => !!findItem(s, userId, id));
+    const err = fsFirstErr(nameS, occS, seaS, idsS);
+    if (err) return { ok: false, error: err };
+    if (params.name != null && !nameS.value) return { ok: false, error: "outfit name cannot be empty" };
+    if (params.name != null) outfit.name = nameS.value;
+    if (occS.value) outfit.occasion = occS.value;
+    if (seaS.value) outfit.season = seaS.value;
+    if (idsS.value) outfit.itemIds = idsS.value;
     saveFashionState();
     return { ok: true, result: { outfit } };
   });
@@ -340,16 +454,20 @@ export default function registerFashionActions(registerLensAction) {
     const userId = fsAid(ctx);
     const outfit = findOutfit(s, userId, params.id);
     if (!outfit) return { ok: false, error: "outfit not found" };
-    const date = fsDay(params.date) || fsDay(fsNow());
+    const dateS = fsWearDate(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
+    const date = dateS.value;
+    const pieces = outfit.itemIds.map((id) => findItem(s, userId, id)).filter(Boolean);
+    const blocked = fsBlockedWear(pieces);
+    if (blocked.length) return { ok: false, error: `Cannot wear ${outfit.name}: ${blocked.map((i) => `${i.name} is ${i.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"}`).join(", ")}. Mark it back first.` };
+    if ((s.wearLog.get(userId) || []).some((w) => w.outfitId === outfit.id && w.date === date))
+      {return { ok: true, result: { deduped: true, outfit, note: `${outfit.name} already logged worn on ${date} — counts unchanged.` } };}
     outfit.timesWorn += 1;
-    outfit.lastWorn = date;
-    for (const id of outfit.itemIds) {
-      const item = findItem(s, userId, id);
-      if (item) { item.timesWorn += 1; item.lastWorn = date; }
-    }
+    outfit.lastWorn = [outfit.lastWorn, date].filter(Boolean).sort().pop();
+    for (const item of pieces) { item.timesWorn += 1; item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop(); }
     fsListB(s.wearLog, userId).push({ id: fsId("wl"), itemId: null, outfitId: outfit.id, date, at: fsNow() });
     saveFashionState();
-    return { ok: true, result: { outfit } };
+    return { ok: true, result: { deduped: false, outfit } };
   });
 
   // ── Outfit collage canvas — drag/resize layout (Wave 4 #171) ────────
@@ -397,7 +515,10 @@ export default function registerFashionActions(registerLensAction) {
     const userId = fsAid(ctx);
     const outfit = findOutfit(s, userId, params.id);
     if (!outfit) return { ok: false, error: "outfit not found" };
-    const itemId = String(params.itemId || "");
+    const posErr = fsFirstErr(fsStrictNum(params.x, "X position", { min: -Infinity }), fsStrictNum(params.y, "Y position", { min: -Infinity }),
+      fsStrictNum(params.scale, "Scale", { min: 0.01 }));
+    if (posErr) return { ok: false, error: posErr };
+    const itemId = typeof params.itemId === "string" ? params.itemId : "";
     const itemIdx = outfit.itemIds.indexOf(itemId);
     if (itemIdx < 0) return { ok: false, error: "item is not part of this outfit" };
     if (!Array.isArray(outfit.layout)) outfit.layout = [];
@@ -420,29 +541,37 @@ export default function registerFashionActions(registerLensAction) {
   registerLensAction("fashion", "calendar-log", (ctx, _a, params = {}) => {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = fsAid(ctx);
-    const date = fsDay(params.date);
-    if (!date) return { ok: false, error: "date required" };
+    const dateS = fsWearDate(params.date, { required: true });
+    if (dateS.error) return { ok: false, error: dateS.error };
+    const date = dateS.value;
+    if (params.outfitId && params.itemId) return { ok: false, error: "Log a piece or an outfit, not both — nothing was changed." };
     let entry;
     if (params.outfitId) {
       const outfit = findOutfit(s, userId, params.outfitId);
       if (!outfit) return { ok: false, error: "outfit not found" };
-      outfit.timesWorn += 1; outfit.lastWorn = date;
-      for (const id of outfit.itemIds) {
-        const item = findItem(s, userId, id);
-        if (item) { item.timesWorn += 1; item.lastWorn = date; }
-      }
+      const pieces = outfit.itemIds.map((id) => findItem(s, userId, id)).filter(Boolean);
+      const blocked = fsBlockedWear(pieces);
+      if (blocked.length) return { ok: false, error: `Cannot wear ${outfit.name}: ${blocked.map((i) => `${i.name} is ${i.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"}`).join(", ")}. Mark it back first.` };
+      if ((s.wearLog.get(userId) || []).some((w) => w.outfitId === outfit.id && w.date === date))
+        {return { ok: true, result: { deduped: true, note: `${outfit.name} already logged worn on ${date} — counts unchanged.` } };}
+      outfit.timesWorn += 1; outfit.lastWorn = [outfit.lastWorn, date].filter(Boolean).sort().pop();
+      for (const item of pieces) { item.timesWorn += 1; item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop(); }
       entry = { id: fsId("wl"), itemId: null, outfitId: outfit.id, date, at: fsNow() };
     } else if (params.itemId) {
       const item = findItem(s, userId, params.itemId);
       if (!item) return { ok: false, error: "item not found" };
-      item.timesWorn += 1; item.lastWorn = date;
+      if (fsBlockedWear([item]).length)
+        {return { ok: false, error: `${item.name} is ${item.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"} — mark it back before wearing.` };}
+      if ((s.wearLog.get(userId) || []).some((w) => w.itemId === item.id && w.date === date))
+        {return { ok: true, result: { deduped: true, note: `${item.name} already logged worn on ${date} — counts unchanged.` } };}
+      item.timesWorn += 1; item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop();
       entry = { id: fsId("wl"), itemId: item.id, outfitId: null, date, at: fsNow() };
     } else {
       return { ok: false, error: "itemId or outfitId required" };
     }
     fsListB(s.wearLog, userId).push(entry);
     saveFashionState();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { deduped: false, entry } };
   });
 
   registerLensAction("fashion", "calendar-view", (ctx, _a, params = {}) => {
@@ -483,20 +612,32 @@ export default function registerFashionActions(registerLensAction) {
   registerLensAction("fashion", "calendar-update", (ctx, _a, params = {}) => {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = fsAid(ctx);
-    const date = fsDay(params.date);
-    if (!date) return { ok: false, error: "date required" };
+    const dateS = fsWearDate(params.date, { required: true });
+    if (dateS.error) return { ok: false, error: dateS.error };
+    const date = dateS.value;
     const log = s.wearLog.get(userId) || [];
     const entry = log.find((w) => w.id === params.id);
     if (!entry) return { ok: false, error: "wear log entry not found" };
+    if (log.some((w) => w !== entry && w.date === date
+      && ((entry.itemId && w.itemId === entry.itemId) || (entry.outfitId && w.outfitId === entry.outfitId))))
+      {return { ok: false, error: "That wear is already logged on that date — nothing was changed." };}
     entry.date = date;
     const lastWornOf = (pred) => log.filter(pred).map((w) => w.date).sort().pop() || null;
     if (entry.itemId) {
       const item = findItem(s, userId, entry.itemId);
-      if (item) item.lastWorn = lastWornOf((w) => w.itemId === entry.itemId);
+      if (item) {item.lastWorn = lastWornOf((w) => w.itemId === entry.itemId
+        || (w.outfitId && (findOutfit(s, userId, w.outfitId)?.itemIds || []).includes(entry.itemId)));}
     }
     if (entry.outfitId) {
       const outfit = findOutfit(s, userId, entry.outfitId);
-      if (outfit) outfit.lastWorn = lastWornOf((w) => w.outfitId === entry.outfitId);
+      if (outfit) {
+        outfit.lastWorn = lastWornOf((w) => w.outfitId === entry.outfitId);
+        for (const id of outfit.itemIds) {
+          const item = findItem(s, userId, id);
+          if (item) {item.lastWorn = lastWornOf((w) => w.itemId === id
+            || (w.outfitId && (findOutfit(s, userId, w.outfitId)?.itemIds || []).includes(id)));}
+        }
+      }
     }
     saveFashionState();
     return { ok: true, result: { entry } };
@@ -505,11 +646,15 @@ export default function registerFashionActions(registerLensAction) {
   // ── Packing lists ───────────────────────────────────────────────────
   registerLensAction("fashion", "packing-create", (ctx, _a, params = {}) => {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = fsClean(params.name, 120);
+    const nameS = fsStrict(params.name, 120, "Packing list name");
+    const destS = fsStrict(params.destination, 120, "Destination");
+    const packErr = fsFirstErr(nameS, destS);
+    if (packErr) return { ok: false, error: packErr };
+    const name = nameS.value || "";
     if (!name) return { ok: false, error: "packing list name required" };
     const list = {
       id: fsId("pk"), name,
-      destination: fsClean(params.destination, 120) || null,
+      destination: destS.value || null,
       itemIds: [], createdAt: fsNow(),
     };
     fsListB(s.packing, fsAid(ctx)).push(list);
@@ -542,12 +687,15 @@ export default function registerFashionActions(registerLensAction) {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const list = (s.packing.get(fsAid(ctx)) || []).find((p) => p.id === params.id);
     if (!list) return { ok: false, error: "packing list not found" };
+    const nameS = fsStrict(params.name, 120, "Packing list name");
+    const destS = fsStrict(params.destination, 120, "Destination");
+    const packErr = fsFirstErr(nameS, destS);
+    if (packErr) return { ok: false, error: packErr };
     if (params.name != null) {
-      const n = fsClean(params.name, 120);
-      if (!n) return { ok: false, error: "packing list name cannot be empty" };
-      list.name = n;
+      if (!nameS.value) return { ok: false, error: "packing list name cannot be empty" };
+      list.name = nameS.value;
     }
-    if (params.destination != null) list.destination = fsClean(params.destination, 120) || null;
+    if (params.destination != null) list.destination = destS.value || null;
     saveFashionState();
     return { ok: true, result: { packingList: list } };
   });
@@ -558,6 +706,8 @@ export default function registerFashionActions(registerLensAction) {
     const list = (s.packing.get(userId) || []).find((p) => p.id === params.packingId);
     if (!list) return { ok: false, error: "packing list not found" };
     if (!findItem(s, userId, params.itemId)) return { ok: false, error: "item not found" };
+    const rmS = fsStrictBool(params.remove, "Remove");
+    if (rmS.error) return { ok: false, error: rmS.error };
     if (params.remove === true) list.itemIds = list.itemIds.filter((id) => id !== params.itemId);
     else if (!list.itemIds.includes(params.itemId)) list.itemIds.push(String(params.itemId));
     saveFashionState();
@@ -577,10 +727,13 @@ export default function registerFashionActions(registerLensAction) {
   registerLensAction("fashion", "lookbook-create", (ctx, _a, params = {}) => {
     const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = fsAid(ctx);
-    const name = fsClean(params.name, 120);
+    const nameS = fsStrict(params.name, 120, "Lookbook name");
+    const idsS = fsIdList(params.outfitIds, "Lookbook outfits", (id) => !!findOutfit(s, userId, id));
+    const lbErr = fsFirstErr(nameS, idsS);
+    if (lbErr) return { ok: false, error: lbErr };
+    const name = nameS.value || "";
     if (!name) return { ok: false, error: "lookbook name required" };
-    const outfitIds = Array.isArray(params.outfitIds)
-      ? params.outfitIds.map(String).filter((id) => findOutfit(s, userId, id)) : [];
+    const outfitIds = idsS.value;
     const lookbook = { id: fsId("lb"), name, outfitIds, createdAt: fsNow() };
     fsListB(s.lookbooks, userId).push(lookbook);
     saveFashionState();
@@ -599,6 +752,8 @@ export default function registerFashionActions(registerLensAction) {
     const lb = (s.lookbooks.get(userId) || []).find((l) => l.id === params.lookbookId);
     if (!lb) return { ok: false, error: "lookbook not found" };
     if (!findOutfit(s, userId, params.outfitId)) return { ok: false, error: "outfit not found" };
+    const rmS = fsStrictBool(params.remove, "Remove");
+    if (rmS.error) return { ok: false, error: rmS.error };
     if (params.remove === true) lb.outfitIds = lb.outfitIds.filter((id) => id !== params.outfitId);
     else if (!lb.outfitIds.includes(params.outfitId)) lb.outfitIds.push(String(params.outfitId));
     saveFashionState();
@@ -758,8 +913,8 @@ export default function registerFashionActions(registerLensAction) {
     return "cloudy";
   }
   registerLensAction("fashion", "weather-forecast", async (ctx, _a, params = {}) => {
-    const lat = Number(params.lat);
-    const lon = Number(params.lon);
+    const lat = typeof params.lat === "number" ? params.lat : NaN;
+    const lon = typeof params.lon === "number" ? params.lon : NaN;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
       return { ok: false, error: "lat and lon required" };
     }
@@ -823,9 +978,15 @@ export default function registerFashionActions(registerLensAction) {
     if (items.length === 0) {
       return { ok: true, result: { outfits: [], note: "Add wardrobe items to generate outfits." } };
     }
-    const occasion = fsClean(params.occasion, 30).toLowerCase() || "casual";
-    const temp = params.temp != null && Number.isFinite(Number(params.temp)) ? Number(params.temp) : null;
-    const weatherKind = fsClean(params.weatherKind, 20).toLowerCase() || "clear";
+    const occS = fsEnum(params.occasion, FS_OCCASIONS, "Occasion");
+    const kindS = fsEnum(params.weatherKind, FS_WEATHER_KINDS, "Weather kind");
+    const tempS = fsStrictNum(params.temp, "Temperature", { min: -60, max: 60 });
+    const countS = fsStrictNum(params.count, "Count", { min: 1, max: 5, integer: true });
+    const aiErr = fsFirstErr(occS, kindS, tempS, countS);
+    if (aiErr) return { ok: false, error: aiErr };
+    const occasion = occS.value || "casual";
+    const temp = tempS.value ?? null;
+    const weatherKind = kindS.value || "clear";
     const band = weatherWarmthBand(temp);
     const targetSeason = SEASON_FOR_BAND[band] || "spring";
     const boost = OCCASION_CATEGORY_BOOST[occasion] || OCCASION_CATEGORY_BOOST.casual;
@@ -854,7 +1015,7 @@ export default function registerFashionActions(registerLensAction) {
     const outer = byCat("outerwear");
     const accessories = byCat("accessory");
     const activewear = byCat("activewear");
-    const maxLooks = Math.max(1, Math.min(5, Math.round(Number(params.count) || 3)));
+    const maxLooks = countS.value ?? 3;
 
     for (let i = 0; i < maxLooks; i++) {
       const pieces = [];
@@ -1017,7 +1178,9 @@ export default function registerFashionActions(registerLensAction) {
     const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = fsAid(ctx);
     const items = (s.items.get(userId) || []).filter((i) => !i.archived);
-    const monthsUnworn = Math.max(1, Math.round(Number(params.monthsUnworn) || 6));
+    const monthsS = fsStrictNum(params.monthsUnworn, "Months unworn", { min: 1, max: 120, integer: true });
+    if (monthsS.error) return { ok: false, error: monthsS.error };
+    const monthsUnworn = monthsS.value ?? 6;
     const cutoff = new Date(Date.now() - monthsUnworn * 30 * 86400000).toISOString().slice(0, 10);
     // A piece added in the last 30 days hasn't had a chance to be worn, so
     // "never worn" and cost-per-wear say nothing about it yet. The walk saw
@@ -1057,15 +1220,20 @@ export default function registerFashionActions(registerLensAction) {
     const userId = fsAid(ctx);
     const item = findItem(s, userId, params.id);
     if (!item) return { ok: false, error: "item not found" };
-    const askingPrice = Math.max(0, fsNum(params.askingPrice));
-    if (askingPrice <= 0) return { ok: false, error: "askingPrice required" };
-    const channel = ["depop", "vinted", "poshmark", "ebay", "local"]
-      .includes(String(params.channel).toLowerCase()) ? String(params.channel).toLowerCase() : "depop";
+    const priceS = fsStrictNum(params.askingPrice, "Asking price", { min: 0.01, max: 1000000 });
+    const chanS = fsEnum(params.channel, ["depop", "vinted", "poshmark", "ebay", "local"], "Channel");
+    const condS = fsStrict(params.condition, 20, "Condition");
+    const noteS = fsStrict(params.note, 300, "Note");
+    const resaleErr = fsFirstErr(priceS, chanS, condS, noteS);
+    if (resaleErr) return { ok: false, error: resaleErr };
+    const askingPrice = priceS.value;
+    if (!askingPrice) return { ok: false, error: "askingPrice required" };
+    const channel = chanS.value || "depop";
     item.resaleListed = true;
     item.resaleListing = {
       askingPrice, channel,
-      condition: fsClean(params.condition, 20) || "good",
-      note: fsClean(params.note, 300) || null,
+      condition: condS.value || "good",
+      note: noteS.value || null,
       listedAt: fsNow(),
     };
     item.condition = "donate"; // declutter intent — pulled from active rotation
@@ -1109,7 +1277,7 @@ export default function registerFashionActions(registerLensAction) {
       // display label. Older posts persisted before this field existed
       // have no itemIds — default to [] so clone honestly reports "not
       // part of this post" rather than crashing on undefined.
-      itemNames: p.itemNames, itemIds: p.itemIds || [],
+      itemNames: [...(p.itemNames || [])], itemIds: [...(p.itemIds || [])],
       photo: p.photo,
       likes: p.likedBy.length, saves: p.savedBy.length,
       likedByMe: p.likedBy.includes(userId),
@@ -1123,6 +1291,14 @@ export default function registerFashionActions(registerLensAction) {
     const userId = fsAid(ctx);
     const outfit = findOutfit(s, userId, params.outfitId);
     if (!outfit) return { ok: false, error: "outfit not found" };
+    const capS = fsStrict(params.caption, 280, "Caption");
+    const photoS = fsSafeRef(params.photo, "Photo", { image: true });
+    const shareErr = fsFirstErr(capS, photoS);
+    if (shareErr) return { ok: false, error: shareErr };
+    const caption = capS.value || outfit.name;
+    const existingPost = s.communityPosts.find((post) => post.ownerId === userId
+      && post.outfitId === outfit.id && post.caption === caption && (post.photo || null) === (photoS.value || null));
+    if (existingPost) return { ok: true, result: { post: communityPostView(existingPost, userId), deduped: true } };
     const itemName = new Map((s.items.get(userId) || []).map((i) => [i.id, i.name]));
     // Keep itemNames/itemIds strictly parallel (same filter, same order)
     // so a UI index-pairs them safely for the clone action.
@@ -1131,11 +1307,11 @@ export default function registerFashionActions(registerLensAction) {
       .filter((x) => x.name);
     const post = {
       id: fsId("fp"), ownerId: userId, outfitId: outfit.id,
-      caption: fsClean(params.caption, 280) || outfit.name,
+      caption,
       occasion: outfit.occasion, season: outfit.season,
       itemNames: sharedItems.map((x) => x.name),
       itemIds: sharedItems.map((x) => x.id),
-      photo: fsClean(params.photo, 500) || null,
+      photo: photoS.value || null,
       likedBy: [], savedBy: [], createdAt: fsNow(),
     };
     s.communityPosts.unshift(post);
@@ -1260,15 +1436,20 @@ export default function registerFashionActions(registerLensAction) {
   registerLensAction("fashion", "capsule-create", (ctx, _a, params = {}) => {
     const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = fsAid(ctx);
-    const name = fsClean(params.name, 120);
+    const nameS = fsStrict(params.name, 120, "Capsule name");
+    const seaS = fsEnum(params.season, FS_SEASONS, "Season");
+    const targetS = fsStrictNum(params.targetSize, "Capsule target size", { min: -Infinity, integer: true });
+    const idsS = fsIdList(params.itemIds, "Capsule pieces", (id) => !!findItem(s, userId, id));
+    const capErr = fsFirstErr(nameS, seaS, targetS, idsS);
+    if (capErr) return { ok: false, error: capErr };
+    const name = nameS.value || "";
     if (!name) return { ok: false, error: "capsule name required" };
-    const targetSize = Math.max(5, Math.min(60, Math.round(Number(params.targetSize) || 33)));
-    const itemIds = Array.isArray(params.itemIds)
-      ? params.itemIds.map(String).filter((id) => findItem(s, userId, id)) : [];
+    const targetSize = Math.max(5, Math.min(60, targetS.value ?? 33));
+    if (idsS.value.length > targetSize) return { ok: false, error: `capsule holds at most ${targetSize} pieces — nothing was changed.` };
+    const itemIds = idsS.value;
     const capsule = {
       id: fsId("cap"), name,
-      season: ["spring", "summer", "fall", "winter", "all"].includes(String(params.season).toLowerCase())
-        ? String(params.season).toLowerCase() : "all",
+      season: seaS.value || "all",
       targetSize, itemIds, createdAt: fsNow(),
     };
     fsListB(s.capsules, userId).push(capsule);
@@ -1307,17 +1488,17 @@ export default function registerFashionActions(registerLensAction) {
     const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
     const capsule = (s.capsules.get(fsAid(ctx)) || []).find((c) => c.id === params.id);
     if (!capsule) return { ok: false, error: "capsule not found" };
+    const nameS = fsStrict(params.name, 120, "Capsule name");
+    const seaS = fsEnum(params.season, FS_SEASONS, "Season");
+    const targetS = fsStrictNum(params.targetSize, "Capsule target size", { min: -Infinity, integer: true });
+    const capErr = fsFirstErr(nameS, seaS, targetS);
+    if (capErr) return { ok: false, error: capErr };
     if (params.name != null) {
-      const n = fsClean(params.name, 120);
-      if (!n) return { ok: false, error: "capsule name cannot be empty" };
-      capsule.name = n;
+      if (!nameS.value) return { ok: false, error: "capsule name cannot be empty" };
+      capsule.name = nameS.value;
     }
-    if (params.season != null && ["spring", "summer", "fall", "winter", "all"].includes(String(params.season).toLowerCase())) {
-      capsule.season = String(params.season).toLowerCase();
-    }
-    if (params.targetSize != null) {
-      capsule.targetSize = Math.max(5, Math.min(60, Math.round(Number(params.targetSize) || capsule.targetSize)));
-    }
+    if (seaS.value) capsule.season = seaS.value;
+    if (targetS.value != null) capsule.targetSize = Math.max(5, Math.min(60, targetS.value));
     saveFashionState();
     return { ok: true, result: { capsule } };
   });
@@ -1338,7 +1519,9 @@ export default function registerFashionActions(registerLensAction) {
     const userId = fsAid(ctx);
     const item = findItem(s, userId, params.itemId);
     if (!item) return { ok: false, error: "item not found" };
-    const target = Math.max(1, Math.min(365, Math.round(Number(params.target) || 30)));
+    const targetS = fsStrictNum(params.target, "Challenge target", { min: 1, max: 365, integer: true });
+    if (targetS.error) return { ok: false, error: targetS.error };
+    const target = targetS.value ?? 30;
     const list = fsListB(s.challenges, userId);
     if (list.some((c) => c.itemId === item.id)) return { ok: false, error: "item already enrolled" };
     const entry = {
@@ -1392,21 +1575,21 @@ export default function registerFashionActions(registerLensAction) {
   // parallel data shape.
   registerLensAction("fashion", "wishlist-add", (ctx, _a, params = {}) => {
     const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = fsClean(params.name, 120);
+    const nameS = fsStrict(params.name, 120, "Wishlist name");
+    const priceS = fsStrictNum(params.price, "Target price");
+    const linkS = fsSafeRef(params.link, "Link");
+    const noteS = fsStrict(params.note, 300, "Note");
+    const catS = fsEnum(params.category, CATEGORIES, "Category");
+    const err = fsFirstErr(nameS, priceS, linkS, noteS, catS);
+    if (err) return { ok: false, error: err };
+    const name = nameS.value || "";
     if (!name) return { ok: false, error: "item name required" };
-    let price = null;
-    if (params.price != null && params.price !== "") {
-      const n = Number(params.price);
-      if (!Number.isFinite(n) || n < 0) return { ok: false, error: "price must be a non-negative number" };
-      price = Math.round(n * 100) / 100;
-    }
-    const category = CATEGORIES.includes(String(params.category || "").toLowerCase())
-      ? String(params.category).toLowerCase() : null;
     const entry = {
-      id: fsId("wsh"), name, price,
-      link: fsClean(params.link, 500) || null,
-      note: fsClean(params.note, 300) || null,
-      category,
+      id: fsId("wsh"), name,
+      price: priceS.value != null ? Math.round(priceS.value * 100) / 100 : null,
+      link: linkS.value || null,
+      note: noteS.value || null,
+      category: catS.value || null,
       createdAt: fsNow(),
     };
     fsListB(s.wishlist, fsAid(ctx)).push(entry);
@@ -1437,25 +1620,21 @@ export default function registerFashionActions(registerLensAction) {
     const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
     const entry = (s.wishlist.get(fsAid(ctx)) || []).find((e) => e.id === params.id);
     if (!entry) return { ok: false, error: "wishlist entry not found" };
+    const nameS = fsStrict(params.name, 120, "Wishlist name");
+    const priceS = params.price === "" ? { value: null } : fsStrictNum(params.price, "Target price");
+    const linkS = fsSafeRef(params.link, "Link");
+    const noteS = fsStrict(params.note, 300, "Note");
+    const catS = fsEnum(params.category, CATEGORIES, "Category");
+    const err = fsFirstErr(nameS, priceS, linkS, noteS, catS);
+    if (err) return { ok: false, error: err };
     if (params.name != null) {
-      const n = fsClean(params.name, 120);
-      if (!n) return { ok: false, error: "item name cannot be empty" };
-      entry.name = n;
+      if (!nameS.value) return { ok: false, error: "item name cannot be empty" };
+      entry.name = nameS.value;
     }
-    if (params.price != null) {
-      if (params.price === "") entry.price = null;
-      else {
-        const n = Number(params.price);
-        if (!Number.isFinite(n) || n < 0) return { ok: false, error: "price must be a non-negative number" };
-        entry.price = Math.round(n * 100) / 100;
-      }
-    }
-    if (params.link != null) entry.link = fsClean(params.link, 500) || null;
-    if (params.note != null) entry.note = fsClean(params.note, 300) || null;
-    if (params.category != null) {
-      entry.category = CATEGORIES.includes(String(params.category).toLowerCase())
-        ? String(params.category).toLowerCase() : entry.category;
-    }
+    if (params.price != null) entry.price = priceS.value != null ? Math.round(priceS.value * 100) / 100 : null;
+    if (params.link != null) entry.link = linkS.value || null;
+    if (params.note != null) entry.note = noteS.value || null;
+    if (catS.value) entry.category = catS.value;
     saveFashionState();
     return { ok: true, result: { entry } };
   });
@@ -1467,6 +1646,11 @@ export default function registerFashionActions(registerLensAction) {
     const idx = arr.findIndex((w) => w.id === params.id);
     if (idx < 0) return { ok: false, error: "wishlist entry not found" };
     const entry = arr[idx];
+    const convErr = fsFirstErr(fsStrict(params.name, 200, "Piece name"), fsStrict(params.brand, 80, "Brand"),
+      fsStrict(params.color, 40, "Colour"), fsSafeRef(params.photo, "Photo", { image: true }),
+      fsEnum(params.category, CATEGORIES, "Category"),
+      fsStrictNum(params.cost, "Cost", { min: -Infinity }));
+    if (convErr) return { ok: false, error: convErr };
     const badConvert = firstBoundsFailure(
       checkTitle("name", entry.name),
       fsCostError(params.cost != null ? params.cost : entry.price),
@@ -1515,7 +1699,9 @@ export default function registerFashionActions(registerLensAction) {
 
   registerLensAction("fashion", "moodboard-create", (ctx, _a, params = {}) => {
     const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = fsClean(params.name, 120);
+    const nameS = fsStrict(params.name, 120, "Moodboard name");
+    if (nameS.error) return { ok: false, error: nameS.error };
+    const name = nameS.value || "";
     if (!name) return { ok: false, error: "moodboard name required" };
     const board = {
       id: fsId("mb"), name, items: [],
@@ -1539,9 +1725,10 @@ export default function registerFashionActions(registerLensAction) {
     const board = findMoodboard(s, fsAid(ctx), params.id);
     if (!board) return { ok: false, error: "moodboard not found" };
     if (params.name != null) {
-      const n = fsClean(params.name, 120);
-      if (!n) return { ok: false, error: "moodboard name cannot be empty" };
-      board.name = n;
+      const nameS = fsStrict(params.name, 120, "Moodboard name");
+      if (nameS.error) return { ok: false, error: nameS.error };
+      if (!nameS.value) return { ok: false, error: "moodboard name cannot be empty" };
+      board.name = nameS.value;
     }
     board.updatedAt = fsNow();
     saveFashionState();
@@ -1566,6 +1753,9 @@ export default function registerFashionActions(registerLensAction) {
     const userId = fsAid(ctx);
     const board = findMoodboard(s, userId, params.boardId);
     if (!board) return { ok: false, error: "moodboard not found" };
+    const pinErr = fsFirstErr(fsStrict(params.imageUrl, 500, "Image"), fsStrict(params.note, 300, "Note"),
+      fsStrictNum(params.x, "X position", { min: -Infinity }), fsStrictNum(params.y, "Y position", { min: -Infinity }));
+    if (pinErr) return { ok: false, error: pinErr };
     const imageUrl = isValidImageRef(params.imageUrl);
     if (!imageUrl) return { ok: false, error: "a valid imageUrl (http(s):// or data:image/...) is required" };
     // Honest minimal canvas: an explicit x/y position when given (clamped
@@ -1575,8 +1765,8 @@ export default function registerFashionActions(registerLensAction) {
     const defaultX = (idx * 60) % (MOODBOARD_CANVAS_MAX - 120);
     const defaultY = Math.floor(idx / 15) * 140;
     const clamp = (n) => Math.max(0, Math.min(MOODBOARD_CANVAS_MAX, Math.round(n)));
-    const x = Number.isFinite(Number(params.x)) ? clamp(Number(params.x)) : clamp(defaultX);
-    const y = Number.isFinite(Number(params.y)) ? clamp(Number(params.y)) : clamp(defaultY);
+    const x = typeof params.x === "number" ? clamp(params.x) : clamp(defaultX);
+    const y = typeof params.y === "number" ? clamp(params.y) : clamp(defaultY);
     const pin = {
       id: fsId("pin"), imageUrl,
       note: fsClean(params.note, 300) || null,
@@ -1640,4 +1830,645 @@ export default function registerFashionActions(registerLensAction) {
       return { ok: false, error: `metmuseum unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
   });
+  // ─── Cleaner's Rail substrate (approved look 2026-12-22) ─────────
+  // One state in words, derived once: lent_out > at_cleaner >
+  // worn_today (wear log) > dirty > clean. Tag and label agree
+  // because both read displayState. Bag lifts only on recorded
+  // wear; same item/outfit + date never double-counts. Today pick
+  // is rule-based from clean pieces only, basis + exclusions named.
+  // Money is an operator-currency record; resale listing is a
+  // record of asking elsewhere — Concord sells nothing. Declutter
+  // gives reasons only, never an invented resale estimate.
+  const railMaps = (s) => {
+    for (const k of ["railSettings", "railBorrowed", "railReceipts"]) {
+      if (!(s[k] instanceof Map)) s[k] = new Map();
+    }
+    return s;
+  };
+  const railSettings = (s, userId) => {
+    railMaps(s);
+    if (!s.railSettings.has(userId)) s.railSettings.set(userId, { currency: "" });
+    return s.railSettings.get(userId);
+  };
+  const railValidDay = (v) => {
+    const d = fsClean(v, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+    const parsed = new Date(`${d}T12:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d ? d : null;
+  };
+  const STATE_LABELS = {
+    clean: "Clean", dirty: "Dirty", at_cleaner: "At cleaner",
+    lent_out: "Lent out", worn_today: "Worn today",
+  };
+  const displayStateOf = (s, userId, item, today) => {
+    const laundry = LAUNDRY_STATUSES.includes(item.laundryStatus) ? item.laundryStatus : "clean";
+    if (laundry === "lent_out" || laundry === "at_cleaner") return laundry;
+    const wornToday = (s.wearLog.get(userId) || []).some((w) => w.date === today
+      && (w.itemId === item.id
+        || (w.outfitId && (findOutfit(s, userId, w.outfitId)?.itemIds || []).includes(item.id))));
+    if (wornToday) return "worn_today";
+    return laundry;
+  };
+  const railItemView = (s, userId, item, today) => {
+    const displayState = displayStateOf(s, userId, item, today);
+    return {
+      id: item.id, name: item.name, category: item.category,
+      brand: item.brand, color: item.color, season: item.season,
+      cost: item.cost, timesWorn: item.timesWorn, lastWorn: item.lastWorn,
+      createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 10) : null,
+      photo: item.photo, archived: !!item.archived,
+      laundryStatus: LAUNDRY_STATUSES.includes(item.laundryStatus) ? item.laundryStatus : "clean",
+      displayState, stateLabel: STATE_LABELS[displayState],
+      wornToday: displayState === "worn_today",
+      costPerWear: item.cost > 0 && item.timesWorn > 0
+        ? Math.round((item.cost / item.timesWorn) * 100) / 100 : null,
+      railLend: item.railLend || null,
+      resaleListed: !!item.resaleListed,
+      resaleListing: item.resaleListing || null,
+    };
+  };
+
+  registerLensAction("fashion", "rail-board", (ctx, _a, params = {}) => {
+    const s = railMaps(getFashionStateExt()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const todayS = fsTodayOrErr(params.today);
+    if (todayS.error) return { ok: false, error: todayS.error };
+    const today = todayS.value;
+    const items = (s.items.get(userId) || []).filter((i) => !i.archived)
+      .map((i) => railItemView(s, userId, i, today))
+      .sort((a, b) => b.name.localeCompare(a.name) * -1);
+    const byState = { clean: 0, dirty: 0, at_cleaner: 0, lent_out: 0, worn_today: 0 };
+    const byCategory = {};
+    for (const i of items) {
+      byState[i.displayState] = (byState[i.displayState] || 0) + 1;
+      byCategory[i.category] = (byCategory[i.category] || 0) + 1;
+    }
+    const itemById = new Map(items.map((i) => [i.id, i]));
+    const outfits = (s.outfits.get(userId) || []).map((o) => ({
+      id: o.id, name: o.name, occasion: o.occasion, season: o.season,
+      timesWorn: o.timesWorn, lastWorn: o.lastWorn,
+      pieces: o.itemIds.map((id) => itemById.get(id)).filter(Boolean)
+        .map((i) => ({ id: i.id, name: i.name, displayState: i.displayState, stateLabel: i.stateLabel })),
+      missingPieces: o.itemIds.filter((id) => !itemById.has(id)).length,
+    }));
+    const outfitName = new Map(outfits.map((o) => [o.id, o.name]));
+    const wearLog = [...(s.wearLog.get(userId) || [])]
+      .sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)))
+      .slice(0, 200)
+      .map((w) => ({
+        id: w.id, date: w.date, kind: w.outfitId ? "outfit" : "item",
+        label: w.outfitId ? (outfitName.get(w.outfitId) || "(deleted outfit)")
+          : (itemById.get(w.itemId)?.name || "(deleted item)"),
+      }));
+    const cutoff = new Date(Date.parse(`${today}T12:00:00Z`) - 180 * 86400000).toISOString().slice(0, 10);
+    const declutter = items.filter((i) => !i.resaleListed).flatMap((i) => {
+      const reasons = [];
+      if (i.timesWorn === 0) reasons.push("never worn");
+      else if (i.lastWorn && i.lastWorn < cutoff) reasons.push(`not worn since ${i.lastWorn}`);
+      // CPW flags only after 180 days on the rail — a new piece worn once
+      // is not a pass-on candidate; missing createdAt never invents age.
+      if (i.costPerWear != null && i.costPerWear >= 30 && i.createdAt && i.createdAt <= cutoff) reasons.push(`cost per wear ${i.costPerWear} after 180+ days on the rail`);
+      return reasons.length ? [{ id: i.id, name: i.name, category: i.category, timesWorn: i.timesWorn, lastWorn: i.lastWorn, costPerWear: i.costPerWear, reasons }] : [];
+    });
+    const borrowed = (s.railBorrowed.get(userId) || []).map((b) => ({ ...b }));
+    return { ok: true, result: {
+      today,
+      settings: railSettings(s, userId),
+      aggregate: {
+        pieces: items.length, byState, byCategory,
+        outfits: outfits.length,
+        wornToday: byState.worn_today,
+        neverWorn: items.filter((i) => i.timesWorn === 0).length,
+        totalCost: Math.round(items.reduce((a, i) => a + fsNum(i.cost), 0) * 100) / 100,
+        lentOut: byState.lent_out,
+        borrowedOut: borrowed.filter((b) => !b.returnedAt).length,
+      },
+      items, outfits, wearLog, recentWears: wearLog.slice(0, 12),
+      packing: (s.packing.get(userId) || []).map((p) => ({
+        id: p.id, name: p.name, destination: p.destination,
+        pieces: p.itemIds.map((id) => itemById.get(id)).filter(Boolean)
+          .map((i) => ({ id: i.id, name: i.name, displayState: i.displayState, stateLabel: i.stateLabel })),
+      })),
+      capsules: (s.capsules.get(userId) || []).map((c) => ({
+        id: c.id, name: c.name, targetSize: c.targetSize || null,
+        pieces: (c.itemIds || []).map((id) => itemById.get(id)).filter(Boolean)
+          .map((i) => ({ id: i.id, name: i.name, displayState: i.displayState })),
+      })),
+      lookbooks: (s.lookbooks.get(userId) || []).map((l) => ({
+        id: l.id, name: l.name,
+        outfits: l.outfitIds.map((id) => outfitName.get(id)).filter(Boolean),
+      })),
+      wishlist: s.wishlist.get(userId) || [],
+      moodboards: (s.moodboards.get(userId) || []).map((m) => ({ id: m.id, name: m.name, pinCount: (m.items || m.pins || []).length })),
+      challenges: s.challenges.get(userId) || [],
+      styleProfile: s.styleProfiles.get(userId) || null,
+      resale: items.filter((i) => i.resaleListed && i.resaleListing)
+        .map((i) => ({ id: i.id, name: i.name, category: i.category, timesWorn: i.timesWorn, ...i.resaleListing })),
+      declutter, borrowed,
+      note: "One state per piece, in words. Worn today comes from the wear log; at-cleaner and lent pieces cannot be worn or suggested until they are back.",
+    } };
+  });
+
+  registerLensAction("fashion", "rail-settings", (ctx, _a, params = {}) => {
+    const s = railMaps(getFashionStateExt()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const settings = railSettings(s, fsAid(ctx));
+    if (params.currency !== undefined) {
+      const curStrict = fsStrict(params.currency, 8, "Currency");
+      if (curStrict.error) return { ok: false, error: curStrict.error };
+      const cur = curStrict.value.toUpperCase();
+      if (cur && !/^[A-Z]{3}$/.test(cur)) return { ok: false, error: "Currency must be a 3-letter code (e.g. USD) or blank." };
+      settings.currency = cur;
+    }
+    saveFashionState();
+    return { ok: true, result: { settings, note: settings.currency
+      ? `Costs shown in ${settings.currency}, your chosen currency. Older costs were entered without one — check they match before trusting totals.`
+      : "No currency chosen — costs show as plain numbers, no locale assumed." } };
+  });
+
+  registerLensAction("fashion", "rail-wear", (ctx, _a, params = {}) => {
+    const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const todayS = fsTodayOrErr(params.today);
+    if (todayS.error) return { ok: false, error: todayS.error };
+    const today = todayS.value;
+    const date = params.date === undefined || params.date === null ? today : fsCivilDay(params.date);
+    if (!date) return { ok: false, error: "Give a real wear date (YYYY-MM-DD)." };
+    if (date > today || date > fsDay(fsNow())) return { ok: false, error: "Wear cannot be recorded in the future — log it when it happens." };
+    const log = fsListB(s.wearLog, userId);
+    if (params.outfitId) {
+      const outfit = findOutfit(s, userId, params.outfitId);
+      if (!outfit) return { ok: false, error: "outfit not found" };
+      const blocked = outfit.itemIds.map((id) => findItem(s, userId, id)).filter(Boolean)
+        .filter((i) => ["at_cleaner", "lent_out"].includes(i.laundryStatus));
+      if (blocked.length) {
+        return { ok: false, error: `Cannot wear ${outfit.name}: ${blocked.map((i) => `${i.name} is ${i.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"}`).join(", ")}. Mark it back first.` };
+      }
+      if (log.some((w) => w.outfitId === outfit.id && w.date === date)) {
+        return { ok: true, result: { deduped: true, outfit: { id: outfit.id, name: outfit.name, timesWorn: outfit.timesWorn },
+          note: `${outfit.name} already logged worn on ${date} — counts unchanged, bag already lifted.` } };
+      }
+      outfit.timesWorn += 1;
+      outfit.lastWorn = [outfit.lastWorn, date].filter(Boolean).sort().pop();
+      for (const id of outfit.itemIds) {
+        const item = findItem(s, userId, id);
+        if (item) { item.timesWorn += 1; item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop(); }
+      }
+      log.push({ id: fsId("wl"), itemId: null, outfitId: outfit.id, date, at: fsNow() });
+      saveFashionState();
+      return { ok: true, result: { deduped: false, outfit: { id: outfit.id, name: outfit.name, timesWorn: outfit.timesWorn },
+        note: `Worn recorded: ${outfit.name} on ${date}. Every piece lifted off the rail once.` } };
+    }
+    const item = findItem(s, userId, params.itemId || params.id);
+    if (!item) return { ok: false, error: "item not found" };
+    if (item.laundryStatus === "at_cleaner") return { ok: false, error: `${item.name} is at the cleaner — mark it back before wearing.` };
+    if (item.laundryStatus === "lent_out") return { ok: false, error: `${item.name} is lent out${item.railLend?.person ? ` to ${item.railLend.person}` : ""} — mark it back before wearing.` };
+    if (log.some((w) => w.itemId === item.id && w.date === date)) {
+      return { ok: true, result: { deduped: true, item: railItemView(s, userId, item, today),
+        note: `${item.name} already logged worn on ${date} — counts unchanged.` } };
+    }
+    item.timesWorn += 1;
+    item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop();
+    log.push({ id: fsId("wl"), itemId: item.id, outfitId: null, date, at: fsNow() });
+    saveFashionState();
+    return { ok: true, result: { deduped: false, item: railItemView(s, userId, item, today),
+      note: `Worn recorded: ${item.name} on ${date}. Bag lifted off the rail.` } };
+  });
+
+  registerLensAction("fashion", "rail-state", (ctx, _a, params = {}) => {
+    const s = getFashionState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const item = findItem(s, userId, params.itemId || params.id);
+    if (!item) return { ok: false, error: "item not found" };
+    const status = String(params.status || "").toLowerCase();
+    if (!LAUNDRY_STATUSES.includes(status)) {
+      return { ok: false, error: `State must be one of ${LAUNDRY_STATUSES.join(", ")}.` };
+    }
+    const was = item.laundryStatus;
+    if (status === "lent_out") {
+      const personStrict = fsStrict(params.person, 80, "Person");
+      if (personStrict.error) return { ok: false, error: personStrict.error };
+      const person = personStrict.value || "";
+      if (!person) return { ok: false, error: "Say who it is lent to before marking lent out." };
+      const returnDate = params.returnDate ? railValidDay(params.returnDate) : null;
+      if (params.returnDate && !returnDate) return { ok: false, error: "Return date must be a real date (YYYY-MM-DD)." };
+      item.railLend = { person, since: fsDay(fsNow()), returnDate };
+    } else if (was === "lent_out" || was === "at_cleaner") {
+      item.railLend = null;
+    }
+    item.laundryStatus = status;
+    saveFashionState();
+    const today = fsTodayOrErr(params.today).value || fsDay(fsNow());
+    return { ok: true, result: { item: railItemView(s, userId, item, today),
+      note: status === "lent_out"
+        ? `${item.name} lent out to ${item.railLend.person}${item.railLend.returnDate ? `, back by ${item.railLend.returnDate}` : ""}. Record only — nobody was notified.`
+        : status === "at_cleaner"
+          ? `${item.name} at the cleaner. It cannot be worn or suggested until marked back.`
+          : status === "dirty"
+            ? `${item.name} marked dirty. Today picks skip it.`
+            : `${item.name} clean and back on the rail.` } };
+  });
+
+  registerLensAction("fashion", "rail-borrow-add", (ctx, _a, params = {}) => {
+    const s = railMaps(getFashionStateExt()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const nameS = fsStrict(params.name, 120, "Borrowed piece name");
+    const fromS = fsStrict(params.from, 80, "Who it came from");
+    const borrowErr = fsFirstErr(nameS, fromS);
+    if (borrowErr) return { ok: false, error: borrowErr };
+    const name = nameS.value || ""; const from = fromS.value || "";
+    if (!name || !from) return { ok: false, error: "Borrowed piece needs a name and who it came from." };
+    const existingBorrow = (s.railBorrowed.get(fsAid(ctx)) || []).find((b) => !b.returnedAt
+      && b.name.toLowerCase() === name.toLowerCase() && b.from.toLowerCase() === from.toLowerCase());
+    if (existingBorrow) {return { ok: true, result: { borrowed: existingBorrow, deduped: true,
+      note: `${name} from ${from} is already recorded as borrowed — no duplicate made.` } };}
+    const returnDate = params.returnDate ? railValidDay(params.returnDate) : null;
+    if (params.returnDate && !returnDate) return { ok: false, error: "Return date must be a real date (YYYY-MM-DD)." };
+    const borrowed = { id: fsId("bor"), name, from, returnDate, borrowedAt: fsDay(fsNow()), returnedAt: null };
+    fsListB(s.railBorrowed, fsAid(ctx)).push(borrowed);
+    saveFashionState();
+    return { ok: true, result: { borrowed, note: `Borrowed recorded: ${name} from ${from}${returnDate ? `, back by ${returnDate}` : ""}. It is not counted in your closet pieces.` } };
+  });
+
+  registerLensAction("fashion", "rail-borrow-return", (ctx, _a, params = {}) => {
+    const s = railMaps(getFashionStateExt()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const borrowed = (s.railBorrowed.get(fsAid(ctx)) || []).find((b) => b.id === params.id);
+    if (!borrowed) return { ok: false, error: "borrowed record not found" };
+    if (borrowed.returnedAt) return { ok: false, error: "already returned" };
+    borrowed.returnedAt = fsDay(fsNow());
+    saveFashionState();
+    return { ok: true, result: { borrowed, note: `${borrowed.name} returned to ${borrowed.from} — recorded ${borrowed.returnedAt}.` } };
+  });
+
+  registerLensAction("fashion", "rail-today", (ctx, _a, params = {}) => {
+    const s = getFashionStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const todayS = fsTodayOrErr(params.today);
+    if (todayS.error) return { ok: false, error: todayS.error };
+    const today = todayS.value;
+    const tempS = fsStrictNum(params.temp, "Temperature", { min: -60, max: 60 });
+    const kindS = fsEnum(params.weatherKind, FS_WEATHER_KINDS, "Weather kind");
+    const occS = fsEnum(params.occasion, FS_OCCASIONS, "Occasion");
+    const srcS = fsStrict(params.source, 80, "Weather source");
+    const todayErr = fsFirstErr(tempS, kindS, occS, srcS);
+    if (todayErr) return { ok: false, error: todayErr };
+    const all = (s.items.get(userId) || []).filter((i) => !i.archived);
+    const excluded = { dirty: 0, at_cleaner: 0, lent_out: 0, resaleListed: 0 };
+    const clean = all.filter((i) => {
+      const laundry = LAUNDRY_STATUSES.includes(i.laundryStatus) ? i.laundryStatus : "clean";
+      if (laundry !== "clean") { excluded[laundry] = (excluded[laundry] || 0) + 1; return false; }
+      if (i.resaleListed) { excluded.resaleListed += 1; return false; }
+      return true;
+    });
+    const temp = tempS.value ?? null;
+    const weatherKind = kindS.value || "clear";
+    const occasion = occS.value || "casual";
+    const band = weatherWarmthBand(temp);
+    const targetSeason = SEASON_FOR_BAND[band] || "spring";
+    const boost = OCCASION_CATEGORY_BOOST[occasion] || OCCASION_CATEGORY_BOOST.casual;
+    const profile = s.styleProfiles.get(userId) || null;
+    const preferred = new Set((profile?.colors || []).map((c) => String(c).toLowerCase()));
+    const score = (it) => (boost[it.category] || 0.5)
+      + (it.season === targetSeason || it.season === "all" ? 1.5 : -1)
+      + (preferred.size && it.color && preferred.has(it.color) ? 1.2 : 0)
+      + Math.max(0, 1.5 - it.timesWorn * 0.15);
+    const ranked = [...clean].sort((a, b) => score(b) - score(a));
+    const first = (cat) => ranked.find((i) => i.category === cat) || null;
+    const pieces = [];
+    const missing = [];
+    const dress = first("dress");
+    const top = first("top");
+    const bottom = first("bottom");
+    if (occasion === "workout") {
+      const aw = ranked.filter((i) => i.category === "activewear").slice(0, 2);
+      if (aw.length) pieces.push(...aw); else missing.push("activewear");
+    } else if (dress && (occasion === "formal" || occasion === "date" || !top || !bottom)) {
+      pieces.push(dress);
+    } else {
+      if (top) pieces.push(top); else missing.push("top");
+      if (bottom) pieces.push(bottom); else missing.push("bottom");
+    }
+    const shoes = first("shoes");
+    if (shoes) pieces.push(shoes); else missing.push("shoes");
+    const wantOuter = band === "cold" || band === "cool" || weatherKind === "rain" || weatherKind === "snow";
+    if (wantOuter) {
+      const outer = first("outerwear");
+      if (outer) pieces.push(outer); else missing.push("outerwear");
+    }
+    if (occasion === "formal" || occasion === "date") {
+      const accessory = first("accessory");
+      if (accessory) pieces.push(accessory);
+    }
+    const source = srcS.value || "entered by you";
+    return { ok: true, result: {
+      pieces: pieces.map((i) => railItemView(s, userId, i, today)),
+      missing, excluded,
+      complete: missing.length === 0 && pieces.length >= 2,
+      weatherBand: band, targetSeason, occasion,
+      basis: `Rule-based pick from clean pieces only — ${band} band${temp != null ? ` at ${temp}°C` : " (no temperature given)"}, ${weatherKind}, ${occasion}, season-matched to ${targetSeason}, under-worn pieces favoured. Weather basis: ${source}. Not AI, not a forecast.`,
+      note: missing.length
+        ? `Incomplete pick — no clean ${missing.join(", ")} on the rail. Excluded pieces are named, never suggested.`
+        : "Complete pick from clean pieces. Wear this today records every piece once.",
+    } };
+  });
+
+  registerLensAction("fashion", "rail-weather", async (ctx, _a, params = {}) => {
+    const lat = typeof params.lat === "number" ? params.lat : NaN;
+    const lon = typeof params.lon === "number" ? params.lon : NaN;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return { ok: false, error: "Give real coordinates (lat -90..90, lon -180..180) or enter the temperature yourself." };
+    }
+    try {
+      const data = await openMeteoJson({ lat, lon, params: {
+        current: "temperature_2m,weather_code,precipitation",
+        daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max",
+        temperature_unit: "celsius", forecast_days: 7, timezone: "auto",
+      } });
+      const cur = data?.current || {};
+      const d = data?.daily || {};
+      return { ok: true, result: {
+        current: {
+          temp: cur.temperature_2m ?? null,
+          kind: weatherKindFromCode(cur.weather_code),
+          precipitation: cur.precipitation ?? null,
+        },
+        days: (d.time || []).map((date, i) => ({
+          date,
+          tempMax: d.temperature_2m_max?.[i] ?? null,
+          tempMin: d.temperature_2m_min?.[i] ?? null,
+          kind: weatherKindFromCode(d.weather_code?.[i]),
+          precipChance: d.precipitation_probability_max?.[i] ?? null,
+        })),
+        source: "Open-Meteo",
+        coordinates: { lat, lon },
+        fetchedAt: fsNow(),
+        note: "Open-Meteo forecast for the coordinates you gave. A forecast, not a guarantee — check before you rely on it.",
+      } };
+    } catch (_e) {
+      return { ok: false, error: "Weather provider unreachable from this server. Enter the temperature yourself — the pick will say so." };
+    }
+  });
+
+  registerLensAction("fashion", "rail-export", (ctx, _a, _params = {}) => {
+    const s = railMaps(getFashionStateExt()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const today = fsDay(fsNow());
+    const payload = {
+      provenance: "Provenance: Fashion (The Cleaner's Rail) export — your pieces with state in words, outfits, wear log, plans, wishlist, borrowed records and settings. Costs are operator-entered records; resale asking prices are records of asking elsewhere, Concord sells nothing.",
+      exportedAt: fsNow(),
+      settings: railSettings(s, userId),
+      items: (s.items.get(userId) || []).filter((i) => !i.archived).map((i) => railItemView(s, userId, i, today)),
+      outfits: (s.outfits.get(userId) || []).map((o) => ({
+        name: o.name, occasion: o.occasion, season: o.season, timesWorn: o.timesWorn,
+        itemNames: o.itemIds.map((id) => findItem(s, userId, id)?.name).filter(Boolean),
+      })),
+      wearLog: (s.wearLog.get(userId) || []).map((w) => ({ ...w,
+        itemName: w.itemId ? findItem(s, userId, w.itemId)?.name || null : null,
+        outfitName: w.outfitId ? findOutfit(s, userId, w.outfitId)?.name || null : null })),
+      borrowed: s.railBorrowed.get(userId) || [],
+    };
+    return { ok: true, result: { filename: "cleaners-rail.json", content: JSON.stringify(payload, null, 2),
+      note: "Export carries provenance, states and wear records. Photos travel as references only." } };
+  });
+
+  registerLensAction("fashion", "rail-import", (ctx, _a, params = {}) => {
+    const s = railMaps(getFashionStateExt()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const rows = Array.isArray(params.items) ? params.items : null;
+    if (!rows) return { ok: false, error: "Import needs an items array (a Cleaner's Rail export works)." };
+    const mine = fsListB(s.items, userId);
+    let imported = 0, deduped = 0, outfitsImported = 0, outfitsDeduped = 0;
+    let borrowedImported = 0, borrowedDeduped = 0, wearImported = 0, wearDeduped = 0;
+    const rejected = [];
+    // Every bucket in the file is accounted: known buckets import or
+    // reject by row; unknown buckets are named, never silently dropped.
+    const KNOWN_BUCKETS = ["items", "outfits", "borrowed", "wearLog", "settings", "provenance", "exportedAt"];
+    for (const key of Object.keys(params)) {
+      if (!KNOWN_BUCKETS.includes(key)) rejected.push(`bucket ${key}: not a Cleaner's Rail import bucket — not imported`);
+    }
+    rows.forEach((row, i) => {
+      if (i >= 200) { rejected.push(`row ${i + 1}: over the 200-piece import cap`); return; }
+      if (!row || typeof row !== "object" || Array.isArray(row)) { rejected.push(`row ${i + 1}: not a piece record`); return; }
+      const nameS = fsStrict(row.name, 200, "Piece name");
+      if (nameS.error) { rejected.push(`row ${i + 1}: ${nameS.error}`); return; }
+      const name = nameS.value || "";
+      if (!name) { rejected.push(`row ${i + 1}: no name`); return; }
+      const rowErr = fsFirstErr(fsStrict(row.brand, 80, "Brand"), fsStrict(row.color, 40, "Colour"),
+        fsSafeRef(row.photo, "Photo", { image: true }), fsEnum(row.category, CATEGORIES, "Category"),
+        fsEnum(row.season, FS_SEASONS, "Season"),
+        fsStrictNum(row.cost, "Cost", { max: 1000000 }),
+        fsStrictNum(row.timesWorn, "Times worn", { max: 10000, integer: true }));
+      if (rowErr) { rejected.push(`row ${i + 1}: ${rowErr}`); return; }
+      const laundryS = fsEnum(row.laundryStatus || row.displayState, [...LAUNDRY_STATUSES, "worn_today"], "State");
+      if (laundryS.error) { rejected.push(`row ${i + 1}: ${laundryS.error}`); return; }
+      const laundryRaw = laundryS.value === "worn_today" ? "clean" : (laundryS.value || "clean");
+      if (laundryRaw === "lent_out" && !(typeof row.railLend?.person === "string" && row.railLend.person.trim())) {
+        rejected.push(`row ${i + 1}: lent out without who it is lent to`); return;
+      }
+      if (row.lastWorn != null && row.lastWorn !== "") {
+        const lw = fsWearDate(row.lastWorn, { required: true });
+        if (lw.error) { rejected.push(`row ${i + 1}: lastWorn ${lw.error}`); return; }
+      }
+      if (mine.some((x) => x.name.toLowerCase() === name.toLowerCase())) { deduped++; return; }
+      const item = buildWardrobeItem({
+        name, category: row.category, brand: row.brand, color: row.color,
+        season: row.season, cost: row.cost, timesWorn: row.timesWorn, photo: row.photo,
+      });
+      if (!item) { rejected.push(`row ${i + 1}: no name`); return; }
+      item.laundryStatus = laundryRaw;
+      if (item.laundryStatus === "lent_out") {
+        const returnDate = row.railLend.returnDate ? railValidDay(row.railLend.returnDate) : null;
+        if (row.railLend.returnDate && !returnDate) { rejected.push(`row ${i + 1}: return date is not a real date`); return; }
+        item.railLend = { person: row.railLend.person.trim(), since: railValidDay(row.railLend.since) || fsDay(fsNow()), returnDate };
+      }
+      item.lastWorn = row.lastWorn ? railValidDay(row.lastWorn) : null;
+      mine.push(item);
+      imported++;
+    });
+    if (params.outfits !== undefined && !Array.isArray(params.outfits)) {
+      rejected.push("bucket outfits: must be a list — not imported");
+    } else if (Array.isArray(params.outfits)) {
+      const myOutfits = fsListB(s.outfits, userId);
+      params.outfits.forEach((row, i) => {
+        if (!row || typeof row !== "object" || Array.isArray(row)) { rejected.push(`outfit row ${i + 1}: not an outfit record`); return; }
+        const nameS = fsStrict(row.name, 120, "Outfit name");
+        const occS = fsEnum(row.occasion, FS_OCCASIONS, "Occasion");
+        const seaS = fsEnum(row.season, FS_SEASONS, "Season");
+        const wornS = fsStrictNum(row.timesWorn, "Times worn", { max: 10000, integer: true });
+        const err = fsFirstErr(nameS, occS, seaS, wornS);
+        if (err) { rejected.push(`outfit row ${i + 1}: ${err}`); return; }
+        const name = nameS.value || "";
+        if (!name) { rejected.push(`outfit row ${i + 1}: no name`); return; }
+        if (myOutfits.some((o) => o.name.toLowerCase() === name.toLowerCase())) { outfitsDeduped++; return; }
+        if (!Array.isArray(row.itemNames) || row.itemNames.some((n) => typeof n !== "string")) {
+          rejected.push(`outfit row ${i + 1}: itemNames must be a list of piece names`); return;
+        }
+        const itemIds = [];
+        for (const n of row.itemNames) {
+          const found = mine.find((x) => x.name.toLowerCase() === n.toLowerCase());
+          if (!found) { rejected.push(`outfit row ${i + 1}: piece not on the rail: ${n}`); return; }
+          if (!itemIds.includes(found.id)) itemIds.push(found.id);
+        }
+        if (!itemIds.length) { rejected.push(`outfit row ${i + 1}: no pieces named`); return; }
+        myOutfits.push({
+          id: fsId("oft"), name, itemIds,
+          occasion: occS.value || "casual", season: seaS.value || "all", layout: [],
+          timesWorn: wornS.value ?? 0, lastWorn: null, createdAt: fsNow(),
+        });
+        outfitsImported++;
+      });
+    }
+    if (params.borrowed !== undefined && !Array.isArray(params.borrowed)) {
+      rejected.push("bucket borrowed: must be a list — not imported");
+    } else if (Array.isArray(params.borrowed)) {
+      const myBorrowed = fsListB(s.railBorrowed, userId);
+      params.borrowed.forEach((row, i) => {
+        if (!row || typeof row !== "object" || Array.isArray(row)) { rejected.push(`borrowed row ${i + 1}: not a borrowed record`); return; }
+        const nameS = fsStrict(row.name, 120, "Borrowed piece name");
+        const fromS = fsStrict(row.from, 80, "Who it came from");
+        const err = fsFirstErr(nameS, fromS);
+        if (err) { rejected.push(`borrowed row ${i + 1}: ${err}`); return; }
+        if (!nameS.value || !fromS.value) { rejected.push(`borrowed row ${i + 1}: needs a name and who it came from`); return; }
+        const returnDate = row.returnDate ? railValidDay(row.returnDate) : null;
+        if (row.returnDate && !returnDate) { rejected.push(`borrowed row ${i + 1}: return date is not a real date`); return; }
+        if (myBorrowed.some((b) => !b.returnedAt && b.name.toLowerCase() === nameS.value.toLowerCase()
+          && b.from.toLowerCase() === fromS.value.toLowerCase())) { borrowedDeduped++; return; }
+        myBorrowed.push({ id: fsId("bor"), name: nameS.value, from: fromS.value, returnDate,
+          borrowedAt: railValidDay(row.borrowedAt) || fsDay(fsNow()),
+          returnedAt: row.returnedAt ? railValidDay(row.returnedAt) : null });
+        borrowedImported++;
+      });
+    }
+    if (params.wearLog !== undefined && !Array.isArray(params.wearLog)) {
+      rejected.push("bucket wearLog: must be a list — not imported");
+    } else if (Array.isArray(params.wearLog)) {
+      const log = fsListB(s.wearLog, userId);
+      params.wearLog.forEach((row, i) => {
+        if (!row || typeof row !== "object" || Array.isArray(row)) { rejected.push(`wear row ${i + 1}: not a wear record`); return; }
+        const dateS = fsWearDate(row.date, { required: true });
+        if (dateS.error) { rejected.push(`wear row ${i + 1}: ${dateS.error}`); return; }
+        const item = row.itemName ? mine.find((x) => x.name.toLowerCase() === String(row.itemName).toLowerCase()) : null;
+        const outfit = row.outfitName ? (s.outfits.get(userId) || []).find((o) => o.name.toLowerCase() === String(row.outfitName).toLowerCase()) : null;
+        if (row.itemName && !item) { rejected.push(`wear row ${i + 1}: piece not on the rail: ${row.itemName}`); return; }
+        if (row.outfitName && !outfit) { rejected.push(`wear row ${i + 1}: outfit not on the rail: ${row.outfitName}`); return; }
+        if (!item && !outfit) { rejected.push(`wear row ${i + 1}: names no piece or outfit`); return; }
+        if (log.some((w) => w.date === dateS.value
+          && ((item && w.itemId === item.id) || (outfit && w.outfitId === outfit.id)))) { wearDeduped++; return; }
+        log.push({ id: fsId("wl"), itemId: item?.id || null, outfitId: outfit?.id || null, date: dateS.value, at: fsNow() });
+        wearImported++;
+      });
+    }
+    if (params.settings !== undefined) {
+      if (!params.settings || typeof params.settings !== "object" || Array.isArray(params.settings)) {
+        rejected.push("bucket settings: must be a record — not imported");
+      } else if (params.settings.currency !== undefined) {
+        const curS = fsStrict(params.settings.currency, 8, "Currency");
+        const cur = (curS.value || "").toUpperCase();
+        if (curS.error || (cur && !/^[A-Z]{3}$/.test(cur))) rejected.push("settings currency: must be a 3-letter code or blank — not imported");
+        else railSettings(s, userId).currency = cur;
+      }
+    }
+    saveFashionState();
+    return { ok: true, result: { imported, deduped, rejected, outfitsImported, outfitsDeduped,
+      borrowedImported, borrowedDeduped, wearImported, wearDeduped,
+      note: `Import: ${imported} pieces imported, ${deduped} already on the rail (deduped by name), ${outfitsImported} outfits rebuilt (${outfitsDeduped} deduped), ${borrowedImported} borrowed records (${borrowedDeduped} deduped), ${wearImported} wear records (${wearDeduped} deduped), ${rejected.length} rejected${rejected.length ? ` (${rejected.join("; ")})` : ""}. Wear counts carried as records; photos are references only.` } };
+  });
+
+  registerLensAction("fashion", "rail-calendar", async (ctx, _a, params = {}) => {
+    const s = railMaps(getFashionStateExt()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fsAid(ctx);
+    const titleS = fsStrict(params.title, 200, "Reminder title");
+    if (titleS.error) return { ok: false, error: titleS.error };
+    const title = titleS.value || "";
+    if (!title) return { ok: false, error: "reminder title required" };
+    const date = railValidDay(params.date);
+    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the outfit reminder." };
+    const timeS = fsValidTime(params.time);
+    if (timeS.error) return { ok: false, error: timeS.error };
+    const endTime = (() => { const [h, m] = timeS.value.split(":").map(Number);
+      const t = (h * 60 + m + 30) % 1440;
+      return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; })();
+    const receipts = s.railReceipts;
+    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
+    const marker = `fashion-rail:${title.toLowerCase()}:${date}`;
+    if (receipts.has(key)) {
+      const existing = receipts.get(key);
+      const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof searchFn === "function") {
+        let alive = false; let conclusive = true;
+        for (const query of [title, existing.marker || marker]) {
+          try {
+            const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (!sr || sr.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch (_e) { conclusive = false; }
+        }
+        if (!alive && conclusive) receipts.delete(key);
+      }
+      if (receipts.has(key) && verifiedAlive) {
+        return { ok: true, result: { confirmed: true, deduped: true,
+          note: "Already in Calendar for that outfit and date — verified alive, no duplicate made." } };
+      }
+      if (receipts.has(key)) {
+        return { ok: true, result: { confirmed: false, deduped: false,
+          note: "A Calendar receipt exists for that outfit and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+      }
+    }
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) {
+      return { ok: true, result: { confirmed: false, recordOnly: true,
+        note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+    }
+    let calEventId = null;
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title,
+        start: `${date}T${timeS.value}:00.000Z`,
+        end: `${date}T${endTime}:00.000Z`,
+        allDay: false,
+        description: `Cleaner's Rail outfit reminder. Check the rail state before you rely on a piece — at-cleaner and lent pieces are not wearable. [${marker}]`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
+    } catch (_e) {
+      return { ok: true, result: { confirmed: false, recordOnly: true,
+        note: "Calendar did not confirm — record-only here. No reminder was created." } };
+    }
+    receipts.set(key, { eventId: calEventId || null, marker, at: fsNow() });
+    saveFashionState();
+    return { ok: true, result: { confirmed: true, deduped: false,
+      note: `Outfit reminder in Calendar for ${date}. Reminder only — wearing is recorded when it happens.` } };
+  });
+
+  // Generic export: own pieces/outfits/borrowed exactly once;
+  // feed/social identities never ride; raw state leg excluded.
+  registerLensExportProvider("fashion", (ctx) => {
+    const s = railMaps(getFashionStateExt());
+    if (!s) return [];
+    const userId = fsAid(ctx);
+    const today = fsDay(fsNow());
+    const rows = [];
+    for (const item of (s.items.get(userId) || []).filter((i) => !i.archived)) {
+      const view = railItemView(s, userId, item, today);
+      rows.push({ id: item.id, type: "fashion-item", title: item.name,
+        content: `${item.name} — ${view.stateLabel}, worn ${item.timesWorn} time(s)`,
+        data: { name: item.name, category: item.category, brand: item.brand, color: item.color,
+          season: item.season, cost: item.cost, timesWorn: item.timesWorn, lastWorn: item.lastWorn,
+          displayState: view.displayState, stateLabel: view.stateLabel, createdAt: item.createdAt } });
+    }
+    for (const o of s.outfits.get(userId) || []) {
+      rows.push({ id: o.id, type: "fashion-outfit", title: o.name,
+        content: `${o.name} — ${(o.itemIds || []).length} piece(s), worn ${o.timesWorn || 0} time(s)`,
+        data: { name: o.name, occasion: o.occasion, season: o.season, timesWorn: o.timesWorn,
+          itemNames: (o.itemIds || []).map((id) => findItem(s, userId, id)?.name).filter(Boolean) } });
+    }
+    for (const b of s.railBorrowed.get(userId) || []) {
+      rows.push({ id: b.id, type: "fashion-borrowed", title: b.name,
+        content: `Borrowed ${b.name} from ${b.from}${b.returnedAt ? `, returned ${b.returnedAt}` : ""}`,
+        data: { name: b.name, from: b.from, returnDate: b.returnDate, borrowedAt: b.borrowedAt, returnedAt: b.returnedAt } });
+    }
+    return rows;
+  }, { excludeStateLeg: true });
 }
