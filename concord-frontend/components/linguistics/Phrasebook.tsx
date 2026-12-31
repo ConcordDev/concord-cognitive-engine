@@ -704,7 +704,7 @@ export default function Phrasebook() {
                 <button type="button" disabled={busy} className={`${btnQuiet} mt-2`} onClick={doImport}>Import phrases in pencil</button>
                 <p className="mt-1 text-xs text-[color:var(--pb-ink-3)]">Imported phrases stay suggested until you confirm and ink each one.</p>
                 <p className="mt-4 text-sm">
-                  Elsewhere: <Link className="underline" href="/lenses/messages">Messages partner practice</Link> (link only — nobody is contacted from here) ·{' '}
+                  Elsewhere: <Link className="underline" href="/lenses/message">Messages partner practice</Link> (link only — nobody is contacted from here) ·{' '}
                   <Link className="underline" href="/lenses/education">Reading Room</Link> (link only) ·{' '}
                   <Link className="underline" href="/lenses/calendar">Calendar</Link> (review block transfers above).
                 </p>

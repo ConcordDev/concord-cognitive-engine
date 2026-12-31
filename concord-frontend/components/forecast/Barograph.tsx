@@ -880,8 +880,8 @@ export default function Barograph() {
 
         <footer className="mt-8 border-t border-[color:var(--bo-line)] pt-3 text-xs text-[color:var(--bo-ink-2)]">
           <p>
-            Elsewhere: <Link className="underline" href="/lenses/earth">Field places in Earth</Link> (link only) ·{' '}
-            <Link className="underline" href="/lenses/sky">Tonight in Sky</Link> (link only) ·{' '}
+            Elsewhere: <Link className="underline" href="/lenses/environment">Field places in Earth</Link> (link only) ·{' '}
+            <Link className="underline" href="/lenses/astronomy">Tonight in Sky</Link> (link only) ·{' '}
             <Link className="underline" href="/lenses/ocean">Tides in Ocean</Link> (link only) ·{' '}
             Alerts in Calendar (Alerts room, server-confirmed and deduped). Link-only stops copy nothing automatically.
           </p>

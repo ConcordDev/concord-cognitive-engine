@@ -859,7 +859,7 @@ export default function registerAgricultureActions(registerLensAction) {
       return waterScheduleSync(ctx, artifact, params);
     }
     // A timeZone alias conflict / unknown zone refuses in the sync
-    // path before any fetch (the merge below needs the supplied
+    // path before any lookup (the merge below needs the supplied
     // zone to join offset caller rows by their field-local day).
     const _tzVals = [params?.timeZone, params?.timezone, d.timeZone, d.timezone]
       .filter((v) => v !== undefined && v !== null && v !== "");

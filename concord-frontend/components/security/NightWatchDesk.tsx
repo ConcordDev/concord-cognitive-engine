@@ -1184,7 +1184,7 @@ export default function NightWatchDesk() {
           Shifts in <Link className="font-bold underline" href="/lenses/calendar">Calendar</Link> (counted when a patrol reminder is confirmed + deduped) ·
           Files via watch-log export (download verified) · Sites in{' '}
           <Link className="font-bold underline" href="/lenses/atlas">Atlas</Link> (link-only) · On-call in{' '}
-          <Link className="font-bold underline" href="/lenses/messages">Messages</Link> (link-only — this desk pages nobody).
+          <Link className="font-bold underline" href="/lenses/message">Messages</Link> (link-only — this desk pages nobody).
         </p>
         <p>This desk keeps records. It does not scan networks, test cameras or send notifications.</p>
       </footer>

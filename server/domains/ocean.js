@@ -13,6 +13,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
+import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { nwsHeaders } from "../lib/keyless-atmosphere.js";
 import { openMeteoJson } from "../lib/weather-feed-sources.js";
 
@@ -906,7 +907,7 @@ export default function registerOceanActions(registerLensAction) {
         });
         // Fixed NOAA base + encoded params, same transport as the
         // other CO-OPS macros in this domain.
-        const resp = await fetch(`${NOAA_TIDES_BASE}?${qs.toString()}`);
+        const resp = await fetchPublicUrl(`${NOAA_TIDES_BASE}?${qs.toString()}`);
         if (!resp.ok) throw new Error(`noaa ${resp.status}`);
         const data = await resp.json();
         if (data.error) throw new Error("noaa error");
@@ -1104,7 +1105,7 @@ export default function registerOceanActions(registerLensAction) {
         product, application: "Concord-OS", begin_date: begin, end_date: end,
         datum: "MLLW", station: stationId, time_zone: "gmt", units, format: "json", ...extra,
       });
-      const r = await fetch(`${NOAA_TIDES_BASE}?${qs.toString()}`);
+      const r = await fetchPublicUrl(`${NOAA_TIDES_BASE}?${qs.toString()}`);
       if (!r.ok) throw new Error(`noaa ${r.status}`);
       const data = await r.json();
       if (data.error) throw new Error("noaa error");

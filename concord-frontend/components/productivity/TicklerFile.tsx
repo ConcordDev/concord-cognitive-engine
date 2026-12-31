@@ -372,7 +372,7 @@ export default function TicklerFile() {
             <Link className="underline" href="/lenses/calendar">Calendar</Link>
             <Link className="underline" href="/lenses/projects">Projects</Link>
             <Link className="underline" href="/lenses/daily">Daily</Link>
-            <Link className="underline" href="/lenses/messages">Messages</Link>
+            <Link className="underline" href="/lenses/message">Messages</Link>
           </span>
           <span className="w-full text-xs text-[color:var(--tk-faint)]">Nothing is shared unless you share it. A slip’s Calendar reminder says plainly whether Calendar confirmed it. The day tabs show counts for this month.</span>
         </footer>

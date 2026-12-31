@@ -5,6 +5,8 @@
 import { describe, it, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import registerOceanActions from "../domains/ocean.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
+__setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
 
 const ACTIONS = new Map();
 function registerLensAction(domain, name, fn) { ACTIONS.set(name, fn); }

@@ -1659,7 +1659,7 @@ export default function GivingTree() {
         </p>
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px]">
           <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/calendar">Calendar</Link>
-          <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/messages">Messages donors</Link>
+          <Link className="inline-flex min-h-11 items-center font-bold underline" href="/lenses/message">Messages donors</Link>
           <button type="button" className="min-h-11 font-bold underline" onClick={() => setRoom('Campaigns')}>Files (export / import)</button>
           <button type="button" className="min-h-11 font-bold underline" onClick={() => setRoom('Campaigns')}>Events peer-to-peer</button>
         </p>

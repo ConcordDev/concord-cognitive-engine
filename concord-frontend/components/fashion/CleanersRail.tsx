@@ -1183,7 +1183,7 @@ export default function CleanersRail() {
             Elsewhere: <strong>Calendar</strong> outfit reminders (Today, confirmed + deduped) ·{' '}
             <Link className="underline" href="/lenses/forecast">Forecast</Link> (link only — weather here is Open-Meteo or entered) ·{' '}
             <Link className="underline" href="/lenses/travel">Travel</Link> (link only — packing lists live here) ·{' '}
-            <Link className="underline" href="/lenses/darkroom">Darkroom</Link> (link only — photo URLs only) ·{' '}
+            <Link className="underline" href="/lenses/photos">Darkroom</Link> (link only — photo URLs only) ·{' '}
             <Link className="underline" href="/lenses/marketplace">Marketplace</Link> (link only — selling is not open here) ·{' '}
             <strong>Files</strong> via rail export download.
           </p>

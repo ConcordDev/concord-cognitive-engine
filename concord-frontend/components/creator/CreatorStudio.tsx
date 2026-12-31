@@ -1155,7 +1155,7 @@ export default function CreatorStudio() {
             Go to:
             <Link className="inline-flex min-h-11 items-center underline" href="/lenses/social">Social</Link>
             <Link className="inline-flex min-h-11 items-center underline" href="/lenses/marketplace">Marketplace</Link>
-            <Link className="inline-flex min-h-11 items-center underline" href="/lenses/messages">Messages</Link>
+            <Link className="inline-flex min-h-11 items-center underline" href="/lenses/message">Messages</Link>
           </p>
           <p className="mt-1">
             Audience and sales figures are the ones you enter. Nothing posts by itself, and supporters are not charged here.

@@ -1318,7 +1318,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
           <p>
             Elsewhere: <strong>Calendar</strong> recording reminders (Record → Meetings, confirmed + deduped) ·{' '}
             <Link className="underline" href="/lenses/docs">Docs</Link> (link only — copy notes there) ·{' '}
-            <Link className="underline" href="/lenses/messages">Messages</Link> (link only — nothing sent) ·{' '}
+            <Link className="underline" href="/lenses/message">Messages</Link> (link only — nothing sent) ·{' '}
             <strong>Files on your computer</strong> via strips export download. Link-only stops copy nothing automatically.
           </p>
           <p className="mt-1">Not available yet: bots that join outside meetings, and telling speakers apart from sound alone. Labels are typed, live or matched to an enrolled voice.</p>
