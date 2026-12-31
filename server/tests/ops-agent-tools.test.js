@@ -99,6 +99,14 @@ describe("answering with tools", () => {
     const stubborn = agent([say("That's $80.")]);
     assert.equal(await stubborn.answerer(ASK), null); assert.equal(stubborn.seen.length, 2);
   });
+  it("lets the model reword a refused answer once, and never sends the refused one", async () => {
+    const acceptable = (t) => !/booked/.test(t);
+    const a = agent([say("We open at 9. You're booked!"), say("We open at 9.")]);
+    assert.equal((await a.answerer({ ...ASK, acceptable })).answer, "We open at 9.");
+    assert.match(a.seen[1].messages.at(-1).content, /"You're booked!"/);
+    const stubborn = agent([say("You're booked!")]);
+    assert.equal(await stubborn.answerer({ ...ASK, acceptable }), null); assert.equal(stubborn.seen.length, 2);
+  });
   it("stops after four calls, and the last may not ask for a tool", async () => {
     const a = agent([call({ expression: "49.99*2" })]);
     assert.equal(await a.answerer(ASK), null);
@@ -118,7 +126,7 @@ describe("answering with tools", () => {
   it("pins one host that keeps nothing; other providers work as before, without tools", async () => {
     const a = agent([say("ESCALATE")]); await a.answerer(ASK);
     assert.deepEqual(a.seen[0].opts.routing, { data_collection: "deny", zdr: true, order: ["some-host"], allow_fallbacks: false });
-    const b = agent([say("That's $80.")], { env: { ...ENV, OPS_AGENT_PRIMARY_PROVIDER: "custom_openai", OPS_AGENT_PRIMARY_BASE_URL: "https://ai.test/v1" } });
+    const b = agent([say("That's $80.")], { env: { ...ENV, OPS_AGENT_PRIMARY_PROVIDER: "mistral" } });
     assert.equal((await b.answerer(ASK)).answer, "That's $80.");
     assert.equal(b.seen[0].opts.tools, undefined); assert.equal(b.seen[0].opts.routing, undefined);
   });
@@ -134,5 +142,18 @@ describe("what is sent over the wire", () => {
     await providerChat({ provider: "openrouter", apiKey: "k", modelId: "m", messages: [{ role: "assistant", content: "", tool_calls }, { role: "tool", tool_call_id: "c1", content: "4" }], opts: { routing: { zdr: true }, tools: tools.specs } });
     assert.deepEqual(body.messages, [{ role: "assistant", content: "", tool_calls }, { role: "tool", content: "4", tool_call_id: "c1" }]);
     assert.deepEqual(body.provider, { zdr: true }); assert.equal(body.tools.length, tools.specs.length);
+  });
+  it("custom endpoints get tools only when asked, and tool calls are read back", async () => {
+    const bodies = [];
+    globalThis.fetch = async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      return { ok: true, json: async () => ({ choices: [{ message: { content: null, tool_calls: [{ id: "a", function: { name: "concord_math", arguments: '{"expression":"1+1"}' } }, { function: { name: "bad", arguments: "{oops" } }] } }], usage: {} }) };
+    };
+    const send = (opts) => providerChat({ provider: "deepseek", apiKey: "k", modelId: "m", messages: [{ role: "tool", tool_call_id: "c1", content: "4" }], opts });
+    await send({ tools: tools.specs });
+    const r = await send({ tools: tools.specs, sendTools: true });
+    assert.equal(bodies[0].tools, undefined); assert.equal(bodies[1].tools.length, tools.specs.length);
+    assert.equal(bodies[1].messages[0].tool_call_id, "c1");
+    assert.deepEqual(r.toolCalls, [{ id: "a", name: "concord_math", args: { expression: "1+1" } }, { id: "tc_1", name: "bad", args: {} }]);
   });
 });

@@ -106,15 +106,6 @@ function googlePart(p) {
 
 // ── OpenAI ───────────────────────────────────────────────────────
 
-/** Keep the tool-call links a multi-step tool conversation needs. */
-function toolAwareMessage(m) {
-  return {
-    role: m.role, content: m.content,
-    ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}),
-    ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
-  };
-}
-
 async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
   const body = {
     model: modelId,
@@ -395,7 +386,7 @@ function tryParse(s) {
 
 // ── Public dispatcher ────────────────────────────────────────────
 
-import { compatChat, KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
+import { compatChat, KEY_OPTIONAL_PROVIDERS, toolAwareMessage } from "./byo-compat-adapters.js";
 
 const compat = (provider) => (args) => compatChat({ ...args, provider });
 

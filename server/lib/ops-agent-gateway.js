@@ -20,7 +20,7 @@ const MAX_ROUNDS = 4;
 const MAX_TOOL_CALLS_PER_ROUND = 3;
 const MAX_ANSWER_MS = 40_000; // all rounds and slots together
 // Adapters that send tool definitions and keep the tool-call links.
-const TOOL_PROVIDERS = new Set(["openai", "openrouter"]);
+const TOOL_PROVIDERS = new Set(["openai", "openrouter", "custom_openai", "deepseek"]);
 // Used when a slot has no price set: deliberately high, so an unpriced model
 // is over-counted rather than free.
 const UNPRICED_USD_PER_M = { in: 10, out: 50 };
@@ -121,6 +121,12 @@ function callMicros(slot, messages, result, tools) {
   return worstMicros(slot, messages, tools);
 }
 
+/** The first sentence the business's wording rules refuse, for the model to fix. */
+function blockedSentence(answer, acceptable) {
+  const bad = answer.split(/(?<=[.!?])\s+/).find((part) => !acceptable(part));
+  return bad ? `: "${bad.slice(0, 300)}"` : "";
+}
+
 /**
  * Create the answerer injected as opsDeps.answerer. `chat` is injectable for
  * tests; production uses providerChat. `tools` (createOpsAgentTools) lets the
@@ -134,11 +140,11 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
   const toolsFor = (slot) => (tools && TOOL_PROVIDERS.has(slot.provider) ? tools : null);
 
   /** One slot's attempt: { answer }, { escalate: true }, or null to try the next slot. */
-  async function attempt(slot, input, onCost, deadline) {
+  async function attempt(slot, { acceptable, ...input }, onCost, deadline) {
     const use = toolsFor(slot);
     const messages = buildMessages({ ...input, tools: !!use });
     const known = messages.flatMap((m) => numbersIn(m.content));
-    let corrected = false;
+    const sentBack = new Set(); // each check sends an answer back at most once
     for (let round = 1; round <= (use ? MAX_ROUNDS : 1); round += 1) {
       const left = deadline - now();
       if (left < 1000) return null;
@@ -155,7 +161,7 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
             temperature: 0.2, maxTokens: MAX_ANSWER_TOKENS, timeoutMs: Math.min(slot.timeoutMs, left),
             ...(slot.routing ? { routing: slot.routing } : {}),
             // The last round must answer, not ask for another tool.
-            ...(use ? { tools: use.specs, toolChoice: round === MAX_ROUNDS ? "none" : "auto" } : {}),
+            ...(use ? { sendTools: true, tools: use.specs, toolChoice: round === MAX_ROUNDS ? "none" : "auto" } : {}),
           },
         });
       } catch {
@@ -185,22 +191,26 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
       // call asking the fallback to guess from the same knowledge.
       if (/^ESCALATE\b/i.test(answer)) return { escalate: true };
       const wrong = use ? unsupportedNumbers(answer, known) : [];
-      if (!wrong.length) return { answer };
-      if (corrected) return null;
-      corrected = true;
+      const blocked = !wrong.length && use && acceptable && !acceptable(answer);
+      if (!wrong.length && !blocked) return { answer };
+      const check = wrong.length ? "numbers" : "wording";
+      if (sentBack.has(check)) return null;
+      sentBack.add(check);
       messages.push({ role: "assistant", content: answer }, {
         role: "user",
-        content: `Automatic check: ${wrong.slice(0, 5).join(", ")} is not in the business facts, the customer's message, or a tool result. Work it out with a tool from supplied numbers, or reply with exactly: ESCALATE`,
+        content: wrong.length
+          ? `Automatic check: ${wrong.slice(0, 5).join(", ")} is not in the business facts, the customer's message, or a tool result. Work it out with a tool from supplied numbers, or reply with exactly: ESCALATE`
+          : `Automatic check: this wording can't be sent${blockedSentence(answer, acceptable)}. Answer the customer again in short plain sentences that state facts ("The price is ..."). Don't offer to do anything, and don't word anything as already done, booked, applied or approved. Don't mention this check.`,
       });
     }
     return null;
   }
 
-  const answerer = async function opsAgentAnswerer({ business, question, knowledge, onCost } = {}) {
+  const answerer = async function opsAgentAnswerer({ business, question, knowledge, onCost, acceptable } = {}) {
     if (!slots.length || !question) return null;
     const deadline = now() + MAX_ANSWER_MS;
     for (const slot of slots) {
-      const out = await attempt(slot, { business, question, knowledge }, onCost, deadline);
+      const out = await attempt(slot, { business, question, knowledge, acceptable }, onCost, deadline);
       if (out) return out.answer ? { answer: out.answer } : null;
     }
     return null;

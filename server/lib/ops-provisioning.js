@@ -1163,7 +1163,11 @@ async function agentTest(db, actor, args, deps, opts = {}) {
     let viaGateway = null;
     let cost = 0;
     try {
-      viaGateway = await deps.answerer({ business, question, knowledge, onCost: (micros) => { cost += micros; } });
+      viaGateway = await deps.answerer({
+        business, question, knowledge, onCost: (micros) => { cost += micros; },
+        // Lets the model reword a refused answer. The check below still decides.
+        acceptable: (text) => gatewayAnswerAcceptable(text, neverSay),
+      });
     } catch { viaGateway = null; cost = NaN; }
     budget?.settle(cost);
     if (viaGateway?.answer && gatewayAnswerAcceptable(viaGateway.answer, neverSay)) {

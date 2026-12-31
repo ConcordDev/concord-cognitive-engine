@@ -93,13 +93,31 @@ function fetchFixed(provider, init) {
   }
 }
 
+function parseArgs(raw) {
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
+}
+
+/** Keep the tool-call links a multi-step tool conversation needs. */
+export function toolAwareMessage(m) {
+  return {
+    role: m.role, content: m.content,
+    ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}),
+    ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
+  };
+}
+
 function parseCompletion(j) {
   const msg = j?.choices?.[0]?.message || {};
   const usage = j?.usage || {};
   return {
     ok: true,
     text: typeof msg.content === "string" ? msg.content : "",
-    toolCalls: [],
+    toolCalls: (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((tc, i) => ({
+      id: tc?.id || `tc_${i}`, name: tc?.function?.name || "", args: parseArgs(tc?.function?.arguments),
+    })),
     tokensIn: Number(usage.prompt_tokens) || 0,
     tokensOut: Number(usage.completion_tokens) || 0,
   };
@@ -128,10 +146,12 @@ export async function compatChat({ provider, apiKey, modelId, baseUrl, messages,
   }
   const body = JSON.stringify({
     model: modelId,
-    messages: (messages || []).map((m) => ({ role: m.role, content: m.content })),
+    messages: (messages || []).map(toolAwareMessage),
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 2048,
     stream: false,
+    // Opt-in: many self-chosen endpoints reject a request that has tools.
+    ...(opts.sendTools && opts.tools?.length ? { tools: opts.tools, tool_choice: opts.toolChoice || "auto" } : {}),
   });
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
