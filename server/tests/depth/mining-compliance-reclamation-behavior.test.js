@@ -401,30 +401,36 @@ describe("mining.reclamation-update/list — create-then-update round-trip", () 
   });
 });
 
-describe("mining.reclamation-update — acresReclaimed clamped to acresDisturbed", () => {
+describe("mining.reclamation-update — impossible acreage is refused and nothing is saved", () => {
   let ctx, siteId;
   before(async () => {
     ctx = await depthCtx("mining-recl-clamp-" + randomUUID());
     siteId = await addSite(ctx, "Clamp Pit");
   });
 
-  it("clamps (not rejects) acresReclaimed greater than acresDisturbed set in the SAME call", async () => {
+  const saved = async (id) => (await lensRun("mining", "reclamation-list", {}, ctx)).result.sites
+    .find((s) => s.siteId === id)?.reclamation;
+
+  it("refuses acresReclaimed greater than acresDisturbed set in the SAME call", async () => {
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId, acresDisturbed: 20, acresReclaimed: 999 },
     }, ctx);
-    assert.equal(r.ok, true);
-    assert.equal(r.result.reclamation.acresDisturbed, 20);
-    assert.equal(r.result.reclamation.acresReclaimed, 20, "clamped down to acresDisturbed, not rejected");
+    assert.equal(r.result.ok, false);
+    assert.match(r.result.error, /cannot exceed acres disturbed/);
+    assert.equal(await saved(siteId), undefined);
   });
 
-  it("clamps acresReclaimed against the EXISTING acresDisturbed when only acresReclaimed is supplied", async () => {
+  it("checks acresReclaimed against the EXISTING acresDisturbed when only acresReclaimed is supplied", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Two");
     await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresDisturbed: 10 } }, ctx);
     const r = await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresReclaimed: 500 } }, ctx);
-    assert.equal(r.result.reclamation.acresReclaimed, 10);
+    assert.equal(r.result.ok, false);
+    const kept = await saved(fresh);
+    assert.equal(kept.acresDisturbed, 10);
+    assert.equal(kept.acresReclaimed, 0);
   });
 
-  it("a value below acresDisturbed is accepted verbatim, not clamped down further", async () => {
+  it("a value below acresDisturbed is accepted verbatim", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Three");
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId: fresh, acresDisturbed: 100, acresReclaimed: 30 },
@@ -432,13 +438,13 @@ describe("mining.reclamation-update — acresReclaimed clamped to acresDisturbed
     assert.equal(r.result.reclamation.acresReclaimed, 30);
   });
 
-  it("negative inputs are floored at 0 (existing Math.max clamp convention)", async () => {
+  it("negative inputs are refused, not turned into 0", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Four");
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId: fresh, acresDisturbed: -5, acresReclaimed: -1 },
     }, ctx);
-    assert.equal(r.result.reclamation.acresDisturbed, 0);
-    assert.equal(r.result.reclamation.acresReclaimed, 0);
+    assert.equal(r.result.ok, false);
+    assert.equal(await saved(fresh), undefined);
   });
 });
 
