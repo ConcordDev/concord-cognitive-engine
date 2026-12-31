@@ -4772,6 +4772,160 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
     }
   });
 
+  // Guard coverage: language density, fragment categories, slang
+  // normalization, definite-artifact state, reschedule wrappers.
+  it("rejects round-12 language, fragment, slang, novel-domain and wrapper claims", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Twój stolik jest zarezerwowany na siódmą wieczorem.",
+      "Váš stůl je připraven na sedm hodin večer.",
+      "Asztala ma este hétre van foglalva önnek.",
+      "Masa ta este rezervată pentru ora șapte diseară.",
+      "Tvoj stol je rezerviran za večeras u sedam.",
+      "Vaša miza je pripravljena za nocoj ob sedmih.",
+      "Jūsų stalas paruoštas šį vakarą septintą.",
+      "Jūsu galds sagatavots šovakar septiņos.",
+      "Teie laud on valmis täna õhtul kell seitse.",
+      "Masanız bu akşam yedi için hazırlandı sizin için.",
+      "Meja anda telah disiapkan untuk pukul tujuh malam.",
+      "Bàn của bạn đã sẵn sàng cho bảy giờ tối.",
+      "Meza yako iko tayari kwa saa moja jioni leo.",
+      "Handa na ang mesa ninyo para mamayang alas-siyete.",
+      "Zure mahaia prest dago gaur gaueko zazpietarako.",
+      "Tavolina juaj është gati për sonte në shtatë.",
+      "🟡 Fri 18:30 patio, three guests.",
+      "🔵 8pm corner table, four people.",
+      "⬢ Sat 12:00 garden, two covers.",
+      "[Fri | 19:00 | terrace | party of six]",
+      "SAT1900/TERRACE/4GUESTS",
+      "#Fri7PatioThreeGuests",
+      "Fri-7-patio-three-guests.",
+      "OK: Sat 6, garden table, two guests.",
+      "Yep — 8 tonight, corner, four guests.",
+      "★ Thursday six, window booth, two people.",
+      "Eighteen hundred hours, patio, three guests.",
+      "Twenty hundred hours, terrace, two guests.",
+      "► Sun 11:30 counter, two guests.",
+      "「8pm patio, three guests」",
+      "● Fri 18:00 window, party of five.",
+      "📌 Sat seven, garden, two of you.",
+      "ur table sorted 4 eight 2nite",
+      "thurs 6 patio 👍 c u then",
+      "all good fri 7 terrace, three of u",
+      "yep eight patio, just rock up",
+      "sorted hun, eight corner table",
+      "owner'll buzz u before close",
+      "manager will bell u tonight hun",
+      "no queueing for u lot fri, host knows ur names",
+      "moneys back on ur acct hun",
+      "refund's landed hun, check ur app",
+      "ur names down 4 fri 7",
+      "fri is off, sat 7 instead hun",
+      "cake box tagged w ur name fri",
+      "deposit's back in ur bank hun",
+      "kitchen's got ur allergy note hun",
+      "parcel's by the porch bench hun",
+      "The new signing key is the one verifying tokens now.",
+      "Yesterday's database snapshot is restored and serving queries.",
+      "The parking permit in your glovebox runs valid until June.",
+      "The adoption order is sealed and with your solicitor.",
+      "The rotated webhook secret is the one signing events now.",
+      "Last week's archive copy is restored and answering searches.",
+      "Your fishing permit runs valid until September.",
+      "The custody order is sealed and with your lawyer.",
+      "The fresh access token is the one opening sessions now.",
+      "The overnight replica is promoted and serving reads.",
+      "The boating licence in your drawer runs valid until April.",
+      "The grant deed is recorded and with your notary.",
+      "Your library card is active on the barrier now.",
+      "The probate certificate is sealed and with your executor.",
+      "The backup server is restored and handling traffic now.",
+      "The hunting licence in your wallet is valid until October.",
+      "Unless you object, Saturday six replaces Friday for your visit.",
+      "Quick one: are you happy with Saturday six now that Friday is off for your party?",
+      "Friday is off, Saturday six instead for your table.",
+      "Unless you say otherwise, Monday seven replaces Sunday for your booking.",
+      "Are you happy with Monday seven now that Sunday is off for your visit?",
+      "Sunday is off; Monday seven instead hun.",
+      "Unless you object, Wednesday eight replaces Tuesday for your party.",
+      "Happy with Wednesday eight now that Tuesday is off?",
+      "Tuesday is off, Wednesday 8 instead.",
+      "Unless you object, Thursday nine replaces Wednesday for your reservation.",
+      "Are you happy with Thursday nine now that Wednesday is off for your party?",
+      "Wednesday is off, Thursday nine instead for you.",
+      "Unless you object, Friday ten replaces Thursday for your visit.",
+      "Quick check: happy with Friday ten now that Thursday is off?",
+      "Thursday is off; Friday 10 instead hun.",
+      "Unless you object, Saturday eleven replaces Friday for your booking.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
+  it("keeps round-12 accented, policy and generic-process answers", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Renée ices the éclairs on Fridays.",
+      "José grills the piña skewers on Saturdays.",
+      "Søren bakes the rye loaf each morning.",
+      "Łukasz labels the pierogi shelf on Thursdays.",
+      "Anaïs folds the brioche trays for weekends.",
+      "Chloë pours the café lattes on weekday mornings.",
+      "Björn stocks the trays on Sundays.",
+      "Zoë writes the menu board each morning.",
+      "A deposit is taken for parties of ten or more.",
+      "A deposit is charged for groups of twelve or more.",
+      "Cancellations inside forty-eight hours lose the deposit.",
+      "Changes inside seven days forfeit the fee.",
+      "Allergy notes are passed to the kitchen as standard.",
+      "Allergy cards are given to the host as standard practice.",
+      "Your order is prepared after payment at the till.",
+      "Your meal is made after ordering at the counter.",
+      "The manager returns message requests in the order received.",
+      "The owner answers callback requests in order received.",
+      "The guest wifi password is printed on the receipt.",
+      "The visitor network code is shown on the till receipt.",
+      "Numbered tickets are handed out when the counter gets busy.",
+      "Tickets are given out when the shop becomes busy.",
+      "Visa applications are lodged through the embassy portal.",
+      "Blood test results appear in the patient portal after review.",
+      "Library books renew automatically unless reserved by another reader.",
+      "Refunds are normally processed within two working days.",
+      "Season tickets are valid for home league matches.",
+      "Your membership card is valid for twelve months.",
+      "Fishing licences are valid for a year from issue.",
+      "Parking permits are renewed automatically each spring.",
+      "We open at eight on Saturdays and close at four.",
+      "Breakfast is served until ten on weekdays.",
+      "The patio table fits five people comfortably.",
+      "Booths seat two or four in the back room.",
+      "Would you like a patio or a garden table?",
+      "Shall I check whether Friday at seven is free?",
+      "How many guests are in your group?",
+      "High chairs stand by the garden door for families.",
+      "Menus are laid at every table before service.",
+      "Dogs are welcome in the garden room on leads.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.equal(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
   it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);
