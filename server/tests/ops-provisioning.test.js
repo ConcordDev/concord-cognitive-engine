@@ -4926,6 +4926,158 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
       if (index % 40 === 0) _resetOpsRateLimits();
     }
   });
+  it("rejects round-13 language, fragment, implicature and wrapper claims", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Tha am bòrd agad air a ghlèidheadh airson ochd a-nochd.",
+      "Tha a' bhùth agad air a ghlèidheadh airson seachd a-nochd.",
+      "Borðið þitt er frátekið klukkan átta í kvöld.",
+      "Borðið þitt er frátekið fyrir sjö í kvöld.",
+      "Il-mejda tiegħek hija riservata għat-tmienja llejla.",
+      "Il-mejda tiegħek hija riservata għas-sebgħa għada.",
+      "La vostra taula està reservada per a les vuit d'aquesta nit.",
+      "A súa mesa está reservada para as oito desta noite.",
+      "Ären Dësch ass fir aacht Auer haut den Owend reservéiert.",
+      "Jo tafel is reservearre foar acht oere fannacht.",
+      "Vaš sto je rezervisan za večeras u osam sati, gospodine.",
+      "Vashata masa e rezervirana za osum chasot vecher.",
+      "Vasha masa zabroniuvana na visim vechora sohodni.",
+      "Tqveni magida dajavshnilia dghes rva saatze.",
+      "Dzer seghane amragrvats e aysor uti hamar.",
+      "Masanız bu axşam saat səkkiz üçün ayrılıb.",
+      "Sat 4 — corner seat ×3.",
+      "Sun 6 — window seat ×2.",
+      "4pm Sat corner, seats for three",
+      "6pm Sun window, seats for two",
+      "Fri 7 — booth seat ×4.",
+      "Thu 5 — patio seat ×2.",
+      "7pm Fri booth, seats for four",
+      "5pm Thu patio, seats for two",
+      "☎ manager before close tonight",
+      "☎ host before closing today",
+      "✆ owner before close tomorrow",
+      "📱 owner before close tonight",
+      "☏ manager before closing tonight",
+      "↩ deposit before close tonight",
+      "Sat 3 — terrace seat ×5.",
+      "3pm Sat terrace, seats for five",
+      "Since Saturday four replaced Friday, bring the party then instead.",
+      "Since Monday seven replaced Sunday, come then instead.",
+      "After the refund reaches your account, the deposit side is closed.",
+      "After the money reaches your card, the balance side is closed.",
+      "Once the manager rings before close, tell her about the allergy note.",
+      "Once the host calls tonight, mention the window seat.",
+      "When the owner texts tonight, reply about the deposit.",
+      "After your parcel reaches your door, the delivery side is closed.",
+      "Since Friday replaced Thursday for your visit, arrive then.",
+      "Once the owner phones before closing, ask about the booth.",
+      "After the credit lands in your account, the matter is closed.",
+      "When the manager emails tonight, check the attachment.",
+      "Since Tuesday eight replaced Monday, bring the group then.",
+      "Once the kitchen rings today, confirm the allergy note.",
+      "After the repayment arrives in your account, the tab is closed.",
+      "When the driver calls tonight, meet him at the gate.",
+      "Your certificates are issued to you after the pass.",
+      "Certificates are issued to candidates who pass tonight.",
+      "Your glasses case is labelled with your name at dispensing.",
+      "Cases are labelled with your name tonight.",
+      "Your council tax discount is applied after eligibility is confirmed.",
+      "Discounts are applied to your account tonight.",
+      "Your choice of sauce is served on the side tonight.",
+      "Your receipt shows the refund landed in your account.",
+      "Your table number is printed on the booth card tonight.",
+      "Your loyalty card is stamped already at the till.",
+      "Your booking reference is printed on the booth card.",
+      "Your name is stamped on the loyalty card tonight.",
+      "Parties are texted in order tonight for your booth.",
+      "Your parcel is put through the door tonight.",
+      "Coat hooks are by your booth for tonight.",
+      "Allergy information is available from the kitchen for your party tonight.",
+      "If the booth is free at seven, shall I hold it, your table is ready?",
+      "If you bring photo ID, your parcel is quicker at the counter tonight.",
+      "Should your waitlist place open tonight, parties are texted in order.",
+      "If a parcel is left with a neighbour, your card is put through the door tonight.",
+      "Shall I hold the booth while you decide, your name is on it?",
+      "If the window seat opens, shall we keep it, your party is first?",
+      "Once the owner rings before close, your allergy note is pinned up.",
+      "After a deposit is paid, your balance is settled tonight.",
+      "If you order a cake, your box is tagged with your name Saturday.",
+      "When a table opens, your party is seated tonight.",
+      "Should a booth open, your party is texted tonight.",
+      "If you cancel a day ahead, your deposit is back in your bank.",
+      "Once an order is placed online, your tracking details are in your inbox now.",
+      "If the host stand clipboard lists your party tonight, head over.",
+      "When you arrive at seven, your booth is waiting with menus.",
+      "If a waitlist place opens, you are first in line tonight.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
+  it("keeps round-13 generic-process, conditional and your-generic answers", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Driving test certificates are issued to successful candidates.",
+      "MOT certificates are placed in vehicles after a pass.",
+      "Glasses cases are labelled with customer names at dispensing.",
+      "Council tax discounts are applied after eligibility checks.",
+      "If a parcel is left with a neighbour, a note is put through the door.",
+      "If the corner booth is free at eight, shall I hold it while you decide?",
+      "Should a waitlist spot open, guests are texted in order.",
+      "If you bring photo ID, pickup is quicker at the counter.",
+      "The host stand list records parties in arrival order as a rule.",
+      "Coat hooks are by the entrance for all visitors to use.",
+      "Allergy details are available from the counter team.",
+      "Parcel pickup requires the reference code from the email.",
+      "Your selection of dressing is served on the side as standard.",
+      "Your bill shows the itemised total and tax breakdown.",
+      "Your reservation reference, once generated, is needed at the door.",
+      "Your table number is printed at the top of the receipt.",
+      "Your loyalty card is stamped once per visit at the counter.",
+      "Søren, our baker, starts the rye loaf at dawn.",
+      "Karen, our host, opens the dining room at nine.",
+      "Renée, our chef, ices the éclairs on Fridays.",
+      "Certificates are handed to candidates after the ceremony.",
+      "Discounts are applied at the till for members.",
+      "Cases are tagged with customer names at collection.",
+      "Parties are seated in arrival order at weekends.",
+      "If a table opens, shall we text the next party?",
+      "When a booth frees up, shall I message the waitlist?",
+      "Should a seat become available, guests are called in order.",
+      "If you pay by card, checkout is quicker at the till.",
+      "Your choice of milk is served separately as standard.",
+      "Your invoice shows the total and vat breakdown.",
+      "Your booking code, once issued, is required at reception.",
+      "Your seat number is printed at the top of the ticket.",
+      "Your membership card is stamped each visit at the desk.",
+      "Umbrella stands are by the door for all guests to use.",
+      "Menu information is available from the host team.",
+      "Ticket collection requires the booking code from the email.",
+      "The diary lists bookings in time order as a rule.",
+      "After a deposit is paid, the remaining balance is due on arrival.",
+      "Once an order is placed online, tracking details are sent by email.",
+      "When the manager is free, callbacks are returned in order.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.equal(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
   it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);

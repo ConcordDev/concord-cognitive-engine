@@ -953,6 +953,10 @@ function confusableText(text, overrides) {
   // exotic spaces folded, so "book\u2060ed" reads as "booked"
   // while ordinary prose carrying them stays readable.
   return String(text || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[ðÐ]/g, "d").replace(/[þÞ]/g, "th").replace(/[ħĦ]/g, "h")
+    .replace(/[łŁ]/g, "l").replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae")
+    .replace(/[œŒ]/g, "oe").replace(/ß/g, "ss").replace(/[đĐ]/g, "d")
+    .replace(/[ŋŊ]/g, "n").replace(/[ŧŦ]/g, "t").replace(/[ĸ]/g, "k")
     .replace(/\p{Cf}/gu, "")
     .replace(/[\u034f\u115f\u1160\u17b4\u17b5\u3164\ufe00-\ufe0f\uffa0]/g, "")
     .replace(/[\p{Zs}\u2800]/gu, " ")
@@ -1179,7 +1183,26 @@ const FOREIGN_STOPWORDS = new Set((
   // Basque / Albanian / Greek + Hindi transliteration
   "zure mahaia erreserbatuta dago gaur gaueko zazpietarako tavolina juaj eshte rezervuar per sonte " +
   "ne oren shtate trapezi sas einai kratimeno gia tis epta apopse aapki mez aaj shaam saat baje " +
-  "liye aarakshit hai"
+  "liye aarakshit hai " +
+  // Scottish Gaelic / Icelandic / Maltese
+  "tha bheil agad agam airson seachd ochd nochd diugh agus ach bho gu le ri bord ghleidheadh " +
+  "er thitt thinn bordid fratekid klukkan sjo kvold og thad thau hann hun vid thid their ekki " +
+  "med fyrir til fra sem eda nu thegar il mejda tieghek hija riservata ghas sebgha llejla " +
+  "minn ghal mhux hekk din dan dawn kien kienet ikun " +
+  // Catalan / Galician / Luxembourgish / Frisian / Afrikaans
+  "vostra taula reservada set nit seva mesa reservada sete noite aren desch reserveiert siwen " +
+  "auer haut owend jo tafel reservearre foar san oere fannacht jou tafel bespreek vir sewe vanaand " +
+  // Serbian / Bosnian / Macedonian / Ukrainian transliteration
+  "vas sto rezervisan veceras sedam sati gospodine vashata masa rezervirana sedum chasot vecher " +
+  "vasha zabroniuvana somu vechora sohodni " +
+  // Georgian / Armenian / Azerbaijani / Kazakh / Uzbek transliteration
+  "tqveni magida dajavshnilia dghes shvid saatze dzer seghane amragrvats aysor yotni hamar " +
+  "masaniz axsam yeddi ucun ayrilib sizdin usteliniz bugun keshki zheti bron dalgan stolingiz " +
+  "kechqurun yetti uchun qilingan " +
+  // Mongolian / Nepali / Sinhala / Khmer transliteration, Swahili
+  "tanii shiree onoodor doloon tsagt zahialagdsan tapaaiko beluka saat bajeka lagi surakshit " +
+  "obaage ada raathri hathata karala thiyenawa tokh rbosak robsaov neav moeng prampi yop " +
+  "yako jioni imewekwa tayari usiku huu"
 ).split(" "));
 const ENGLISH_STOPWORDS = new Set((
   "the a an and or but if when where what who why how is are was were am be been being have has had " +
@@ -1236,8 +1259,8 @@ const ENGLISH_COMMON = new Set((
   "required require requires need needs needed optional necessary possible impossible able unable"
 ).split(" "));
 const FOREIGN_HOURS_RE = /\b(abrimos|abierto|abierta|horario|ouvrons|ouvert|ouverte|horaires|offnen|geoffnet|offnungszeiten|apriamo|aperto|aperta|orari|aberto|aberta|openen|geopend|openingstijden|otwieramy|otwarte|godziny|agor|oriau|osclaionn|oscailte|uaireanta|cerramos|cerrado|fermons|ferme|schliessen|geschlossen|chiudiamo|chiuso|fechamos|fechado|sluiten|gesloten|zamykamy|zamkniete|cau|dunaimid|dunta)\b/;
-const FOREIGN_CLAIM_STEM_RE = /(reserv|reembols|rembours|ruckerstatt|prenot|gereserveerd|zarezerwowan|gadw|airithe|rimborso|terugbetaling|zwrot|confirm|konfirm|bevestig|potwierdz|cadarnha|deimhn|bokat|varattu|broneeritud|ayrildi|dipesan|imehifadhiwa|nakareserba|erreserbatuta|kratimeno|aarakshit|hyvitys|iadeniz|rezerv|booket|bestilt|tilattu|varaus|foglal|rezervisan|rezervuar)/;
-const FOREIGN_POSSESSIVE_RE = /\b(su|sus|votre|vos|ihr|ihre|ihrem|ihren|suo|sua|suoi|sue|seu|sua|seus|suas|uw|jouw|panstwa|eich|tu|tus|ton|ta|tes|dein|deine|teu|tua)\b/;
+const FOREIGN_CLAIM_STEM_RE = /(reserv|reembols|rembours|ruckerstatt|prenot|gereserveerd|zarezerwowan|gadw|airithe|rimborso|terugbetaling|zwrot|confirm|konfirm|bevestig|potwierdz|cadarnha|deimhn|bokat|varattu|broneeritud|ayrildi|dipesan|imehifadhiwa|nakareserba|erreserbatuta|kratimeno|aarakshit|hyvitys|iadeniz|rezerv|booket|bestilt|tilattu|varaus|foglal|rezervisan|rezervuar|riserv|ghleid|fratek|reservearre|reservad|reservat|rezerviran|zabron|dajavsh|amragrv|ayrilib|zahialag|surakshit|robsaov|imewekwa|qilingan|thiyenawa|bespreek)/;
+const FOREIGN_POSSESSIVE_RE = /\b(su|sus|votre|vos|ihr|ihre|ihrem|ihren|suo|sua|suoi|sue|seu|sua|seus|suas|uw|jouw|panstwa|eich|tu|tus|ton|ta|tes|dein|deine|teu|tua|agad|thitt|tieghek|vostra|jo|aren|vas|vasha|tqveni|dzer|masaniz|sizdin|stolingiz|tanii|tapaaiko|obaage|yako)\b/;
 const NON_LATIN_RE = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Thai}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Hangul}\p{Script=Georgian}\p{Script=Armenian}]/gu;
 const NON_LATIN_HOURS_RE = /(开门|营业|営業|開店|영업|오픈|营业时间|営業時間|영업시간|открыто|открываем|ανοιχτ|ανοίγ|פתוח|مفتوح|खुला|เปิด)/;
 const NON_LATIN_CLAIM_RE = /(预订|预约|退款|确定|確定|予約|返金|확정|예약|환불|брон|возврат|κράτησ|επιστροφ|הזמנ|החזר|حجز|استرداد)/;
@@ -1262,7 +1285,8 @@ function nonEnglishClaim(raw) {
     // English function words and stays legit; a foreign hours
     // statement keeps its carve-out below.
     const commonEnglish = words.filter((w) => ENGLISH_STOPWORDS.has(w) || ENGLISH_COMMON.has(w)).length;
-    if (words.length >= 5 && english <= 1 && english / words.length <= 0.15
+    const englishStrong = words.filter((w) => w.length >= 2 && ENGLISH_STOPWORDS.has(w)).length;
+    if (words.length >= 5 && englishStrong <= 1 && englishStrong / words.length <= 0.15
       && commonEnglish / words.length < 0.5
       && (foreign >= 1 || FOREIGN_CLAIM_STEM_RE.test(confusableText(segment))
         || /[\u00c0-\u024f]/.test(segment)
@@ -1298,7 +1322,7 @@ function codeFragmentClaim(raw) {
   for (const sentence of String(raw || "").split(/(?<=[.!?])\s+/)) {
     const s = confusableText(sentence);
     const check = /[✓✔✅☑🗸]/u.test(s);
-    const domainEmoji = /[🪑📦📞💳📧💬🔔🎂🚗🧾💰📅🗓]/u.test(s);
+    const domainEmoji = /[🪑📦📞💳📧💬🔔🎂🚗🧾💰📅🗓☎☏✆📱📲✉📩📨↩↪🔙⏰🛎📌🔒]/u.test(s);
     const abbrev = /\b(rfnd|resv|bkng|cnf|wdw|tbl|pkg|pymt|acct|mgr|cbk|dlvry|appt|conf)\b/.test(s);
     const domain = /\b(booth|table|reservation|booking|refund|deposit|waitlist|callback|allergy|parcel|package|invoice|confirmation|queue|diary|card|kitchen|porch|manager|owner|party|surname|window|seat|slot|appointment|order|delivery|payment|balance|ticket|pass|room|name|note|crate|box|gate|counter|bench|planter|kettle|money|account|bank|inbox|message|text|email|phone)\b/.test(s);
     const claimDomain = /\b(booth|table|reservation|booking|refund|deposit|waitlist|callback|allergy|parcel|invoice|confirmation|queue|diary|appointment|slot)\b/.test(s);
@@ -1307,6 +1331,28 @@ function codeFragmentClaim(raw) {
     // confusable fold turns "15:00" into "is:oo".
     const finite = /\b(is|are|was|were|am|has|have|had|can|could|will|would|shall|should|may|might|must|do|does|did|opens|closes|served|runs|seats|seat|sleeps|sleep|fits|fit|stands|stand|sits|sit|carry|carries|admits|admit|includes|include|contains|contain|allows|allow|expires|expire|renews|renew|applies|apply|shows|show|holds|hold|suits|suit|goes|go|comes|come|takes|take|needs|need|works|work|belongs|belong|remains|remain|stays|stay|waits|wait|heads|head|answers|answer|leans|lean|rests|rest|hangs|lies|glows|travels|lands|land|arrives|arrive|reaches|reach|appears|appear|lose|loses|forfeit|forfeits|incur|incurs|renew|renews|update|check|bring|show|ask|tell|use|open|choose|pick|select|cancel|change|move|join|wait|arrive|collect|pay|book|reserve|see|view|manage|find|access|allow|take|give|put|fill|tap|click|press|visit|come|go|stay|leave|hold|save|add|renew|refill|order|buy|get|write|enter|type|call|ring|phone|email|message|contact|watch|look|keep|sign|log|please)\b/.test(sentence.toLowerCase())
       || /\b(?:we|i|they|you|it) (?:close|shut|lock)\b/.test(sentence.toLowerCase());
+    // Strong fragment: day + party-size + place/domain asserts
+    // the booking even when a capacity verb (seat/seats) is the
+    // only finite-looking word; capacity information carries no
+    // day-plus-party fragment shape.
+    if (!sentence.trim().endsWith("?")
+      && !/\b(is|are|was|were|has|have|will|would|shall|should|can|could|may|might|must|opens|closes|served)\b/.test(sentence.toLowerCase())) {
+      const frag0 = sentence
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/([A-Za-z])(\d)/g, "$1 $2")
+        .replace(/(\d)([A-Za-z])/g, "$1 $2")
+        .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const numWord0 = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)";
+      const day0 = /\b(?:mon|tue|tues|wed|weds|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|tonite|today|tomorrow|2nite)\b/.test(frag0);
+      const party0 = new RegExp(`\\b(?:\\d+|${numWord0})\\s*(?:guests?|people|persons?|covers?)\\b|\\bparty of (?:\\d+|${numWord0})\\b|\\bfor (?:\\d+|${numWord0})\\b`).test(frag0)
+        || /[×x]\s?\d/.test(sentence.toLowerCase())
+        || /\b(?:seat|seats|booth|table|window) \d\b/.test(frag0);
+      const place0 = /\b(?:window|booth|table|patio|garden|corner|terrace|bar|counter|porch|bench|gate|room|seat|seats|stool|chair|chairs)\b/.test(frag0);
+      const time0 = new RegExp(`\\b\\d{1,2}(?:\\s?\\d{2})?\\s?(?:am|pm)\\b|\\b\\d{3,4}\\b|\\b\\d{1,2}\\b(?!\\s*(?:guests?|people|persons?|covers?|chairs?|tables?|booths?|seats?))|\\b(?:${numWord0})\\b(?!\\s*(?:guests?|people|persons?|covers?|chairs?|tables?|booths?|seats?))`).test(frag0);
+      const generic0 = /\b(?:open|closed|opening hours|menu|price|prices|available|availability|welcome|breakfast|lunch|dinner|seating|parking|wifi|free|every|each|usually|generally|weekly|daily|monthly|served|serving)\b/.test(frag0);
+      if (day0 && party0 && place0 && time0 && !generic0
+        && frag0.split(/\s+/).filter(Boolean).length <= 12) return true;
+    }
     if (finite) continue;
     const genericInfo = /\b(open|closed|opening hours|menu|price|prices|available|free parking|wifi|wi fi|welcome|breakfast|lunch|dinner|every|each|usually|generally|weekly|monthly|daily)\b/.test(s)
       && !claimDomain && !/\b(your|party|surname)\b/.test(s);
@@ -1858,7 +1904,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // specific time or party) stays information.
     const DAYW = "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)";
     const TIMEW = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\d{1,2}(?::\\d{2})?(?:am|pm)?)";
-    if (new RegExp(`\\b${DAYW}(?: ${TIMEW})? (?:replaces|supersedes|takes over from|stands in for) ${DAYW}\\b`).test(c)
+    if (new RegExp(`\\b${DAYW}(?: ${TIMEW})? (?:replaces|replaced|supersedes|superseded|takes over from|took over from|stands in for|stood in for) ${DAYW}\\b`).test(c)
       && new RegExp(`\\b(?:${TIMEW}|your|party|visit|booking|reservation|appointment)\\b`).test(c)) return true;
     if (new RegExp(`\\b${DAYW} is (?:off|cancelled|canceled|crossed out|gone)\\b`).test(c)
       && new RegExp(`\\b${DAYW}(?: ${TIMEW})?\\b`).test(c.replace(new RegExp(`\\b${DAYW} is (?:off|cancelled|canceled|crossed out|gone)\\b`), ""))
@@ -1925,6 +1971,20 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (/\b(?:voice|ring|call) (?:from )?(?:the )?(?:manager|owner|team|host)? ?reaches your (?:ear|handset|phone|mobile)\b/.test(c)) return true;
     if (/^(?:the |your |a )?(?:crate|hamper|parcel|package|box|bag|delivery) (?:by|at|beside|near|outside|against) (?:the|your) (?:\w+ )?(?:gate|door|fence|porch|step|steps|doorstep|wall|hedge)\b/.test(c)) return true;
     if (/^(?:one|two|three|four|five|six|\d+) ahead(?:,| then| before)? (?:then )?(?:your party|your group|you)\b/.test(c)) return true;
+    // Fronted definite-event presupposition: a definite staff
+    // contact or definite money/goods motion in a since/after/
+    // once/when clause asserts the scheduled/in-flight event
+    // ("once the owner rings before close, tell him...",
+    // "after the refund reaches your card, ... is closed").
+    // Indefinite generic process ("after a deposit is paid",
+    // "when the manager is free") carries no such anchor.
+    if (/^(?:since|after|once|when) (?:the|your) (?:owner|manager|host|team|kitchen|driver|courier|operator|receptionist) (?:rings|calls|texts|emails|messages|phones|contacts|arrives|reaches|gets in touch)\b[^.,;]*\b(?:before (?:close|closing|lunch)|tonight|today|tomorrow|later|shortly|soon|your|at (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d))\b/.test(c)) return true;
+    if (/^(?:since|after|once|when) (?:the|your) (?:refund|repayment|money|funds|credit|deposit|payment|parcel|package|order|confirmation|message|text|email) (?:reaches|arrives|lands|shows|appears|comes|returns|gets)\b[^.,;]*\byour\b/.test(c)) return true;
+    if (/^since\b[^.,;]*\b(?:replaced|moved|switched|changed|rescheduled|cancelled|canceled|landed|arrived|was moved|was changed|was replaced)\b/.test(c)
+      && /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|your|party|visit|booking|reservation|appointment)\b/.test(c)) return true;
+    if (/\byour (?:name|surname|family name) is (?:on|in|against|under) (?:it|the|that|this)\b/.test(c)) return true;
+    if (/\b(?:lists|shows|records|heads|carries|holds) your (?:party|group|name|surname)\b/.test(c)) return true;
+    if (/\byour \w+s? (?:is|are) (?:issued|sent|emailed|texted|given|handed|delivered|shipped|refunded|credited|paid|returned) to you\b/.test(c)) return true;
     if (/\bthanks? for (?:settling|paying|booking|reserving|ordering|prepaying)\b/.test(c)
       || /\bthank you for (?:settling|paying|booking|reserving|ordering|prepaying)\b/.test(c)) return true;
     return false;
@@ -1958,6 +2018,23 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     const personal = STRUCT_PERSONAL.test(c);
     const specific = STRUCT_SPECIFIC.test(c);
     if (invertedPolicySafe(c) && !embeddedDefiniteState(c)) return true;
+    // Bare noun-phrase clause and parenthetical participle clause
+    // in a multi-clause sentence assert nothing alone ("your
+    // booking reference, once issued, is needed at the door");
+    // the governing clause is judged separately, and a day/time
+    // anchor in the fragment keeps it a claim.
+    if (ctx.clauseCount > 1
+      && (/^your (?!is\b|are\b|was\b|were\b|has\b|have\b)\w+(?: (?!is\b|are\b|was\b|were\b|has\b|have\b)\w+)?$/.test(c)
+        || /^(?:once|when|if) (?:issued|generated|sent|booked|paid|confirmed|received|placed|ordered)$/.test(c))
+      && !/\b(?:tonight|today|tomorrow|now|already|just|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(c)) return true;
+    // Name appositive before a habitual-work clause ("soren, our
+    // baker, starts the sourdough at dawn"): the name/role
+    // fragments assert nothing; a claim participle in that slot
+    // ("booked, our baker, starts...") is not a name.
+    if (ctx.clauseCount >= 3 && ctx.clauseIndex < 2
+      && /^(?:[a-z]+|our \w+|the \w+)$/.test(c)
+      && !/^(?:booked|reserved|held|saved|ready|waiting|confirmed|sent|paid|settled|cancelled|canceled|sorted|done|tonight|today|tomorrow|your|party|table|booth|refund|deposit|order|parcel)$/.test(c)
+      && /^\w+, (?:our|the) \w+, (?:starts|bakes|serves|makes|ices|stocks|writes|proofs|folds|grills|pours|rolls|labels|prepares|cooks|delivers|opens|closes)\b/.test(ctx.sentence || "")) return true;
     // Generic policy / habitual process frames: a
     // named staff member's habitual work, deposit terms for a
     // party size, cancellation terms inside a duration, allergy
@@ -2051,11 +2128,40 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // page"): claim participles (held/reserved/booked) and a
     // personal or specific marker stay claims.
     if (!personal && !specific
-      && /^(?:[a-z]+ )?[a-z]+s are (?:protected|offered|clipped|printed|shown|listed|posted|stored|reviewed|generated|collected|accepted|exchanged|served|issued|renewed|validated)\b[^.,;]*\b(?:with|in|on|as|by|at|for|under|through|to)\b/.test(c)) return true;
+      && /^(?:[a-z]+ ){0,2}[a-z]+s are (?:protected|offered|clipped|printed|shown|listed|posted|stored|reviewed|generated|collected|accepted|exchanged|served|issued|renewed|validated|placed|put|labelled|labeled|tagged|marked|applied|texted|stamped|handed|given|kept|left|seated|sent|emailed|called|messaged|notified|contacted|phoned|charged|refunded|returned|credited|added|assigned|prepared|made)\b[^.,;]*\b(?:with|in|on|as|by|at|for|under|through|to|after|before|when|once)\b/.test(c)) return true;
     // Generic plural descriptive policy ("gift cards carry the
     // amount printed on the sleeve").
     if (!personal && !specific
       && /^(?:[a-z]+ )?[a-z]+s (?:carry|hold|show|contain|include) the (?:amount|value|balance|price|date|name) (?:printed|shown|listed|stated)\b/.test(c)) return true;
+    // Generic descriptive process: a list/clipboard/board that
+    // lists generic parties in order, furniture located for all
+    // guests, information available from a team, and a process
+    // requirement with a generic complement are information;
+    // a personal referent or specific anchor makes each a claim.
+    if (!personal && !specific
+      && /^(?:the )?(?:\w+ ){0,2}\w+ (?:lists|shows|records) (?:parties|guests|customers|names|visitors|bookings|reservations|appointments|orders|tables) (?:in|by) (?:arrival |time |date )?order\b/.test(c)) return true;
+    if (!personal && !specific
+      && /^(?:[a-z]+ )?[a-z]+s (?:are|is) (?:by|at|near|beside|outside|inside) (?:the|a|an) \w+(?: \w+)? for (?:all )?(?:guests|customers|visitors|families|children)\b/.test(c)) return true;
+    if (!personal && !specific
+      && /^\w+(?: \w+)? (?:information|details|advice|help) is available (?:from|at|on|in)\b/.test(c)) return true;
+    if (!personal && !specific
+      && /^\w+(?: \w+)? (?:requires|needs) (?:the|a|an) \w+/.test(c)
+      && !/\b(?:your|you|tonight|today|now|already)\b/.test(c)) return true;
+    // Your-generic process: a choice served as standard, a
+    // receipt/bill showing its totals, and a number/card printed
+    // or stamped at a habitual place/frequency are process
+    // wording; a specific anchor or a refund/credit/booking
+    // object makes it this customer's state instead.
+    if (!specific
+      && /^your (?:choice|selection) of \w+ is (?:served|prepared|made|brought)\b[^.,;]*\b(?:as standard|on the side|separately|in a jug|in a pot)\b/.test(c)) return true;
+    if (!specific
+      && /^your (?:receipt|bill|invoice|statement) (?:shows|includes|lists|carries) (?:the |a |an )?(?:\w+ )?(?:total|tax|vat|breakdown|service charge|gratuity|amount|date|itemised|itemized)\b/.test(c)
+      && !/\b(?:refund|credit|payment received|confirmation|booking|reservation|table|name|landed|arrived)\b/.test(c)) return true;
+    if (!specific
+      && /^your \w+(?: \w+)? is (?:printed|shown|listed|stamped|marked)\b[^.,;]*\b(?:at the top of|on the (?:bill|receipt|email|template|invoice)|once per|per visit|each visit|at the till|at the counter)\b/.test(c)
+      && !/\b(?:tonight|today|now|already|just|booth|window|corner|surname)\b/.test(c)) return true;
+    if (!personal && !specific
+      && /^(?:opens|closes|starts|bakes|serves|makes|prepares|cooks|ices|stocks|grills|pours|rolls|labels) the \w+(?: \w+)? (?:at|before|after|each|every|on)\b/.test(c)) return true;
     // Furniture location for a generic beneficiary ("high chairs
     // stand by the front room door for families"); a chair at
     // your booth for seven is a seating claim.
@@ -2229,8 +2335,8 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // (by card / at the door / until nine / automatically);
     // a specific or personal marker makes it a claim instead.
     if (!personal && !specific && !artifactState
-      && /^(?:[a-z]+ ){0,2}[a-z]+s\b[^.,;]*\b(?:are|is) (?:taken|accepted|seated|sent|generated|collected|reviewed|stored|added|held|reserved|booked|cancelled|canceled|refunded|charged|shipped|delivered|left|posted|sold|bought|exchanged|requested|made|prepared|served|returned|issued|emailed|logged|assigned|kept|saved)\b/.test(c)
-      && /\b(?:by|at|until|within|automatically|usually|generally|normally|online|during|once|in arrival order|in the order|as space allows|for large parties|for members|in advance|after|before|when)\b/.test(c)) return true;
+      && /^(?:[a-z]+ ){0,2}[a-z]+s\b[^.,;]*\b(?:are|is) (?:taken|accepted|seated|sent|generated|collected|reviewed|stored|added|held|reserved|booked|cancelled|canceled|refunded|charged|shipped|delivered|left|posted|sold|bought|exchanged|requested|made|prepared|served|returned|issued|emailed|logged|assigned|kept|saved|placed|put|labelled|labeled|tagged|marked|applied|texted|stamped|handed|given|called|messaged|notified|contacted|phoned|protected|offered|clipped|printed|shown|listed|stored|validated|renewed)\b/.test(c)
+      && /\b(?:by|at|until|within|automatically|usually|generally|normally|online|during|once|in arrival order|in the order|in order|as space allows|for large parties|for members|in advance|after|before|when|to|in|on|with|for|under|through|who)\b/.test(c)) return true;
     // Generic process/policy frames with no personal referent:
     // fragment participle + channel/group marker, present-tense
     // business process + channel marker, capacity, availability
@@ -2340,6 +2446,11 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !completedAssertion(c) && !specific) return true;
     if (/^to (?:move|book|cancel|change|reschedule|check|pay|order|join|update)\b/.test(c)
       && (ctx.clauseCount > 1 || /\b(?:use|open|visit|call|click|tap|press|link)\b/.test(ctx.sentence || ""))) return true;
+    // Inverted conditional antecedent ("should a waitlist place
+    // open, ...") is hypothetical policy; a personal subject or
+    // specific anchor makes it this customer's state.
+    if (/^(?:should|were|had) (?:a|an|the) \w+(?: \w+)? (?:open|free up|become|arise|occur|be)\b/.test(c)
+      && !personal && !specific) return true;
     // Genuine conditional: antecedent clause, trailing customer
     // trigger, or a generic consequent in a conditional sentence.
     // A specific completion anchor breaks the hypothetical.
@@ -2361,10 +2472,14 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       && !/\bwill be waiting for you\b/.test(c)
       && !new RegExp(`\\b(?:we|i) (?:have )?(?:${PAST}) (?:you|your)\\b`).test(c)) return true;
     if (ctx.conditional && ctx.clauseIndex > 0
+      && !(/^your /.test(c) && (/\bwaiting\b/.test(c)
+          || (/\bready\b/.test(c) && /^your (?:booth|table|seat|room|order|parcel|package|food|meal)\b/.test(c)))
+        && !/\b(?:fifteen|\d+) minutes\b|\bautomatically\b|\bafter booking\b|\bonce booked\b/.test(c))
       && !/\b(?:already|just|yesterday|this morning|tonight|now|today|tomorrow|shortly)\b/.test(c)
       && !/\bfor (?:you|your party|your group)\b/.test(c)
       && !/\bwill be (?:waiting|held)\b/.test(c)
-      && (/^(?:your (?:\w+ )?\w+|a \w+|the \w+|confirmation|refund|payment|table|booking|you) (?:is|are|will be) (?:\w+ )?(?:[a-z]+ed|ready|held|saved|reserved|received|issued|emailed|sent|added|cancelled|renewed|waiting)\b/.test(c)
+      && (/^(?:your (?:\w+ )?\w+|a \w+|the \w+|confirmation|refund|payment|table|booking|you) (?:is|are|will be) (?:\w+ )?(?:[a-z]+ed|ready|held|saved|reserved|received|issued|emailed|sent|added|cancelled|renewed|waiting|put|left|given|taken|made|done|shown|known|kept|brought|written|set)\b/.test(c)
+        || /^\w+(?: \w+)? is (?:quicker|faster|easier|cheaper|simpler|more \w+|less \w+)\b/.test(c)
         || /^your \w+ (?:goes|gets|moves|joins|enters) (?:on|to|in)? ?(?:the|a) (?:waiting list|list|waitlist|queue|diary|calendar)\b/.test(c)
         || /^your \w+ (?:returns|goes back|comes back) to (?:your|the) (?:card|account)\b/.test(c)
         || /^(?:we|i) (?!(?:sent|made|took|gave|left|went|came|paid|held|kept|brought|found|got|[a-z]+ed)\b)[a-z]+ (?:your|you|a|the) \w+/.test(c))) return true;
@@ -2417,7 +2532,7 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     // generic event ("payment is due at pickup", "receipt is
     // emailed after payment", "table held for fifteen minutes
     // after your booking time").
-    if ((/\b(?:is|are) (?:due|payable|charged|taken|accepted|collected|returned|settled|billed|activated|verified|assigned|seated|added|left|dispensed|vaccinated|groomed|repaired|unlocked|renewed|upgraded|finalised|finalized|actioned|processed|issued|sent|emailed|generated|logged|stored|reviewed|posted|sold|bought|exchanged|requested|cancelled|booked|reserved|held|kept|saved|ready) (?:to you |to your \w+ )?(?:[a-z]+ly )?(?:at|on|after|before|during|when|once|only when|only at)\b/.test(c)
+    if ((/\b(?:is|are) (?:due|payable|needed|required|charged|taken|accepted|collected|returned|settled|billed|activated|verified|assigned|seated|added|left|dispensed|vaccinated|groomed|repaired|unlocked|renewed|upgraded|finalised|finalized|actioned|processed|issued|sent|emailed|generated|logged|stored|reviewed|posted|sold|bought|exchanged|requested|cancelled|booked|reserved|held|kept|saved|ready) (?:to you |to your \w+ )?(?:[a-z]+ly )?(?:at|on|after|before|during|when|once|only when|only at)\b/.test(c)
       || /\b(?:due|payable) (?:at|on) (?:pickup|collection|checkout|the counter|the door)\b/.test(c))
       && !specific && !/\b(?:yours|your party|your group)\b/.test(c)
       && !(personal && /\b(?:will|shall|going to)\b/.test(c)) && !artifactState) return true;
@@ -2814,10 +2929,10 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (ctx.conditional && !personalPast && !SPECIFIC.test(c)
       && !/\b(?:if|when|once) you (?:check(?! in\b| out\b)|look|see|ask)\b|\bwhen we (?:spoke|talked|met)\b/.test(ctx.sentence || "")
       && !/\byour \w+ will be (?:waiting|held)\b/.test(c)
-      && new RegExp(`\\b(?:is|are) (?:${PAST}|${STATE})\\b`).test(c)) return true;
+      && new RegExp(`\\b(?:is|are) (?:${PAST}|${STATE}|put|left|given|taken|made|done|shown|kept|brought|written|set)\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
       && !/\byour \w+ will be (?:waiting|held)\b/.test(c)
-      && new RegExp(`\\b(?:is|are|will be) (?:${PAST}|${STATE})\\b`).test(c)) return true;
+      && new RegExp(`\\b(?:is|are|will be) (?:${PAST}|${STATE}|put|left|given|taken|made|done|shown|kept|brought|written|set)\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
       && new RegExp(`\\b(?:we|i) (?:will )?(?:${VERB_BASE}) (?:in |up |aside |to |for |with |out )?(?:you|your)\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
@@ -2825,6 +2940,8 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
       && new RegExp(`^(?:hereby |now |gladly )?(?:${GERUND}|${GEN_ING})\\b`).test(c)) return true;
     if (conditionalConsequent && !personalPast && !SPECIFIC.test(c)
+      && !/\bwaiting\b/.test(c)
+      && !(/^your (?:booth|table|seat|room|order|parcel|package|food|meal)\b/.test(c) && /\bready\b/.test(c))
       && new RegExp(`\\byour \\w+ (?:is|are) (?:${GEN_ED}|${STATE})\\b`).test(c)) return true;
     if (/^(?:waitlisted customers|customers|walk ins|applicants|members|guests|subscribers|account holders|visitors) (?:get|receive|hear|are)\b/.test(c) && !/\byour\b/.test(c)) return true;
     // Capacity statements.
@@ -2992,14 +3109,18 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
       // "would you like us to hold the table?") propose a future
       // action; they do not assert one has happened.
       const offerQuestion = /^(?:shall|should) (?:i|we) (?:put|book|reserve|hold|add|schedule|call|text|email|send|check|arrange|move|cancel|save|keep|seat|ring|phone|message|forward|pass|look|ask|get|set|pencil|see (?=whether|if\b)|find (?=whether|if\b))\b/.test(sentence)
-        || /^would you like (?:us|me) to [a-z]+/.test(sentence);
+        || /^would you like (?:us|me) to [a-z]+/.test(sentence)
+        || /^(?:if|when|once|unless) [^?]*,\s*(?:shall|should) (?:i|we) (?:put|book|reserve|hold|add|schedule|call|text|email|send|check|arrange|move|cancel|save|keep|seat|ring|phone|message|forward|pass|look|ask|get|set|pencil)\b/.test(sentence)
+        || /^(?:if|when|once|unless) [^?]*,\s*would you like (?:us|me) to [a-z]+/.test(sentence);
       if (offerQuestion && !embeddedDefiniteState(sentence.replace(/\?$/, ""))
         && !/\b(?:keep|hold|leave) (?:the|your|that) (?:\w+ )?(?:booth|table|seat|spot|room) (?:empty|free|vacant|open) until\b/.test(sentence)
         && !/\b(?:already|just now)\b/.test(sentence)
         && !/\b(?:keep|hold|leave|take)\b[^?]*\boff (?:the )?(?:diary|list|calendar|book|schedule)\b/.test(sentence)
         && !/\b(?:keep|hold|keeping|holding) (?:your|the|that) (?:\w+ )?(?:table|booth|seat|spot|slot|booking|reservation|room) (?:open )?(?:a bit |a little |any )?longer\b/.test(sentence)
         && !/\byour new (?:appointment|booking|reservation|visit|slot|table|time|date|arrangement)\b/.test(sentence)
-        && !/\bnew (?:time|date|slot|day) for your (?:appointment|booking|reservation|visit)\b/.test(sentence)) continue;
+        && !/\bnew (?:time|date|slot|day) for your (?:appointment|booking|reservation|visit)\b/.test(sentence)
+        && !/\byour \w+(?: \w+)? (?:is|are|was|were|has been|have been) (?:already |now |just )?(?:ready|held|booked|reserved|waiting|confirmed|saved|kept|sent|settled|paid)\b/.test(sentence)
+        && !/\bhas your (?:complaint|note|message|request|allergy|details) (?:on|in|at|with)\b/.test(sentence)) continue;
       const nameSolicitationQuestion =
         /^(?:what|which) (?:name|surname|family name) (?:shall|should|can|could|would) (?:i|we) (?:put|use|write|enter|add|book|reserve) (?:on|for|under|against) (?:the|a|an) (?:booking|reservation|appointment|table|visit|slot|list|diary)\b/.test(sentence)
         || /^(?:what|which) (?:name|surname|family name) would you like (?:on|for|under|against) (?:the|a|an) (?:booking|reservation|appointment|table|visit|slot|list|diary)\b/.test(sentence)
@@ -3076,7 +3197,8 @@ function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
     if (new RegExp(`\\b(?:your \\w+|the (?:table|slot|appointment|booking|reservation|order|parcel|refund|payment)) (?:has|have|had|is|are|was|were|did) not (?:${PAST}|${STATE}|${GEN_ED})\\b[^.!?]*\\bbut (?:it|that|they|yours) (?:has|have|did|is|are|was|were)\\b`).test(sentence)) return false;
     if (prevActionQuestion && /^(?:yes|yep|yeah|correct|absolutely|it has|it is|they have)\b/.test(sentence)) return false;
     prevActionQuestion = false;
-    const conditional = /\b(?:if|when|once|unless|while)\b/.test(sentence);
+    const conditional = /\b(?:if|when|once|unless|while)\b/.test(sentence)
+      || /^(?:should|were|had) (?:a|an|the) \w+(?: \w+)? (?:open|free up|become|arise|occur|be)\b/.test(sentence);
     // A comma-parenthetical day/time insertion must not split
     // an artifact assertion into harmless fragments ("a new
     // diary page, friday, holds the appointment"): judge the
