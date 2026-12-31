@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { lensRun } from '@/lib/api/client';
 import { rx } from './rr';
 
 type Tab = 'class' | 'assignments' | 'gradebook' | 'roster';
@@ -38,6 +39,21 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
   const [board, setBoard] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [calBusy, setCalBusy] = useState(false);
+  // Register → Calendar: the due date becomes an all-day event in the
+  // teacher's own Calendar. Only the server's answer says it landed.
+  const addDueToCalendar = async (course: string, title: string, day: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { onToast('That due date could not be read — nothing was added.'); return; }
+    setCalBusy(true);
+    try {
+      const r = await lensRun({ domain: 'calendar', action: 'events-create', inlineError: true,
+        input: { title: `Due: ${title} (${course})`, start: `${day}T00:00:00`, allDay: true } });
+      const d = r.data as { ok?: boolean; error?: string; message?: string } | undefined;
+      onToast(d?.ok ? `“${title}” is in your Calendar on ${day}.` : (d?.message || d?.error || 'Calendar did not take it — nothing was added.'));
+    } catch {
+      onToast('Calendar could not be reached just now — nothing was added.');
+    } finally { setCalBusy(false); }
+  };
   const [tab, setTab] = useState<Tab>('class');
   const [courseId, setCourseId] = useState('');
   const [assignmentId, setAssignmentId] = useState('');
@@ -226,6 +242,13 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
                         <p className="mt-1 text-[12.5px] text-[color:var(--rr-ink-2)]">
                           {cls.title}{assignment.dueAt ? ` · due ${String(assignment.dueAt).slice(0, 10)}` : ' · no due date stated'} · {flow.set} students · out of {assignment.maxPoints}
                         </p>
+                        {assignment.dueAt && (
+                          <button type="button" className="mt-1 min-h-11 text-[13px] font-semibold text-[color:var(--rr-wall)] underline underline-offset-2 disabled:opacity-50"
+                            disabled={calBusy}
+                            onClick={() => void addDueToCalendar(cls.title, assignment.title, String(assignment.dueAt).slice(0, 10))}>
+                            Add due date to Calendar
+                          </button>
+                        )}
                       </div>
                       {[
                         [`${flow.set}`, 'Set', `roster of ${cls.title}`],

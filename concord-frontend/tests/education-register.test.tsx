@@ -97,6 +97,22 @@ describe('education register', () => {
 
 import { registerWords } from '@/components/education/reading/rr';
 describe('education figma-refine frontend guards', () => {
+  it('adds the assignment due date to Calendar as an all-day event and says so only after the server answers', async () => {
+    const onToast = vi.fn();
+    render(<Register onToast={onToast} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add due date to Calendar' }));
+    await vi.waitFor(() => expect(lensRun).toHaveBeenCalledWith('calendar', 'events-create',
+      { title: 'Due: Set text essay (Register English TEST)', start: '2026-12-20T00:00:00', allDay: true }));
+    await vi.waitFor(() => expect(onToast).toHaveBeenCalledWith('“Set text essay” is in your Calendar on 2026-12-20.'));
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'register-board') return { data: { ok: true, result: BOARD } };
+      return { data: { ok: false, error: 'valid start (ISO) required' } };
+    });
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add due date to Calendar' })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Add due date to Calendar' }));
+    await vi.waitFor(() => expect(onToast).toHaveBeenLastCalledWith('valid start (ISO) required'));
+  });
+
   it('humaniser never surfaces raw STATE codes', () => {
     expect(registerWords('STATE unavailable')).not.toMatch(/STATE/);
   });
