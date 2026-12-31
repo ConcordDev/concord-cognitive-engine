@@ -681,7 +681,7 @@ export function ImportDeskPanel() {
                 type="file"
                 aria-label="Choose a backup or data file"
                 className="sr-only"
-                accept=".json,.jsonl,.zip"
+                accept=".json,.jsonl,.csv,.zip"
                 onChange={handleFileSelect}
                 disabled={validating}
               />
@@ -718,6 +718,9 @@ export function ImportDeskPanel() {
                     </button>
                   ))}
                 </div>
+                {[...validationResult.errors, ...validationResult.warnings].map((line, i) => (
+                  <p key={i} className={`mb-2 text-xs ${i < validationResult.errors.length ? 'text-red-300' : 'text-amber-300'}`}>{line}</p>
+                ))}
                 {dupWarning && (
                   <p role="alert" className="mb-2 flex items-start gap-1.5 text-[11px] text-amber-300">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {dupWarning}

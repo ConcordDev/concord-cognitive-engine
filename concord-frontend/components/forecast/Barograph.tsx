@@ -236,7 +236,12 @@ export default function Barograph() {
             <input id="world-id" className={inputCls} value={worldInput} onChange={(e) => setWorldInput(e.target.value)} placeholder="concordia-hub" />
           </span>
           <button type="button" disabled={busy || !worldInput.trim()} className={btnQuiet}
-            onClick={() => { setLoading(true); setWorldId(worldInput.trim()); }}>
+            onClick={() => {
+              const next = worldInput.trim();
+              // The same world again is a refresh: nothing would restart the first load.
+              if (next === worldId) void act(async () => null);
+              else { setLoading(true); setWorldId(next); }
+            }}>
             Load world
           </button>
           <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: VIOLET }} onClick={composeFresh}>

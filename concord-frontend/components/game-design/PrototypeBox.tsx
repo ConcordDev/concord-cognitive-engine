@@ -143,6 +143,9 @@ export function PrototypeBox() {
   }, [dirty]);
 
   const sel = board?.selected || null;
+  // Held steady: the workbench tools reload whenever this changes.
+  const selId = sel?.id;
+  const reloadSel = useCallback(() => { void load(selId); }, [load, selId]);
   const level = sel?.level || null;
   const layer = useMemo(() => level?.layers?.find((l: any) => l.id === layerId) || level?.layers?.[1] || level?.layers?.[0] || null, [level, layerId]);
   const tileColor = (id: string | null) => sel?.tiles?.find((t: any) => t.id === id)?.color || 'transparent';
@@ -600,7 +603,7 @@ export function PrototypeBox() {
         </div>
       )}
 
-      {tab === 'Workbench' && sel && <GameDesignTools gameId={sel.id} onChange={() => void load(sel.id)} />}
+      {tab === 'Workbench' && sel && <GameDesignTools gameId={sel.id} onChange={reloadSel} />}
       {tab === 'Export' && sel && (
         <div className={`${panel} mt-4 max-w-3xl`}>
           <h3 className="text-[20px] font-black">Export the prototype</h3>

@@ -44,6 +44,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createCognitiveWorkerHost } from "../lib/cognitive-worker-host.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(__dirname, "..", "..");
@@ -279,29 +280,35 @@ describe("harness honesty — static pins on the exact code shape (backs the dyn
 
 // ── no permanently-pending teardown promise ──────────────────────────────
 
-describe("harness honesty — no harness leaves a permanently-pending teardown promise (static proof; a dynamic proof would require booting server.js, out of scope here)", () => {
-  it("server.js's terminateCognitiveWorkerForTest() unconditionally resolves its wrapping Promise even if the worker never emits 'exit'", () => {
-    const serverPath = path.join(REPO_ROOT, "server", "server.js");
-    const src = readFileSync(serverPath, "utf8");
-    const fnMatch = src.match(/async function terminateCognitiveWorkerForTest\(\) \{[\s\S]*?\n\}\n/);
-    assert.ok(fnMatch, "terminateCognitiveWorkerForTest() not found in server.js (renamed or moved?) — update this pin");
-    const fnBody = fnMatch[0];
-    assert.match(
-      fnBody,
-      /\bw\.once\(\s*["']exit["']\s*,\s*done\s*\)/,
-      "terminateCognitiveWorkerForTest: expected the worker's 'exit' event to resolve the promise on the happy path",
-    );
-    // The load-bearing invariant: the fallback timer calls done()
-    // UNCONDITIONALLY, not merely `w.terminate()`. If a future edit guards
-    // that call behind a condition, a worker that never emits "exit" would
-    // leave this Promise — and anything awaiting
-    // terminateCognitiveWorkerForTest() as part of a clean-exit teardown —
-    // pending forever.
-    assert.match(
-      fnBody,
-      /setTimeout\(\s*\(\)\s*=>\s*\{\s*w\.terminate\(\)\.catch\(\(\)\s*=>\s*\{\s*\}\);\s*done\(\);\s*\},\s*\d+\)/,
-      "terminateCognitiveWorkerForTest: the fallback timer must call done() unconditionally " +
-        "so the wrapping Promise can never stay pending forever",
-    );
+describe("harness honesty — no harness leaves a permanently-pending teardown promise", () => {
+  it("server.js hands its worker teardown to the cognitive worker host", () => {
+    const src = stripComments(readFileSync(path.join(REPO_ROOT, "server", "server.js"), "utf8"));
+    assert.match(src, /const terminateCognitiveWorkerForTest = \(\) => cognitiveHost\.stop\(\);/,
+      "terminateCognitiveWorkerForTest() no longer goes through cognitiveHost.stop() — the proofs below cover only that path");
   });
+
+  // The load-bearing invariant: stop() finishes even when the worker never
+  // emits "exit" and terminate() never answers, or fails outright. Otherwise
+  // anything awaiting a clean exit stays pending forever.
+  const stuck = {
+    "terminate() never answers": () => new Promise(() => {}),
+    "terminate() rejects": () => Promise.reject(new Error("no")),
+    "terminate() throws": () => { throw new Error("no"); },
+  };
+  for (const [name, terminate] of Object.entries(stuck)) {
+    it(`stop() finishes when the worker never exits and ${name}`, async () => {
+      let asked = 0;
+      const worker = {
+        on() {}, once() {}, ref() {}, postMessage() {},
+        terminate() { asked += 1; return terminate(); },
+      };
+      const host = createCognitiveWorkerHost({ create: () => worker, onResults: () => {} });
+      host.start();
+      let timer;
+      const late = new Promise((r) => { timer = setTimeout(r, 2000, "still pending"); });
+      assert.equal(await Promise.race([host.stop({ graceMs: 20 }).then(() => "finished"), late]), "finished");
+      clearTimeout(timer);
+      assert.equal(asked, 1, "the stuck worker was told to terminate");
+    });
+  }
 });

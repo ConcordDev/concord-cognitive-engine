@@ -306,7 +306,7 @@ export default function TicklerFile() {
               {room === 'habits' && (
                 <HabitsRoom habits={habits} act={act} busy={busy} today={today} />
               )}
-              {room === 'tools' && <ProductivityTools onChange={() => void refresh()} />}
+              {room === 'tools' && <ProductivityTools onChange={refresh} />}
               {room === 'goals' && (
                 <GoalsRoom goals={goals} allOpen={allOpen} act={act} busy={busy} />
               )}
