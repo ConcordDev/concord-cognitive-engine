@@ -3,25 +3,27 @@
 /**
  * Productivity — The Tickler File (approved look 2026-12-22, Tier 1).
  * 31 day folders, today's red-rope folder pulled forward, task slips,
- * recurring slips refiled by server civil-date math with an ultramarine
- * stamp. Quick-add is preview-then-confirm: nothing is filed, no
- * project created, and no person assigned from a parse alone. Habits
- * are dots with no streak; focus logs actual elapsed time; goals
- * progress only from recorded milestones/linked slips. Karma, streak
- * scores, Eisenhower, collab and ICS panels stay unmounted/unsurfaced.
+ * recurring slips refiled by server civil-date math with an
+ * ultramarine stamp. Quick-add is preview-then-confirm: nothing is
+ * filed, no project created, and no person assigned from a parse
+ * alone. Habits are dots with no streak; focus logs actual elapsed
+ * time; goals progress only from recorded milestones/linked slips. The
+ * earlier tools are in the Planner room (ProductivityTools.tsx).
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { ProductivityTools } from './ProductivityTools';
 import './tickler.css';
 
-type Room = 'today' | 'upcoming' | 'projects' | 'focus' | 'habits' | 'goals';
+type Room = 'today' | 'upcoming' | 'projects' | 'focus' | 'habits' | 'goals' | 'tools';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'today', label: 'Today' }, { id: 'upcoming', label: 'Upcoming' },
   { id: 'projects', label: 'Projects' }, { id: 'focus', label: 'Focus' },
   { id: 'habits', label: 'Habits' }, { id: 'goals', label: 'Goals' },
+  { id: 'tools', label: 'Planner' },
 ];
 // Labels other apps put on slips they hand over, shown as a link back to that app.
 const ORIGIN_LABELS: Record<string, { text: string; href: string }> = {
@@ -304,6 +306,7 @@ export default function TicklerFile() {
               {room === 'habits' && (
                 <HabitsRoom habits={habits} act={act} busy={busy} today={today} />
               )}
+              {room === 'tools' && <ProductivityTools onChange={() => void refresh()} />}
               {room === 'goals' && (
                 <GoalsRoom goals={goals} allOpen={allOpen} act={act} busy={busy} />
               )}
@@ -371,14 +374,7 @@ export default function TicklerFile() {
             <Link className="underline" href="/lenses/daily">Daily</Link>
             <Link className="underline" href="/lenses/messages">Messages</Link>
           </span>
-          <span className="w-full text-xs text-[color:var(--tk-faint)]">
-            Ecosystem links are link-only — nothing is shared automatically. A slip's Calendar reminder is the one real
-            handoff, and it says plainly whether Calendar confirmed. Unsurfaced while this board is the surface:
-            karma/streak scores, Eisenhower matrix, project sharing/assignment/comments, ICS sync, saved filters,
-            location reminders — records stay in the substrate, old panels unmounted. Month/day tabs are
-            current-month folder indicators (counts on hover), not navigation yet — Upcoming lists slips filed
-            ahead. Manifest label/tier held for the Home pass.
-          </span>
+          <span className="w-full text-xs text-[color:var(--tk-faint)]">Nothing is shared unless you share it. A slip’s Calendar reminder says plainly whether Calendar confirmed it. The day tabs show counts for this month.</span>
         </footer>
       </div>
     </div>

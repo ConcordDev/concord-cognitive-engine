@@ -1,12 +1,11 @@
 'use client';
 
 /**
- * Analytics — The Green-Bar (approved look 2026-12-22 09:07 ET).
- * Thin shell; rooms live once inside GreenBar. Old desk/platform/
- * events/advanced/funnels panels are unmounted, records preserved,
- * named in the Green-Bar footer and dossier. Main's newer
- * MissingCause bench (rnd.missing_cause) is preserved below the
- * sheet, not dropped by the redesign.
+ * Analytics — The Green-Bar (approved look 2026-12-22 09:07 ET). Thin
+ * shell; rooms live once inside GreenBar. The earlier tools are in the
+ * Explore room (AnalyticsTools.tsx). Main's newer MissingCause bench
+ * (rnd.missing_cause) is preserved below the sheet, not dropped by the
+ * redesign.
  */
 import { LensShell } from '@/components/lens/LensShell';
 import { SkipLink } from '@/components/common/SkipLink';

@@ -1,26 +1,28 @@
 'use client';
 
 /**
- * Docs — The Herbarium (approved look 2026-12-22).
- * Archival white / cabinet grey, petrol sole primary action.
- * Signature: a version slip pastes only on a server-confirmed
- * snapshot; a loan tag appears only from real share state.
- * Explicit save only — no autosave claim. Share links are read-only
- * even when the recorded role says edit; invites are a list that
- * grants and notifies nothing. Old Docs panels remain unmounted.
+ * Docs — The Herbarium (approved look 2026-12-22). Archival white /
+ * cabinet grey, petrol sole primary action. Signature: a version slip
+ * pastes only on a server-confirmed snapshot; a loan tag appears only
+ * from real share state. Explicit save only — no autosave claim. Share
+ * links are read-only even when the recorded role says edit; invites
+ * are a list that grants and notifies nothing. The earlier tools are
+ * in the Library room (DocsTools.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { DocsTools } from './DocsTools';
 import './herbarium.css';
 
-type Room = 'spaces' | 'pages' | 'databases' | 'captures' | 'shared';
+type Room = 'spaces' | 'pages' | 'databases' | 'captures' | 'shared' | 'tools';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'spaces', label: 'Spaces' }, { id: 'pages', label: 'Pages' },
   { id: 'databases', label: 'Databases' }, { id: 'captures', label: 'Captures' },
   { id: 'shared', label: 'Shared' },
+  { id: 'tools', label: 'Library' },
 ];
 // Petrol, the one primary colour, from the Herbarium tokens (herbarium.css).
 const PETROL = 'var(--hb-accent)';
@@ -221,6 +223,12 @@ export default function Herbarium() {
         : agg.openTodos > 0
           ? `Next: ${agg.openTodos} open checklist item${agg.openTodos === 1 ? '' : 's'} across your pages.`
           : 'Cabinet in order. Save a version slip when wording should be kept.';
+
+  // A template makes a page this board has not listed yet, so reload with it open.
+  const openFromTools = (pageId: string) => {
+    const go = () => { setRoom('pages'); load(pageId).catch((e) => setError(String(e.message || e))); };
+    if (confirmDiscard('Opening another page', go)) go();
+  };
 
   const selectPage = async (pageId: string, discardOk = false): Promise<boolean> => {
     if (!discardOk && pageId !== selectedPageId && !confirmDiscard('Opening another page', () => { void selectPage(pageId, true); })) {
@@ -1121,6 +1129,7 @@ export default function Herbarium() {
           </section>
         )}
 
+        {room === 'tools' && <DocsTools pageId={selectedPageId} onOpenPage={openFromTools} />}
         {room === 'shared' && (
           <section aria-label="Shared" className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
             <div className={`${panel} p-4`}>
@@ -1229,13 +1238,7 @@ export default function Herbarium() {
             <Link className="underline" href="/lenses/education">Read in Reading Room</Link> (link only) ·{' '}
             Files on your computer via the herbarium export in Spaces. Calendar page-review transfer is in Spaces and deduped.
           </p>
-          <p className="mt-2">
-            Not built / unsurfaced, named: real-time co-editing presence and cursors, readability/cross-reference
-            analysis panels, API hub and tooling gallery, file uploads for photo/voice/scan captures (records
-            with source links only), public editing through share links, invite emails/notifications,
-            per-person access grants, autosave, and the old Docs workspace/guide/analysis panels.
-            Manifest label/tier held for the Home pass.
-          </p>
+          <p className="mt-2">Not available yet: photo and scan uploads into captures, editing through a share link, invite emails and autosave.</p>
         </footer>
       </div>
     </div>

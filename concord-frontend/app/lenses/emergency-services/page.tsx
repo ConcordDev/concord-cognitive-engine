@@ -1,9 +1,12 @@
 'use client';
 
-/** Public Safety — The Dispatch Board. Calm coordination board from
- * real incident/unit records; older Emergency Services panels stay
- * unmounted, records preserved. Not an official emergency service —
- * in an emergency call 911; dispatch here sends no page or radio call. */
+/**
+ * Public Safety — The Dispatch Board. Calm coordination board from
+ * real incident/unit records. The earlier tools are in the Analysis
+ * room (EmergencyServicesTools.tsx). Not an official emergency service
+ * — in an emergency call 911; dispatch here sends no page or radio
+ * call.
+ */
 import { useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -13,7 +16,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 
 const KEY: Record<Room, string> = {
   board: 'b', incidents: 'i', units: 'u', triage: 't',
-  timeline: 'l', readiness: 'r', quakes: 'q',
+  timeline: 'l', readiness: 'r', quakes: 'q', tools: 'a',
 };
 
 export default function EmergencyServicesLensPage() {

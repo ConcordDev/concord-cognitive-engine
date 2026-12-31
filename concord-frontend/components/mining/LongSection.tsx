@@ -14,10 +14,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { MiningTools } from './MiningTools';
 import './longsection.css';
 import { MshaLookup } from '@/components/mining/MshaLookup';
 
-const TABS = ['Sites', 'Sections', 'Drilling', 'Production', 'Safety/Permits'] as const;
+const TABS = ['Sites', 'Sections', 'Drilling', 'Production', 'Safety/Permits', 'Engineering'] as const;
 type Tab = (typeof TABS)[number];
 const MALACHITE = 'var(--ls-malachite)';
 const STRATA = ['#E9E2D0', '#DFD3B8', '#D3C2A3', '#C4AE8C', '#B39A76', '#A18664'];
@@ -637,6 +638,7 @@ export function LongSection() {
         </div>
       )}
 
+      {tab === 'Engineering' && <MiningTools />}
       {tab === 'Safety/Permits' && (
         <div className="mt-4 space-y-4">
           <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -765,12 +767,7 @@ export function LongSection() {
         <span>Calendar shift plan in Production · Files via section export in Sites · ConKay/Marketplace/Local link-only, not counted</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-65">
-        Not here, named: pit optimisation / pit design / grade-tonnage / reserve practice-estimate / GIS map /
-        quick calculators (old workbenches unmounted, records preserved — reserve arithmetic is a practice
-        estimate, never a JORC or NI 43-101 statement); blast design needs a qualified blaster, not a form;
-        manifest label held for the Home pass.
-      </p>
+      <p className="mt-1 text-[12px] opacity-65">Estimates here are for practice, never a JORC or NI 43-101 statement. Blast design needs a qualified blaster.</p>
     </section>
   );
 }

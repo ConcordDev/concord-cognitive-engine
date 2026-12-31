@@ -1,18 +1,18 @@
 'use client';
 
 /**
- * Daily — The Five-Year Diary (approved look 2026-12-22, Tier 1).
- * One date page, five ruled year slots: writing today means reading
- * the same date in earlier years. Blank years stay blank — no streak,
- * no score. Entries are private to the account and stored on Concord's
+ * Daily — The Five-Year Diary (approved look 2026-12-22, Tier 1). One
+ * date page, five ruled year slots: writing today means reading the
+ * same date in earlier years. Blank years stay blank — no streak, no
+ * score. Entries are private to the account and stored on Concord's
  * server, not encrypted; the passcode is hide-on-this-device only.
  * Photos/voice upload real bytes via /api/artifact/upload; a pasted
- * https URL is a recorded link, contents unverified. Place is typed
- * by the writer (opt-in, never tracked); weather is the writer's own
- * words unless a named source + read time is recorded server-side.
- * Unsurfaced while this ships local: habits/focus sessions/reminders
- * (Productivity's), quotes/feed, AI reflection. Saved records from
- * those surfaces still export via export-journal in Settings.
+ * https URL is a recorded link, contents unverified. Place is typed by
+ * the writer (opt-in, never tracked); weather is the writer's own
+ * words unless a named source + read time is recorded server-side. The
+ * earlier tools are in the Habits & focus room (DailyTools.tsx). Saved
+ * records from those surfaces still export via export-journal in
+ * Settings.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -29,6 +29,7 @@ import {
 } from '@/lib/calendar-date';
 import { cn } from '@/lib/utils';
 import { CrisisCard } from '@/components/mental-health/CrisisCard';
+import { DailyTools } from './DailyTools';
 import './diary.css';
 
 interface MediaItem { id?: string; kind: string; url: string; caption?: string; source?: string }
@@ -48,10 +49,11 @@ interface DiaryPage {
 interface Journal { id: string; name: string; color: string; entryCount: number }
 interface Template { id: string; name: string; description: string; tags: string[]; body: string }
 
-type Room = 'today' | 'browse' | 'year' | 'settings';
+type Room = 'today' | 'browse' | 'year' | 'tools' | 'settings';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'today', label: 'Today' }, { id: 'browse', label: 'Browse' },
-  { id: 'year', label: 'Year' }, { id: 'settings', label: 'Settings' },
+  { id: 'year', label: 'Year' }, { id: 'tools', label: 'Habits & focus' },
+  { id: 'settings', label: 'Settings' },
 ];
 const MOODS = ['Difficult', 'Low', 'Neutral', 'Good', 'Great'];
 // Source Serif 4 (self-hosted by the app shell) with Georgia as fallback.
@@ -858,6 +860,7 @@ export default function FiveYearDiary() {
           </section>
         )}
 
+        {room === 'tools' && <DailyTools />}
         {!loading && room === 'settings' && (
           <section aria-label="Diary settings" className="grid gap-4 lg:grid-cols-2">
             <div className="rounded-xl bg-[color:var(--dy-paper)] p-5 shadow-sm">
@@ -943,7 +946,7 @@ export default function FiveYearDiary() {
           <Link href="/lenses/calendar" className="font-medium underline-offset-2 hover:underline">Calendar</Link>
           <Link href="/lenses/photos" className="font-medium underline-offset-2 hover:underline">Darkroom photos</Link>
           <Link href="/lenses/docs" className="font-medium underline-offset-2 hover:underline">Files on your computer</Link>
-          <span className="text-xs text-[color:var(--dy-faint)]">Unsurfaced here: habits, focus sessions, reminders, quotes and AI reflection — saved records still export from Settings.</span>
+          <span className="text-xs text-[color:var(--dy-faint)]">Habits, the focus timer and quotes are in Habits & focus.</span>
         </footer>
       </div>
     </div>

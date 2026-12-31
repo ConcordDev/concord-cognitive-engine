@@ -2,11 +2,11 @@
 
 /**
  * Fashion — The Cleaner's Rail (approved look 2026-12-22 17:28 ET).
- * Thin route shell: LensShell + lens nav, then the rail. Earlier fashion
- * panels (AI stylist, trend sandbox, quiz, moodboard, collage) stay in
- * components/fashion unmounted, and the rail's footer names them;
- * items/outfits/wear log/packing/capsules/lookbooks/wishlist/social read
- * through the existing fashion macros plus rail-* in server/domains/fashion.js.
+ * Thin route shell: LensShell + lens nav, then the rail.
+ * Items/outfits/wear log/packing/capsules/lookbooks/wishlist/social
+ * read through the existing fashion macros plus rail-* in
+ * server/domains/fashion.js. The earlier tools are in the Studio room
+ * (FashionTools.tsx).
  */
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';

@@ -45,3 +45,13 @@ html:not(.light) .gb-root {
   --gb-hole-edge: rgba(166, 201, 90, 0.3);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.gb-root .tool-bench {
+  --tb-card: var(--gb-card);
+  --tb-field: var(--gb-field);
+  --tb-ink: var(--gb-ink);
+  --tb-line: var(--gb-line-2);
+  --tb-accent: var(--gb-olive);
+  --tb-on-accent: var(--gb-on-olive);
+}

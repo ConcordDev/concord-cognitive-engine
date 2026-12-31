@@ -3,26 +3,25 @@
 /**
  * App Maker — Lively Studio (v2 approved look 2026-12-22 17:47 ET).
  * Warm off-white, chunky rounded cards, coral sole primary, category
- * colours on numbered snap-together part tiles. Rooms once:
- * Apps · Editor · Data · Workflows · Connectors · Components · Ask ·
- * Code · Preview · Publish · History.
- *
- * Honesty: a part snaps in only when its page is saved (unsaved parts
- * are labelled unsaved, preview shows saved state); publish = a
- * confirmed snapshot in History, never a hosted link (Copy link stays
- * disabled, no URL is invented); saved state only from server
- * responses; counts reconcile from kit-board; preview rows are
- * session TEST data; connector credentials are never stored (hint
- * only server-side, never exported); Ask is a deterministic checklist
- * from real state, labelled not a chat/AI. Old Studio/Compute/Apps/
- * Packages panels are unmounted, records preserved.
+ * colours on numbered snap-together part tiles. Rooms once: Apps ·
+ * Editor · Data · Workflows · Connectors · Components · Ask · Code ·
+ * Preview · Publish · History. Honesty: a part snaps in only when its
+ * page is saved (unsaved parts are labelled unsaved, preview shows
+ * saved state); publish = a confirmed snapshot in History, never a
+ * hosted link (Copy link stays disabled, no URL is invented); saved
+ * state only from server responses; counts reconcile from kit-board;
+ * preview rows are session TEST data; connector credentials are never
+ * stored (hint only server-side, never exported); Ask is a
+ * deterministic checklist from real state, labelled not a chat/AI. The
+ * earlier tools are in the Toolbox room (AppMakerTools.tsx).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { AppMakerTools } from './AppMakerTools';
 import './lively.css';
 
-const TABS = ['Apps', 'Editor', 'Data', 'Workflows', 'Connectors', 'Components', 'Ask', 'Code', 'Preview', 'Publish', 'History'] as const;
+const TABS = ['Apps', 'Editor', 'Data', 'Workflows', 'Connectors', 'Components', 'Ask', 'Code', 'Preview', 'Publish', 'History', 'Toolbox'] as const;
 type Tab = (typeof TABS)[number];
 const CORAL = 'var(--lv-coral)';
 const STARTER_COLORS: Record<string, string> = {
@@ -283,7 +282,7 @@ export function LivelyStudio() {
         </div>
       )}
 
-      {tab !== 'Apps' && needApp}
+      {tab !== 'Apps' && tab !== 'Toolbox' && needApp}
 
       {tab === 'Editor' && sel && page && (
         <div className="mt-4 grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)_320px]">
@@ -792,6 +791,7 @@ export function LivelyStudio() {
         </div>
       )}
 
+      {tab === 'Toolbox' && <AppMakerTools />}
       {tab === 'History' && sel && (
         <div className={`${card} mt-4`}>
           <h3 className="text-[19px] font-black">History — confirmed snapshots</h3>
@@ -826,11 +826,7 @@ export function LivelyStudio() {
         <span>Database tables live in Data · Agents workflows are the rules in Workflows · Files on your computer via Code export · Messages team link held — no hosted link exists yet</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-55">
-        Not here, named: hosted URL/team link (no hosting wired), quest-graph authoring and NPM packages
-        (old panels unmounted, records preserved), scaffold/complexity calculators, manifest label held for
-        the Home pass. Marketplace components are free — nothing is sold.
-      </p>
+      <p className="mt-1 text-[12px] opacity-55">Apps are not hosted here yet, so there is no public link. Marketplace components are free.</p>
     </section>
   );
 }

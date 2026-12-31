@@ -13,9 +13,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { CouncilTools } from './CouncilTools';
 import './meetinghall.css';
 
-const TABS = ['Proposals', 'Polls', 'Minutes', 'Members', 'Bylaws'] as const;
+const TABS = ['Proposals', 'Polls', 'Minutes', 'Members', 'Bylaws', 'Meetings'] as const;
 type Tab = (typeof TABS)[number];
 const PLUM = 'var(--ch-plum)';
 const CHOICES = [
@@ -776,6 +777,7 @@ export function MeetingHall() {
         </div>
       )}
 
+      {tab === 'Meetings' && <CouncilTools />}
       {tab === 'Bylaws' && (
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
           <div className={panel}>
@@ -810,11 +812,6 @@ export function MeetingHall() {
         <span>Meeting in Calendar from Minutes · Records via hall export · Wallet/Messages link-only, not counted</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-65">
-        Not here, named: brain-council/theatre/voices panels, ranked-choice tabulator, budget simulator,
-        deliberation/conflict calculators, federation/alliance surfaces (old panels unmounted, shared
-        records preserved); manifest label held for the Home pass.
-      </p>
     </section>
   );
 }

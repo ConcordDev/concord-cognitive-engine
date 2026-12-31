@@ -57,3 +57,13 @@ html:not(.light) .lm-root {
   --lm-sheen: rgba(255, 255, 255, 0.2);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.lm-root .tool-bench {
+  --tb-card: var(--lm-card);
+  --tb-field: var(--lm-field);
+  --tb-ink: var(--lm-ink);
+  --tb-line: var(--lm-inset);
+  --tb-accent: var(--lm-cobalt);
+  --tb-on-accent: var(--lm-on-cobalt);
+}

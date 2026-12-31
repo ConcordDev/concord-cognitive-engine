@@ -9,11 +9,8 @@ import { useLensNav } from '@/hooks/useLensNav';
  * 31 day folders, today's folder pulled forward, slips refiled by
  * server civil-date recurrence. Quick-add previews before filing;
  * habits are dots with no streak; focus logs actual elapsed time;
- * goals count recorded milestones/linked slips only. Karma/streak
- * scores, Eisenhower, collab share/assign/comments, ICS sync, saved
- * filters and location reminders are unsurfaced here (records stay in
- * the substrate) — do not re-wire the old panels into this page.
- * Manifest label/tier held for the Home pass (shared file untouched).
+ * goals count recorded milestones/linked slips only. The earlier tools
+ * are in the Planner room (ProductivityTools.tsx).
  */
 export default function ProductivityLensPage() {
   useLensNav('productivity');

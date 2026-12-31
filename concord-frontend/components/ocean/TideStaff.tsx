@@ -12,9 +12,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { OceanTools } from './OceanTools';
 import './tidestaff.css';
 
-const TABS = ['Tides', 'Waves & Water', 'Live Vessels', 'Logbook', 'Alerts'] as const;
+const TABS = ['Tides', 'Waves & Water', 'Live Vessels', 'Logbook', 'Alerts', 'Science'] as const;
 type Tab = (typeof TABS)[number];
 const RED = 'var(--ts-red)';
 const DEEP = 'var(--ts-deep)';
@@ -337,7 +338,7 @@ export function TideStaff() {
               await fetchTide(station.id.trim(), station.name.trim(), station.units);
             }}>
               <h3 className="text-[17px] font-black">NOAA station</h3>
-              <p className="text-[12.5px] opacity-70">Saved on this device only. Example from the dossier: Boston 8443970 — entered by you, never assumed.</p>
+              <p className="text-[12.5px] opacity-70">Saved on this device only. For example, Boston is 8443970.</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <input aria-label="NOAA station ID" required className={input} value={station.id}
                   onChange={(e) => setStation({ ...station, id: e.target.value })} placeholder="Station ID" />
@@ -731,6 +732,7 @@ export function TideStaff() {
         </div>
       )}
 
+      {tab === 'Science' && <OceanTools />}
       {tab === 'Alerts' && (
         <div className="mt-4 space-y-4">
           <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -837,11 +839,6 @@ export function TideStaff() {
         <span>Calendar tide windows in Alerts · Files via logbook export · Earth/Sky link-only, not counted</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-65">
-        Not here, named: map of spots, marine-ecosystem health score (count-based verdict dropped),
-        NWS marine-alert feed ingest, Wikipedia panel, realtime/insights furniture (old panels unmounted,
-        spots/sessions/alerts preserved); manifest label held for the Home pass.
-      </p>
     </section>
   );
 }

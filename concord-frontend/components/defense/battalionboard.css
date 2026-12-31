@@ -38,3 +38,13 @@ html:not(.light) .db-root {
   --db-red-wash: rgba(69, 10, 10, 0.4);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.db-root .tool-bench {
+  --tb-card: var(--db-card);
+  --tb-field: var(--db-card-2);
+  --tb-ink: var(--db-ink);
+  --tb-line: var(--db-line-2);
+  --tb-accent: var(--db-ink-2);
+  --tb-on-accent: var(--db-card);
+}

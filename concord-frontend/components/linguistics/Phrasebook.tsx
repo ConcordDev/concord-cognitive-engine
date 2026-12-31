@@ -1,28 +1,30 @@
 'use client';
 
 /**
- * Language — The Phrasebook (approved look 2026-12-22).
- * Pocket phrasebook/dictionary: onionskin pages, typewriter black,
- * graphite pencil, berry sole action. Pencil to ink — machine or
- * unconfirmed output stays pencil grey labelled suggested, and inks
- * only on server-confirmed user action. Machine output never inks
- * itself. IPA/example/audio are operator- or source-entered, never
- * generated here; device voice is labelled as device voice.
- * Legacy vocab/decks read through the lexicon; old linguistics panels
- * remain unmounted (analysis/sentiment/gamification unsurfaced).
+ * Language — The Phrasebook (approved look 2026-12-22). Pocket
+ * phrasebook/dictionary: onionskin pages, typewriter black, graphite
+ * pencil, berry sole action. Pencil to ink — machine or unconfirmed
+ * output stays pencil grey labelled suggested, and inks only on
+ * server-confirmed user action. Machine output never inks itself.
+ * IPA/example/audio are operator- or source-entered, never generated
+ * here; device voice is labelled as device voice. Legacy vocab/decks
+ * read through the lexicon. The earlier tools are in the Word tools
+ * room (LinguisticsTools.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { LinguisticsTools } from './LinguisticsTools';
 import './phrasebook.css';
 
-type Room = 'learn' | 'cards' | 'translate' | 'lexicon' | 'progress';
+type Room = 'learn' | 'cards' | 'translate' | 'lexicon' | 'progress' | 'tools';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'learn', label: 'Learn' }, { id: 'cards', label: 'Cards' },
   { id: 'translate', label: 'Translate' }, { id: 'lexicon', label: 'Lexicon' },
   { id: 'progress', label: 'Progress' },
+  { id: 'tools', label: 'Word tools' },
 ];
 const BERRY = 'var(--pb-berry)';
 
@@ -643,6 +645,7 @@ export default function Phrasebook() {
           </section>
         )}
 
+        {room === 'tools' && <LinguisticsTools />}
         {room === 'progress' && (
           <section aria-label="Progress" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className={`${panel} p-4`}>
@@ -714,12 +717,7 @@ export default function Phrasebook() {
         </AnimatePresence>
 
         <footer className="mt-8 border-t border-[color:var(--pb-line)] pt-3 text-xs text-[color:var(--pb-ink-4)]">
-          <p>
-            Not built / unsurfaced, named: text sentiment/morphology/frequency analysis panels, points/badges/streak
-            gamification, generated word lists or IPA, native-speaker audio recordings (device voice only, labelled),
-            partner matching or messaging sends, signed-out phrasebook sharing. Dictionary/Datamuse external results
-            stay pencil suggestions with source named. Manifest label/tier held for the Home pass.
-          </p>
+          <p>Pronunciation is read by your device’s voice. Dictionary results stay pencil suggestions, with their source named, until you confirm them.</p>
         </footer>
       </div>
     </div>

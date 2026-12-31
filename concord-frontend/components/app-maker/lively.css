@@ -21,3 +21,13 @@ html:not(.light) .lv-root {
   --lv-lift: rgba(0, 0, 0, 0.4);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.lv-root .tool-bench {
+  --tb-card: var(--lv-card);
+  --tb-field: var(--lv-wash);
+  --tb-ink: var(--lv-ink);
+  --tb-line: color-mix(in srgb, var(--lv-ink) 22%, var(--lv-card));
+  --tb-accent: var(--lv-coral);
+  --tb-on-accent: #ffffff;
+}

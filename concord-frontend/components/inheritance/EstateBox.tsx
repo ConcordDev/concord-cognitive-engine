@@ -2,27 +2,28 @@
 
 /**
  * Inheritance — The Estate Box (approved look 2026-12-22, Tier 2).
- * Record only: no values, prices, payment, transfer or advice. Your own
- * record — not legal advice, not a will; recording wishes or executors
- * here appoints nobody and transfers nothing. One document, one lane
- * state; missing items are separate from lane totals; assets are
- * counts only; executor contacts stay masked; wishes text is
- * owner-only and never in the overview or export.
- * Figma-refined 2026-12-26 (Records & Readiness archetype): one sole
- * Add document, rooms one scrollable row, brass-plaque lanes, circular
- * wishes stamp, contextual next step. The heir-slot
- * market / locks / designation-notify / discussion panels remain in
- * the tree unmounted while money is off — do not re-wire them here.
+ * Record only: no values, prices, payment, transfer or advice. Your
+ * own record — not legal advice, not a will; recording wishes or
+ * executors here appoints nobody and transfers nothing. One document,
+ * one lane state; missing items are separate from lane totals; assets
+ * are counts only; executor contacts stay masked; wishes text is
+ * owner-only and never in the overview or export. Figma-refined
+ * 2026-12-26 (Records & Readiness archetype): one sole Add document,
+ * rooms one scrollable row, brass-plaque lanes, circular wishes stamp,
+ * contextual next step. The earlier tools are in the Records room
+ * (InheritanceTools.tsx). Paid heir slots and locks stay out while
+ * money is off.
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import { InheritanceTools } from './InheritanceTools';
 import './estatebox.css';
 
 type Lane = 'gathered' | 'needs_check' | 'signed' | 'stored';
-type Room = 'estate' | 'wishes' | 'executors' | 'assets' | 'timeline';
+type Room = 'estate' | 'wishes' | 'executors' | 'assets' | 'timeline' | 'tools';
 
 interface Doc { id: string; name: string; state: Lane; source: string; signedDate: string | null; storageLocation: string | null; notes: string; addedAt: number }
 interface Missing { id: string; name: string }
@@ -53,6 +54,7 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'estate', label: 'Estate' }, { id: 'wishes', label: 'Wishes' },
   { id: 'executors', label: 'Executors' }, { id: 'assets', label: 'Assets' },
   { id: 'timeline', label: 'Timeline' },
+  { id: 'tools', label: 'Records' },
 ];
 const SOURCES = ['On your computer', 'Scanned copy', 'Original at home', 'Recorded by you'];
 const CATEGORIES = ['Home and property', 'Accounts and letters', 'Vehicles', 'Keepsakes', 'Other'];
@@ -586,6 +588,7 @@ export default function EstateBox() {
           </div>
         )}
 
+        {room === 'tools' && <InheritanceTools />}
         {room === 'timeline' && (
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
             <div className="space-y-4">
@@ -665,7 +668,7 @@ export default function EstateBox() {
           <p className="mt-2">{ov.sealedEnvelopeSummary
             ? 'A sealed-envelope summary (metadata only) has been sent to this box from Death Insurance. Sealed wishes text never transfers here.'
             : 'Sealed wishes in Death Insurance is a link only here — no sealed summary has been sent to this box, and sealed text never transfers.'}</p>
-          <p className="mt-1">Not in this box while money is off: heir-slot market and locks, designation-notify sending, discussion. Earlier beneficiary/will/asset/executor/notice/intestacy records are kept and shown above.</p>
+          <p className="mt-1">Paid heir slots and locks are off, because Concord does not take payments.</p>
         </footer>
       </div>
     </div>

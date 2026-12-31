@@ -47,3 +47,13 @@ html:not(.light) .gx-root {
   --gx-lift-2: rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.gx-root .tool-bench {
+  --tb-card: var(--gx-card);
+  --tb-field: var(--gx-wash);
+  --tb-ink: var(--gx-ink);
+  --tb-line: var(--gx-line-2);
+  --tb-accent: var(--gx-blue);
+  --tb-on-accent: var(--gx-on-blue);
+}

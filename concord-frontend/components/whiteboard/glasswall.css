@@ -85,3 +85,13 @@ html:not(.light) .gw {
 @media (prefers-reduced-motion: reduce) {
   .gw *, .gw *::before, .gw *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.gw .tool-bench {
+  --tb-card: var(--gw-card);
+  --tb-field: var(--gw-el);
+  --tb-ink: var(--gw-ink);
+  --tb-line: var(--gw-rule);
+  --tb-accent: var(--gw-teal);
+  --tb-on-accent: var(--gw-on-teal);
+}

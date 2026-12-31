@@ -18,12 +18,14 @@ import {
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { DefenseTools } from './DefenseTools';
 import './battalionboard.css';
 
 export const ROOMS = [
   ['dashboard', 'Dashboard'], ['units', 'Units'], ['personnel', 'Personnel'],
   ['equipment', 'Equipment'], ['training', 'Training'], ['orders', 'Orders'],
   ['logistics', 'Logistics'], ['intelligence', 'Intelligence'], ['contracts', 'Contracts'],
+  ['tools', 'Analysis'],
 ] as const;
 export type Room = (typeof ROOMS)[number][0];
 
@@ -1161,6 +1163,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
           </div>
         ) : null}
 
+        {room === 'tools' && <DefenseTools />}
         {room === 'contracts' ? (
           <div className="grid min-w-0 gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
             <Section title="DoD contracts" sub="Live USAspending.gov search, Department of Defense awarding agency — sourced with fetch time or plainly unavailable">
@@ -1226,11 +1229,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             {' '}<Link className="font-medium text-[color:var(--db-ink)] underline" href="/lenses/atlas">Atlas</Link> terrain and{' '}
             <Link className="font-medium text-[color:var(--db-ink)] underline" href="/lenses/calendar">Calendar</Link> are link-only beyond that transfer; Messages comms is not wired — comms posts are board log records, nothing transmitted.
           </p>
-          <p className="mt-1">
-            Older Defense panels (workspace, COP, mission planner, asset readiness, threat board, personnel, logistics, comms, contract search, analysis) are unmounted in this redesign; their records are preserved and surfaced above.
-            Unsurfaced substrate, named: threatAssessment / readinessScore / incidentResponse / resourceAllocation artifact calculators (strict explicit-input calculators superseded by record-derived pillars; readinessScore weights remain pinned server-side); asset-rollup / threat-board / personnel-roster / supply-board / comms-log / cop-map / mission-plan / activity-feed individual reads are superseded by the readiness-board aggregate over the same records, so no second count basis is shown.
-            No classified markings, targeting, enemy imagery, or official insignia are rendered; guidon letters and ranks come only from records.
-          </p>
+          <p className="mt-1">No classified markings, targeting, enemy imagery or official insignia. Guidon letters and ranks come only from your records.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={btnCls} disabled={busy} onClick={() => void exportBoard()}><Download className="h-4 w-4" aria-hidden /> Export readiness JSON</button>
             <button type="button" className={btnCls} disabled={busy} onClick={() => importRef.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Import readiness JSON</button>

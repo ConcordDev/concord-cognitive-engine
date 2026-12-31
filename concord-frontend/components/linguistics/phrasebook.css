@@ -61,3 +61,13 @@ html:not(.light) .pb-root {
   --pb-shadow-3: rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.pb-root .tool-bench {
+  --tb-card: var(--pb-card);
+  --tb-field: var(--pb-field);
+  --tb-ink: var(--pb-ink);
+  --tb-line: var(--pb-line-2);
+  --tb-accent: var(--pb-berry);
+  --tb-on-accent: var(--pb-on-berry);
+}

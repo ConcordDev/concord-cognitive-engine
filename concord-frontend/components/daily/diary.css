@@ -127,3 +127,13 @@ html:not(.light) .dy {
 @media (prefers-reduced-motion: reduce) {
   .dy *, .dy *::before, .dy *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.dy .tool-bench {
+  --tb-card: var(--dy-card);
+  --tb-field: var(--dy-paper);
+  --tb-ink: var(--dy-ink);
+  --tb-line: var(--dy-rule);
+  --tb-accent: var(--dy-go);
+  --tb-on-accent: var(--dy-on-go);
+}

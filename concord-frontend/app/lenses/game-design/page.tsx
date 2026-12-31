@@ -2,10 +2,10 @@
 
 /**
  * Game Design — The Prototype Box (approved look 2026-12-22 17:31 ET).
- * Thin shell keeping the admission-gate warm-up probe (a 503 on
- * game-list is boot lag, retried) and the N new-design focus contract.
- * Rooms live once inside PrototypeBox; old workbench panels are
- * unmounted, records preserved, named in the box footer/dossier.
+ * Thin shell keeping the admission-gate warm-up probe (a 503 on game-
+ * list is boot lag, retried) and the N new-design focus contract.
+ * Rooms live once inside PrototypeBox. The earlier tools are in the
+ * Workbench room (GameDesignTools.tsx).
  */
 import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';

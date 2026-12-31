@@ -1,9 +1,11 @@
 'use client';
 
-/** Defense — Military Operations & Readiness. Battalion staff board
- * from operator-entered records; older Defense panels stay unmounted,
- * records preserved. Planning aid — not an official command system;
- * do not enter classified information. */
+/**
+ * Defense — Military Operations & Readiness. Battalion staff board
+ * from operator-entered records. The earlier tools are in the Analysis
+ * room (DefenseTools.tsx). Planning aid — not an official command
+ * system; do not enter classified information.
+ */
 import { useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -13,7 +15,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 
 const KEY: Record<Room, string> = {
   dashboard: 'd', units: 'u', personnel: 'p', equipment: 'e', training: 't',
-  orders: 'o', logistics: 'l', intelligence: 'i', contracts: 'c',
+  orders: 'o', logistics: 'l', intelligence: 'i', contracts: 'c', tools: 'a',
 };
 
 export default function DefenseLensPage() {

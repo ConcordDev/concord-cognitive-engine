@@ -47,3 +47,13 @@ html:not(.light) .kb-root {
   --kb-red-ink: #f6b0a8;
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.kb-root .tool-bench {
+  --tb-card: var(--kb-card);
+  --tb-field: var(--kb-wash);
+  --tb-ink: var(--kb-ink);
+  --tb-line: var(--kb-line-2);
+  --tb-accent: var(--kb-tab);
+  --tb-on-accent: var(--kb-on-tab);
+}

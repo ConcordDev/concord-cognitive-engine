@@ -87,3 +87,13 @@ html:not(.light) .tk {
 @media (prefers-reduced-motion: reduce) {
   .tk *, .tk *::before, .tk *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.tk .tool-bench {
+  --tb-card: var(--tk-card);
+  --tb-field: var(--tk-slip);
+  --tb-ink: var(--tk-ink);
+  --tb-line: var(--tk-rule);
+  --tb-accent: var(--tk-accent);
+  --tb-on-accent: var(--tk-on-accent);
+}

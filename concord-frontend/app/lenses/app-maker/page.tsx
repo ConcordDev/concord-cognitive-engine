@@ -2,9 +2,8 @@
 
 /**
  * App Maker — Lively Studio (v2 approved look 2026-12-22 17:47 ET).
- * Thin shell: rooms live once inside LivelyStudio. Old Studio/Compute/
- * Apps/Packages panels are unmounted (records preserved, named in the
- * studio footer and dossier).
+ * Thin shell: rooms live once inside LivelyStudio. The earlier tools
+ * are in the Toolbox room (AppMakerTools.tsx).
  */
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';

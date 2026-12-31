@@ -35,3 +35,13 @@ html:not(.light) .ch-root {
   --ch-lift: rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.ch-root .tool-bench {
+  --tb-card: var(--ch-panel);
+  --tb-field: var(--ch-field);
+  --tb-ink: var(--ch-ink);
+  --tb-line: var(--ch-line-2);
+  --tb-accent: var(--ch-plum);
+  --tb-on-accent: #ffffff;
+}

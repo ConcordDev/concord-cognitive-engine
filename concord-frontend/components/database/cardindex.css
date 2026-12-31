@@ -53,3 +53,13 @@ html:not(.light) .ci-root {
   --ci-slate: #0b1119;
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.ci-root .tool-bench {
+  --tb-card: var(--ci-card);
+  --tb-field: var(--ci-paper);
+  --tb-ink: var(--ci-ink);
+  --tb-line: var(--ci-line-2);
+  --tb-accent: var(--ci-navy);
+  --tb-on-accent: var(--ci-on-navy);
+}

@@ -1,7 +1,10 @@
 'use client';
 
-/** Agriculture: Field Rows. Schematic aerial from the operator's own
- * field records; older Farm Desk panels stay unmounted, records preserved. */
+/**
+ * Agriculture: Field Rows. Schematic aerial from the operator's own
+ * field records. The earlier tools are in the Planner room
+ * (AgricultureTools.tsx).
+ */
 import { useState, type ComponentProps } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -13,7 +16,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 
 const KEY: Record<Room, string> = {
   fields: 'f', crops: 'c', livestock: 'l', equipment: 'e',
-  water: 'w', harvest: 'h', certifications: 'r', map: 'm',
+  water: 'w', harvest: 'h', certifications: 'r', map: 'm', tools: 'p',
 };
 
 export default function AgricultureLensPage() {

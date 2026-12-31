@@ -1,10 +1,9 @@
 'use client';
 
 /**
- * Sky — The Dome (approved look 2026-12-22 08:57 ET).
- * Thin shell; rooms live once inside Dome. Old sky-chart / log /
- * calculators / live / assistant panels are unmounted, records
- * preserved, named in the dome footer and dossier.
+ * Sky — The Dome (approved look 2026-12-22 08:57 ET). Thin shell;
+ * rooms live once inside Dome. The earlier tools are in the
+ * Instruments room (AstronomyTools.tsx).
  */
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';

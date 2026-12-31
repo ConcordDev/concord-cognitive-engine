@@ -3,21 +3,19 @@
 /**
  * Voice — The Sound Spectrograph (approved look 2026-12-22 17:35 ET).
  * Putty enamel instrument panel, pale paper strip, grey-black burn
- * marks, chartreuse sole action. Rooms once: Strips · Record ·
- * Shared with me · Speakers.
- *
- * Honesty by construction: the strip is drawn only from stored
- * audio peaks (decoded from the actual file) or stated timecodes
- * (speaker bands). Untimed and legacy transcripts get no strip and
- * no invented timecodes. Recording consent is ticked and recorded
- * before a strip/live session starts. Live captions use the
- * browser SpeechRecognition service (Chrome may send speech to
- * Google) — disclosed before starting; typed lines stay here.
- * Voiceprint matching is nearest enrolled print within threshold,
- * not identity proof; enrollment needs recorded agreement.
- * Sharing adds an account id and notifies nobody. Summary is
- * deterministic extractive unless the opt-in AI summary is chosen.
- * Old voice panels unmounted (do-not-rewire), records preserved.
+ * marks, chartreuse sole action. Rooms once: Strips · Record · Shared
+ * with me · Speakers. Honesty by construction: the strip is drawn only
+ * from stored audio peaks (decoded from the actual file) or stated
+ * timecodes (speaker bands). Untimed and legacy transcripts get no
+ * strip and no invented timecodes. Recording consent is ticked and
+ * recorded before a strip/live session starts. Live captions use the
+ * browser SpeechRecognition service (Chrome may send speech to Google)
+ * — disclosed before starting; typed lines stay here. Voiceprint
+ * matching is nearest enrolled print within threshold, not identity
+ * proof; enrollment needs recorded agreement. Sharing adds an account
+ * id and notifies nobody. Summary is deterministic extractive unless
+ * the opt-in AI summary is chosen. The earlier tools are in the Booth
+ * room (VoiceTools.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -25,12 +23,14 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { captureVoiceFeatureVector } from '@/lib/voice/audio-features';
+import { VoiceTools } from './VoiceTools';
 import './spectrograph.css';
 
-type Room = 'strips' | 'record' | 'shared' | 'speakers';
+type Room = 'strips' | 'record' | 'shared' | 'speakers' | 'tools';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'strips', label: 'Strips' }, { id: 'record', label: 'Record' },
   { id: 'shared', label: 'Shared with me' }, { id: 'speakers', label: 'Speakers' },
+  { id: 'tools', label: 'Booth' },
 ];
 const CHART = 'var(--sp-chart)';
 const panel = 'rounded-xl border border-[color:var(--sp-line)] bg-[color:var(--sp-panel)] shadow-[var(--sp-shadow)]';
@@ -1195,6 +1195,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
           </section>
         )}
 
+        {room === 'tools' && <VoiceTools />}
         {room === 'speakers' && (
           <section aria-label="Speakers" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className={`${panel} p-4`}>
@@ -1320,13 +1321,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
             <Link className="underline" href="/lenses/messages">Messages</Link> (link only — nothing sent) ·{' '}
             <strong>Files on your computer</strong> via strips export download. Link-only stops copy nothing automatically.
           </p>
-          <p className="mt-1">
-            Not in the spectrograph yet, named: booth takes/effects, voice chat/mesh, repos library, analyze
-            sentiment/keyword panels (old panels unmounted, records preserved); frequency spectrogram burn
-            (no stored spectrum — peaks and timecode bands only); external meeting bot joining; sending notes
-            or share invitations; speaker diarization from audio alone (labels are hand/live/voiceprint-matched);
-            manifest label held for the Home pass.
-          </p>
+          <p className="mt-1">Not available yet: bots that join outside meetings, and telling speakers apart from sound alone. Labels are typed, live or matched to an enrolled voice.</p>
         </footer>
       </div>
     </div>

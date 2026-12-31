@@ -1,38 +1,39 @@
 'use client';
 
 /**
- * Automotive — The Glovebox (approved look 2026-12-22 17:43 ET).
- * Dove-grey dashboard plastic, chrome latch, vinyl sleeve, owner's
- * manual booklet, thermal receipts, windshield service sticker.
- * Washer-fluid blue sole action. Rooms once: Garage · Fuel & Charge ·
- * Service · Paperwork · Money · Light on · VIN check.
- *
- * Honesty: your own record — not a live link to the car. Odometer is
- * derived from the highest reading logged; out-of-order readings are
- * flagged, never silently reordered. A new sticker prints only when
- * a service is recorded. Economy only from full-tank pairs or logged
- * charge sessions; no charge % or range invented. Overdue only when
- * the server derives it from interval + readings. Paperwork days
- * left from stated expiry. Money categories reconcile to the total;
- * fuel/service expense mirrors labelled by source. DTC panel is a
- * reference, not a diagnosis; cost ranges are not quotes. VIN decode
- * is NHTSA vPIC with source + checked date, unreachable named plain;
- * decode does not check title, finance or write-off history. Old
- * automotive panels unmounted (do-not-rewire), records preserved.
+ * Automotive — The Glovebox (approved look 2026-12-22 17:43 ET). Dove-
+ * grey dashboard plastic, chrome latch, vinyl sleeve, owner's manual
+ * booklet, thermal receipts, windshield service sticker. Washer-fluid
+ * blue sole action. Rooms once: Garage · Fuel & Charge · Service ·
+ * Paperwork · Money · Light on · VIN check. Honesty: your own record —
+ * not a live link to the car. Odometer is derived from the highest
+ * reading logged; out-of-order readings are flagged, never silently
+ * reordered. A new sticker prints only when a service is recorded.
+ * Economy only from full-tank pairs or logged charge sessions; no
+ * charge % or range invented. Overdue only when the server derives it
+ * from interval + readings. Paperwork days left from stated expiry.
+ * Money categories reconcile to the total; fuel/service expense
+ * mirrors labelled by source. DTC panel is a reference, not a
+ * diagnosis; cost ranges are not quotes. VIN decode is NHTSA vPIC with
+ * source + checked date, unreachable named plain; decode does not
+ * check title, finance or write-off history. The earlier tools are in
+ * the Toolbox room (AutomotiveTools.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import { AutomotiveTools } from './AutomotiveTools';
 import './glovebox.css';
 
-type Room = 'garage' | 'fuel' | 'service' | 'paperwork' | 'money' | 'light' | 'vin';
+type Room = 'garage' | 'fuel' | 'service' | 'paperwork' | 'money' | 'light' | 'vin' | 'tools';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'garage', label: 'Garage' }, { id: 'fuel', label: 'Fuel & Charge' },
   { id: 'service', label: 'Service' }, { id: 'paperwork', label: 'Paperwork' },
   { id: 'money', label: 'Money' }, { id: 'light', label: 'Light on' },
   { id: 'vin', label: 'VIN check' },
+  { id: 'tools', label: 'Toolbox' },
 ];
 const BLUE = 'var(--gx-blue)';
 const panel = 'rounded-xl border border-[color:var(--gx-line)] bg-[color:var(--gx-card)] shadow-[0_2px_10px_var(--gx-lift)]';
@@ -1498,6 +1499,7 @@ export default function Glovebox() {
           </section>
         )}
 
+        {room === 'tools' && <AutomotiveTools />}
         {room === 'vin' && (
           <section aria-label="VIN check" className="mt-4 grid gap-4 xl:grid-cols-2">
             <form className={`${panel} p-4`} onSubmit={(e) => {
@@ -1604,13 +1606,7 @@ export default function Glovebox() {
             <Link className="underline" href="/lenses/wallet">Wallet</Link> (link only — money here is your vehicle record) ·{' '}
             <strong>Files</strong> via glovebox export download (carries VINs/plates — keep private).
           </p>
-          <p className="mt-1">
-            Not in the glovebox yet, named: predictive due-dates from driving rate (schedule due is derived instead),
-            generic fuel-efficiency calculator (economy derives from your log), NHTSA recall feed ingest,
-            live OBD streaming (readings are timestamped records), title/finance/write-off history,
-            booking or paying shops, maps (paperwork identity, not a map), manifest label held for the Home pass.
-            Old automotive panels unmounted, records preserved.
-          </p>
+          <p className="mt-1">Not available yet: live readings from a plugged-in scanner, and booking or paying a shop online.</p>
         </footer>
       </div>
     </div>

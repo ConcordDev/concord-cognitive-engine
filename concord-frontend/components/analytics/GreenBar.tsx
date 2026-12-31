@@ -13,9 +13,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { AnalyticsTools } from './AnalyticsTools';
 import './greenbar.css';
 
-const TABS = ['Tables', 'Procedures', 'Results', 'Reports', 'Reproduce'] as const;
+const TABS = ['Tables', 'Procedures', 'Results', 'Reports', 'Reproduce', 'Explore'] as const;
 type Tab = (typeof TABS)[number];
 const OLIVE = 'var(--gb-olive)';
 const PROCEDURES = [
@@ -847,6 +848,7 @@ export function GreenBar() {
         </div>
       )}
 
+      {tab === 'Explore' && <AnalyticsTools />}
       {tab === 'Reproduce' && (
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
           <div className={panel}>
@@ -927,9 +929,6 @@ export function GreenBar() {
       <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:var(--gb-line)] pt-3 text-[12.5px] font-semibold opacity-85">
         <span>Files via Green-Bar export · Calendar re-run reminder counted when confirmed ·
           Reading Room / Marketplace / Local link-only, not counted.</span>
-        <span>Not here, named: creator revenue/DTU desk, platform live desk, analyst bench calculators,
-          Ask-the-analyst chat (context scoping held), keep-menu (old panels unmounted, records preserved);
-          manifest label held for the Home pass.</span>
       </footer>
     </section>
   );

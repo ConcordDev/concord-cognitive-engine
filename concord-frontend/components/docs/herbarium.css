@@ -80,3 +80,13 @@ html:not(.light) .hb {
 @media (prefers-reduced-motion: reduce) {
   .hb *, .hb *::before, .hb *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.hb .tool-bench {
+  --tb-card: var(--hb-card);
+  --tb-field: var(--hb-sheet);
+  --tb-ink: var(--hb-ink);
+  --tb-line: var(--hb-rule-strong);
+  --tb-accent: var(--hb-accent);
+  --tb-on-accent: var(--hb-on-accent);
+}

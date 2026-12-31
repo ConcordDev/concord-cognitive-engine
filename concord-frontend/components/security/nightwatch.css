@@ -34,3 +34,13 @@ html:not(.light) .nw-root,
   --nw-screen: #10161f;
 }
 html:not(.light) .nw-root { color-scheme: dark; }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.nw-root .tool-bench {
+  --tb-card: var(--nw-tab);
+  --tb-field: var(--nw-desk-2);
+  --tb-ink: var(--nw-bright);
+  --tb-line: var(--nw-rule);
+  --tb-accent: var(--nw-amber-text);
+  --tb-on-accent: #ffffff;
+}

@@ -14,9 +14,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { AstronomyTools } from './AstronomyTools';
 import './dome.css';
 
-const TABS = ['Tonight', 'Targets', 'Log', 'Passes/Launches', 'Planner'] as const;
+const TABS = ['Tonight', 'Targets', 'Log', 'Passes/Launches', 'Planner', 'Instruments'] as const;
 type Tab = (typeof TABS)[number];
 const COPPER = 'var(--dm-copper)';
 const OBSERVER_KEY = 'astronomy:observer';
@@ -710,6 +711,7 @@ export function Dome() {
         </div>
       )}
 
+      {tab === 'Instruments' && <AstronomyTools />}
       {tab === 'Planner' && (
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
           <div className={panel}>
@@ -826,11 +828,7 @@ export function Dome() {
         <span>Calendar plan in Planner · Files via log export · Darkroom/Local/Marketplace link-only, not counted</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-65">
-        Not here, named: co-observing rooms, NASA explorer/APOD feed, calculators, AR pointing, sky-chart
-        workbench (old panels unmounted, records preserved); Messier catalogue carries no coordinates so no
-        catalogue position is claimed; manifest label held for the Home pass.
-      </p>
+      <p className="mt-1 text-[12px] opacity-65">The built-in Messier list has no coordinates, so it never claims a position in the sky.</p>
     </section>
   );
 }

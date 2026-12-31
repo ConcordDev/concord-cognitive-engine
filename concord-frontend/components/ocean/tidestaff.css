@@ -52,3 +52,13 @@ html:not(.light) .ts-root {
   --ts-paper-rule: rgba(100, 168, 220, 0.06);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.ts-root .tool-bench {
+  --tb-card: var(--ts-card);
+  --tb-field: var(--ts-field);
+  --tb-ink: var(--ts-ink);
+  --tb-line: var(--ts-line-2);
+  --tb-accent: var(--ts-deep);
+  --tb-on-accent: var(--ts-on-deep);
+}

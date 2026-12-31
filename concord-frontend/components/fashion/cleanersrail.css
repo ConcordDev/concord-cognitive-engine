@@ -43,3 +43,13 @@ html:not(.light) .cr-root {
   --cr-lift: rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.cr-root .tool-bench {
+  --tb-card: var(--cr-card);
+  --tb-field: var(--cr-wash);
+  --tb-ink: var(--cr-ink);
+  --tb-line: var(--cr-line-3);
+  --tb-accent: var(--cr-peri);
+  --tb-on-accent: var(--cr-on-peri);
+}

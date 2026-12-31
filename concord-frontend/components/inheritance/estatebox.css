@@ -39,3 +39,13 @@ html:not(.light) .eb-root {
   --eb-wash: rgba(255, 236, 200, 0.06);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.eb-root .tool-bench {
+  --tb-card: var(--eb-card);
+  --tb-field: var(--eb-field);
+  --tb-ink: var(--eb-ink);
+  --tb-line: var(--eb-line2);
+  --tb-accent: var(--eb-teal);
+  --tb-on-accent: var(--eb-on-teal);
+}

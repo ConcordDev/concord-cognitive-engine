@@ -52,3 +52,13 @@ html:not(.light) .ps-root {
   --ps-red-line: #7a3030;
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.ps-root .tool-bench {
+  --tb-card: var(--ps-card);
+  --tb-field: var(--ps-well);
+  --tb-ink: var(--ps-ink);
+  --tb-line: var(--ps-line-2);
+  --tb-accent: var(--ps-navy);
+  --tb-on-accent: var(--ps-on-navy);
+}

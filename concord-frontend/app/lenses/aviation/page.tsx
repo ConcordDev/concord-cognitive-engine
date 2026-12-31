@@ -1,8 +1,10 @@
 'use client';
 
-/** Aviation: The Kneeboard Chart. Schematic chart from saved plans with
- * sourced coordinates; older Aviation panels stay unmounted, records
- * preserved. Nothing here files with ATC. */
+/**
+ * Aviation: The Kneeboard Chart. Schematic chart from saved plans with
+ * sourced coordinates. The earlier tools are in the Flight bag room
+ * (AviationTools.tsx). Nothing here files with ATC.
+ */
 import { useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -11,7 +13,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 
 const KEY: Record<Room, string> = {
-  chart: 'c', briefing: 'b', aircraft: 'a', logbook: 'l', currency: 'u', traffic: 't',
+  chart: 'c', briefing: 'b', aircraft: 'a', logbook: 'l', currency: 'u', traffic: 't', tools: 'f',
 };
 
 export default function AviationLensPage() {

@@ -20,12 +20,14 @@ import {
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { EmergencyServicesTools } from './EmergencyServicesTools';
 import './dispatchboard.css';
 
 export const ROOMS = [
   ['board', 'Board'], ['incidents', 'Incidents'], ['units', 'Units'],
   ['triage', 'Triage'], ['timeline', 'Timeline'], ['readiness', 'Readiness'],
   ['quakes', 'Quakes'],
+  ['tools', 'Analysis'],
 ] as const;
 export type Room = (typeof ROOMS)[number][0];
 
@@ -1144,6 +1146,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
           </div>
         ) : null}
 
+        {room === 'tools' && <EmergencyServicesTools />}
         {room === 'quakes' ? (
           <div className="grid min-w-0 gap-4 lg:grid-cols-2">
             <Section title="Earthquake feed" sub="USGS Earthquake Hazards Program, magnitude 2.5+ past day — read live with source and fetch time, or plainly unavailable">
@@ -1211,11 +1214,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             <Link className="font-medium text-[color:var(--ps-ink-2)] underline" href="/lenses/calendar">Calendar</Link> shifts are link-only beyond that transfer; Messages to units is not wired — no message is claimed sent.
             Agency mutual aid is a real in-Concord share/commit record between consenting agencies.
           </p>
-          <p className="mt-1">
-            Older Emergency Services panels (CAD console, EMS overview, workspace, mutual-aid panel) are unmounted in this redesign; incident/unit/agency records are preserved.
-            Unsurfaced substrate, named: dispatchOptimize, incidentLog and resourceReadiness artifact benches (the board queue/readiness derive from live records instead), plus incident-create, incident-list, unit-list, ems-dashboard, map-state, triage-queue, readiness-rollup and active-alerts aggregates superseded by the dispatch-board aggregate on the same records.
-            Patient triage calculator is training-only in the Triage room.
-          </p>
+          <p className="mt-1">The patient triage calculator is for training only.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={btnCls} disabled={busy} onClick={() => void exportBoard()}><Download className="h-4 w-4" aria-hidden /> Export dispatch JSON</button>
             <button type="button" className={btnCls} disabled={busy} onClick={() => importRef.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Import dispatch JSON</button>

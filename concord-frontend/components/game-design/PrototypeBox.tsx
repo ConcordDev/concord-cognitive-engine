@@ -4,25 +4,24 @@
  * Game Design — The Prototype Box (approved look 2026-12-22 17:31 ET).
  * Slate neoprene playmat, greybox tiles, numbered score track around
  * the mat edge. Rooms once: Design · Level · Economy · Story ·
- * Playtest · Export. Lilac sole action ("Playtest this level" /
- * record / save per room, one primary at a time).
- *
- * Honesty: a score-track marker drops only on a recorded playtest
- * run — lilac cube finish, pencil X death, empty-outline quit,
- * clock timeout; an empty slot means not recorded, never quit.
- * Deaths tally and collectibles reconcile to recorded runs / placed
- * tiles. Counts reconcile (shown + "+N more — search"). No masthead
- * version, no invented project names, saved state only from server
- * responses, economy figures labelled prototype numbers, no
- * monetization/sales claims. Old workbench panels unmounted,
- * records preserved.
+ * Playtest · Export. Lilac sole action ("Playtest this level" / record
+ * / save per room, one primary at a time). Honesty: a score-track
+ * marker drops only on a recorded playtest run — lilac cube finish,
+ * pencil X death, empty-outline quit, clock timeout; an empty slot
+ * means not recorded, never quit. Deaths tally and collectibles
+ * reconcile to recorded runs / placed tiles. Counts reconcile (shown +
+ * "+N more — search"). No masthead version, no invented project names,
+ * saved state only from server responses, economy figures labelled
+ * prototype numbers, no monetization/sales claims. The earlier tools
+ * are in the Workbench room (GameDesignTools.tsx).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { GameDesignTools } from './GameDesignTools';
 import './prototypebox.css';
 
-const TABS = ['Design', 'Level', 'Economy', 'Story', 'Playtest', 'Export'] as const;
+const TABS = ['Design', 'Level', 'Economy', 'Story', 'Playtest', 'Export', 'Workbench'] as const;
 type Tab = (typeof TABS)[number];
 const LILAC = 'var(--pg-lilac)';
 
@@ -601,6 +600,7 @@ export function PrototypeBox() {
         </div>
       )}
 
+      {tab === 'Workbench' && sel && <GameDesignTools gameId={sel.id} onChange={() => void load(sel.id)} />}
       {tab === 'Export' && sel && (
         <div className={`${panel} mt-4 max-w-3xl`}>
           <h3 className="text-[20px] font-black">Export the prototype</h3>
@@ -655,11 +655,7 @@ export function PrototypeBox() {
         <span>Atelier art · Liner Notes sound · Concordia world · Concord Local files — link-only neighbours, nothing transferred until you export</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-55">
-        Not here, named: monetization/revenue model (selling off, projections would be invented),
-        runtime/collab/assets/animation/behavior panels (old workbench unmounted, records preserved),
-        manifest label held for the Home pass.
-      </p>
+      <p className="mt-1 text-[12px] opacity-55">Selling is off, so any revenue estimate is practice arithmetic, not a forecast.</p>
     </section>
   );
 }

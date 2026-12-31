@@ -17,19 +17,21 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   Beef, Bug, CalendarPlus, CloudSun, Download, Droplets,
   FlaskConical, Layers, Map as MapIcon, Plus, Search, ShieldCheck, Sprout,
-  Tractor, Trash2, Upload, Wheat, Wind,
+  Tractor, Trash2, Upload, Wheat, Wind, Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { useLensData, type LensItem } from '@/lib/hooks/use-lens-data';
 import type { AgricultureArtifact } from './ag-types';
+import { AgricultureTools } from './AgricultureTools';
 import './fieldrows.css';
 
 export const ROOMS = [
   ['fields', 'Fields'], ['crops', 'Crops'], ['livestock', 'Livestock'],
   ['equipment', 'Equipment'], ['water', 'Water'], ['harvest', 'Harvest'],
   ['certifications', 'Certifications'], ['map', 'Map'],
+  ['tools', 'Planner'],
 ] as const;
 export type Room = (typeof ROOMS)[number][0];
 
@@ -287,6 +289,7 @@ function SchematicMap({ board, selectedId, onSelect, layers }: {
 const ROOM_ICONS: Record<Room, typeof Layers> = {
   fields: Layers, crops: Sprout, livestock: Beef, equipment: Tractor,
   water: Droplets, harvest: Wheat, certifications: ShieldCheck, map: MapIcon,
+  tools: Wrench,
 };
 
 export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomChange: (r: Room) => void }) {
@@ -801,6 +804,7 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
         {room === 'water' && <WaterRoom board={board} waterSystems={waterSystems} bench={bench} benchRun={benchRun} />}
         {room === 'harvest' && <HarvestRoom board={board} harvestLots={harvestLots} busy={busy} run={run} />}
         {room === 'certifications' && <CertificationsRoom certs={certs} />}
+        {room === 'tools' && <AgricultureTools />}
         {room === 'map' && (
           <MapRoom board={board} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); weatherSeq.current += 1; spraySeq.current += 1; }} layers={layers} setLayers={setLayers}
             busy={busy} run={run} bench={bench} setBench={setBench} setError={setError} setNotice={setNotice} />
@@ -824,10 +828,7 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
               file. Import dedupes on natural keys and remaps field ids — importing the same file twice adds nothing the second time.
             </p>
             <p className="mt-1 text-sm text-[color:var(--fr-muted)]">{board.basis}</p>
-            <p className="mt-1 text-sm text-[color:var(--fr-muted)]">
-              Older Farm Desk panels (Ops, Ops Center, FieldView, Plans, Scout) are unmounted in Field Rows; their records are
-              preserved and surfaced here. Buying, selling and payouts are off — harvest price/buyer and cost entries are records only.
-            </p>
+            <p className="mt-1 text-sm text-[color:var(--fr-muted)]">Buying, selling and payouts are off. Harvest prices, buyers and costs are records only.</p>
           </section>
         </footer>
       </div>

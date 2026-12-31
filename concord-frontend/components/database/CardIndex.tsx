@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { DatabaseTools } from './DatabaseTools';
 import './cardindex.css';
 
 /**
@@ -17,7 +18,7 @@ import './cardindex.css';
  */
 
 type Any = Record<string, any>;
-const ROOMS = ['Query', 'Tables', 'Schema map', 'Indexes', 'Monitoring', 'History'] as const;
+const ROOMS = ['Query', 'Tables', 'Schema map', 'Indexes', 'Monitoring', 'History', 'Designer'] as const;
 type Room = (typeof ROOMS)[number];
 const NAVY = 'var(--ci-navy)';
 
@@ -1135,6 +1136,7 @@ export default function CardIndex() {
         </div>
       )}
 
+      {room === 'Designer' && <DatabaseTools />}
       {room === 'History' && (
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className={cardCls}>
@@ -1198,14 +1200,7 @@ export default function CardIndex() {
           <Link className="font-bold underline" href="/lenses/analytics">Analytics</Link> (link-only) · Code in{' '}
           <Link className="font-bold underline" href="/lenses/code">Code</Link> (link-only).
         </p>
-        <p>
-          Not here, named: old Live Client / Designer / Projects panels unmounted (connections, datasets, schemas and history preserved);
-          unsurfaced named: bench indexRecommendation (Indexes advice derives from your history and checks existing indexes, which the bench does not),
-          schema-list/detail/rename, table-rename, column-rename, schema-dashboard, connection-list, dataset-list, row-update, dataset-move,
-          query-history (the board carries these records; no separate surface);
-          remote PostgreSQL dialling is operator-gated and read-only when on, MySQL remote test not wired — both refused plainly, never faked;
-          manifest label held for the Home pass. No green status dots: state is in words.
-        </p>
+        <p>Connecting to an outside PostgreSQL database is read-only and off until the site owner turns it on. MySQL is not available yet.</p>
       </footer>
     </section>
   );

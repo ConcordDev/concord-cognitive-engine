@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Security — The Night Watch Desk (approved 2026-12-22).
- * Watch-log hero, parchment page on a blue-charcoal desk, amber
- * sole primary. Rooms: Dashboard · Incidents · Assets · Patrols ·
- * Surveillance · Access · Threats. Old SOC/Ops/Advisories/Scanner/
- * Vulns panels are unmounted, records preserved.
+ * Security — The Night Watch Desk (approved 2026-12-22). Watch-log
+ * hero, parchment page on a blue-charcoal desk, amber sole primary.
+ * Rooms: Dashboard · Incidents · Assets · Patrols · Surveillance ·
+ * Access · Threats. The earlier tools are in the Console room
+ * (SecurityTools.tsx).
  */
 
 import { LensShell } from '@/components/lens/LensShell';

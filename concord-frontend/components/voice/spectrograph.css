@@ -71,3 +71,13 @@ html:not(.light) .sp-root {
   --sp-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.sp-root .tool-bench {
+  --tb-card: var(--sp-paper);
+  --tb-field: var(--sp-field);
+  --tb-ink: var(--sp-ink);
+  --tb-line: var(--sp-line-2);
+  --tb-accent: var(--sp-chart);
+  --tb-on-accent: var(--sp-chart-ink);
+}

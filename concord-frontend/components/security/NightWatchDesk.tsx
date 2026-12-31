@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { SecurityTools } from './SecurityTools';
 import './nightwatch.css';
 
 /**
@@ -16,7 +17,7 @@ import './nightwatch.css';
  */
 
 type Any = Record<string, any>;
-const ROOMS = ['Dashboard', 'Incidents', 'Assets', 'Patrols', 'Surveillance', 'Access', 'Threats'] as const;
+const ROOMS = ['Dashboard', 'Incidents', 'Assets', 'Patrols', 'Surveillance', 'Access', 'Threats', 'Console'] as const;
 type Room = (typeof ROOMS)[number];
 const PHASES = ['detected', 'triaged', 'investigating', 'contained', 'eradicated', 'recovered', 'closed'];
 const STAGES = ['Assign', 'Investigate', 'Contain', 'Resolve'];
@@ -1007,6 +1008,7 @@ export default function NightWatchDesk() {
         </div>
       )}
 
+      {room === 'Console' && <SecurityTools />}
       {room === 'Threats' && (
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-2">
           <div className="space-y-4">
@@ -1184,11 +1186,7 @@ export default function NightWatchDesk() {
           <Link className="font-bold underline" href="/lenses/atlas">Atlas</Link> (link-only) · On-call in{' '}
           <Link className="font-bold underline" href="/lenses/messages">Messages</Link> (link-only — this desk pages nobody).
         </p>
-        <p>
-          Not here, named: old SOC/Ops/Advisories/Scanner/Vulns panels unmounted (records preserved);
-          inventory 49 actions, this desk wires 38; unsurfaced 11 named: incidentTrend, threatAssessment, evidenceChain and the security-dashboard risk score (trend and custody derive from the real log and evidence history above, and the glance shows reconciled counts plus the access-audit formula instead of a second score), plus asset-list, vuln-list, event-list, rule-list, incident-list, badge-audit and camera-list (the watch board carries these records; no separate surface);
-          no live log tap, network scan, camera probe, or notification sending is claimed; manifest label held for the Home pass.
-        </p>
+        <p>This desk keeps records. It does not scan networks, test cameras or send notifications.</p>
       </footer>
     </section>
   );

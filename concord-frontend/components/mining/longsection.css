@@ -47,3 +47,13 @@ html:not(.light) .ls-root {
   --ls-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.ls-root .tool-bench {
+  --tb-card: var(--ls-card);
+  --tb-field: var(--ls-field);
+  --tb-ink: var(--ls-ink);
+  --tb-line: var(--ls-steel);
+  --tb-accent: var(--ls-malachite);
+  --tb-on-accent: var(--ls-on-malachite);
+}

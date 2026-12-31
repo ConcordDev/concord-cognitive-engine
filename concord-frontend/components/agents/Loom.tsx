@@ -1,23 +1,23 @@
 'use client';
 
 /**
- * Agents — The Loom (approved look 2026-12-22 17:30 ET).
- * Woven-cloth run hero: one row per confirmed step, shuttle stopped
- * mid-row at the approval step, dropped thread with reason pinned.
- * Rooms once: Agents · Runs · Schedules · Teams · Characters.
- * Cobalt sole primary, never for links. Warp threads = allowed
- * tools (unthreaded cannot be used). Bobbin budget = estimated
- * tokens against a user cap, no invented currency. Approvals
- * before writes, stop visible. No masthead, no unverified
- * "all systems" status, schedule words agree with enabled flag.
- * Old Fleet/Roster/Fork panels unmounted, records preserved.
+ * Agents — The Loom (approved look 2026-12-22 17:30 ET). Woven-cloth
+ * run hero: one row per confirmed step, shuttle stopped mid-row at the
+ * approval step, dropped thread with reason pinned. Rooms once: Agents
+ * · Runs · Schedules · Teams · Characters. Cobalt sole primary, never
+ * for links. Warp threads = allowed tools (unthreaded cannot be used).
+ * Bobbin budget = estimated tokens against a user cap, no invented
+ * currency. Approvals before writes, stop visible. No masthead, no
+ * unverified "all systems" status, schedule words agree with enabled
+ * flag. The earlier tools are in the Workshop room (AgentsTools.tsx).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { AgentsTools } from './AgentsTools';
 import './loom.css';
 
-const TABS = ['Agents', 'Runs', 'Schedules', 'Teams', 'Characters'] as const;
+const TABS = ['Agents', 'Runs', 'Schedules', 'Teams', 'Characters', 'Workshop'] as const;
 type Tab = (typeof TABS)[number];
 const COBALT = 'var(--lm-cobalt)';
 const ROW_COLORS = ['var(--lm-yarn-1)', 'var(--lm-yarn-2)', 'var(--lm-yarn-3)', 'var(--lm-yarn-4)', 'var(--lm-yarn-5)'];
@@ -561,6 +561,7 @@ export function Loom() {
         </div>
       )}
 
+      {tab === 'Workshop' && <AgentsTools agents={board.agents ?? []} />}
       {tab === 'Characters' && (
         <div className="mt-4">
           <div className={panel}>
@@ -613,11 +614,7 @@ export function Loom() {
         <span>Calendar review reminder in Schedules · Files via loom export in Teams · approvals never travel</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-60">
-        Not here, named: capability/benchmark scores from caller-supplied metrics, swarm health claims, legacy fixed-tool fire/team-run paths that bypass warp threads and approvals,
-        roster/fork research surfaces (old panels unmounted, records preserved), manifest label held for
-        the Home pass. Tools marked not connected produce a dropped thread with that reason, never output.
-      </p>
+      <p className="mt-1 text-[12px] opacity-60">Tools marked not connected stop with that reason and never make up an answer.</p>
     </section>
   );
 }

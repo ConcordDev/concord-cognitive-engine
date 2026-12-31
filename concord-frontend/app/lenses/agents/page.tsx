@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * Agents — The Loom (approved look 2026-12-22 17:30 ET).
- * Thin shell preserving main's DepthBadge, identity, realtime
- * indicator/export/panel, SessionRail, CrossLens recents and the
- * New-agent FAB (N) — now focusing the loom's thread form.
- * Rooms live once inside Loom; old Fleet/Roster/Fork panels are
- * unmounted, records preserved, named in the loom footer/dossier.
+ * Agents — The Loom (approved look 2026-12-22 17:30 ET). Thin shell
+ * preserving main's DepthBadge, identity, realtime
+ * indicator/export/panel, SessionRail, CrossLens recents and the New-
+ * agent FAB (N) — now focusing the loom's thread form. Rooms live once
+ * inside Loom. The earlier tools are in the Workshop room
+ * (AgentsTools.tsx).
  */
 import { Plus } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';

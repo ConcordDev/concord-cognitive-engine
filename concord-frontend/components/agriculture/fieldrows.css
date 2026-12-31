@@ -57,3 +57,13 @@ html:not(.light) .fr-root {
   --fr-red-line: #7a3030;
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.fr-root .tool-bench {
+  --tb-card: var(--fr-card);
+  --tb-field: var(--fr-well);
+  --tb-ink: var(--fr-ink);
+  --tb-line: var(--fr-line-2);
+  --tb-accent: var(--fr-green-solid);
+  --tb-on-accent: var(--fr-card);
+}

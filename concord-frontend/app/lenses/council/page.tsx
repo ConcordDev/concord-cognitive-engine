@@ -2,9 +2,8 @@
 
 /**
  * Council — The Meeting Hall v2 (approved look 2026-12-22 09:03 ET).
- * Thin shell; rooms live once inside MeetingHall. Old chamber/
- * theatre/voices/workbench panels are unmounted, shared records
- * preserved, named in the hall footer and dossier.
+ * Thin shell; rooms live once inside MeetingHall. The earlier tools
+ * are in the Meetings room (CouncilTools.tsx).
  */
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';

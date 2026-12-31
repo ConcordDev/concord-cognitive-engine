@@ -5,24 +5,26 @@
  * Frosted-glass canvas, sketch lane converting to clean flow across a
  * dashed boundary, teal-green sole primary. Dots appear only when a
  * vote is recorded; one vote per person, winner is the unique tally
- * maximum and is circled from that one source. Explicit save only —
- * no autosave claim. Presence is real 30-second pings, aggregate
- * only. Grouping is deterministic shared-word overlap, not AI.
- * Old WhiteboardStudio panels remain unmounted (do-not-rewire);
- * existing boards/shared boards/grants read through glass-* macros.
+ * maximum and is circled from that one source. Explicit save only — no
+ * autosave claim. Presence is real 30-second pings, aggregate only.
+ * Grouping is deterministic shared-word overlap, not AI. Existing
+ * boards/shared boards/grants read through glass-* macros. The earlier
+ * tools are in the Toolkit room (WhiteboardTools.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { WhiteboardTools } from './WhiteboardTools';
 import './glasswall.css';
 
-type Room = 'boards' | 'canvas' | 'workshop' | 'shared' | 'templates';
+type Room = 'boards' | 'canvas' | 'workshop' | 'shared' | 'templates' | 'tools';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'boards', label: 'Boards' }, { id: 'canvas', label: 'Canvas' },
   { id: 'workshop', label: 'Workshop' }, { id: 'shared', label: 'Shared' },
   { id: 'templates', label: 'Templates' },
+  { id: 'tools', label: 'Toolkit' },
 ];
 // Teal, the one primary colour, from the Glass Wall tokens (glasswall.css).
 const TEAL = 'var(--gw-teal)';
@@ -1005,6 +1007,7 @@ export default function GlassWall() {
           </section>
         )}
 
+        {room === 'tools' && <WhiteboardTools boardId={selectedId || undefined} />}
         {room === 'templates' && (
           <section aria-label="Templates" className="mt-4">
             <div className={`${panel} flex flex-wrap items-end gap-2 p-4`}>
@@ -1042,11 +1045,7 @@ export default function GlassWall() {
             <Link className="underline" href="/lenses/docs">Write-up in Docs</Link> (link only — nothing is copied automatically) ·{' '}
             <Link className="underline" href="/lenses/calendar">Session in Calendar</Link> (Workshop, server-confirmed and deduped) · Export to your computer (Boards).
           </p>
-          <p className="mt-1">
-            Not in the Glass Wall yet, named: image uploads, realtime co-editing cursors beyond 30-second presence pings,
-            AI board generation or AI summaries (grouping here is shared-word overlap, labelled), publish-as-blueprint, reactions, presentation mode,
-            connector/embed/frame macro panels, and the old studio/workbench panels (unmounted, records preserved). Manifest label/tier held for the Home pass.
-          </p>
+          <p className="mt-1">Grouping on this wall matches shared words. Drawing together live, summaries and frames are in Toolkit.</p>
         </footer>
       </div>
     </div>

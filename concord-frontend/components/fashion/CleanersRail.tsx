@@ -4,34 +4,35 @@
  * Fashion — The Cleaner's Rail (approved look 2026-12-22 17:28 ET).
  * Garment bags on a chrome rail, paper tags, periwinkle sole action.
  * Rooms once: Closet · Today · Log · Plans · Pass on · Friends.
- *
- * Honesty: one state per piece in words (Clean / Dirty / At cleaner
- * / Lent out / Worn today), derived once server-side so tag and
- * label always agree. The bag lifts only on recorded wear; same
- * piece + date never double-counts. At-cleaner and lent pieces
- * cannot be worn or suggested. Today's pick is rule-based from
- * clean pieces with basis and exclusions named — not AI, not a
- * forecast; weather is Open-Meteo with source/coords/fetched-at or
- * a temperature you entered, labelled. Costs are operator-currency
- * records; cost-per-wear is arithmetic, no value judgement. Resale
- * is a record of asking elsewhere — Concord sells nothing, no
- * estimate invented. Sharing an outfit posts it to the Concord
- * feed; lending/borrowing records notify nobody. No motorised rail
- * or auto-stop is claimed — the rail is a picture of your records.
- * Old fashion panels unmounted (do-not-rewire), records preserved.
+ * Honesty: one state per piece in words (Clean / Dirty / At cleaner /
+ * Lent out / Worn today), derived once server-side so tag and label
+ * always agree. The bag lifts only on recorded wear; same piece + date
+ * never double-counts. At-cleaner and lent pieces cannot be worn or
+ * suggested. Today's pick is rule-based from clean pieces with basis
+ * and exclusions named — not AI, not a forecast; weather is Open-Meteo
+ * with source/coords/fetched-at or a temperature you entered,
+ * labelled. Costs are operator-currency records; cost-per-wear is
+ * arithmetic, no value judgement. Resale is a record of asking
+ * elsewhere — Concord sells nothing, no estimate invented. Sharing an
+ * outfit posts it to the Concord feed; lending/borrowing records
+ * notify nobody. No motorised rail or auto-stop is claimed — the rail
+ * is a picture of your records. The earlier tools are in the Studio
+ * room (FashionTools.tsx).
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import { FashionTools } from './FashionTools';
 import './cleanersrail.css';
 
-type Room = 'closet' | 'today' | 'log' | 'plans' | 'passon' | 'friends';
+type Room = 'closet' | 'today' | 'log' | 'plans' | 'passon' | 'friends' | 'tools';
 const ROOMS: { id: Room; label: string }[] = [
   { id: 'closet', label: 'Closet' }, { id: 'today', label: 'Today' },
   { id: 'log', label: 'Log' }, { id: 'plans', label: 'Plans' },
   { id: 'passon', label: 'Pass on' }, { id: 'friends', label: 'Friends' },
+  { id: 'tools', label: 'Studio' },
 ];
 const PERI = 'var(--cr-peri)';
 const panel = 'rounded-xl border border-[color:var(--cr-line)] bg-[color:var(--cr-card)] shadow-[0_2px_10px_var(--cr-lift)]';
@@ -1050,6 +1051,7 @@ export default function CleanersRail() {
           </section>
         )}
 
+        {room === 'tools' && <FashionTools />}
         {room === 'friends' && (
           <section aria-label="Friends" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className="space-y-4">
@@ -1185,12 +1187,7 @@ export default function CleanersRail() {
             <Link className="underline" href="/lenses/marketplace">Marketplace</Link> (link only — selling is not open here) ·{' '}
             <strong>Files</strong> via rail export download.
           </p>
-          <p className="mt-1">
-            Not on the rail yet, named: AI stylist/trend/quiz panels, moodboard + challenge editing, outfit
-            collage drag canvas, background removal (external key), vision tagging (old panels unmounted,
-            records preserved); motorised rail/auto-stop (picture only); packed ticks (no such record);
-            buy/sell/checkout (record only); manifest label held for the Home pass.
-          </p>
+          <p className="mt-1">Nothing is bought or sold here. Resale notes are records only.</p>
         </footer>
       </div>
     </div>

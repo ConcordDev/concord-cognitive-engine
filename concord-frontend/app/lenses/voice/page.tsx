@@ -5,10 +5,9 @@
  * Thin route shell. LensShell supplies the lens plumbing (active-lens
  * registration, the main landmark, reduced-motion and contrast
  * attributes) and draws nothing; the Spectrograph draws everything.
- * Previous voice panels (booth, transcripts, meetings, repos, analyze)
- * remain in components/voice unmounted (do not rewire); recordings,
- * live sessions, meetings, voiceprints and shares read through the
- * voice macros plus strip-* in server/domains/voice.js. The Record
+ * Recordings, live sessions, meetings, voiceprints and shares read
+ * through the voice macros plus strip-* in server/domains/voice.js.
+ * The earlier tools are in the Booth room (VoiceTools.tsx). The Record
  * room owns recording, so no second floating record control.
  */
 import { LensShell } from '@/components/lens/LensShell';

@@ -24,3 +24,13 @@ html:not(.light) .pg-root {
   --pg-on-lilac: #241b3a;
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.pg-root .tool-bench {
+  --tb-card: var(--pg-card);
+  --tb-field: var(--pg-well);
+  --tb-ink: var(--pg-ink);
+  --tb-line: var(--pg-chip);
+  --tb-accent: var(--pg-lilac);
+  --tb-on-accent: var(--pg-on-lilac);
+}

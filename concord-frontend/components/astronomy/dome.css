@@ -100,3 +100,13 @@ html:not(.light) .dm-root[data-red='true'] {
   --dm-shadow: none;
   color-scheme: dark;
 }
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.dm-root .tool-bench {
+  --tb-card: var(--dm-card);
+  --tb-field: var(--dm-field);
+  --tb-ink: var(--dm-text);
+  --tb-line: var(--dm-line);
+  --tb-accent: var(--dm-copper);
+  --tb-on-accent: var(--dm-on-copper);
+}

@@ -20,11 +20,13 @@ import {
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { AviationTools } from './AviationTools';
 import './kneeboard.css';
 
 export const ROOMS = [
   ['chart', 'Chart'], ['briefing', 'Briefing'], ['aircraft', 'Aircraft'],
   ['logbook', 'Logbook'], ['currency', 'Currency'], ['traffic', 'Traffic'],
+  ['tools', 'Flight bag'],
 ] as const;
 export type Room = (typeof ROOMS)[number][0];
 
@@ -1121,6 +1123,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
           </div>
         ) : null}
 
+        {room === 'tools' && <AviationTools />}
         {room === 'traffic' ? (
           <div className="grid min-w-0 gap-4 lg:grid-cols-2">
             <Section title="Watchlist" sub="Callsigns/tails you chose to watch. A watchlist entry is not live tracking — no position exists until a real source reports one">
@@ -1206,10 +1209,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
             <Link className="font-medium text-[color:var(--kb-ink-2)] underline" href="/lenses/atlas">Atlas</Link> are link-only from here (no record transfer claimed).
             Charter/booking and payments are off — no booking, payment, or ATC filing happens in this lens.
           </p>
-          <p className="mt-1">
-            Older Aviation panels (Dashboard, Flights, Pilots, Fleet Ops, Maintenance, Charter, EFB) are unmounted in this redesign; their domain records above are preserved.
-            Unsurfaced substrate, named: duty-time/flight-summary/slip benches and synthetic-vision attitude (derived attitude must never read as a certified instrument), maintenance-due bench (record estimate, not airworthiness), route advisor (prior-logbook suggestions live in your logbook history).
-          </p>
+          <p className="mt-1">Records and planning aids only. Nothing here is a certified instrument or a sign that an aircraft is airworthy.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={btnCls} disabled={busy} onClick={() => void exportBoard()}><Download className="h-4 w-4" aria-hidden /> Export kneeboard JSON</button>
             <button type="button" className={btnCls} disabled={busy} onClick={() => importRef.current?.click()}><Upload className="h-4 w-4" aria-hidden /> Import kneeboard JSON</button>

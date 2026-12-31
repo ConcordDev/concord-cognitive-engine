@@ -1,10 +1,9 @@
 'use client';
 
 /**
- * Ocean — The Tide Staff (approved look 2026-12-22 11:08 ET).
- * Thin shell; rooms live once inside TideStaff. Old tide/wave/live/
- * logbook/map panels are unmounted, records preserved, named in
- * the staff footer and dossier.
+ * Ocean — The Tide Staff (approved look 2026-12-22 11:08 ET). Thin
+ * shell; rooms live once inside TideStaff. The earlier tools are in
+ * the Science room (OceanTools.tsx).
  */
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
