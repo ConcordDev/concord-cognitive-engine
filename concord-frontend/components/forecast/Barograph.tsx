@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './barograph.css';
 
@@ -252,9 +253,15 @@ export default function Barograph() {
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_var(--bo-violet)]' : 'text-[color:var(--bo-ink-3)] hover:text-[color:var(--bo-ink)]'}`}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 py-2 text-base transition-colors ${room === r.id ? 'font-bold' : 'text-[color:var(--bo-ink-3)] hover:text-[color:var(--bo-ink)]'}`}
               style={room === r.id ? { color: VIOLET } : undefined}>
               {r.label}
+              {/* The violet pen slides along the drum to the chosen room. */}
+              {room === r.id && (
+                <motion.span layoutId="bo-room-pen" aria-hidden
+                  className="absolute inset-x-1 bottom-0 h-[3px] rounded-full bg-[color:var(--bo-violet)]"
+                  transition={{ type: 'spring', stiffness: 560, damping: 40 }} />
+              )}
             </button>
           ))}
         </nav>
@@ -267,6 +274,9 @@ export default function Barograph() {
             : <>No composed weather baseline for <strong>{worldId}</strong> yet — the drum stays blank rather than inventing a trace. Compose a fresh forecast, or check the world id.</>}
         </p>
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'outlook' && (
           <section aria-label="Outlook" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div>
@@ -855,6 +865,9 @@ export default function Barograph() {
             </div>
           </section>
         )}
+
+        </motion.div>
+        </AnimatePresence>
 
         <footer className="mt-8 border-t border-[color:var(--bo-line)] pt-3 text-xs text-[color:var(--bo-ink-2)]">
           <p>

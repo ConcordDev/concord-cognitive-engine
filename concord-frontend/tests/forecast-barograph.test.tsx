@@ -69,12 +69,12 @@ describe('Forecast Barograph', () => {
     render(<Barograph />);
     await screen.findByText(/Composed outlook for/);
     fireEvent.click(screen.getByRole('button', { name: 'Consistency' }));
-    expect(screen.getByText(/model-vs-model/)).toBeTruthy();
+    expect(await screen.findByText(/model-vs-model/)).toBeTruthy();
     expect(screen.getByText(/same weather kind/)).toBeTruthy();
     expect(screen.getByText(/4 samples/)).toBeTruthy();
     expect(screen.getByText(/not an accuracy score/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
-    expect(screen.getByText(/No push reminder is claimed/)).toBeTruthy();
+    expect(await screen.findByText(/No push reminder is claimed/)).toBeTruthy();
     expect(screen.getByText(/never fired/)).toBeTruthy();
     expect(screen.getByText(/Alert check in Calendar/)).toBeTruthy();
   });
@@ -83,7 +83,7 @@ describe('Forecast Barograph', () => {
     render(<Barograph />);
     await screen.findByText(/Composed outlook for/);
     fireEvent.click(screen.getByRole('button', { name: 'Real Weather' }));
-    expect(screen.getByText(/Open-Meteo via the server feed cache/)).toBeTruthy();
+    expect(await screen.findByText(/Open-Meteo via the server feed cache/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Fetch real weather' }));
     expect(await screen.findByText(/is unavailable right now \(provider timeout\)/)).toBeTruthy();
     expect(screen.getByText(/Nothing is substituted or invented/)).toBeTruthy();
@@ -95,7 +95,7 @@ describe('Forecast Barograph', () => {
     render(<Barograph />);
     await screen.findByText(/Composed outlook for/);
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
-    expect(screen.getByText(/Archived forecasts · 2/)).toBeTruthy();
+    expect(await screen.findByText(/Archived forecasts · 2/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download Barograph export' })).toBeTruthy();
     expect(screen.getByText(/with provenance/)).toBeTruthy();
   });
