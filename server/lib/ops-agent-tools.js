@@ -44,7 +44,8 @@ const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.a
 
 /** Numbers stated in an answer that no source supplies. Rounding a source is fine. */
 export function unsupportedNumbers(answer, known) {
-  const body = String(answer || "").replace(/^\s*\d+[.)]\s+/gm, ""); // list markers
+  const body = String(answer || "").replace(/^\s*\d+[.)]\s+/gm, "") // list markers
+    .replace(/\b(\d{1,2}):00\b/g, "$1"); // 8:00 is 8
   return [...new Set(body.match(NUMBER_RE) || [])].filter((raw) => {
     const n = toNumber(raw);
     const step = 10 ** -(raw.split(".")[1]?.length || 0);

@@ -79,6 +79,8 @@ describe("numbers", () => {
     assert.deepEqual(unsupportedNumbers("1. It's $127.47 for 2, open until 5:30.", known), []);
     assert.deepEqual(unsupportedNumbers("That's $1,049.99 or $900.", known), ["900"]);
     assert.deepEqual(unsupportedNumbers("$127.48", known), ["127.48"]);
+    assert.deepEqual(unsupportedNumbers("Open at 8:00 AM", numbersIn("8am to 6pm")), []);
+    assert.deepEqual(unsupportedNumbers("Open at 7:00 AM", numbersIn("8am to 6pm")), ["7"]);
   });
 });
 
