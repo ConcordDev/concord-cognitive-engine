@@ -12,10 +12,11 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import './greenbar.css';
 
 const TABS = ['Tables', 'Procedures', 'Results', 'Reports', 'Reproduce'] as const;
 type Tab = (typeof TABS)[number];
-const OLIVE = '#5C7A1F';
+const OLIVE = 'var(--gb-olive)';
 const PROCEDURES = [
   ['describe', 'Describe', 'Distribution of one numeric property'],
   ['ttest', 't-test', 'Compare means of two groups (Welch)'],
@@ -49,7 +50,7 @@ const fmtDate = (iso: string | null | undefined) => iso
 
 function Sheet({ run: r }: { run: any }) {
   if (!r) return (
-    <div className="rounded-xl border border-[#B9C9A3] bg-[#F4F7EC] p-6 font-mono text-sm">
+    <div className="rounded-xl border border-[color:var(--gb-line)] bg-[color:var(--gb-paper)] p-6 font-mono text-sm">
       <p className="font-bold tracking-wide">NO PROCEDURE PRINTED YET</p>
       <p className="mt-2 opacity-75">Import or track a table, choose a procedure, and run it.
         The sheet prints n, excluded rows, method, seed and input hash — numbers computed
@@ -60,24 +61,24 @@ function Sheet({ run: r }: { run: any }) {
   const last = (r.history || [])[r.history.length - 1];
   const reproduced = Boolean(last?.reproduced);
   return (
-    <div className="relative overflow-hidden rounded-md border border-[#A9BC8E] shadow-[0_2px_0_rgba(92,122,31,0.25)]"
-      style={{ background: 'repeating-linear-gradient(0deg,#EFF4E2 0 26px,#E2EBCB 26px 52px)' }}>
-      <div aria-hidden="true" className="absolute inset-y-0 left-0 w-6 border-r border-dashed border-[#A9BC8E]"
-        style={{ backgroundImage: 'radial-gradient(circle at 50% 13px, #F8FAF2 4.5px, rgba(92,122,31,0.35) 5px, transparent 6px)', backgroundSize: '100% 26px' }} />
-      <div aria-hidden="true" className="absolute inset-y-0 right-0 w-6 border-l border-dashed border-[#A9BC8E]"
-        style={{ backgroundImage: 'radial-gradient(circle at 50% 13px, #F8FAF2 4.5px, rgba(92,122,31,0.35) 5px, transparent 6px)', backgroundSize: '100% 26px' }} />
-      <div className="relative px-9 py-5 font-mono text-[12px] leading-relaxed text-[#2E3A1E] sm:px-11 sm:text-[13px]">
+    <div className="relative overflow-hidden rounded-md border border-[color:var(--gb-line-2)] shadow-[0_2px_0_var(--gb-shadow-2)]"
+      style={{ background: 'repeating-linear-gradient(0deg,var(--gb-bar-2) 0 26px,var(--gb-bar) 26px 52px)' }}>
+      <div aria-hidden="true" className="absolute inset-y-0 left-0 w-6 border-r border-dashed border-[color:var(--gb-line-2)]"
+        style={{ backgroundImage: 'radial-gradient(circle at 50% 13px, var(--gb-hole) 4.5px, var(--gb-hole-edge) 5px, transparent 6px)', backgroundSize: '100% 26px' }} />
+      <div aria-hidden="true" className="absolute inset-y-0 right-0 w-6 border-l border-dashed border-[color:var(--gb-line-2)]"
+        style={{ backgroundImage: 'radial-gradient(circle at 50% 13px, var(--gb-hole) 4.5px, var(--gb-hole-edge) 5px, transparent 6px)', backgroundSize: '100% 26px' }} />
+      <div className="relative px-9 py-5 font-mono text-[12px] leading-relaxed text-[color:var(--gb-ink)] sm:px-11 sm:text-[13px]">
         <p className="flex flex-wrap justify-between gap-2 font-bold tracking-wide">
           <span>PROC {String(r.procedure).toUpperCase()} · TABLE {r.table} · N = {r.n}</span>
           <span>SEED {r.seed}</span>
         </p>
-        <p className="mt-1 border-y border-dashed border-[#8FA876] py-1 text-[12px]">
+        <p className="mt-1 border-y border-dashed border-[color:var(--gb-ink-3)] py-1 text-[12px]">
           RUN {fmtDate(r.at)} · HASH {String(r.inputHash).slice(0, 8)}…{String(r.inputHash).slice(-4)}
           {' '}· {r.excluded} OF {r.tableRows} ROWS EXCLUDED (MISSING / NON-NUMERIC / OTHER GROUP)
         </p>
         {Array.isArray(res.groups) && (
           <table className="mt-3 w-full text-left">
-            <thead><tr className="border-b border-dashed border-[#8FA876]">
+            <thead><tr className="border-b border-dashed border-[color:var(--gb-ink-3)]">
               <th className="py-1 pr-2">GROUP</th><th className="py-1 pr-2">N</th>
               <th className="py-1 pr-2">MEAN</th><th className="py-1 pr-2">SD</th><th className="py-1">SE</th>
             </tr></thead>
@@ -123,7 +124,7 @@ function Sheet({ run: r }: { run: any }) {
             <p>SLOPE t ({res.df}) = {fmtU(res.t)} · p = {fmtU(res.p)} · SE SLOPE {fmt(res.seSlope)}</p>
           </div>
         )}
-        <p className="mt-3 border-t border-dashed border-[#8FA876] pt-2 text-[12px]">
+        <p className="mt-3 border-t border-dashed border-[color:var(--gb-ink-3)] pt-2 text-[12px]">
           METHOD {res.method}<br />{res.assumptions}
         </p>
         <p className="mt-2 text-center text-[12px] tracking-[0.2em]">END OF PROC {String(r.procedure).toUpperCase()}</p>
@@ -138,7 +139,7 @@ function Sheet({ run: r }: { run: any }) {
           </div>
         )}
         {last && !last.reproduced && (
-          <p className="mt-2 rounded border-2 border-[#8A6D1F] bg-[#FBF6E3] px-3 py-2 font-sans text-[13px] font-bold">
+          <p className="mt-2 rounded border-2 border-[color:var(--gb-warn-line)] bg-[color:var(--gb-warn-bg)] px-3 py-2 font-sans text-[13px] font-bold">
             Latest re-run did not reproduce: {last.diff?.length || 0} field(s) changed
             (n {r.n} → {last.n}). Original sheet preserved above; diff in Reproduce.
           </p>
@@ -229,10 +230,10 @@ export function GreenBar() {
 
   if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Loading the fanfold…'}</p>;
 
-  const panel = 'self-start w-full rounded-2xl border border-[#B9C9A3] bg-[#FBFCF6] p-4 shadow-[0_2px_0_rgba(92,122,31,0.16)]';
-  const input = 'w-full min-h-11 rounded-xl border border-[#A9BC8E] bg-white px-3 py-2 text-sm text-[#2E3A1E] placeholder:text-[#2E3A1E]/40';
-  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
-  const ghost = 'min-h-11 rounded-full border-2 border-[#5C7A1F]/50 px-4 py-2 text-sm font-extrabold text-[#2E3A1E] disabled:opacity-50';
+  const panel = 'self-start w-full rounded-2xl border border-[color:var(--gb-line)] bg-[color:var(--gb-card)] p-4 shadow-[0_2px_0_var(--gb-shadow)]';
+  const input = 'w-full min-h-11 rounded-xl border border-[color:var(--gb-line-2)] bg-[color:var(--gb-field)] px-3 py-2 text-sm text-[color:var(--gb-ink)] placeholder:text-[color:color-mix(in_srgb,var(--gb-ink)_40%,transparent)]';
+  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-[color:var(--gb-on-olive)] disabled:opacity-50';
+  const ghost = 'min-h-11 rounded-full border-2 border-[color:color-mix(in_srgb,var(--gb-olive)_50%,transparent)] px-4 py-2 text-sm font-extrabold text-[color:var(--gb-ink)] disabled:opacity-50';
   const download = async (input: Record<string, unknown>) => {
     const r = await act(() => run('greenbar-export', input));
     if (!r?.content) return;
@@ -247,14 +248,14 @@ export function GreenBar() {
   };
 
   return (
-    <section aria-label="Analytics The Green-Bar" className="rounded-[24px] bg-[#EEF3E0] p-3 text-[#2E3A1E] sm:p-5 [&_h3]:font-serif"
-      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(92,122,31,0.07) 0 26px, transparent 26px 52px)' }}>
+    <section aria-label="Analytics The Green-Bar" className="gb-root rounded-[24px] bg-[color:var(--gb-bg)] p-3 text-[color:var(--gb-ink)] sm:p-5 [&_h3]:font-serif"
+      style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--gb-tint) 0 26px, transparent 26px 52px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <nav aria-label="Green-Bar rooms" className="flex flex-wrap gap-1 pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
               className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: OLIVE, color: '#F7FAEE' } : { color: '#2E3A1E', opacity: 0.72 }}>
+              style={tab === t ? { backgroundColor: OLIVE, color: 'var(--gb-on-olive)' } : { color: 'var(--gb-ink)', opacity: 0.72 }}>
               {t}
             </button>
           ))}
@@ -264,14 +265,14 @@ export function GreenBar() {
           {board.counts.firingAlerts ? ` · ${board.counts.firingAlerts} alert(s) firing` : ''}
         </span>
       </div>
-      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#B9C9A3] bg-[#FBFCF6] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#5C7A1F]/60 bg-[#FBFCF6] px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[color:var(--gb-line)] bg-[color:var(--gb-card)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[color:color-mix(in_srgb,var(--gb-olive)_60%,transparent)] bg-[color:var(--gb-card)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
       {!board.viewer.signedIn && (
         <p className="mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-extrabold" style={{ borderColor: OLIVE }}>
           Sign in to see your tracked-event tables and runs. Nothing is shown to signed-out visitors.
         </p>
       )}
-      <p className="mt-3 rounded-xl bg-[#E2EBCB] px-4 py-2.5 text-[13px] font-semibold">
+      <p className="mt-3 rounded-xl bg-[color:var(--gb-bar)] px-4 py-2.5 text-[13px] font-semibold">
         Aggregates print on the sheet. Tables here are your tracked events in your Concord account;
         a bound Concord Local folder is separate — there raw rows never leave your computer and only
         aggregates return. {localStatus
@@ -290,8 +291,8 @@ export function GreenBar() {
                 <button key={t.name} type="button" onClick={() => setTable(t.name)}
                   className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13.5px]"
                   style={selectedTable?.name === t.name
-                    ? { backgroundColor: '#E2EBCB', outline: `2px solid ${OLIVE}` }
-                    : { backgroundColor: 'rgba(92,122,31,0.07)' }}>
+                    ? { backgroundColor: 'var(--gb-bar)', outline: `2px solid ${OLIVE}` }
+                    : { backgroundColor: 'var(--gb-tint)' }}>
                   <strong className="font-mono">{t.name}</strong>
                   <span className="opacity-75">{t.rows} rows · {t.distinctUsers} ids</span>
                 </button>
@@ -350,12 +351,12 @@ export function GreenBar() {
                 <p className="text-[13px] opacity-75">{selectedTable.rows} rows · {selectedTable.distinctUsers} distinct ids
                   {' '}· {fmtDate(selectedTable.firstAt)} → {fmtDate(selectedTable.lastAt)}</p>
                 <table className="mt-3 w-full text-left text-[13px]">
-                  <thead><tr className="border-b border-[#B9C9A3]">
+                  <thead><tr className="border-b border-[color:var(--gb-line)]">
                     <th className="py-1 pr-2">Property</th><th className="py-1 pr-2">Numeric</th>
                     <th className="py-1 pr-2">Text</th><th className="py-1 pr-2">Missing</th><th className="py-1">Top values</th>
                   </tr></thead>
                   <tbody>{selectedTable.properties.map((p: any) => (
-                    <tr key={p.key} className="border-b border-[#E2EBCB]">
+                    <tr key={p.key} className="border-b border-[color:var(--gb-bar)]">
                       <td className="py-1.5 pr-2 font-mono font-bold">{p.key}</td>
                       <td className="py-1.5 pr-2">{p.numericCount}</td><td className="py-1.5 pr-2">{p.textCount}</td>
                       <td className="py-1.5 pr-2">{p.missing}</td>
@@ -366,7 +367,7 @@ export function GreenBar() {
                 {selectedTable.properties.length === 0 && <p className="mt-2 text-sm opacity-75">Rows carry no properties yet — procedures need a numeric property.</p>}
                 <h4 className="mt-4 font-extrabold">Recent rows (your account only)</h4>
                 {rows.slice(0, 12).map((e: any) => (
-                  <p key={e.id} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-[#EEF3E0] px-3 py-2 font-mono text-[12.5px]">
+                  <p key={e.id} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-[color:var(--gb-bg)] px-3 py-2 font-mono text-[12.5px]">
                     <span>{fmtDate(e.at)} · {e.distinctId} · {JSON.stringify(e.properties)}</span>
                     <button type="button" disabled={busy} className="ml-auto font-sans font-extrabold underline"
                       onClick={() => void act(async () => {
@@ -393,8 +394,8 @@ export function GreenBar() {
                   onClick={() => setProc({ ...proc, procedure: id })}
                   className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left"
                   style={proc.procedure === id
-                    ? { backgroundColor: '#E2EBCB', outline: `2px solid ${OLIVE}` }
-                    : { backgroundColor: 'rgba(92,122,31,0.07)' }}>
+                    ? { backgroundColor: 'var(--gb-bar)', outline: `2px solid ${OLIVE}` }
+                    : { backgroundColor: 'var(--gb-tint)' }}>
                   <strong>{label}</strong><span className="block text-[12.5px] opacity-75">{hint}</span>
                 </button>
               ))}
@@ -580,7 +581,7 @@ export function GreenBar() {
                 <button type="submit" disabled={busy} className={`${ghost} mt-2`}>Path analysis</button>
               </form>
             </div>
-            {eventResult && <p role="status" className="mt-3 rounded-xl bg-[#EEF3E0] px-4 py-3 font-mono text-[13px]">{eventResult}</p>}
+            {eventResult && <p role="status" className="mt-3 rounded-xl bg-[color:var(--gb-bg)] px-4 py-3 font-mono text-[13px]">{eventResult}</p>}
           </div>
         </div>
       )}
@@ -625,8 +626,8 @@ export function GreenBar() {
                 <button key={r.id} type="button" onClick={() => setRunId(r.id)}
                   className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left text-[13px]"
                   style={currentRun?.id === r.id
-                    ? { backgroundColor: '#E2EBCB', outline: `2px solid ${OLIVE}` }
-                    : { backgroundColor: 'rgba(92,122,31,0.07)' }}>
+                    ? { backgroundColor: 'var(--gb-bar)', outline: `2px solid ${OLIVE}` }
+                    : { backgroundColor: 'var(--gb-tint)' }}>
                   <strong className="font-mono">{r.procedure} · {r.table}</strong>
                   <span className="block opacity-75">{fmtDate(r.at)} · n={r.n} · seed {r.seed}
                     {r.reproducedCount ? ` · reproduced ×${r.reproducedCount}` : ''}</span>
@@ -671,7 +672,7 @@ export function GreenBar() {
               <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: OLIVE }}>
                 Save dashboard</button>
               {board.dashboards.map((d: any) => (
-                <p key={d.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
+                <p key={d.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--gb-bg)] px-3 py-2 text-[13.5px]">
                   <strong>{d.name}</strong><span className="opacity-70">{d.widgetCount} widget(s) · {fmtDate(d.updatedAt)}</span>
                   <button type="button" className="ml-auto font-extrabold underline" onClick={async () => {
                     const r = await act(() => run('dashboard-get', { id: d.id }));
@@ -683,7 +684,7 @@ export function GreenBar() {
                 </p>
               ))}
               {dashDetail && (
-                <div className="mt-3 rounded-xl border border-[#B9C9A3] p-3 font-mono text-[12.5px]">
+                <div className="mt-3 rounded-xl border border-[color:var(--gb-line)] p-3 font-mono text-[12.5px]">
                   <p className="font-bold">{dashDetail.name}</p>
                   {dashDetail.widgets.map((w: any) => (
                     <p key={w.id} className="mt-1">{w.title} ({w.kind}): {JSON.stringify(w.data).slice(0, 300)}</p>
@@ -696,7 +697,7 @@ export function GreenBar() {
               {board.funnels.length === 0 && board.cohorts.length === 0 &&
                 <p className="mt-2 text-sm opacity-75">None saved yet — build one in Procedures.</p>}
               {board.funnels.map((f: any) => (
-                <p key={f.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
+                <p key={f.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--gb-bg)] px-3 py-2 text-[13.5px]">
                   <strong>{f.name}</strong>
                   <span className="opacity-75">{f.result.steps.map((s: any) => `${s.event} ${s.count}`).join(' → ')}
                     {' '}· overall {f.result.overallConversion == null ? 'undefined (no starters)' : `${f.result.overallConversion}%`}</span>
@@ -705,7 +706,7 @@ export function GreenBar() {
                 </p>
               ))}
               {board.cohorts.map((c: any) => (
-                <p key={c.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
+                <p key={c.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--gb-bg)] px-3 py-2 text-[13.5px]">
                   <strong>{c.name}</strong>
                   <span className="opacity-75">{c.result.size} of {c.result.totalUsers} ids ({c.result.pct}%)</span>
                   <button type="button" className="ml-auto font-extrabold underline" onClick={() => void act(async () => ({
@@ -749,7 +750,7 @@ export function GreenBar() {
               </div>
               <button type="submit" disabled={busy} className={`${ghost} mt-3`}>Save alert</button>
               {board.alerts.map((a: any) => (
-                <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#EEF3E0] px-3 py-2 text-[13.5px]">
+                <p key={a.id} className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[color:var(--gb-bg)] px-3 py-2 text-[13.5px]">
                   <strong>{a.name}</strong>
                   <span className="opacity-75">{a.detail} · {a.firing ? 'FIRING' : 'ok'}</span>
                   <button type="button" className="ml-auto font-extrabold underline" onClick={async () => {
@@ -777,7 +778,7 @@ export function GreenBar() {
                 }}>Load platform counts</button>
               </div>
               {platform && (
-                <p className="mt-3 rounded-xl bg-[#EEF3E0] px-3 py-2 font-mono text-[12.5px]">
+                <p className="mt-3 rounded-xl bg-[color:var(--gb-bg)] px-3 py-2 font-mono text-[12.5px]">
                   PLATFORM-WIDE (not your tables): {platform.totalWorlds} worlds · {platform.totalBuildings} buildings
                   {' '}· {platform.totalEvents} world events · {platform.totalDtus} DTUs ({platform.publicDtus} public)
                   {' '}· {platform.activeUsers} active visitors · {platform.totalCitations} citations.
@@ -803,7 +804,7 @@ export function GreenBar() {
             {board.runs.map((r: any) => {
               const last = (r.history || [])[r.history.length - 1];
               return (
-                <div key={r.id} className="mt-2 rounded-xl bg-[#EEF3E0] px-3 py-2.5 text-[13px]">
+                <div key={r.id} className="mt-2 rounded-xl bg-[color:var(--gb-bg)] px-3 py-2.5 text-[13px]">
                   <p><strong className="font-mono">{r.procedure} · {r.table}</strong>
                     <span className="opacity-75"> · {fmtDate(r.at)} · n={r.n} · excluded {r.excluded}
                       {' '}· seed {r.seed} · hash {String(r.inputHash).slice(0, 8)}…</span></p>
@@ -852,13 +853,13 @@ export function GreenBar() {
                 onChange={(e) => setLocalPath(e.target.value)} placeholder="Workspace-relative CSV/JSON path" />
               <button type="submit" disabled={busy || !localPath} className={`${ghost} mt-3`}>
                 Analyse local file (aggregates only)</button>
-              {localResult && <p className="mt-2 break-words rounded-xl bg-[#EEF3E0] px-3 py-2 font-mono text-[12px]">{localResult}</p>}
+              {localResult && <p className="mt-2 break-words rounded-xl bg-[color:var(--gb-bg)] px-3 py-2 font-mono text-[12px]">{localResult}</p>}
             </form>
           </div>
         </div>
       )}
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#B9C9A3] pt-3 text-[12.5px] font-semibold opacity-85">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:var(--gb-line)] pt-3 text-[12.5px] font-semibold opacity-85">
         <span>Files via Green-Bar export · Calendar re-run reminder counted when confirmed ·
           Reading Room / Marketplace / Local link-only, not counted.</span>
         <span>Not here, named: creator revenue/DTU desk, platform live desk, analyst bench calculators,

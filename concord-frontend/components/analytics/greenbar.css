@@ -1,0 +1,47 @@
+/* Analytics — the Green-Bar. Lens-only tokens.
+   Day: tractor-feed printout, pale green bars, olive ink.
+   Night: the same printout under a dim operator's lamp. */
+.gb-root {
+  --gb-bg: #eef3e0;
+  --gb-paper: #f4f7ec;
+  --gb-card: #fbfcf6;
+  --gb-field: #ffffff;
+  --gb-bar: #e2ebcb;
+  --gb-bar-2: #eff4e2;
+  --gb-hole: #f8faf2;
+  --gb-ink: #2e3a1e;
+  --gb-ink-3: #8fa876;
+  --gb-line: #b9c9a3;
+  --gb-line-2: #a9bc8e;
+  --gb-olive: #5c7a1f;
+  --gb-on-olive: #f7faee;
+  --gb-warn-bg: #fbf6e3;
+  --gb-warn-line: #8a6d1f;
+  --gb-tint: rgba(92, 122, 31, 0.07);
+  --gb-shadow: rgba(92, 122, 31, 0.16);
+  --gb-shadow-2: rgba(92, 122, 31, 0.25);
+  --gb-hole-edge: rgba(92, 122, 31, 0.35);
+  color-scheme: light;
+}
+html:not(.light) .gb-root {
+  --gb-bg: #0f140b;
+  --gb-paper: #151c10;
+  --gb-card: #182013;
+  --gb-field: #1e2817;
+  --gb-bar: #1d2915;
+  --gb-bar-2: #161f10;
+  --gb-hole: #0b0f08;
+  --gb-ink: #e3ecd2;
+  --gb-ink-3: #7f9566;
+  --gb-line: #2f3d23;
+  --gb-line-2: #3d4e2d;
+  --gb-olive: #a6c95a;
+  --gb-on-olive: #10170a;
+  --gb-warn-bg: #2b2612;
+  --gb-warn-line: #d1a83a;
+  --gb-tint: rgba(166, 201, 90, 0.07);
+  --gb-shadow: rgba(0, 0, 0, 0.45);
+  --gb-shadow-2: rgba(0, 0, 0, 0.55);
+  --gb-hole-edge: rgba(166, 201, 90, 0.3);
+  color-scheme: dark;
+}
