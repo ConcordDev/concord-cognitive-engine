@@ -358,11 +358,11 @@ export default function registerVoiceActions(registerLensAction) {
     let unstated = false;
     if (params.segments !== undefined) {
       if (!Array.isArray(params.segments) || params.segments.length > 1000)
-        return { ok: false, error: "Segments must be a list of at most 1000 lines — nothing was saved." };
+        {return { ok: false, error: "Segments must be a list of at most 1000 lines — nothing was saved." };}
       let prevStart = -1;
       for (const seg of params.segments) {
         if (!seg || typeof seg !== "object" || Array.isArray(seg))
-          return { ok: false, error: "Transcript lines must be records with speaker and text — nothing was saved." };
+          {return { ok: false, error: "Transcript lines must be records with speaker and text — nothing was saved." };}
         const gText = vcStrictStr(seg.text, 4000, "Transcript line");
         const gSpeaker = vcStrictStr(seg.speaker, 60, "Speaker name");
         const gStart = vcStrictNum(seg.startSec, "Segment start second");
@@ -977,7 +977,7 @@ Only use information present in the transcript. Do not invent owners or decision
     if (mErr) return { ok: false, error: mErr };
     if (params.attendees !== undefined && (!Array.isArray(params.attendees) || params.attendees.length > 50
       || params.attendees.some((a) => typeof a !== "string" || a.trim().length > 120)))
-      return { ok: false, error: "Attendees must be a list of at most 50 names — nothing was scheduled." };
+      {return { ok: false, error: "Attendees must be a list of at most 50 names — nothing was scheduled." };}
     const title = mTitle.value || "";
     if (!title) return { ok: false, error: "meeting title required" };
     const startAt = mStart.value || "";
@@ -987,7 +987,7 @@ Only use information present in the transcript. Do not invent owners or decision
     }
     // Auto-record is opt-in with consent, never the default.
     if (mAuto.value === true && params.consentConfirmed !== true)
-      return { ok: false, error: "Auto-record needs recorded consent first — everyone here knows we're recording." };
+      {return { ok: false, error: "Auto-record needs recorded consent first — everyone here knows we're recording." };}
     const meeting = {
       id: vcId("mtg"),
       title,
@@ -1117,13 +1117,13 @@ Only use information present in the transcript. Do not invent owners or decision
     const baseCollaborators = share ? share.collaborators : [];
     if (params.collaborators !== undefined) {
       if (!Array.isArray(params.collaborators) || params.collaborators.length > 50)
-        return { ok: false, error: "Collaborators must be a list of at most 50 account ids or usernames — nothing was shared rather than silently dropping people." };
+        {return { ok: false, error: "Collaborators must be a list of at most 50 account ids or usernames — nothing was shared rather than silently dropping people." };}
       // Resolve every name to a real account BEFORE adding anyone;
       // ghosts/objects refuse the whole share (audit 7-10).
       const resolved = [];
       for (const c of params.collaborators) {
         if (typeof c !== "string" || !c.trim() || c.trim().length > 120)
-          return { ok: false, error: "Collaborators must be account ids or usernames as text — nothing was shared." };
+          {return { ok: false, error: "Collaborators must be account ids or usernames as text — nothing was shared." };}
         const user = vcResolveUser(ctx, c);
         if (!user) return { ok: false, error: `No Concord account found for "${c.trim().slice(0, 60)}" — nothing was shared. Check the account id or username.` };
         if (user.id !== userId && !resolved.includes(user.id)) resolved.push(user.id);
@@ -1131,7 +1131,7 @@ Only use information present in the transcript. Do not invent owners or decision
       const merged = [...baseCollaborators];
       for (const id of resolved) if (!merged.includes(id)) merged.push(id);
       if (merged.length > 50)
-        return { ok: false, error: "A strip can be shared with at most 50 accounts — nothing was shared rather than silently dropping people." };
+        {return { ok: false, error: "A strip can be shared with at most 50 accounts — nothing was shared rather than silently dropping people." };}
       if (!share) {
         share = { id: vcId("share"), recordingId: rec.id, ownerId: userId, collaborators: [], comments: [], createdAt: vcNow() };
         s.shares.set(rec.id, share);
@@ -1154,7 +1154,7 @@ Only use information present in the transcript. Do not invent owners or decision
     if (!share) return { ok: false, error: "recording is not shared" };
     if (params.collaborator !== undefined) {
       if (typeof params.collaborator !== "string" || !params.collaborator.trim())
-        return { ok: false, error: "Collaborator must be an account id as text — nothing was changed." };
+        {return { ok: false, error: "Collaborator must be an account id as text — nothing was changed." };}
       const cid = params.collaborator.trim();
       share.collaborators = share.collaborators.filter((c) => c !== cid);
       saveVoice();
@@ -1218,7 +1218,7 @@ Only use information present in the transcript. Do not invent owners or decision
     const segmentId = fSeg.value || "";
     if (!segmentId) return { ok: false, error: "segmentId required" };
     if (!ownerRec.segments.some((g) => g.id === segmentId))
-      return { ok: false, error: "That segment is not on this recording — nothing was posted." };
+      {return { ok: false, error: "That segment is not on this recording — nothing was posted." };}
     const body = fBody.value || "";
     if (!body) return { ok: false, error: "comment body required" };
     const comment = {
@@ -1362,7 +1362,7 @@ Only use information present in the transcript. Do not invent owners or decision
   const cleanAudio = (audio, userId) => {
     if (!audio) return { ok: true, audio: null };
     if (typeof audio !== "object" || Array.isArray(audio))
-      return { ok: false, error: "Stored audio must be the upload record — nothing was attached." };
+      {return { ok: false, error: "Stored audio must be the upload record — nothing was attached." };}
     const fMedia = vcStrictStr(audio.mediaId, 120, "Media id");
     const fMime = vcStrictStr(audio.mimeType, 80, "Audio type");
     const fName = vcStrictStr(audio.filename, 200, "Audio filename");
@@ -1374,16 +1374,16 @@ Only use information present in the transcript. Do not invent owners or decision
       return { ok: false, error: "waveform must be 8-480 peak values between 0 and 1, decoded from the actual audio" };
     }
     if (typeof audio.durationSec !== "number" || !Number.isFinite(audio.durationSec) || audio.durationSec <= 0)
-      return { ok: false, error: "stored audio needs its real duration in seconds as a number" };
+      {return { ok: false, error: "stored audio needs its real duration in seconds as a number" };}
     const durationSec = Math.round(audio.durationSec);
     const STATE = globalThis._concordSTATE;
     let media = null;
     try { media = STATE ? getMediaDTU(STATE, mediaId) : null; } catch (_e) { media = null; }
     if (!media?.ok || !media.mediaDTU)
-      return { ok: false, error: "That media id is not a stored upload here — attach audio you uploaded in this room. Nothing was attached." };
+      {return { ok: false, error: "That media id is not a stored upload here — attach audio you uploaded in this room. Nothing was attached." };}
     const owner = media.mediaDTU.ownerId || media.mediaDTU.author || media.mediaDTU.authorId;
     if (!owner || String(owner) !== String(userId))
-      return { ok: false, error: "That stored audio belongs to another account — only your own uploads can be attached. Nothing was attached." };
+      {return { ok: false, error: "That stored audio belongs to another account — only your own uploads can be attached. Nothing was attached." };}
     return { ok: true, audio: {
       mediaId,
       waveform: audio.waveform.map((n) => Math.round(n * 1000) / 1000),
@@ -1523,7 +1523,7 @@ Only use information present in the transcript. Do not invent owners or decision
       return { ok: false, error: "Recording consent must be confirmed first — everyone here knows we're recording." };
     }
     if (params.mode !== undefined && params.mode !== "timed" && params.mode !== "untimed")
-      return { ok: false, error: "Timing mode must be timed or untimed — nothing was saved." };
+      {return { ok: false, error: "Timing mode must be timed or untimed — nothing was saved." };}
     const mode = params.mode === "untimed" ? "untimed" : "timed";
     const rawSegments = Array.isArray(params.segments) ? params.segments : [];
     const segments = [];
@@ -1792,7 +1792,7 @@ Only use information present in the transcript. Do not invent owners or decision
     const time = fTime.value || "10:00";
     const tm = /^(\d{2}):(\d{2})$/.exec(time);
     if (!tm || +tm[1] > 23 || +tm[2] > 59)
-      return { ok: false, error: "Give a real time (HH:MM, 00:00-23:59) for the recording reminder." };
+      {return { ok: false, error: "Give a real time (HH:MM, 00:00-23:59) for the recording reminder." };}
     const receipts = stripReceipts(s);
     const key = `calendar:${userId}:${title.toLowerCase()}:${date}T${time}`;
     const marker = `voice-strip:${title.toLowerCase()}:${date}T${time}`;
@@ -1828,6 +1828,7 @@ Only use information present in the transcript. Do not invent owners or decision
       return { ok: true, result: { confirmed: false, recordOnly: true,
         note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
     }
+    let calEventId = null;
     try {
       const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
         title: `Record: ${title}`,
@@ -1837,7 +1838,7 @@ Only use information present in the transcript. Do not invent owners or decision
         description: `Voice strip recording reminder. Consent first: everyone here knows we're recording. The reminder records nothing by itself. [${marker}]`,
       });
       if (res?.ok === false) throw new Error(res.error || "calendar refused");
-      var calEventId = res?.result?.event?.id || res?.event?.id || null;
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
     } catch (_e) {
       return { ok: true, result: { confirmed: false, recordOnly: true,
         note: "Calendar did not confirm — record-only here. No reminder was created." } };
