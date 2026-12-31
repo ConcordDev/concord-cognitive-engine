@@ -163,19 +163,19 @@ export default function registerMiningActions(registerLensAction) {
   function sNum(v, label, min, max) {
     if (v == null) return { value: null };
     if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)
-      return { error: `${label} must be a number between ${min} and ${max}` };
+      {return { error: `${label} must be a number between ${min} and ${max}` };}
     return { value: v };
   }
   function sInt(v, label, min, max) {
     if (v == null) return { value: null };
     if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max)
-      return { error: `${label} must be a whole number between ${min} and ${max}` };
+      {return { error: `${label} must be a whole number between ${min} and ${max}` };}
     return { value: v };
   }
   function sEnum(v, allowed, label) {
     if (v == null) return { value: null };
     if (typeof v !== "string" || !allowed.includes(v))
-      return { error: `${label} must be one of: ${allowed.join(", ")}` };
+      {return { error: `${label} must be one of: ${allowed.join(", ")}` };}
     return { value: v };
   }
   function sDate(v, label) {
@@ -184,13 +184,13 @@ export default function registerMiningActions(registerLensAction) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
     const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
     if (!d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3])
-      return { error: `${label} must be a real date (YYYY-MM-DD)` };
+      {return { error: `${label} must be a real date (YYYY-MM-DD)` };}
     return { value: v };
   }
   function sTs(v, label) {
     if (v == null) return { value: null };
     if (typeof v !== "string" || v.length > 64)
-      return { error: `${label} must be a timestamp string (max 64 characters)` };
+      {return { error: `${label} must be a timestamp string (max 64 characters)` };}
     return { value: v };
   }
   const SITE_STATUSES = ["active", "suspended", "closed", "reclamation"];
@@ -377,7 +377,7 @@ export default function registerMiningActions(registerLensAction) {
       issues.push("legacy schedule record skipped (invalid shape)"); return null;
     }
     if (x.feasible != null && typeof x.feasible !== "boolean")
-      issues.push("legacy schedule feasible flag invalid, shown as not feasible");
+      {issues.push("legacy schedule feasible flag invalid, shown as not feasible");}
     let dailyPlan = [];
     if (Array.isArray(x.dailyPlan)) {
       if (x.dailyPlan.length > 366) issues.push("legacy daily plan over 366 days, extras not shown/exported");
@@ -442,8 +442,8 @@ export default function registerMiningActions(registerLensAction) {
     const existing = mnSites(s, mnActor(ctx)).map((x) => cleanSite(x, issues)).filter(Boolean)
       .find((x) => x.name === draft.name && x.kind === draft.kind
         && x.commodity === draft.commodity && x.productionTonnes === draft.productionTonnes);
-    if (existing) return { ok: true, result: { site: existing, deduped: true,
-      note: `Site “${existing.name}” is already recorded exactly like that — no duplicate made.` } };
+    if (existing) {return { ok: true, result: { site: existing, deduped: true,
+      note: `Site “${existing.name}” is already recorded exactly like that — no duplicate made.` } };}
     const site = { id: mnId("ms"), ...draft, status: "active", incidents: [],
       complianceRecords: [], createdAt: new Date().toISOString() };
     mnSites(s, mnActor(ctx)).push(site); saveMining();
@@ -486,7 +486,7 @@ export default function registerMiningActions(registerLensAction) {
     for (const sc of mnSchedules(s, userId)) if (isObj(sc) && sc.siteId === idR.value) sc.siteId = null;
     if (s.sectionReceipts instanceof Map) {
       for (const k of [...s.sectionReceipts.keys()])
-        if (k.includes(`:${idR.value}:`)) s.sectionReceipts.delete(k);
+        {if (k.includes(`:${idR.value}:`)) s.sectionReceipts.delete(k);}
     }
     saveMining();
     return { ok: true, result: { deleted: idR.value } };
@@ -506,8 +506,8 @@ export default function registerMiningActions(registerLensAction) {
     const issues = [];
     const existing = site.incidents.map((x) => cleanIncident(x, issues)).filter(Boolean)
       .find((x) => x.severity === draft.severity && x.description === draft.description && x.date === draft.date);
-    if (existing) return { ok: true, result: { incident: existing, deduped: true,
-      note: "That incident is already recorded exactly like that — no duplicate made." } };
+    if (existing) {return { ok: true, result: { incident: existing, deduped: true,
+      note: "That incident is already recorded exactly like that — no duplicate made." } };}
     const inc = { id: mnId("inc"), ...draft };
     site.incidents.push(inc); saveMining();
     return { ok: true, result: { incident: inc, deduped: false } };
@@ -546,8 +546,8 @@ export default function registerMiningActions(registerLensAction) {
         && x.permitNumber === draft.permitNumber && x.issuingAgency === draft.issuingAgency
         && x.expiryDate === draft.expiryDate && x.notes === draft.notes
         && x.inspectionDate === draft.inspectionDate);
-    if (existing) return { ok: true, result: { record: existing, deduped: true,
-      note: "That compliance record is already recorded exactly like that — no duplicate made." } };
+    if (existing) {return { ok: true, result: { record: existing, deduped: true,
+      note: "That compliance record is already recorded exactly like that — no duplicate made." } };}
     const record = { id: mnId("cmp"), siteId: site.id, ...draft,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     site.complianceRecords.push(record); saveMining();
@@ -618,7 +618,7 @@ export default function registerMiningActions(registerLensAction) {
       acresReclaimed: reclR.value ?? current.acresReclaimed,
       bondAmount: amtR.value ?? current.bondAmount };
     if (next.acresReclaimed > next.acresDisturbed)
-      return sErr("Acres reclaimed cannot exceed acres disturbed — nothing was saved");
+      {return sErr("Acres reclaimed cannot exceed acres disturbed — nothing was saved");}
     next.updatedAt = new Date().toISOString();
     site.reclamation = next; saveMining();
     return { ok: true, result: { reclamation: next } };
@@ -645,7 +645,7 @@ export default function registerMiningActions(registerLensAction) {
     const nameR = sStr(params.name, 80, "Drill-hole name", true); if (nameR.error) return sErr(nameR.error);
     const siteR = sId(params.siteId, "Site", false); if (siteR.error) return sErr(siteR.error);
     if (siteR.value && !mnSites(s, mnActor(ctx)).some((x) => isObj(x) && x.id === siteR.value))
-      return { ok: false, error: "site not found" };
+      {return { ok: false, error: "site not found" };}
     const nums = {};
     for (const [k, label, min, max] of [["collarX", "Collar X", -1e7, 1e7], ["collarY", "Collar Y", -1e7, 1e7],
       ["collarZ", "Collar RL", -1e5, 1e5], ["azimuth", "Azimuth", 0, 360],
@@ -660,8 +660,8 @@ export default function registerMiningActions(registerLensAction) {
       .find((x) => x.name === draft.name && x.siteId === draft.siteId
         && x.collarX === draft.collarX && x.collarY === draft.collarY && x.collarZ === draft.collarZ
         && x.azimuth === draft.azimuth && x.dip === draft.dip && x.totalDepth === draft.totalDepth);
-    if (existing) return { ok: true, result: { hole: existing, deduped: true,
-      note: `Drill hole “${existing.name}” is already collared exactly like that — no duplicate made.` } };
+    if (existing) {return { ok: true, result: { hole: existing, deduped: true,
+      note: `Drill hole “${existing.name}” is already collared exactly like that — no duplicate made.` } };}
     const hole = { id: mnId("dh"), ...draft, intervals: [], createdAt: new Date().toISOString() };
     mnHoles(s, mnActor(ctx)).push(hole); saveMining();
     return { ok: true, result: { hole, deduped: false } };
@@ -695,8 +695,8 @@ export default function registerMiningActions(registerLensAction) {
     const existing = hole.intervals.map((x) => cleanInterval(x, issues)).filter(Boolean)
       .find((x) => x.from === draft.from && x.to === draft.to && x.lithology === draft.lithology
         && x.assayGrade === draft.assayGrade && x.recovery === draft.recovery);
-    if (existing) return { ok: true, result: { interval: existing, holeId: hole.id, deduped: true,
-      note: "That interval is already saved exactly like that — no duplicate made." } };
+    if (existing) {return { ok: true, result: { interval: existing, holeId: hole.id, deduped: true,
+      note: "That interval is already saved exactly like that — no duplicate made." } };}
     const iv = { id: mnId("iv"), ...draft };
     hole.intervals.push(iv);
     hole.intervals.sort((a, b) => (a.from ?? 0) - (b.from ?? 0));
@@ -714,7 +714,7 @@ export default function registerMiningActions(registerLensAction) {
     if (params.siteId !== undefined) {
       const r = sId(params.siteId, "Site", false); if (r.error) return sErr(r.error);
       if (r.value && !mnSites(s, mnActor(ctx)).some((x) => isObj(x) && x.id === r.value))
-        return { ok: false, error: "site not found" };
+        {return { ok: false, error: "site not found" };}
       patch.siteId = r.value || null;
     }
     for (const [k, label, min, max] of [["collarX", "Collar X", -1e7, 1e7], ["collarY", "Collar Y", -1e7, 1e7],
@@ -740,7 +740,7 @@ export default function registerMiningActions(registerLensAction) {
     if (params.to != null) { const r = sNum(params.to, "Interval to", 0, 1e6); if (r.error) return sErr(r.error); patch.to = r.value; }
     const from = patch.from ?? iv.from, to = patch.to ?? iv.to;
     if (!(typeof from === "number" && typeof to === "number" && to > from))
-      return sErr("Interval 'to' must exceed 'from' — nothing was saved");
+      {return sErr("Interval 'to' must exceed 'from' — nothing was saved");}
     if (params.lithology != null) { const r = sEnum(params.lithology, LITHOLOGIES, "Lithology"); if (r.error) return sErr(r.error); patch.lithology = r.value; }
     if (params.assayGrade != null) { const r = sNum(params.assayGrade, "Assay grade", 0, 1e6); if (r.error) return sErr(r.error); patch.assayGrade = r.value; }
     if (params.recovery != null) { const r = sNum(params.recovery, "Recovery", 0, 100); if (r.error) return sErr(r.error); patch.recovery = r.value; }
@@ -1173,7 +1173,7 @@ export default function registerMiningActions(registerLensAction) {
     const nameR = sStr(params.name, 100, "Schedule name"); if (nameR.error) return sErr(nameR.error);
     const siteR = sId(params.siteId, "Site", false); if (siteR.error) return sErr(siteR.error);
     if (siteR.value && !mnSites(s, mnActor(ctx)).some((x) => isObj(x) && x.id === siteR.value))
-      return { ok: false, error: "site not found" };
+      {return { ok: false, error: "site not found" };}
     if (params.save != null && typeof params.save !== "boolean") return sErr("Save must be true or false");
     const spec = [["targetTonnage", "Target tonnes", 0.0001, 1e12, 50000, false],
       ["truckCount", "Truck count", 1, 10000, 6, true],
@@ -1220,8 +1220,8 @@ export default function registerMiningActions(registerLensAction) {
           && x.truckCapacity === schedule.truckCapacity && x.cycleMinutes === schedule.cycleMinutes
           && x.shiftHours === schedule.shiftHours && x.shiftsPerDay === schedule.shiftsPerDay
           && x.efficiency === schedule.efficiency && x.days === schedule.days);
-      if (existing) return { ok: true, result: { schedule: existing, deduped: true,
-        note: "That schedule is already saved exactly like that — no duplicate made." } };
+      if (existing) {return { ok: true, result: { schedule: existing, deduped: true,
+        note: "That schedule is already saved exactly like that — no duplicate made." } };}
       mnSchedules(s, mnActor(ctx)).push(schedule); saveMining();
     }
     return { ok: true, result: { schedule, deduped: false } };
@@ -1243,7 +1243,7 @@ export default function registerMiningActions(registerLensAction) {
     const statusR = sEnum(params.status, EQUIP_STATUS, "Equipment status"); if (statusR.error) return sErr(statusR.error);
     const siteR = sId(params.siteId, "Site", false); if (siteR.error) return sErr(siteR.error);
     if (siteR.value && !mnSites(s, mnActor(ctx)).some((x) => isObj(x) && x.id === siteR.value))
-      return { ok: false, error: "site not found" };
+      {return { ok: false, error: "site not found" };}
     const nums = {};
     for (const [k, label, def] of [["engineHours", "Engine hours", 0], ["scheduledHours", "Scheduled hours", 200],
       ["fuelLitres", "Fuel litres", 0], ["nextServiceHours", "Next service hours", 500]]) {
@@ -1257,8 +1257,8 @@ export default function registerMiningActions(registerLensAction) {
         && x.status === draft.status && x.engineHours === draft.engineHours
         && x.scheduledHours === draft.scheduledHours && x.fuelLitres === draft.fuelLitres
         && x.nextServiceHours === draft.nextServiceHours);
-    if (existing) return { ok: true, result: { unit: existing, deduped: true,
-      note: `Equipment “${existing.name}” is already recorded exactly like that — no duplicate made.` } };
+    if (existing) {return { ok: true, result: { unit: existing, deduped: true,
+      note: `Equipment “${existing.name}” is already recorded exactly like that — no duplicate made.` } };}
     const unit = { id: mnId("eq"), ...draft, createdAt: new Date().toISOString() };
     mnFleet(s, mnActor(ctx)).push(unit); saveMining();
     return { ok: true, result: { unit, deduped: false } };
@@ -1276,7 +1276,7 @@ export default function registerMiningActions(registerLensAction) {
     if (params.siteId !== undefined) {
       const r = sId(params.siteId, "Site", false); if (r.error) return sErr(r.error);
       if (r.value && !mnSites(s, mnActor(ctx)).some((x) => isObj(x) && x.id === r.value))
-        return { ok: false, error: "site not found" };
+        {return { ok: false, error: "site not found" };}
       patch.siteId = r.value || null;
     }
     for (const [k, label] of [["engineHours", "Engine hours"], ["scheduledHours", "Scheduled hours"],
@@ -1444,12 +1444,12 @@ export default function registerMiningActions(registerLensAction) {
       if (cur.from < prev.to) warnings.push(`overlap ${cur.from}–${prev.to} m logged twice — check intervals`);
     }
     if (h.totalDepth > 0 && loggedDepth > h.totalDepth)
-      warnings.push(`interval past ${h.totalDepth} m total depth (logged to ${loggedDepth} m) — check total depth`);
+      {warnings.push(`interval past ${h.totalDepth} m total depth (logged to ${loggedDepth} m) — check total depth`);}
     if (Math.abs(Math.sin(h.azimuth * Math.PI / 180)) < 0.5
       && Math.abs(Math.cos(h.dip * Math.PI / 180)) > 0.1 && Math.max(h.totalDepth, loggedDepth) > 0)
-      warnings.push(`azimuth ${h.azimuth}° projects mostly out of the east-west section plane — trace shown projected onto collar X, out-of-section component not drawn`);
+      {warnings.push(`azimuth ${h.azimuth}° projects mostly out of the east-west section plane — trace shown projected onto collar X, out-of-section component not drawn`);}
     if (h.totalDepth > 0 && loggedDepth < h.totalDepth)
-      warnings.push(`unlogged ${Math.round((h.totalDepth - loggedDepth) * 10) / 10} m below ${loggedDepth} m — trace stops at last saved interval`);
+      {warnings.push(`unlogged ${Math.round((h.totalDepth - loggedDepth) * 10) / 10} m below ${loggedDepth} m — trace stops at last saved interval`);}
     return { id: h.id, name: h.name, siteId: h.siteId,
       collarX: h.collarX, collarY: h.collarY, collarZ: h.collarZ,
       azimuth: h.azimuth, dip: h.dip, totalDepth: h.totalDepth,
@@ -1619,17 +1619,17 @@ export default function registerMiningActions(registerLensAction) {
       let serialized;
       try { serialized = JSON.stringify(payload); } catch { return refuse("That import could not be read"); }
       if (!serialized || serialized.length > 2000000)
-        return sErr("That import file is too large (max 2 MB) — nothing was imported");
+        {return sErr("That import file is too large (max 2 MB) — nothing was imported");}
     }
     if (!isObj(payload) || payload.kind !== "concord-longsection-export" || !Array.isArray(payload.sites))
-      return refuse("That is not a Long Section export");
+      {return refuse("That is not a Long Section export");}
     if (payload.version != null && payload.version !== 1) return refuse("That export version is not supported");
     for (const k of ["holes", "schedules", "equipment"])
-      if (payload[k] != null && !Array.isArray(payload[k])) return refuse(`Export ${k} must be a list`);
+      {if (payload[k] != null && !Array.isArray(payload[k])) return refuse(`Export ${k} must be a list`);}
     const inSites = payload.sites, inHoles = payload.holes || [];
     const inSchedules = payload.schedules || [], inEquipment = payload.equipment || [];
     if (inSites.length > 100 || inHoles.length > 500 || inSchedules.length > 100 || inEquipment.length > 200)
-      return refuse("That export has too many records (max 100 sites, 500 holes, 100 schedules, 200 equipment)");
+      {return refuse("That export has too many records (max 100 sites, 500 holes, 100 schedules, 200 equipment)");}
     // Strict nested validation of EVERY record before any mutation.
     const cleanSites = [], cleanHoles = [], cleanSchedules = [], cleanEquip = [];
     let intervalTotal = 0;
@@ -1647,7 +1647,7 @@ export default function registerMiningActions(registerLensAction) {
       if (x.incidents != null && !Array.isArray(x.incidents)) return refuse("Imported incidents must be a list");
       if (x.complianceRecords != null && !Array.isArray(x.complianceRecords)) return refuse("Imported compliance records must be a list");
       if ((x.incidents || []).length > 500 || (x.complianceRecords || []).length > 500)
-        return refuse("An imported site has too many incident/compliance records (max 500 each)");
+        {return refuse("An imported site has too many incident/compliance records (max 500 each)");}
       const incidents = [], complianceRecords = [];
       for (const inc of x.incidents || []) {
         if (!isObj(inc)) return refuse("An imported incident is not an object");
@@ -1801,7 +1801,7 @@ export default function registerMiningActions(registerLensAction) {
     const refKnown = (ref) => !ref || payloadSiteIds.has(ref)
       || existingSites.some((x) => x.id === ref || x.importedFrom === ref);
     for (const x of [...cleanHoles, ...cleanSchedules, ...cleanEquip])
-      if (!refKnown(x.srcSiteId)) return refuse("An imported record points at a site that is not in the export or your sites");
+      {if (!refKnown(x.srcSiteId)) return refuse("An imported record points at a site that is not in the export or your sites");}
     // Mutate: identical records dedupe, changed records import.
     const siteMap = new Map();
     let sitesImported = 0, sitesDeduped = 0;
@@ -1911,11 +1911,11 @@ export default function registerMiningActions(registerLensAction) {
     if (!site0) return { ok: false, error: "site not found" };
     const dateR = sDate(params?.date, "Shift plan date");
     if (dateR.error || !dateR.value)
-      return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the shift plan." };
+      {return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the shift plan." };}
     const date = dateR.value;
     const time = params?.time == null ? "09:00" : params.time;
     if (typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
-      return { ok: false, error: "invalid_time", message: "Give a real time (HH:MM) for the shift plan." };
+      {return { ok: false, error: "invalid_time", message: "Give a real time (HH:MM) for the shift plan." };}
     const titleR = sStr(params?.title, 160, "Shift plan title"); if (titleR.error) return sErr(titleR.error);
     return withSectionCalendarLock(`calendar:${userId}:${siteR.value}:${date}:${time}`, async () => {
       const liveSite = () => mnSites(s, userId).find((x) => isObj(x) && x.id === siteR.value) || null;
@@ -1952,9 +1952,9 @@ export default function registerMiningActions(registerLensAction) {
           if (!alive && conclusive) s.sectionReceipts.delete(key); // heal exactly-one below
         }
         if (s.sectionReceipts.has(key) && verifiedAlive)
-          return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that site, date and time — verified alive, no duplicate made." } };
+          {return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that site, date and time — verified alive, no duplicate made." } };}
         if (s.sectionReceipts.has(key))
-          return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that site, date and time but Calendar search could not verify the shift plan is still there — it may have been moved or deleted. No duplicate was made and no shift plan is confirmed." } };
+          {return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that site, date and time but Calendar search could not verify the shift plan is still there — it may have been moved or deleted. No duplicate was made and no shift plan is confirmed." } };}
       }
       const dispatchSiteRaw = liveSite();
       if (!dispatchSiteRaw) return { ok: false, error: "site not found" };
@@ -1979,8 +1979,8 @@ export default function registerMiningActions(registerLensAction) {
       } catch {
         return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No shift plan was created." } };
       }
-      if (!liveSite()) return { ok: true, result: { confirmed: false, deduped: false,
-        note: `A shift plan was created in Calendar for ${date} at ${time}, but the site was deleted while it was being made, so no receipt was kept here and it is not confirmed. Delete it in Calendar if you do not want it.` } };
+      if (!liveSite()) {return { ok: true, result: { confirmed: false, deduped: false,
+        note: `A shift plan was created in Calendar for ${date} at ${time}, but the site was deleted while it was being made, so no receipt was kept here and it is not confirmed. Delete it in Calendar if you do not want it.` } };}
       s.sectionReceipts.set(key, { eventId: calEventId, marker, at: new Date().toISOString() });
       saveMining();
       return { ok: true, result: { confirmed: true, deduped: false, note: `Shift plan in Calendar for ${date} at ${time}.` } };
