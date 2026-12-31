@@ -12,7 +12,7 @@ vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'u1', username: 'tester', timezone: 'America/New_York' }, isLoading: false, isAuthenticated: true }),
 }));
 
-import FiveYearDiary from '@/components/daily/FiveYearDiary';
+import FiveYearDiary, { mediaSrc } from '@/components/daily/FiveYearDiary';
 
 function setup() {
   lensRun.mockImplementation((spec: { domain: string; action: string; input?: Record<string, string>; inlineError?: boolean }) => {
@@ -221,5 +221,18 @@ describe('Five-Year Diary', () => {
     fireEvent.click(getAllByRole('button', { name: /Save entry/ })[0]);
     expect(await findByText(/Could not save\. Your draft is still on this device\./)).toBeTruthy();
     expect(queryByText(/handler_error/)).toBeNull();
+  });
+});
+
+describe('Five-Year Diary attachment sources', () => {
+  it('keeps uploads and https links, re-encoding the link', () => {
+    expect(mediaSrc('/api/artifact/dtu_abc-123/stream')).toBe('/api/artifact/dtu_abc-123/stream');
+    expect(mediaSrc('https://example.com/a photo.jpg?x=1')).toBe('https://example.com/a%20photo.jpg?x=1');
+    expect(mediaSrc('https://example.com/already%20encoded.jpg')).toBe('https://example.com/already%20encoded.jpg');
+  });
+  it('renders nothing for any other scheme or path', () => {
+    for (const bad of ['javascript:alert(1)', 'data:text/html,<b>x</b>', 'http://example.com/x.jpg', '/api/artifact/../x/stream', 'https://%E0%A4%A', '']) {
+      expect(mediaSrc(bad)).toBe('');
+    }
   });
 });

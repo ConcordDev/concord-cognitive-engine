@@ -80,6 +80,18 @@ async function uploadBytes(file: Blob, filename: string, title: string): Promise
   if (!res.ok || !body.dtuId) throw new Error(body.error || `Upload failed (${res.status})`);
   return `/api/artifact/${body.dtuId}/stream`;
 }
+/** The src an attachment may render with. Uploads are rebuilt from their
+ *  artifact id under a fixed path, and pasted links must be https; the rest
+ *  of the link is re-encoded, so nothing typed into the page reaches the
+ *  element as raw markup or a script URL. Anything else renders no media. */
+export function mediaSrc(url: string): string {
+  const up = /^\/api\/artifact\/([A-Za-z0-9_-]+)\/stream$/.exec(url);
+  if (up) return `/api/artifact/${encodeURIComponent(up[1])}/stream`;
+  if (!url.startsWith('https://')) return '';
+  let rest = url.slice('https://'.length);
+  try { rest = decodeURI(rest); } catch { return ''; }
+  return `https://${encodeURI(rest)}`;
+}
 function download(filename: string, content: string, type: string) {
   const blob = new Blob([content], { type });
   const a = document.createElement('a');
@@ -454,17 +466,17 @@ export default function FiveYearDiary() {
           {e.media.map((m, i) => m.kind === 'audio' ? (
             <span key={i} className="inline-flex flex-col gap-1">
               {/* Real uploaded/recorded audio only — no drawn waveform. */}
-              <audio controls src={m.url} className="h-9 max-w-[260px]" />
+              <audio controls src={mediaSrc(m.url) || undefined} className="h-9 max-w-[260px]" />
               <span className="text-[11px] text-[color:var(--dy-muted)]">{m.caption || 'Voice note'} · {m.source === 'uploaded' ? 'uploaded' : 'recorded link, contents unverified'}</span>
             </span>
           ) : m.kind === 'image' ? (
             <figure key={i} className="max-w-[220px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={m.url} alt={m.caption || 'Diary photo'} className="max-h-44 w-full rounded border border-[color:var(--dy-rule)] object-cover" />
+              <img src={mediaSrc(m.url) || undefined} alt={m.caption || 'Diary photo'} className="max-h-44 w-full rounded border border-[color:var(--dy-rule)] object-cover" />
               <figcaption className="mt-1 text-[11px] text-[color:var(--dy-muted)]">{m.caption || 'Photo'} · {m.source === 'uploaded' ? 'uploaded' : 'recorded link, contents unverified'}</figcaption>
             </figure>
           ) : (
-            <a key={i} href={m.url} target="_blank" rel="noreferrer" className="text-sm text-[color:var(--dy-link)] underline">{m.caption || m.url}</a>
+            <a key={i} href={mediaSrc(m.url) || undefined} target="_blank" rel="noreferrer" className="text-sm text-[color:var(--dy-link)] underline">{m.caption || m.url}</a>
           ))}
         </div>
       )}
@@ -701,17 +713,22 @@ export default function FiveYearDiary() {
                 </div>
                 {media.length > 0 && (
                   <ul className="mt-3 space-y-2">
-                    {media.map((m, i) => (
+                    {media.map((m, i) => {
+                      const src = mediaSrc(m.url);
+                      return (
                       <li key={i} className="flex items-center gap-2 rounded-lg bg-[color:var(--dy-card)] p-2 text-xs">
-                        {m.kind === 'image'
+                        {!src
+                          ? <span className="flex h-11 w-14 items-center justify-center rounded bg-[color:var(--dy-hover)] text-[10px] text-[color:var(--dy-faint)]">Can&apos;t show</span>
+                          : m.kind === 'image'
                           // eslint-disable-next-line @next/next/no-img-element
-                          ? <img src={m.url} alt={m.caption || 'Attached photo'} className="h-11 w-14 rounded object-cover" />
-                          : <audio controls src={m.url} className="h-9 max-w-[190px]" />}
+                          ? <img src={src} alt={m.caption || 'Attached photo'} className="h-11 w-14 rounded object-cover" />
+                          : <audio controls src={src} className="h-9 max-w-[190px]" />}
                         <span className="min-w-0 flex-1 truncate">{m.caption || m.kind} · {m.source === 'uploaded' ? 'uploaded' : 'recorded link, unverified'}</span>
                         <button type="button" aria-label="Remove attachment" onClick={() => { setMedia(media.filter((_, j) => j !== i)); setDirty(true); }}
                           className="rounded p-1 hover:bg-[color:var(--dy-hover)]"><X className="h-3.5 w-3.5" /></button>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 )}
                 {uploading && <p className="mt-2 flex items-center gap-2 text-xs text-[color:var(--dy-muted)]"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading…</p>}
