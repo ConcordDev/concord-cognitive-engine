@@ -11,8 +11,8 @@
  *   h2, WordLookup's own header h3, entry words h4.
  * - Learning: the five tool titles are h2 siblings.
  * - Workbench: the wrapper title is h2, the action panel's h3.
- * All 6 selects are pinned (4 named by this fix, QuizEngine's two by
- * their wrapping labels).
+ * All 7 selects are pinned (4 named by this fix, QuizEngine's two by
+ * their wrapping labels, plus the Phrasebook deck select).
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -81,6 +81,6 @@ describe('FIX-linguistics-003 — linguistics a11y bundle', () => {
         i = j + tag.length;
       }
     }
-    expect(count).toBe(6);
+    expect(count).toBe(7);
   });
 });

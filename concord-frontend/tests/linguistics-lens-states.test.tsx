@@ -1,167 +1,68 @@
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
- * /lenses/linguistics — four-UX-state contract for the Linguistics lens.
- *
- * Pins that the page renders genuine loading / error (with a WORKING Retry that
- * RE-FETCHES) / empty / populated states against its real backend channel: the
- * artifact list (useLensData('linguistics', type) → GET /api/lens/linguistics),
- * and that the compute-action runner is constructed on the 'linguistics' domain
- * (a regression to any other id resolves to NO backend receiver).
- *
- * No fabricated data — every state is driven by a mocked useLensData standing in
- * for the real backend in the exact shape it returns. The error surface is the
- * shared ErrorState (role=alert + a "Try again" button); the test asserts the
- * underlying refetch fires and the surface recovers to populated, so a
- * swallowed-fetch → silent-empty regression fails here.
+ * /lenses/linguistics — Phrasebook four-state contract.
+ * Loading / error+Retry refetch / honest empty / populated, all driven
+ * through the real phrase-board channel shape (mocked lensRun).
  */
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor, act } from '@testing-library/react';
-import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import Phrasebook from '@/components/linguistics/Phrasebook';
 
-// ── main list channel: useLensData (controls loading/error/empty/populated) ──
-const lensDataState: {
-  items: unknown[];
-  isLoading: boolean;
-  isError: boolean;
-  error: Error | null;
-} = { items: [], isLoading: false, isError: false, error: null };
-const refetch = vi.fn();
-
-// ── compute-action channel: useRunArtifact (wiring assertion) ────────────────
-const runMutate = vi.fn(() => Promise.resolve({ ok: true, result: {} }));
-const useRunArtifactSpy = vi.fn();
-
-vi.mock('@/lib/hooks/use-lens-data', () => ({
-  useLensData: () => ({
-    items: lensDataState.items,
-    total: lensDataState.items.length,
-    isLoading: lensDataState.isLoading,
-    isError: lensDataState.isError,
-    error: lensDataState.error,
-    isSeeding: false,
-    refetch,
-    create: vi.fn(() => Promise.resolve({})),
-    update: vi.fn(() => Promise.resolve({})),
-    remove: vi.fn(() => Promise.resolve({})),
-    createMut: { isPending: false },
-    updateMut: { isPending: false },
-    deleteMut: { isPending: false },
-  }),
-}));
-
-vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
-  useRunArtifact: (domain: string) => {
-    useRunArtifactSpy(domain);
-    return { mutate: (...a: unknown[]) => runMutate(...a), mutateAsync: (...a: unknown[]) => runMutate(...a), isPending: false };
-  },
-}));
-
-vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: null, isLoading: false }),
-}));
+const lensRunMock = vi.fn();
 vi.mock('@/lib/api/client', () => ({
-  api: { get: vi.fn(() => Promise.resolve({ data: null })), post: vi.fn(() => Promise.resolve({ data: {} })), delete: vi.fn(() => Promise.resolve({ data: {} })) },
-  lensRun: vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } })),
+  lensRun: (...args: unknown[]) => lensRunMock(...args),
 }));
 
-// ── headless chrome + heavy side panels: render-only / inert stubs ──────────
-vi.mock('@/components/lens/LensShell', () => ({
-  LensShell: ({ children }: { children: React.ReactNode }) =>
-    React.createElement('div', { 'data-testid': 'lens-shell' }, children),
-}));
-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
-vi.mock('@/hooks/useRealtimeLens', () => ({
-  useRealtimeLens: () => ({ latestData: null, alerts: [], insights: [], isLive: false, lastUpdated: null }),
-}));
-vi.mock('@/store/ui', () => ({
-  useUIStore: Object.assign(() => {}, { getState: () => ({ addToast: () => {} }) }),
-}));
-vi.mock('@/components/lens/RecentMineCard', () => ({ RecentMineCard: () => null }));
-vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => null }));
-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
-vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
-vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
-vi.mock('@/components/linguistics/DatamusePanel', () => ({ DatamusePanel: () => null }));
-vi.mock('@/components/linguistics/DictionaryPanel', () => ({ DictionaryPanel: () => null }));
-vi.mock('@/components/linguistics/WordLookup', () => ({ WordLookup: () => null }));
-vi.mock('@/components/linguistics/LinguisticsActionPanel', () => ({ LinguisticsActionPanel: () => null }));
-vi.mock('@/components/linguistics/VocabularyBuilder', () => ({ VocabularyBuilder: () => null }));
-vi.mock('@/components/linguistics/QuizEngine', () => ({ QuizEngine: () => null }));
-vi.mock('@/components/linguistics/ProgressDashboard', () => ({ ProgressDashboard: () => null }));
-vi.mock('@/components/linguistics/WordDecks', () => ({ WordDecks: () => null }));
-vi.mock('@/components/linguistics/WordTools', () => ({ WordTools: () => null }));
-vi.mock('@/components/panel-polish', () => ({ PipingProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children) }));
-// framer-motion: render plain elements so animated nodes mount synchronously.
-vi.mock('framer-motion', () => ({
-  useReducedMotion: () => false,
-  MotionConfig: ({ children }: { children?: import('react').ReactNode }) => children,
-  motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => React.createElement('div', props, props.children as React.ReactNode) }),
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
-}));
-
-import LinguisticsLens from '@/app/lenses/linguistics/page';
-
-const ANALYSIS = {
-  id: 'art_1',
-  title: 'Vowel Harmony in Finnish',
-  data: { artifactType: 'Analysis', subfield: 'phonology', language: 'Finnish', description: 'Front/back vowel agreement across suffixes.' },
-  meta: { tags: [], status: 'active', visibility: 'private' },
-  createdAt: '2026-06-27', updatedAt: '2026-06-27', version: 1,
+const emptyBoard = {
+  settings: { myLanguage: null, myCode: null, targetLanguage: null, targetCode: null, weeklyGoal: 20 },
+  phrases: [], segments: [], cards: [],
+  lexicon: { vocab: [], decks: [] },
+  aggregate: { phrases: 0, inked: 0, suggested: 0, vocab: 0, decks: 0, due: 0, mastered: 0, basis: 'Counts by state.' },
+  progress: { weekly: Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-${18 + i}`, reviews: 0, correct: 0 })), reviewsThisWeek: 0, correctThisWeek: 0, accuracyThisWeek: null, weeklyGoal: 20, goalBasis: 'Graded reviews only.' },
+  calendar: {},
+  note: 'Pencil means suggested — not confirmed yet.',
+};
+const populatedBoard = {
+  ...emptyBoard,
+  settings: { myLanguage: 'English', myCode: 'en', targetLanguage: 'Portuguese', targetCode: 'pt', weeklyGoal: 10 },
+  phrases: [{ id: 'p1', sourceText: 'Hello', targetText: 'Olá', ipa: null, example: null, state: 'suggested', inked: false, sourceKind: 'operator', level: 0, mastered: false }],
+  aggregate: { phrases: 1, inked: 0, suggested: 1, vocab: 0, decks: 0, due: 0, mastered: 0, basis: 'Counts by state.' },
 };
 
-beforeEach(() => {
-  lensDataState.items = [];
-  lensDataState.isLoading = false;
-  lensDataState.isError = false;
-  lensDataState.error = null;
-  refetch.mockReset();
-  runMutate.mockReset();
-  runMutate.mockImplementation(() => Promise.resolve({ ok: true, result: {} }));
-  useRunArtifactSpy.mockReset();
-});
+describe('linguistics Phrasebook — four UX states', () => {
+  beforeEach(() => vi.clearAllMocks());
 
-describe('linguistics lens — wiring', () => {
-  it('drives the compute-action runner on the linguistics domain', () => {
-    render(<LinguisticsLens />);
-    expect(useRunArtifactSpy).toHaveBeenCalledWith('linguistics');
-  });
-});
-
-describe('linguistics lens — four UX states', () => {
-  it('LOADING: shows skeleton placeholders while the list is in flight', () => {
-    lensDataState.isLoading = true;
-    const { container } = render(<LinguisticsLens />);
-    // The content grid renders animate-pulse skeleton rows during load.
-    expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+  it('LOADING: opening state while phrase-board is in flight', () => {
+    lensRunMock.mockReturnValue(new Promise(() => {}));
+    render(<Phrasebook />);
+    expect(screen.getByRole('status')).toHaveTextContent(/Opening the phrasebook/);
+    expect(lensRunMock).toHaveBeenCalledWith({ domain: 'linguistics', action: 'phrase-board', input: {}, inlineError: true });
   });
 
-  it('ERROR: a failed load surfaces the real error + a working Retry that re-fetches', async () => {
-    lensDataState.isError = true;
-    lensDataState.error = new Error('corpus offline');
-    const { getByText } = render(<LinguisticsLens />);
-    // The shared ErrorState surfaces the honest backend message (no silent-empty).
-    expect(getByText(/corpus offline/i)).toBeInTheDocument();
-    expect(getByText(/Something went wrong/i)).toBeInTheDocument();
-
-    // Retry must re-invoke the backend fetch (refetch), not be a dead button —
-    // this is the swallowed-fetch → silent-empty regression guard.
-    await act(async () => { fireEvent.click(getByText('Try again')); });
-    await waitFor(() => expect(refetch).toHaveBeenCalled());
+  it('ERROR: real error + Retry re-fetches and recovers to populated', async () => {
+    lensRunMock
+      .mockRejectedValueOnce(new Error('phrasebook offline'))
+      .mockResolvedValue({ data: { ok: true, result: populatedBoard } });
+    render(<Phrasebook />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/phrasebook offline/);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Olá')).toBeInTheDocument();
+    expect(lensRunMock.mock.calls.filter((c) => (c[0] as any)?.action === 'phrase-board')).toHaveLength(2);
   });
 
-  it('EMPTY: shows an honest empty cue when the list is empty', () => {
-    lensDataState.items = [];
-    const { getAllByText } = render(<LinguisticsLens />);
-    expect(getAllByText(/No .* yet\. Create one to get started\.|No .* found/i).length).toBeGreaterThan(0);
+  it('EMPTY: honest first-run asks languages, invents no phrases', async () => {
+    lensRunMock.mockResolvedValue({ data: { ok: true, result: emptyBoard } });
+    render(<Phrasebook />);
+    expect(await screen.findByText(/Choose your languages/)).toBeInTheDocument();
+    expect(screen.getByText(/No phrases yet/)).toBeInTheDocument();
+    expect(screen.getByText(/0 phrases · 0 inked · 0 in pencil/)).toBeInTheDocument();
   });
 
-  it('POPULATED: renders the real analysis row from the backend list', () => {
-    lensDataState.items = [ANALYSIS];
-    const { getAllByText } = render(<LinguisticsLens />);
-    expect(getAllByText(/Vowel Harmony in Finnish/i).length).toBeGreaterThan(0);
+  it('POPULATED: pencil phrase renders suggested with confirm action', async () => {
+    lensRunMock.mockResolvedValue({ data: { ok: true, result: populatedBoard } });
+    render(<Phrasebook />);
+    expect(await screen.findByText('Olá')).toBeInTheDocument();
+    expect(screen.getAllByText(/Suggested — not confirmed yet/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: 'Confirm and ink it' })).toBeInTheDocument();
   });
 });
