@@ -73,18 +73,21 @@ test("an invalid seeing refuses and leaves the stored value intact", () => {
   const ses = createSession(actions);
   const r = actions.get("session-update")(CALLER, null, { id: ses.id, seeing: "superb" });
   assert.equal(r.ok, false);
-  assert.match(r.error, /invalid seeing/);
+  assert.equal(r.error, "invalid_input");
+  assert.match(r.message, /Seeing must be one of/);
   const list = actions.get("session-list")(CALLER, null, {});
   assert.equal(list.result.sessions[0].seeing, "average");
 });
 
-test("a provided-but-empty date refuses; bortle clamps to 1..9 like create", () => {
+test("a provided-but-empty date refuses; bortle out of range refuses (lens 19 strict, no clamp)", () => {
   const actions = setup();
   const ses = createSession(actions);
   const bad = actions.get("session-update")(CALLER, null, { id: ses.id, date: "" });
   assert.equal(bad.ok, false);
-  assert.match(bad.error, /invalid date/);
+  assert.equal(bad.error, "invalid_input");
+  assert.match(bad.message, /Session date is required/);
   const clamped = actions.get("session-update")(CALLER, null, { id: ses.id, bortle: 42 });
-  assert.equal(clamped.ok, true);
-  assert.equal(clamped.result.session.bortle, 9);
+  assert.equal(clamped.ok, false);
+  assert.equal(clamped.error, "invalid_input");
+  assert.match(clamped.message, /Bortle class must be between 1 and 9/);
 });
