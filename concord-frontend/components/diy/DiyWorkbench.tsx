@@ -387,11 +387,21 @@ export function DiyWorkbench() {
                     </div>
                     <p className="mt-3 flex flex-wrap gap-3">
                       <button type="button" className={btnLink} onClick={() => setEditStep({ ...currentStep, tools: (currentStep.tools || []).join(', ') })}>Edit this step</button>
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => act(() => runRaw('step-delete', { projectId: project.id, stepId: currentStep.id }))
-                          .then((r) => r && setNotice(`Step removed: ${currentStep.title}. Remaining steps renumbered.`))}>
-                        Delete this step
-                      </button>
+                      {confirmDelete === `step:${currentStep.id}` ? (
+                        <span role="alertdialog" aria-label={`Delete step ${currentStep.title}?`} className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                          Delete “{currentStep.title}”? The steps after it renumber.
+                          <button type="button" disabled={busy} className={btnLink}
+                            onClick={() => { setConfirmDelete(''); act(() => runRaw('step-delete', { projectId: project.id, stepId: currentStep.id }))
+                              .then((r) => r && setNotice(`Step removed: ${currentStep.title}. Remaining steps renumbered.`)); }}>
+                            Delete step
+                          </button>
+                          <button type="button" className={btnLink} onClick={() => setConfirmDelete('')}>Keep</button>
+                        </span>
+                      ) : (
+                        <button type="button" disabled={busy} className={btnLink} onClick={() => setConfirmDelete(`step:${currentStep.id}`)}>
+                          Delete this step
+                        </button>
+                      )}
                     </p>
                     {editStep?.id === currentStep.id && (
                       <form className="mt-3 grid gap-2" onSubmit={(e) => {
@@ -552,9 +562,17 @@ export function DiyWorkbench() {
                       <span className={b.owned ? chip : needChip}>{b.owned ? 'Have' : 'Need'}</span>
                       <span>{b.quantity} {b.unit} × {money(b.unitPrice)} = {money(b.quantity * b.unitPrice)}</span>
                       <span className="text-xs text-[color:var(--dw-ink-3)]">{b.supplier || 'source not stated'}</span>
-                      <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
-                        onClick={() => act(() => runRaw('bom-delete', { projectId: project.id, lineId: b.id }))
-                          .then((r) => r && setNotice(`Material removed: ${b.item}.`))}>Remove</button>
+                      {confirmDelete === `bom:${b.id}` ? (
+                        <span role="alertdialog" aria-label={`Remove ${b.item}?`} className="ml-auto flex items-center gap-2 text-sm font-semibold">
+                          Remove {b.item}?
+                          <button type="button" disabled={busy} className={btnLink}
+                            onClick={() => { setConfirmDelete(''); act(() => runRaw('bom-delete', { projectId: project.id, lineId: b.id }))
+                              .then((r) => r && setNotice(`Material removed: ${b.item}.`)); }}>Remove</button>
+                          <button type="button" className={btnLink} onClick={() => setConfirmDelete('')}>Keep</button>
+                        </span>
+                      ) : (
+                        <button type="button" disabled={busy} className={`${btnLink} ml-auto`} onClick={() => setConfirmDelete(`bom:${b.id}`)}>Remove</button>
+                      )}
                     </div>
                   ))}
                   {(project.bom || []).length === 0 && <p className="mt-2 text-sm text-[color:var(--dw-ink-3)]">No materials yet — add what the steps call for.</p>}
@@ -890,8 +908,9 @@ export function DiyWorkbench() {
                   a.href = url; a.download = r.data.filename || 'diy-workbench-drawer.json'; a.click();
                   URL.revokeObjectURL(url);
                 }}>Download drawer export</button>
-                <button type="button" disabled={busy} className={btnQuiet} onClick={() => importRef.current?.click()}>Import projects</button>
-                <input ref={importRef} type="file" accept="application/json" className="hidden" aria-label="Import projects file"
+                <label className={`${btnQuiet} cursor-pointer focus-within:ring-2 focus-within:ring-[color:var(--dw-orange)]`}>
+                Import projects
+                <input ref={importRef} type="file" accept="application/json" className="sr-only" aria-label="Import projects file" disabled={busy}
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
@@ -904,6 +923,7 @@ export function DiyWorkbench() {
                       setError('That file is not a Workbench Drawer export (JSON with a projects array).');
                     }
                   }} />
+                </label>
               </span>
               <p className="mt-2 text-xs text-[color:var(--dw-ink-3)]">Export carries provenance, steps, materials, measurements and settings. Import dedupes by project name and names rejected rows.</p>
             </div>

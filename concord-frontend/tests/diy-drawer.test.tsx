@@ -5,7 +5,7 @@
  * honesty; no retailer buy links, no safety score.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 
 const lensRun = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/client', () => ({ lensRun }));
@@ -103,5 +103,23 @@ describe('DIY Workbench Drawer', () => {
       expect(spec).toMatchObject({ domain: 'diy', inlineError: true });
       expect(typeof spec.action).toBe('string');
     }
+  });
+});
+
+describe('drawer removals ask first', () => {
+  it('removing a material asks inline; Keep cancels; Remove removes', async () => {
+    render(<DiyWorkbench />);
+    await screen.findByText('Fix the garden gate');
+    fireEvent.click(screen.getByRole('button', { name: 'Materials' }));
+    const row = (await screen.findByText('Wood filler')).closest('div') as HTMLElement;
+    const removes = () => lensRun.mock.calls.filter(([s]: any[]) => s?.action === 'bom-delete').length;
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
+    expect(removes()).toBe(0);
+    const ask = screen.getByRole('alertdialog', { name: 'Remove Wood filler?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    await vi.waitFor(() => expect(removes()).toBe(1));
   });
 });
