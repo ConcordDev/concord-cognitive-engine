@@ -177,7 +177,7 @@ export default function registerMentalhealthActions(registerLensAction) {
   const mhStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
     if (v === undefined || v === null) return { value: undefined };
     if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
-      return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };
+      {return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };}
     return { value: v };
   };
   const mhStrictBool = (v, field) => {
@@ -195,7 +195,7 @@ export default function registerMentalhealthActions(registerLensAction) {
   const mhValidTime = (v, { optional = false } = {}) => {
     if (v === undefined || v === null || v === "") return { value: optional ? null : "09:00" };
     if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
-      return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+      {return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };}
     return { value: v.trim() };
   };
   const mhCivilDay = (v) => {
@@ -551,7 +551,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     const nextWake = params.wakeTime !== undefined ? wakeS.value : e.wakeTime;
     let hours = params.hoursSlept ? params.hoursSlept : null;
     if (hours == null && (params.bedtime !== undefined || params.wakeTime !== undefined))
-      hours = sleepHoursFrom(nextBed, nextWake);
+      {hours = sleepHoursFrom(nextBed, nextWake);}
     if (hours != null && (!(hours > 0) || hours > 24)) return { ok: false, error: "hoursSlept must be 0–24" };
     e.bedtime = nextBed; e.wakeTime = nextWake;
     if (hours != null) e.hoursSlept = Math.round(hours * 10) / 10;
@@ -1007,11 +1007,11 @@ export default function registerMentalhealthActions(registerLensAction) {
     const userId = mhAid(ctx);
     const known = new Set((s.factors.get(userId) || []).map((f) => f.id));
     if (params.factors !== undefined && !Array.isArray(params.factors))
-      return { ok: false, error: "Factors must be a list — nothing was changed." };
+      {return { ok: false, error: "Factors must be a list — nothing was changed." };}
     const factors = [];
     for (const x of params.factors || []) {
       if (typeof x !== "string")
-        return { ok: false, error: "Each factor must be one of your factor ids — nothing was changed." };
+        {return { ok: false, error: "Each factor must be one of your factor ids — nothing was changed." };}
       // Pinned contract: unknown ids are dropped, known ids kept.
       if (known.has(x) && !factors.includes(x)) factors.push(x);
     }
@@ -1066,15 +1066,15 @@ export default function registerMentalhealthActions(registerLensAction) {
       const dateS = mhRecordDay(params.date);
       if (dateS.error) return { ok: false, error: dateS.error };
       if (params.factors !== undefined && !Array.isArray(params.factors))
-        return { ok: false, error: "Factors must be a list — nothing was changed." };
+        {return { ok: false, error: "Factors must be a list — nothing was changed." };}
       if ((params.factors || []).some((f) => typeof f !== "string" || f.trim().length > 40))
-        return { ok: false, error: "Each factor must be short text — nothing was changed." };
+        {return { ok: false, error: "Each factor must be short text — nothing was changed." };}
       if (params.feelings !== undefined && !Array.isArray(params.feelings))
-        return { ok: false, error: "Feelings must be a list — nothing was changed." };
+        {return { ok: false, error: "Feelings must be a list — nothing was changed." };}
       const feelings = [];
       for (const raw of params.feelings || []) {
         if (typeof raw !== "string" || !CHECKIN_FEELINGS.includes(raw.trim().toLowerCase()))
-          return { ok: false, error: `Feeling must be one of ${CHECKIN_FEELINGS.join(", ")} — nothing was changed.` };
+          {return { ok: false, error: `Feeling must be one of ${CHECKIN_FEELINGS.join(", ")} — nothing was changed.` };}
         const f = raw.trim().toLowerCase();
         if (!feelings.includes(f)) feelings.push(f);
       }
@@ -1335,7 +1335,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     const timeS = mhValidTime(params.time);
     if (timeS.error) return { ok: false, error: timeS.error };
     if (params.time === undefined || params.time === null || params.time === "")
-      return { ok: false, error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+      {return { ok: false, error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };}
     const kind = params.kind || "mood";
     const time = timeS.value;
     if (params.id) {
@@ -1670,7 +1670,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     const ALL = ["mood", "sleep", "practice", "checkups", "worksheets", "gratitude", "journal"];
     if (params.sections !== undefined
       && (!Array.isArray(params.sections) || params.sections.some((x) => !ALL.includes(x))))
-      return { ok: false, error: `Report sections must be chosen from ${ALL.join(", ")} — nothing was changed.` };
+      {return { ok: false, error: `Report sections must be chosen from ${ALL.join(", ")} — nothing was changed.` };}
     const picked = new Set(Array.isArray(params.sections) ? params.sections : ["mood", "sleep", "practice"]);
     const today = mhDay(mhNow());
 
@@ -1853,9 +1853,9 @@ export default function registerMentalhealthActions(registerLensAction) {
       const checkErr = mhFirstErr(wordS, noteS);
       if (checkErr) return { ok: false, error: checkErr };
       if (params.factors !== undefined && !Array.isArray(params.factors))
-        return { ok: false, error: "What came before must be a list — nothing was changed." };
+        {return { ok: false, error: "What came before must be a list — nothing was changed." };}
       if (Array.isArray(params.factors) && params.factors.some((f) => typeof f !== "string" || f.trim().length > 40))
-        return { ok: false, error: "Each factor must be short text — nothing was changed." };
+        {return { ok: false, error: "Each factor must be short text — nothing was changed." };}
       const word = wordS.value || "";
       if (!(word in WEATHER_WORDS)) return { ok: false, error: "Pick a word first: Heavy, Flat, Steady or Bright." };
       const energyS = mhStrictNum(params.energy, "Energy", { min: 0, max: 10, integer: true });
@@ -1972,7 +1972,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     weatherStores(s);
     if ((params.weeklyPattern !== undefined && typeof params.weeklyPattern !== "boolean")
       || (params.copingList !== undefined && typeof params.copingList !== "boolean"))
-      return { ok: false, error: "Share sections are on or off — nothing was changed." };
+      {return { ok: false, error: "Share sections are on or off — nothing was changed." };}
     const share = { weeklyPattern: params.weeklyPattern === true, copingList: params.copingList === true };
     s.weatherShare.set(mhAid(ctx), share);
     saveMhState();
@@ -2067,13 +2067,14 @@ export default function registerMentalhealthActions(registerLensAction) {
     if (!dispatch) {
       return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
     }
+    let calEventId = null;
     try {
       const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
         title, start: `${date}T${timeS.value}:00.000Z`, end: `${date}T${endTime}:00.000Z`, allDay: false,
         description: `A gentle Weather Inside check-in reminder. A missed day is a gap, nothing broken. [${marker}]`,
       });
       if (res?.ok === false) throw new Error(res.error || "calendar refused");
-      var calEventId = res?.result?.event?.id || res?.event?.id || null;
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
     } catch {
       return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
     }
