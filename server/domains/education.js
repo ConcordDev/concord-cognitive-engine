@@ -1120,7 +1120,7 @@ Constraints:
   const eduStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
     if (v === undefined || v === null) return { value: undefined };
     if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
-      return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };
+      {return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };}
     return { value: v };
   };
   const eduEnum = (v, allowed, field) => {
@@ -1133,7 +1133,7 @@ Constraints:
   const eduValidTime = (v) => {
     if (v === undefined || v === null || v === "") return { value: "09:00" };
     if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
-      return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+      {return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };}
     return { value: v.trim() };
   };
   const eduRubric = (v) => {
@@ -1142,7 +1142,7 @@ Constraints:
     const out = [];
     for (const row of v) {
       if (!row || typeof row !== "object" || Array.isArray(row))
-        return { error: "Each rubric criterion must be a record — nothing was changed." };
+        {return { error: "Each rubric criterion must be a record — nothing was changed." };}
       const nameS = eduStrict(row.criterion ?? row.name, 120, "Rubric criterion");
       if (nameS.error) return nameS;
       const name = nameS.value || "";
@@ -1152,7 +1152,7 @@ Constraints:
       if (maxS.error) return maxS;
       if (typeof maxRaw !== "number") return { error: `${name} max must be a number — nothing was changed.` };
       if (out.some((c) => c.criterion === name))
-        return { error: `Rubric criterion listed twice: ${name} — nothing was changed.` };
+        {return { error: `Rubric criterion listed twice: ${name} — nothing was changed.` };}
       out.push({ criterion: name, max: maxRaw });
     }
     return { value: out };
@@ -1330,7 +1330,7 @@ Constraints:
       eduRubric(params.rubric));
     if (asgnErr) return { ok: false, error: asgnErr };
     if (params.dueAt !== undefined && params.dueAt !== null && params.dueAt !== "" && !eduCivilDay(params.dueAt))
-      return { ok: false, error: "Give a real due date (YYYY-MM-DD) — nothing was changed." };
+      {return { ok: false, error: "Give a real due date (YYYY-MM-DD) — nothing was changed." };}
     const courseId = String(params.courseId || "");
     const title = String(params.title || "").trim();
     if (!courseId || !title) return { ok: false, error: "courseId and title required" };
@@ -1729,7 +1729,7 @@ Constraints:
       rubricS);
     if (asgnErr) return { ok: false, error: asgnErr };
     if (params.dueAt !== undefined && params.dueAt !== null && params.dueAt !== "" && !eduCivilDay(params.dueAt))
-      return { ok: false, error: "Give a real due date (YYYY-MM-DD) — nothing was changed." };
+      {return { ok: false, error: "Give a real due date (YYYY-MM-DD) — nothing was changed." };}
     if (course.authorId !== userId) return { ok: false, error: "not authorized: only the course author can create assignments" };
     const assignment = {
       id: uidEdu("asgn"), courseId, title,
@@ -1811,7 +1811,7 @@ Constraints:
     const score = params.score;
     const feedback = typeof params.feedback === "string" ? params.feedback.trim() : "";
     if (!submissionId || !feedback || typeof score !== "number")
-      return { ok: false, error: "submissionId, score and feedback required" };
+      {return { ok: false, error: "submissionId, score and feedback required" };}
     const submission = findCourseRecord(s, "submissions", sb => sb.id === submissionId);
     if (!submission) return { ok: false, error: "submission not found" };
     const assignment = findCourseRecord(s, "assignments", a => a.id === submission.assignmentId);
@@ -1822,7 +1822,7 @@ Constraints:
     if (submission.learnerId === userId) return { ok: false, error: "cannot review your own submission" };
     if (!(assignment.peerReviewCount > 0)) return { ok: false, error: "peer review is not enabled for this assignment" };
     if (score > assignment.maxPoints)
-      return { ok: false, error: `Peer review score must be between 0 and ${assignment.maxPoints} — nothing was changed.` };
+      {return { ok: false, error: `Peer review score must be between 0 and ${assignment.maxPoints} — nothing was changed.` };}
     if (!Array.isArray(submission.peerReviews)) submission.peerReviews = [];
     if (submission.peerReviews.some(r => r.reviewerId === userId)) return { ok: false, error: "already reviewed" };
     if (submission.peerReviews.length >= assignment.peerReviewCount) return { ok: false, error: "peer review limit reached" };
@@ -2428,7 +2428,7 @@ Constraints:
     if (params.scheduledAt !== undefined && params.scheduledAt !== null && params.scheduledAt !== "") {
       if (typeof params.scheduledAt !== "string" || !eduCivilDay(params.scheduledAt)
         || (params.scheduledAt.trim().length > 10 && Number.isNaN(Date.parse(params.scheduledAt))))
-        return { ok: false, error: "Give a real scheduled date (YYYY-MM-DD) — nothing was changed." };
+        {return { ok: false, error: "Give a real scheduled date (YYYY-MM-DD) — nothing was changed." };}
       scheduledAt = params.scheduledAt.trim();
     }
     let courseId = null;
@@ -2436,7 +2436,7 @@ Constraints:
       if (typeof params.courseId !== "string") return { ok: false, error: "course not found" };
       const course = courseStore(ctx, s).get(params.courseId);
       if (!course || !courseRecordsVisibleTo(ctx, s, params.courseId, userId))
-        return { ok: false, error: "course not found" };
+        {return { ok: false, error: "course not found" };}
       courseId = params.courseId;
     }
     const cohort = {
@@ -2862,10 +2862,10 @@ Constraints:
       };
     });
     const returnedPcts = [];
-    for (const r of roster) for (const a of assignments) {
+    for (const r of roster) {for (const a of assignments) {
       const g = r.cells[a.id].grade;
       if (g) returnedPcts.push(g.pct);
-    }
+    }}
     const bands = [["90–100", 90, 101], ["80–89", 80, 90], ["70–79", 70, 80], ["60–69", 60, 70], ["below 60", 0, 60]];
     const distribution = bands.map(([band, lo, hi]) => ({ band, count: returnedPcts.filter((p) => p >= lo && p < hi).length }));
     const sortedPcts = returnedPcts.slice().sort((x, y) => x - y);
@@ -2916,7 +2916,7 @@ Constraints:
     const s = getEduState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = eduActor(ctx);
     if (params.today !== undefined && params.today !== null && params.today !== "" && !regValidDay(params.today))
-      return { ok: false, error: "Give a real today (YYYY-MM-DD) — nothing was changed." };
+      {return { ok: false, error: "Give a real today (YYYY-MM-DD) — nothing was changed." };}
     const today = regValidDay(params.today) || new Date().toISOString().slice(0, 10);
     const store = courseStore(ctx, s);
     const all = store.listAll();
@@ -2980,7 +2980,7 @@ Constraints:
     const feedbackS = eduStrict(params.feedback, 2000, "Margin feedback");
     if (feedbackS.error) return { ok: false, error: feedbackS.error };
     if (params.rubricScores !== undefined && !Array.isArray(params.rubricScores))
-      return { ok: false, error: "Rubric scores must be a list — nothing was changed." };
+      {return { ok: false, error: "Rubric scores must be a list — nothing was changed." };}
     const submissionId = String(params.submissionId || "");
     const feedback = feedbackS.value || "";
     if (!submissionId) return { ok: false, error: "submissionId required" };
@@ -3005,14 +3005,14 @@ Constraints:
     if (Array.isArray(params.rubricScores)) {
       for (const rs of params.rubricScores) {
         if (!rs || typeof rs !== "object" || Array.isArray(rs))
-          return { ok: false, error: "Each rubric score must be a record — nothing was changed." };
+          {return { ok: false, error: "Each rubric score must be a record — nothing was changed." };}
         const critNameS = eduStrict(rs.criterion ?? rs.name, 120, "Rubric criterion");
         if (critNameS.error) return { ok: false, error: critNameS.error };
         const criterion = critNameS.value || "";
         const crit = rubric.find((c) => String(c?.criterion || c?.name || "") === criterion);
         if (!crit) return { ok: false, error: `rubric criterion not on this assignment: ${criterion || "(blank)"}` };
         if (rubricScores.some((r) => r.criterion === criterion))
-          return { ok: false, error: `rubric criterion scored twice: ${criterion} — nothing was changed.` };
+          {return { ok: false, error: `rubric criterion scored twice: ${criterion} — nothing was changed.` };}
         const critMax = Number(crit.max ?? crit.points);
         const critScoreS = eduStrictNum(rs.score, `${criterion} score`,
           { max: Number.isFinite(critMax) ? critMax : Infinity });
@@ -3057,7 +3057,7 @@ Constraints:
       return { ok: false, error: "not authorized: only the course author marks the register" };
     }
     if (!params.marks || typeof params.marks !== "object" || Array.isArray(params.marks))
-      return { ok: false, error: "Attendance marks must be a record of roster rows — nothing was changed." };
+      {return { ok: false, error: "Attendance marks must be a record of roster rows — nothing was changed." };}
     const marksIn = params.marks;
     const rosterKeys = new Set(regRoster(ctx, s, courseId).map((r) => r.rowKey));
     const marks = {};
@@ -3130,13 +3130,14 @@ Constraints:
     if (!dispatch) {
       return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
     }
+    let calEventId = null;
     try {
       const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
         title, start: `${date}T${timeS.value}:00.000Z`, end: `${date}T${endTime}:00.000Z`, allDay: false,
         description: `Register reminder from your course records. Hand-in state is in The Register — check it there. [${marker}]`,
       });
       if (res?.ok === false) throw new Error(res.error || "calendar refused");
-      var calEventId = res?.result?.event?.id || res?.event?.id || null;
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
     } catch {
       return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
     }
