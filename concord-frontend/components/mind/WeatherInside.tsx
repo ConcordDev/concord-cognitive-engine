@@ -138,6 +138,7 @@ export function WeatherInside() {
   const [board, setBoard] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('map');
@@ -217,10 +218,18 @@ export function WeatherInside() {
             onClick={() => void act(() => run('weather-coping-helped', { id: c.id, date: todayLocal() }))}>
             {c.helpedToday ? 'Helped today ✓' : 'This helped today'}
           </button>
-          <button type="button" disabled={busy} className="min-h-11 px-2 text-sm underline opacity-70"
-            onClick={() => void act(() => run('weather-coping-delete', { id: c.id }))}>
-            Remove
-          </button>
+          {confirmKey === c.id ? (
+            <span role="alertdialog" aria-label={`Remove ${c.title}?`} className="flex flex-wrap items-center gap-2 text-sm">
+              Remove “{c.title}” from your coping cards?
+              <button type="button" disabled={busy} className="min-h-11 px-2 font-semibold underline"
+                onClick={() => { setConfirmKey(''); void act(() => run('weather-coping-delete', { id: c.id })); }}>Remove</button>
+              <button type="button" className="min-h-11 px-2 underline" onClick={() => setConfirmKey('')}>Keep</button>
+            </span>
+          ) : (
+            <button type="button" disabled={busy} className="min-h-11 px-2 text-sm underline opacity-70" onClick={() => setConfirmKey(c.id)}>
+              Remove
+            </button>
+          )}
         </div>
       ))}
       {board.coping.length === 0 && (

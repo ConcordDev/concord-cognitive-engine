@@ -82,3 +82,19 @@ describe('affect figma-refine frontend guards', () => {
     expect(weatherWords('STATE unavailable')).not.toMatch(/STATE/);
   });
 });
+
+describe('coping card removal asks first', () => {
+  it('Remove asks inline; Keep cancels; the second Remove removes', async () => {
+    render(<WeatherInside />);
+    await screen.findByText(/What tends to come before/);
+    const removes = () => lensRun.mock.calls.filter((c: any[]) => c[1] === 'weather-coping-delete').length;
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    expect(removes()).toBe(0);
+    expect(screen.getByRole('alertdialog', { name: 'Remove Step outside for ten minutes?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    await vi.waitFor(() => expect(removes()).toBe(1));
+  });
+});
