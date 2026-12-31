@@ -46586,7 +46586,7 @@ async function _governorTickBody(reason) {
           registry = "ran";
         }
       }
-      return { ok: true, skipped: lowMemoryPause ? "low_memory_host" : "thinking_off", registry };
+      return { ok: true, ...(lowMemoryPause ? { skipped: "low_memory_host" } : { skipped: "thinking_off" }), registry };
     }
     await tickGovernorOptionalMacros({
       macros: MACROS,
