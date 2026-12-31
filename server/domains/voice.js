@@ -970,6 +970,9 @@ Only use information present in the transcript. Do not invent owners or decision
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const mTitle = vcStrictStr(params.title, 200, "Meeting title");
     const mStart = vcStrictStr(params.startAt, 40, "Meeting start");
+    if (params.durationMin !== undefined && !(typeof params.durationMin === "number" && Number.isFinite(params.durationMin) && params.durationMin > 0)) {
+      return { ok: false, error: "invalid_input", message: "Duration must be a number of minutes greater than 0." };
+    }
     const mDur = vcStrictNum(params.durationMin, "Duration minutes");
     const mUrl = vcStrictStr(params.meetingUrl, 500, "Meeting link");
     const mAuto = vcStrictBool(params.autoRecord, "Auto-record");
@@ -982,9 +985,6 @@ Only use information present in the transcript. Do not invent owners or decision
     if (!title) return { ok: false, error: "meeting title required" };
     const startAt = mStart.value || "";
     if (!startAt || Number.isNaN(Date.parse(startAt))) return { ok: false, error: "valid startAt (ISO datetime) required" };
-    if (mDur.value !== undefined && !(mDur.value > 0)) {
-      return { ok: false, error: "Duration must be a number of minutes greater than 0." };
-    }
     // Auto-record is opt-in with consent, never the default.
     if (mAuto.value === true && params.consentConfirmed !== true)
       {return { ok: false, error: "Auto-record needs recorded consent first — everyone here knows we're recording." };}
