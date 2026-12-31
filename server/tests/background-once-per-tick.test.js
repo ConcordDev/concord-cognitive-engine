@@ -2,9 +2,17 @@
 //   cd server && node --test tests/background-once-per-tick.test.js
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { registerServerCleanExit } from "./lib/server-clean-exit.js";
 
 process.env.CONCORD_LOW_MEMORY_HOST = "0";
+// Its own database, and no internet: a real tick would otherwise wait on model and feed servers.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "once-per-tick-"));
+process.env.DATA_DIR = dir;
+process.env.DB_PATH = path.join(dir, "t.db");
+globalThis.fetch = async () => { throw new Error("offline in this test"); };
 const { __TEST__ } = await import("../server.js");
 const { STATE, governorTick } = __TEST__;
 registerServerCleanExit(() => __TEST__);
