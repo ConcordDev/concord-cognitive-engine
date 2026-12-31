@@ -1,0 +1,106 @@
+/// <reference types="@testing-library/jest-dom/vitest" />
+// Agents The Loom (approved look 2026-12-22 17:30 ET). Rooms once,
+// shuttle stopped at approval with one cobalt primary, dropped
+// thread reason, bobbin estimated tokens no currency, schedule
+// words agree.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+
+const lensRun = vi.fn();
+vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
+import { Loom } from '@/components/agents/Loom';
+
+const BOARD = {
+  totalAgents: 1, totalRuns: 1, waitingRuns: 1,
+  agents: [{ id: 'a1', name: 'Sorter TEST', character: 'careful filer', goal: 'Find notes', tools: ['dtu_read', 'dtu_create'], budgetTokens: 5000, runCount: 1, waitingCount: 1, stateWord: 'Waiting for approval' }],
+  schedules: [{ id: 's1', agentId: 'a1', agentName: 'Sorter TEST', kind: 'interval', spec: '3600000', goal: 'Hourly', enabled: false, stateWord: 'Paused', fireCount: 0, lastFiredAt: null }],
+  graphs: [], templates: [], taskDefinitions: [],
+  tools: [
+    { name: 'dtu_read', kind: 'read', live: true },
+    { name: 'dtu_create', kind: 'write', live: true },
+    { name: 'dtu_update', kind: 'write', live: false },
+  ],
+  runs: [{
+    id: 'r1', agentId: 'a1', agentName: 'Sorter TEST', goal: 'Draft a note', status: 'waiting_approval',
+    stoppedReason: null, stepCount: 2, totalTokens: 12,
+    steps: [
+      { index: 1, tool: 'dtu_read', status: 'ok', tokens: 12, latencyMs: 3, outputSummary: '0 of your DTUs matched' },
+      { index: 2, tool: 'dtu_create', status: 'waiting_approval', tokens: 0, latencyMs: 0, outputSummary: null },
+    ],
+  }],
+  selected: {
+    id: 'a1', name: 'Sorter TEST', character: 'careful filer', goal: 'Find notes', tools: ['dtu_read', 'dtu_create'],
+    stateWord: 'Waiting for approval', runCount: 1,
+    budget: { capTokens: 5000, usedTokens: 12, remainingTokens: 4988, pctUsed: 0, unit: 'estimated tokens', wording: '12 of 5000 estimated tokens woven on this bobbin. No currency is charged here.' },
+    thread: [],
+  },
+  note: 'Warp threads are allowed tools — unthreaded cannot be used. Bobbin budget counts estimated tokens, no currency.',
+};
+
+beforeEach(() => {
+  lensRun.mockReset();
+  lensRun.mockImplementation(async (spec: any) => {
+    if (spec?.action === 'loom-board') return { data: { ok: true, result: BOARD } };
+    return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
+  });
+});
+
+describe('agents loom', () => {
+  it('rooms once, shuttle stopped at approval, one approve primary, stop visible', async () => {
+    render(<Loom />);
+    await screen.findByText(/Shuttle stopped here/);
+    for (const tab of ['Agents', 'Runs', 'Schedules', 'Teams', 'Characters']) {
+      expect(screen.getAllByRole('button', { name: new RegExp(`^${tab}`) })).toHaveLength(1);
+    }
+    expect(screen.getAllByRole('button', { name: 'Approve this write' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /Stop run/ })).toBeTruthy();
+    expect(screen.getByText(/Later steps have not run/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Keller|Run #184|All systems woven|\$\d/i);
+    expect(lensRun).toHaveBeenCalledWith({ domain: 'agents', action: 'loom-board', input: {}, inlineError: true });
+    fireEvent.click(screen.getByRole('button', { name: /^Runs/ }));
+    await screen.findByText(/One approval control, never two/);
+    expect(screen.getAllByRole('button', { name: 'Approve this write' })).toHaveLength(1);
+  });
+
+  it('bobbin budget estimated tokens, warp threads shown, unthreaded named', async () => {
+    render(<Loom />);
+    await screen.findAllByText(/Bobbin budget/);
+    expect(screen.getByText(/12 \/ 5000 est\. tokens/)).toBeTruthy();
+    expect(screen.getAllByText('dtu_read').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/unthreaded cannot be used/i).length).toBeGreaterThan(0);
+  });
+
+  it('schedule paused word agrees, activate offered', async () => {
+    render(<Loom />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Schedules/ }));
+    await screen.findByText('Paused');
+    expect(screen.getByRole('button', { name: 'Activate' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Fire now' })).toBeDisabled();
+  });
+  it('dirty guard covers form fields; refusal humanised inline, no raw code', async () => {
+    render(<Loom />);
+    await screen.findByText(/Shuttle stopped here/);
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Unsaved TEST' } });
+    const dirtyEv = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyEv);
+    expect(dirtyEv.defaultPrevented).toBe(true);
+    lensRun.mockImplementation(async (_spec: any) => ({ data: { ok: false, error: 'invalid_input' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thread agent' }));
+    await screen.findByText(/nothing was saved/);
+    expect(document.body.textContent).not.toContain('invalid_input');
+  });
+  it('P3 dirty guard covers reject-reason field', async () => {
+    render(<Loom />);
+    await screen.findByText(/Shuttle stopped here/);
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    fireEvent.change(screen.getByLabelText('Reject reason'), { target: { value: 'Not yet TEST' } });
+    const dirtyEv = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyEv);
+    expect(dirtyEv.defaultPrevented).toBe(true);
+  });
+});
