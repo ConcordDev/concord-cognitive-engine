@@ -316,7 +316,7 @@ describe("agents loom figma50 standing hardening", () => {
     const before = JSON.stringify(legacyAgent) + JSON.stringify(legacyRun);
     const b = (await call("loom-board", A, {})).result;
     assert.equal(b.totalAgents, 1);
-    assert.equal(b.toolCounts["__proto__"], 2); assert.equal(b.toolCounts["constructor"], 1); assert.equal(b.toolCounts["toString"], 1);
+    assert.equal(Object.getOwnPropertyDescriptor(b.toolCounts, "__proto__")?.value, 2); assert.equal(b.toolCounts["constructor"], 1); assert.equal(b.toolCounts["toString"], 1);
     assert.equal(Object.getPrototypeOf(b.toolCounts), null);
     assert.ok(Array.isArray(b.legacyIssues) && b.legacyIssues.length >= 3, JSON.stringify(b.legacyIssues));
     assert.equal(b.schedules[0].stateWord, "Paused", "non-true enabled is not Active");

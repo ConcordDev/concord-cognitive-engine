@@ -197,7 +197,7 @@ export default function registerAgentsActions(registerLensAction) {
   function sInt(v, label, min, max) {
     if (v == null) return { value: null };
     if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max)
-      return { error: `${label} must be a whole number between ${min} and ${max}` };
+      {return { error: `${label} must be a whole number between ${min} and ${max}` };}
     return { value: v };
   }
   const sErr = (error) => ({ ok: false, error, message: error });
@@ -1530,7 +1530,7 @@ export default function registerAgentsActions(registerLensAction) {
     const out = [];
     for (const tool of v) {
       if (typeof tool !== "string" || !Object.prototype.hasOwnProperty.call(TOOL_CATALOG, tool))
-        return { error: `“${typeof tool === "string" ? tool : "that tool"}” is not a tool on the loom — nothing was saved` };
+        {return { error: `“${typeof tool === "string" ? tool : "that tool"}” is not a tool on the loom — nothing was saved` };}
       if (!out.includes(tool)) out.push(tool);
     }
     return { value: out };
@@ -1557,8 +1557,8 @@ export default function registerAgentsActions(registerLensAction) {
           && JSON.stringify(Array.isArray(a.tools) ? a.tools : []) === JSON.stringify(fields.tools)
           && (a.budgetTokens ?? null) === fields.budgetTokens
           && (a.importedFrom || null) === (impR.value || null));
-        if (identical) return { ok: true, result: { agent: identical, deduped: true, board: loomBoard(ctx, s, userId, identical.id),
-          note: `“${identical.name}” is already threaded exactly like that — no duplicate made.` } };
+        if (identical) {return { ok: true, result: { agent: identical, deduped: true, board: loomBoard(ctx, s, userId, identical.id),
+          note: `“${identical.name}” is already threaded exactly like that — no duplicate made.` } };}
         agent = { id: aId("loom"), createdAt: new Date().toISOString() };
         agents.unshift(agent);
       }
@@ -1618,7 +1618,7 @@ export default function registerAgentsActions(registerLensAction) {
     s.graphs.set(userId, keptGraphs);
     if (s.loomReceipts instanceof Map) {
       for (const key of [...s.loomReceipts.keys()])
-        if (key.startsWith(`calendar:${userId}:${removed.id}:`)) s.loomReceipts.delete(key);
+        {if (key.startsWith(`calendar:${userId}:${removed.id}:`)) s.loomReceipts.delete(key);}
     }
     saveAgents();
     return { ok: true, result: { deleted: removed.id, board: loomBoard(ctx, s, userId),
@@ -1756,8 +1756,8 @@ export default function registerAgentsActions(registerLensAction) {
       const waitingTwin = arr(s.runs, userId).find((r) => isObj(r) && r.agentId === agent.id
         && r.status === "waiting_approval" && r.goal === goal
         && JSON.stringify((r.steps || []).map((x) => [x.tool, x.input])) === JSON.stringify(requested.map((x) => [x.tool, x.input || goal])));
-      if (waitingTwin) return { ok: true, result: { run: waitingTwin, deduped: true, board: loomBoard(ctx, s, userId, agent.id),
-        note: "That exact run is already waiting at the shuttle — no duplicate started." } };
+      if (waitingTwin) {return { ok: true, result: { run: waitingTwin, deduped: true, board: loomBoard(ctx, s, userId, agent.id),
+        note: "That exact run is already waiting at the shuttle — no duplicate started." } };}
       const run = {
         id: aId("run"), agentId: agent.id, agentName: agent.name, goal,
         status: "running", stoppedReason: null, trigger: "loom",
@@ -1825,9 +1825,9 @@ export default function registerAgentsActions(registerLensAction) {
     const run = arr(s.runs, userId).find((r) => isObj(r) && r.id === runR.value);
     if (!run) return { ok: false, error: "run not found" };
     if (!["waiting_approval", "running"].includes(run.status)) return { ok: false, error: "run already finished" };
-    for (const st of (Array.isArray(run.steps) ? run.steps : [])) if (isObj(st) && (st.status === "waiting_approval" || st.status === "pending")) {
+    for (const st of (Array.isArray(run.steps) ? run.steps : [])) {if (isObj(st) && (st.status === "waiting_approval" || st.status === "pending")) {
       st.status = "dropped"; st.reason = st.reason || "Stopped by you at the loom";
-    }
+    }}
     run.status = "halted";
     run.stoppedReason = "stopped by you — remaining threads dropped, reason pinned";
     run.finishedAt = new Date().toISOString();
@@ -1893,11 +1893,11 @@ export default function registerAgentsActions(registerLensAction) {
       for (const node of graph.nodes) {
         if (!isObj(node)) return { ok: false, error: "a team member record is not readable — nothing ran" };
         const agent = agents.find((a) => isObj(a) && a.id === node.agentId);
-        if (!agent) return { ok: false, error: "agent_not_threaded",
-          message: `“${typeof node.label === "string" ? node.label : "A member"}” is not a threaded loom agent — nothing ran. Thread it in Agents and rebuild the team.` };
+        if (!agent) {return { ok: false, error: "agent_not_threaded",
+          message: `“${typeof node.label === "string" ? node.label : "A member"}” is not a threaded loom agent — nothing ran. Thread it in Agents and rebuild the team.` };}
         const agentTools = (Array.isArray(agent.tools) ? agent.tools : []).filter((x) => typeof x === "string" && Object.prototype.hasOwnProperty.call(TOOL_CATALOG, x));
-        if (!agentTools.length) return { ok: false, error: "no_steps",
-          message: `“${agent.name}” has no warp threads — nothing ran.` };
+        if (!agentTools.length) {return { ok: false, error: "no_steps",
+          message: `“${agent.name}” has no warp threads — nothing ran.` };}
         members.push({ node, agent, agentTools });
       }
       if (!members.length) return { ok: false, error: "team has no members — nothing ran." };
@@ -2021,7 +2021,7 @@ export default function registerAgentsActions(registerLensAction) {
       if (payload.graphs != null && !Array.isArray(payload.graphs)) return sErr("Import teams must be a list — nothing was imported");
       const srcAgents = payload.agents, srcSched = payload.schedules || [], srcGraphs = payload.graphs || [];
       if (srcAgents.length > 100 || srcSched.length > 100 || srcGraphs.length > 100)
-        return sErr("Import caps: at most 100 agents, 100 schedules and 100 teams — nothing was imported");
+        {return sErr("Import caps: at most 100 agents, 100 schedules and 100 teams — nothing was imported");}
       let nodeTotal = 0, edgeTotal = 0;
       const agents = loomAgents(s, userId);
       const cleanAgents = [], seenIds = new Set();
@@ -2104,10 +2104,10 @@ export default function registerAgentsActions(registerLensAction) {
           createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
         agents.unshift(agent); imported++; src.resolvedId = agent.id;
         if (src.srcId) idMap.set(src.srcId, agent.id);
-        if (src.budgetTokens != null) submap(s.budgets, userId).set(agent.id, {
+        if (src.budgetTokens != null) {submap(s.budgets, userId).set(agent.id, {
           agentId: agent.id, tokenLimit: src.budgetTokens, costPer1k: 0, enforce: true,
           tokensUsed: 0, updatedAt: new Date().toISOString(),
-        });
+        });}
       }
       const targetId = (target) => target.ownId || target.resolvedId;
       let schedulesImported = 0, graphsImported = 0, schedulesDeduped = 0, graphsDeduped = 0;
@@ -2174,7 +2174,7 @@ export default function registerAgentsActions(registerLensAction) {
     }
     const time = params?.time == null ? "09:00" : params.time;
     if (typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
-      return { ok: false, error: "invalid_time", message: "Give a real time (HH:MM) for the reminder." };
+      {return { ok: false, error: "invalid_time", message: "Give a real time (HH:MM) for the reminder." };}
     const titleR = sStr(params?.title, 160, "Reminder title"); if (titleR.error) return sErr(titleR.error);
     return withLoomCalendarLock(`calendar:${userId}:${agent.id}:${date}:${time}`, async () => {
       // Live recheck inside the lock: this call may have queued
@@ -2224,9 +2224,9 @@ export default function registerAgentsActions(registerLensAction) {
           if (!alive && conclusive) s.loomReceipts.delete(key); // heal exactly-one below
         }
         if (s.loomReceipts.has(key) && verifiedAlive)
-          return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that agent, date and time — verified alive, no duplicate made." } };
+          {return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that agent, date and time — verified alive, no duplicate made." } };}
         if (s.loomReceipts.has(key))
-          return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that agent, date and time but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+          {return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that agent, date and time but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };}
       }
       // Recheck again before dispatch: the receipt search above
       // awaited, and the agent may have been deleted meanwhile.
