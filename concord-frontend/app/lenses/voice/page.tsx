@@ -14,12 +14,28 @@
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';
 import Spectrograph from '@/components/voice/Spectrograph';
+import { useRealtimeLens } from '@/hooks/useRealtimeLens';
+import { DTUExportButton } from '@/components/lens/DTUExportButton';
+import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 
 export default function VoiceLensPage() {
   useLensNav('voice');
+  const { latestData: realtimeData, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('voice');
   return (
     <LensShell lensId="voice" asMain={false}>
-      <Spectrograph />
+      <Spectrograph
+        exportSlot={<DTUExportButton domain="voice" data={{}} compact />}
+        feedSlot={realtimeData ? (
+          <RealtimeDataPanel
+            domain="voice"
+            data={realtimeData}
+            isLive={isLive}
+            lastUpdated={lastUpdated}
+            insights={realtimeInsights}
+            compact
+          />
+        ) : null}
+      />
     </LensShell>
   );
 }

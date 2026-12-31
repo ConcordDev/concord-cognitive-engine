@@ -20,7 +20,7 @@
  * Old voice panels unmounted (do-not-rewire), records preserved.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
@@ -135,7 +135,12 @@ export function whisperToLines(raw: string): { mode: 'timed' | 'untimed'; lines:
   return { mode: 'untimed', lines: rows.map((l) => `Speaker 1: ${l}`).join('\n') };
 }
 
-export default function Spectrograph() {
+export default function Spectrograph({ exportSlot, feedSlot }: {
+  /** The shared lens export, handed in by the page so its wiring stays at the route. */
+  exportSlot?: ReactNode;
+  /** The live voice feed panel, shown under the strip list when the feed has data. */
+  feedSlot?: ReactNode;
+} = {}) {
   const [room, setRoom] = useState<Room>('strips');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -637,6 +642,7 @@ export default function Spectrograph() {
                     a.href = url; a.download = r.data.filename || 'voice-strips.json'; a.click();
                     URL.revokeObjectURL(url);
                   }}>Download strips export</button>
+                  {exportSlot}
                   <label className={`${btnQuiet} cursor-pointer focus-within:ring-2 focus-within:ring-[color:var(--sp-chart)]`}>
                     Import strips
                     <input type="file" accept="application/json" className="sr-only" aria-label="Import strips file"
@@ -653,6 +659,7 @@ export default function Spectrograph() {
                 </span>
                 <p className="mt-1.5 text-[11px] text-[color:var(--sp-ink-3)]">Export carries provenance + consent. Voiceprint vectors and audio files never travel in JSON.</p>
               </div>
+              {feedSlot ? <div className="mt-3">{feedSlot}</div> : null}
             </div>
 
             <div className="min-w-0 space-y-4">
