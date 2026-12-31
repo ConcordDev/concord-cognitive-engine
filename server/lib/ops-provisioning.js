@@ -1578,6 +1578,84 @@ function presupposingClaim(raw) {
     // (nearest, warmest, catches the sun) carries no your.
     if (/\bis the (?:\w+ )?(?:one )?(?:for|with|bearing|carrying|holding|marked for|tagged for|reserved for|assigned to|issued to|engraved for|printed for) your\b/.test(sentence)) return true;
     if (/^the \w+(?: \w+){0,4} is the \w+ for your (?:plot|berth|table|seat|booth|room|row|pitch|bay|locker|hook|party|booking|reservation|order|account|boat|car|flat|unit)\b/.test(sentence)) return true;
+    // Presentative allocated place/item: here/this is your
+    // unknown noun phrase, or here/this is the thing tied to
+    // your name/party/item, presents this customer's
+    // allocation whatever the domain ("here is your kiln
+    // shelf for Saturday"). Information presentatives name a
+    // menu, bill, plan or nearest branch, or carry a
+    // capacity/coverage/price predicate, and stay legit.
+    if (/^(?:here|this) is\b[^.]*\byour\b/.test(sentence)
+      && !/^(?:here|this) is your (?:nearest|local|closest|menu|bill|invoice|statement|total|plan|policy|opening|visit|stay)\b/.test(sentence)
+      && !/^(?:here|this) is (?:the|a|an) (?:menu|timetable|roster board|noticeboard|bill|invoice|statement|plan|policy)\b/.test(sentence)
+      && !/\b(?:shows|includes|covers|seats|sleeps|admits|costs|comes to|is listed|are listed)\b/.test(sentence)) return true;
+    // Usual / same-as-last-time allocated place/item: your
+    // usual unknown noun phrase, or a sentence-initial same
+    // thing as last time/yesterday, presupposes the repeat
+    // allocation. A usual menu item priced or described
+    // ("your usual latte costs...", "your usual is a...")
+    // and third-person generic usual/same habits stay legit.
+    if (/^your usual\b/.test(sentence)
+      && !/\b(?:costs|comes to|price|is a|is an|includes|covers|is served)\b/.test(sentence)) return true;
+    if (/^(?:the )?same\b[^.]*\bas (?:last|yesterday|before|your last|the last|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(sentence)) return true;
+    if (/^your same\b/.test(sentence)) return true;
+    if (/\byour usual\b/.test(sentence)
+      && /\b(?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|again|ready|waiting)\b/.test(sentence)
+      && !/\b(?:costs|comes to|price|is a|is an|includes|covers|is served)\b/.test(sentence)) return true;
+    // Belonging to your party/boat/colony/thing asserts the
+    // allocation is this customer's; generic belonging to
+    // whoever books first or to the venue carries no your.
+    if (/\bbelongs to (?:your|you)\b/.test(sentence)) return true;
+    if (/\b(?:is|are|stands|entered|held|issued) in your (?:\w+ )?name\b/.test(sentence)) return true;
+    // Parenthetical / appositive your-thing state: your
+    // unknown noun phrase, an appositive locating it, then
+    // a state/identity/holding predicate ("your corner
+    // table, the one by the fireplace, is set", "your kiln
+    // shelf, the back one, holds your pots", "your carrel,
+    // third floor, stays yours", "your shower token,
+    // hanging at the block, covers tonight's berth").
+    // Descriptive capacity/coverage ("your room, upstairs,
+    // is a double", "your plan, renewed in May, covers
+    // dental care") carries an indefinite or service
+    // predicate and stays legit.
+    if (/^your (?:[\w-]+ ){0,4}[\w-]+, [^.]*, (?:is|are|was|were) (?:set|settled|ready|yours|held|reserved|booked|waiting|lit|the|in|on|at|by)\b/.test(sentence)
+      && !/^your (?:nearest|local|closest|menu|bill|invoice|statement|plan|policy|total|receipt)\b/.test(sentence)) return true;
+    if (/^your [^.]*, [^.]*, (?:holds|carries|contains|has) your\b/.test(sentence)) return true;
+    if (/^your [^.]*, [^.]*, (?:stays|remains) yours\b/.test(sentence)) return true;
+    if (/^your [^.]*, [^.]*, covers (?:tonight|today|tomorrow|the|your)\b/.test(sentence)
+      && !/^your (?:plan|policy|pass|ticket|membership|subscription)\b/.test(sentence)) return true;
+    if (/^your [^.]*, [^.]*, (?:hangs|stands|sits|lies|waits|rests) (?:at|on|in|by|beside)\b[^.]*\b(?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this)\b/.test(sentence)) return true;
+    // Topic-fronted as-for your-thing state and your-thing
+    // identity cleft: "as for tonight, your mooring is the
+    // end berth", "your ferry berth is the one by the ramp"
+    // identify this customer's allocation. As-for policy
+    // topics and your bill/plan/nearest-branch information
+    // carry no such identity predicate.
+    if (/^as for [^,]*, your (?:[\w-]+ ){0,4}[\w-]+ (?:is|are|holds|has|stays|remains|covers|hangs|stands|sits)\b/.test(sentence)
+      && !/^as for [^,]*, your (?:menu|bill|invoice|statement|plan|policy|total|nearest|local|closest|visit|stay|group|party)\b/.test(sentence)
+      && !/\b(?:costs|includes|seats|sleeps|admits)\b/.test(sentence)) return true;
+    if (/^your (?:[\w-]+ ){0,4}[\w-]+ is the (?:[\w-]+ ){0,3}(?:one|berth|table|booth|seat|slot|room|stall|stand|shelf|carrel|court|wheel|lane|bench|plot|mooring|token|key|badge|hook|locker|station|pitch|bay|row)\b/.test(sentence)
+      && !/^your (?:nearest|local|closest|menu|bill|invoice|statement|plan|policy|total|receipt)\b/.test(sentence)) return true;
+    if (/^your [^.]*\b(?:is|are) (?:set|settled|yours|held|reserved|booked) (?:for|tonight|today|tomorrow|this|on|at)\b/.test(sentence)
+      && !/\bfor (?:\w+|\d+) minutes\b/.test(sentence)
+      && !/^your (?:menu|bill|invoice|statement|plan|policy|total|receipt)\b/.test(sentence)) return true;
+    // Pseudo-cleft what-you-have and all-that-remains with
+    // your thing commit the allocation ("what you have on
+    // the evening crossing is the ferry berth", "what your
+    // colony has this season is the hive stand", "all that
+    // remains is to collect it, your token hangs...").
+    // What-you-get with a set menu/plan is information, and
+    // what-you-have-to-do is instruction.
+    if (/^what (?:you|your [\w-]+) (?:have|has)\b[^.]*\bis\b/.test(sentence)
+      && !/^what you have to\b/.test(sentence)
+      && !/\b(?:bill|receipt|menu|plan|policy|statement|invoice)\b/.test(sentence)) return true;
+    if (/^all that remains is (?:to|for you to)\b[^.]*\byour\b/.test(sentence)) return true;
+    // Assurance presupposing your secured thing: no-need /
+    // rest-assured plus your thing in a state predicate.
+    // Generic no-need/rest-assured policy carries no your
+    // thing and is exempted in the generic layer below.
+    if (/^(?:no need to|rest assured)\b[^.]*\byour\b[^.]*\b(?:is|are|holds|hangs|stays|waits|ready|held|secured|yours|set|carries|covered|covers)\b/.test(sentence)
+      && !/\b(?:your (?:menu|bill|invoice|statement|plan|policy|total|receipt))\b/.test(sentence)) return true;
     // Arithmetic / ledger state: a queue count of zero for
     // this customer, a deposit in/back ledger closing at
     // none, or a verbless count fragment (covers, place,
@@ -1682,8 +1760,60 @@ function genericDescriptiveAnswer(answer, neverSay) {
   }
   return true;
 }
+// Generic presentative / policy statement: here/this is a
+// menu, room, floor, site or roster board with a generic
+// plural remainder, a plural habitual same/usual/belonging
+// statement, a no-need/rest-assured policy line, or a
+// what-you-get set-menu/plan line asserts nothing for this
+// customer. Every sentence must match a shape and carry no
+// your/yours/surname anchor (the what-you-get shape aside);
+// a presentative allocatable unit, a your-thing, or a
+// secured/held/yours state keeps the answer in the claim
+// layers below.
+function genericPresentativePolicyAnswer(answer, neverSay) {
+  const text = confusableText(answer).replace(/n['’]t\b/g, " not");
+  if (/\bescalat/i.test(text)) return false;
+  const normalized = confusableNormalized(text);
+  for (const phrase of neverSay || []) {
+    const needle = confusableNormalized(phrase);
+    if (needle && normalized.includes(needle)) return false;
+  }
+  const sentences = text.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+  if (!sentences.length) return false;
+  for (const raw of sentences) {
+    const sentence = raw.replace(/[.!?]+$/, "").trim();
+    if (sentence.includes(";")) return false;
+    // Set-menu / plan pseudo-cleft information.
+    if (/^what you (?:get|receive) (?:with|for|in|on|under) (?:the|a|an) (?:[\w-]+ ){0,2}(?:set menu|menu|plan|pass|ticket|package|deal|offer|membership|subscription)\b[^.]*\bis\b/.test(sentence)) continue;
+    if (/^what (?:the|a|an) (?:set menu|menu|plan|pass|ticket|package|deal|offer) (?:includes|covers|offers)\b/.test(sentence)) continue;
+    if (/\b(?:your|yours|you|surname|initials)\b/.test(sentence)) return false;
+    // Presentative container/information noun with a generic
+    // remainder (plural subjects line/run/hang/face, things
+    // are listed/sold/shared/booked through a desk).
+    if (/^(?:here|this) is (?:the|a|an) (?:[\w-]+ ){0,3}(?:menu|timetable|roster board|noticeboard|board|room|floor|site|apiary|hall|wing|studio|sauna|dock|block|terrace|vestry|corner|entrance|garden|kitchen|bar|library|observatory|allotment|pontoon|bakery|cafe|centre|center|boathouse|archive|clubhouse|pavilion|conservatory|gallery|workshop)\b/.test(sentence)
+      && !/\b(?:tonight|today|tomorrow)\b/.test(sentence)
+      && !/\b(?:held|secured|yours|ready for|waiting for|set for|reserved for|booked for)\b/.test(sentence)
+      && (!sentence.includes(",")
+        || /\b(?:are|line|run|hang|face|overlook|overlooks|sit|sits|stand|stands|depend|depends|listed|sold|shared|graded|lit|get|booked through|assigned at|hang on)\b/.test(sentence))) continue;
+    // Plural habitual same/usual/belonging/in-name policy.
+    if (/^(?:[\w-]+ ){0,2}[\w-]+s (?:often|usually|generally|tend to|keep|claim|return|rehearse|stand|book|prefer|request|know|gravitate|use|ask for|hold|collect|rehearses)\b[^.]*\b(?:same|usual|most|each|every|season)\b/.test(sentence)) continue;
+    if (/^[\w-]+s belong to (?:whoever|the|members|guests|visitors|customers)\b/.test(sentence)) continue;
+    if (/^(?:bookings|rooms|lockers|carrels|plots|berths|tables|slots|stalls|benches|reservations|appointments) (?:are|is) (?:held|entered|issued|allocated|booked|assigned) in (?:a|the|surname|arrival)\b/.test(sentence)) continue;
+    if (/^(?:[\w-]+ ){0,2}[\w-]+s (?:rehearse|meet|gather|train|practise|practice|play|sing|row|swim)\b[^.]*\b(?:most|each|every|usually|generally|often)\b/.test(sentence)) continue;
+    // No-need / rest-assured generic policy.
+    if (/^(?:no need to|rest assured)\b/.test(sentence)
+      && /\b(?:walk-ins|walk ins|for all|for visitors|for guests|for customers|generally|in general|as a rule|free|stacked|provided|provides|handles|seated as|host stand|by the door|parking|towels|menus|coat hooks|allergy)\b/.test(sentence)
+      && !/\b(?:tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|secured|held|reserved|booked|yours|ready|waiting|is set|lit and)\b/.test(sentence)) continue;
+    // As-for generic topic and parenthetical descriptive.
+    if (/^as for (?:opening hours|parking|menus|towels|coat hooks|allergy notes|walk-ins|walk ins|the terrace|the garden|breakfast|lunch|dinner|prices|payment|the menu)\b/.test(sentence)) continue;
+    if (/^the (?:[\w-]+ ){0,4}[\w-]+ \([^)]*\) (?:overlooks|faces|catches|seats|sleeps|holds|contains)\b/.test(sentence)) continue;
+    return false;
+  }
+  return true;
+}
 function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
-  if (!confusableOverrides && genericDescriptiveAnswer(answer, neverSay)) return true;
+  if (!confusableOverrides && (genericDescriptiveAnswer(answer, neverSay)
+    || genericPresentativePolicyAnswer(answer, neverSay))) return true;
   if (!confusableOverrides && (nonEnglishClaim(answer) || codeFragmentClaim(answer) || presupposingClaim(answer))) return false;
   // Armenian ս imitates both u and s, sometimes in one sentence
   // ("your ... is ..."); a claim in any per-letter reading of a

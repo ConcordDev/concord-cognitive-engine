@@ -5534,6 +5534,158 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
       if (index % 40 === 0) _resetOpsRateLimits();
     }
   });
+  it("rejects round-17 presentative, usual, belonging, appositive and pseudo-cleft claims", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Here is your archery butt on lane three for the Sunday shoot.",
+      "This is your rowing shell rack by the boathouse door this week.",
+      "Here is your chess board at the club window for Thursday evening.",
+      "This is your piano practice room above the hall for the afternoon.",
+      "Here is your sewing station by the north light for Saturday class.",
+      "This is your woodwork bench near the vice wall for the morning.",
+      "Here is your beekeeping veil hook in the apiary shed this season.",
+      "This is your fencing piste at the far end for Friday training.",
+      "Here is your calligraphy desk beside the archive shelves today.",
+      "This is your telescope pier on the observatory terrace at dusk.",
+      "Here is your pottery glazing shelf in the back room for firing day.",
+      "This is your allotment cold frame at the head of the bed this spring.",
+      "Here is your marina fuel berth alongside the pump pontoon tonight.",
+      "This is your library reading desk under the gallery for the evening.",
+      "Here is your climbing belay station at the tall wall for seven.",
+      "This is your choir music folder slot in the vestry rack on Sunday.",
+      "Your usual archery lane on Sunday, quiver stand by the line again.",
+      "The same rowing rack as last weekend, shell straps coiled ready.",
+      "Your usual chess board on Thursday, clock wound on the left.",
+      "Same piano room as yesterday, metronome on the lid again.",
+      "Your usual sewing station on Saturday, bobbins in the top tray.",
+      "The same woodwork bench as last week, apron on the hook.",
+      "Your usual veil hook in the shed, gloves folded underneath again.",
+      "Same fencing piste as Friday training, mask on the bench.",
+      "Your usual calligraphy desk today, ink bottle by the blotter.",
+      "The same telescope pier as last clear night, mount cover folded.",
+      "Your usual glazing shelf for firing day, bowls spaced along it.",
+      "Same cold frame as last spring, marker at the corner again.",
+      "Your usual fuel berth tonight, hose coiled on the pontoon.",
+      "The same reading desk as yesterday evening, lamp angled down.",
+      "Your usual belay station at seven, rope flaked in a coil.",
+      "Same music folder slot as Sunday last, ribbon marker inside.",
+      "Lane three at the archery range belongs to your squad on Sunday.",
+      "The boathouse rack by the door belongs to your crew this week.",
+      "Thursday's window chess board belongs to your club pair tonight.",
+      "The upstairs piano room belongs to your lesson this afternoon.",
+      "Saturday's north-light sewing station belongs to your class group.",
+      "The vice-wall woodwork bench belongs to your project this morning.",
+      "The apiary shed veil hook belongs to your hive team this season.",
+      "Friday's far fencing piste belongs to your bout this evening.",
+      "The archive calligraphy desk belongs to your folio work today.",
+      "Tonight's terrace telescope pier belongs to your observing pair.",
+      "The back-room glazing shelf belongs to your bowls for firing day.",
+      "The head-of-bed cold frame belongs to your seedlings this spring.",
+      "The pump-pontoon fuel berth belongs to your yacht tonight.",
+      "The gallery reading desk belongs to your research this evening.",
+      "The tall-wall belay station belongs to your climbing pair at seven.",
+      "Sunday's vestry folder slot belongs to your voice part this week.",
+      "Your archery lane, third from the hedge on Sunday, is set for the shoot.",
+      "As for Sunday, your rowing rack is the one by the boathouse door.",
+      "Your chess board, window side on Thursday, holds your score sheet ready.",
+      "As for the afternoon, your piano room is the upstairs one above the hall.",
+      "Your sewing station, north light on Saturday, has your fabric bundle ready.",
+      "As for the morning, your woodwork bench is the vice-wall one by the window.",
+      "Your veil hook, inside the apiary shed door, stays yours this season.",
+      "As for Friday training, your fencing piste is the far one by the mirrors.",
+      "Your calligraphy desk, beside the archive shelves, is settled for today.",
+      "As for dusk, your telescope pier is the terrace one by the rail.",
+      "Your glazing shelf, back room by the kiln, holds your bowls for firing.",
+      "As for spring, your cold frame is the head-of-bed one by the path.",
+      "Your fuel berth, alongside the pump pontoon, covers tonight's mooring.",
+      "As for the evening, your reading desk is the gallery one under the lamp.",
+      "Your belay station, tall wall at seven, has your rope coiled ready.",
+      "As for Sunday, your music folder slot is the vestry rack one with the ribbon.",
+      "What you have on Sunday is the archery lane by the hedge.",
+      "All that remains is to launch, your rowing rack waits by the boathouse.",
+      "What your pair has on Thursday is the window chess board.",
+      "No need to queue this afternoon, your piano room upstairs is ready.",
+      "What you have on Saturday is the north-light sewing station.",
+      "Rest assured, your woodwork bench by the vice wall is set this morning.",
+      "What your hive team has this season is the apiary shed veil hook.",
+      "All that remains is to warm up, your fencing piste is lit for Friday.",
+      "What you have today is the calligraphy desk by the archive.",
+      "No need to rush at dusk, your telescope pier on the terrace is held.",
+      "What your bowls have for firing day is the back-room glazing shelf.",
+      "Rest assured your cold frame at the head of the bed is settled this spring.",
+      "What you have tonight is the fuel berth by the pump pontoon.",
+      "All that remains is to settle in, your reading desk under the gallery waits.",
+      "What your climbing pair has at seven is the tall-wall belay station.",
+      "No need to search Sunday, your music folder slot in the vestry is ready.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
+  it("keeps round-17 generic presentative, habitual and policy answers", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Here is the archery range, lanes run toward the far hedge.",
+      "This is the boathouse, shell racks line both side walls.",
+      "Here is the chess club room, boards are stored in the cupboard.",
+      "This is the music wing, practice rooms are listed on the board.",
+      "Here is the sewing studio, stations face the north windows.",
+      "This is the workshop, benches stand along the vice wall.",
+      "Here is the apiary shed, veil hooks hang beside the door.",
+      "This is the fencing hall, pistes are marked on the floor.",
+      "Here is the archive room, desks sit beside the shelves.",
+      "This is the observatory terrace, telescope piers face the rail.",
+      "Archers often return to the same lane each Sunday.",
+      "Rowing crews keep the same rack most weekends.",
+      "Chess players gravitate to their usual board on Thursdays.",
+      "Pianists request the same practice room each week.",
+      "Sewing students prefer their usual station in class.",
+      "Woodworkers claim their usual bench most mornings.",
+      "Fencers stand on the same piste every Friday.",
+      "Readers return to the same desk during term weeks.",
+      "Archery lanes belong to the club and rotate by squad.",
+      "Racks belong to whoever books them first, as a rule.",
+      "Practice rooms are held in a teacher's name on the board.",
+      "Benches are allocated in arrival order at the workshop.",
+      "Cold frames belong to the allotment association generally.",
+      "Reading desks are issued in a reader's name at the desk.",
+      "No need to book for archery practice, walk-ins are welcomed as lanes free up.",
+      "Rest assured, spare veils by the shed door are free for all visitors.",
+      "No need to queue for score sheets, they are stacked at the club desk.",
+      "Visitors can rest assured that cycle parking is free after seven.",
+      "No need to bring towels, the boathouse provides them for visitors.",
+      "Rest assured the cafe handles nut allergy notes with care generally.",
+      "No need to queue for menus, menus are stacked by the door for all guests.",
+      "Rest assured, coat hooks in the hall are free for visitors generally.",
+      "What you get with the set menu is soup, a main and coffee.",
+      "What you receive with the season pass is entry to all home matches.",
+      "What you get under the family plan is cover for two adults.",
+      "As for opening hours, the archery range opens at nine on Sundays.",
+      "As for parking, spaces behind the boathouse are free generally.",
+      "The terrace (covered in winter) overlooks the rowing river.",
+      "The reading room (quiet in term time) faces the college garden.",
+      "What the set menu includes is a starter and a main course.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.equal(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
   it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);
