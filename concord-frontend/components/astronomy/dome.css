@@ -107,6 +107,6 @@ html:not(.light) .dm-root[data-red='true'] {
   --tb-field: var(--dm-field);
   --tb-ink: var(--dm-text);
   --tb-line: var(--dm-line);
-  --tb-accent: var(--dm-copper);
+  --tb-accent: color-mix(in srgb, var(--dm-copper) 88%, var(--dm-text));
   --tb-on-accent: var(--dm-on-copper);
 }

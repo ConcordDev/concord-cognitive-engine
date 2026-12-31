@@ -90,3 +90,4 @@ html:not(.light) .hb {
   --tb-accent: var(--hb-accent);
   --tb-on-accent: var(--hb-on-accent);
 }
+html:not(.light) .hb .tool-bench { --tb-on-accent: #04211f; }

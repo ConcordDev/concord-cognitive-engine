@@ -41,7 +41,7 @@ describe('FIX-database-007 — Card Index room targets', () => {
     await screen.findByRole('button', { name: 'Run query' });
     const nav = screen.getByRole('navigation', { name: 'Database rooms' });
     const buttons = Array.from(nav.querySelectorAll('button'));
-    expect(buttons.length).toBe(6);
+    expect(buttons.length).toBe(7);
     for (const b of buttons) {
       expect(b.className).toContain('min-h-11');
     }

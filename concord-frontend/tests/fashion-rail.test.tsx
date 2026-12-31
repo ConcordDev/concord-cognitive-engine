@@ -81,7 +81,7 @@ describe("fashion cleaner's rail", () => {
   it('rooms once, aggregate reconciles, one state in words per bag', async () => {
     render(<CleanersRail />);
     await screen.findByRole('button', { name: 'Open Cream knit, Worn today' });
-    for (const room of ['Closet', 'Today', 'Log', 'Plans', 'Pass on', 'Friends']) {
+    for (const room of ['Closet', 'Today', 'Log', 'Plans', 'Pass on', 'Friends', 'Studio']) {
       expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
     }
     expect(screen.getByText(/Showing 5 of 5/)).toBeTruthy();
@@ -92,7 +92,12 @@ describe("fashion cleaner's rail", () => {
     // CPW only where cost + wears exist; dress cost unstated, no CPW invented.
     expect(screen.getByText(/USD 60\.00\/wear/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/London/);
-    expect(document.body.textContent).toMatch(/no motor, no auto-stop|picture only/);
+    // The rail is a picture of the records: nothing on screen claims a motor.
+    expect(document.body.textContent).not.toMatch(/motor|auto-stop/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Studio' }));
+    for (const tool of ['Outfit ideas', 'Outfit collage', 'Packing and lookbooks', 'Wish list']) {
+      expect(await screen.findByRole('button', { name: new RegExp(tool) })).toBeTruthy();
+    }
   });
 
   it('search narrows the rail with exact showing count', async () => {

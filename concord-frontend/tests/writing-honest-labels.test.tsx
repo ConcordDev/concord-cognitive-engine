@@ -1,5 +1,5 @@
 /** Writing step 5 — honest labels. User-authored lenses carry no data-tier
- * banner/badge; outside-data lenses still do; heuristics read "Craft checks";
+ * banner/badge, and neither does any other lens; heuristics read "Craft checks";
  * the AI-assist fallback note shows only when the server flags a fallback. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
@@ -13,7 +13,7 @@ vi.mock('@/lib/api/client', () => ({
 vi.mock('@/components/linguistics/DatamusePanel', () => ({ DatamusePanel: () => null }));
 vi.mock('@/components/poetry/PoetryActionPanel', () => ({ PoetryActionPanel: () => null }));
 
-import { DepthBadge, DepthTierBanner } from '@/components/lens/DepthBadge';
+import { DepthBadge } from '@/components/lens/DepthBadge';
 import { getLensManifest } from '@/lib/lenses/manifest';
 import { ComposePanel } from '@/components/poetry/ComposePanel';
 import { SyllableRhymePanel } from '@/components/poetry/poetry-craft';
@@ -22,17 +22,10 @@ describe('tier labels on user-authored lenses', () => {
   for (const id of ['creative-writing', 'poetry']) {
     it(`${id} declares no outside-data tier and renders no banner or badge`, () => {
       expect(getLensManifest(id)?.dataTier).toBeUndefined();
-      const v = render(<div><DepthBadge lensId={id} /><DepthTierBanner lensId={id} /></div>);
-      expect(v.queryByTestId('depth-tier-banner')).toBeNull();
+      const v = render(<div><DepthBadge lensId={id} /></div>);
       expect(v.container.textContent).not.toMatch(/Simulated|Not real data|Real|Data tier/);
     });
   }
-
-  it('a lens over outside data still shows its tier', () => {
-    const v = render(<div><DepthBadge lensId="expedition-journal" /><DepthTierBanner lensId="expedition-journal" /></div>);
-    expect(v.getByTestId('depth-tier-banner')).toBeTruthy();
-    expect(v.container.textContent).toMatch(/Simulated/);
-  });
 });
 
 describe('craft checks naming + AI fallback note', () => {

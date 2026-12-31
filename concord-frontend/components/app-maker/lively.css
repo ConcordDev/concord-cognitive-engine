@@ -29,5 +29,5 @@ html:not(.light) .lv-root {
   --tb-ink: var(--lv-ink);
   --tb-line: color-mix(in srgb, var(--lv-ink) 22%, var(--lv-card));
   --tb-accent: var(--lv-coral);
-  --tb-on-accent: #ffffff;
+  --tb-on-accent: #2a0f0a;
 }

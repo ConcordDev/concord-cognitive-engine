@@ -65,5 +65,5 @@ html:not(.light) .fr-root {
   --tb-ink: var(--fr-ink);
   --tb-line: var(--fr-line-2);
   --tb-accent: var(--fr-green-solid);
-  --tb-on-accent: var(--fr-card);
+  --tb-on-accent: #ffffff;
 }

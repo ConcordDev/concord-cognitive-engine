@@ -58,7 +58,7 @@ describe('TicklerFile', () => {
     render(<TicklerFile />);
     expect(await screen.findByText('TEST water plants')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Productivity rooms' });
-    expect(nav.querySelectorAll('button')).toHaveLength(6);
+    expect(nav.querySelectorAll('button')).toHaveLength(7);
     expect(screen.getByText(/1 open slips · 1 due today · 0 carried over · 1 done today/)).toBeInTheDocument();
     expect(screen.getAllByText(/Next:/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Missed a day? Nothing is broken.').length).toBeGreaterThan(0);

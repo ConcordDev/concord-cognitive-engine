@@ -95,3 +95,4 @@ html:not(.light) .gw {
   --tb-accent: var(--gw-teal);
   --tb-on-accent: var(--gw-on-teal);
 }
+html:not(.light) .gw .tool-bench { --tb-on-accent: #04211a; }

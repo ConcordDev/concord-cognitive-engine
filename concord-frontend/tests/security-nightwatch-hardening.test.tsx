@@ -27,10 +27,12 @@ vi.mock('@/lib/api/client', () => ({
 import NightWatchDesk from '@/components/security/NightWatchDesk';
 
 describe('Security Night Watch hardening (frontend)', () => {
-  it('names the full inventory and humanises raw refusal codes', async () => {
+  it('opens the earlier tools in the Console and humanises raw refusal codes', async () => {
     render(<NightWatchDesk />);
-    expect(await screen.findByText(/inventory 49 actions, this desk wires 38; unsurfaced 11 named/)).toBeInTheDocument();
-    expect(screen.getByText(/badge-audit and camera-list/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Console' }));
+    for (const tool of ['Events and rules', 'Self-assessment', 'Weak spots to fix', 'New advisories']) {
+      expect(await screen.findByRole('button', { name: new RegExp(tool) })).toBeInTheDocument();
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Assets' }));
     fireEvent.change(await screen.findByLabelText('Asset name'), { target: { value: 'Gate TEST' } });
     fireEvent.click(screen.getByRole('button', { name: 'Register asset' }));

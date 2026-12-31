@@ -44,3 +44,4 @@ html:not(.light) .nw-root { color-scheme: dark; }
   --tb-accent: var(--nw-amber-text);
   --tb-on-accent: #ffffff;
 }
+html:not(.light) .nw-root .tool-bench { --tb-on-accent: #1b1404; }

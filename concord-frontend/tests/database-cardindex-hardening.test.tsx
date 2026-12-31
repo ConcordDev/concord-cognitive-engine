@@ -57,12 +57,12 @@ describe('Database Card Index hardening', () => {
     add.mockRestore();
   });
 
-  it('footer names every unsurfaced action', async () => {
+  it('the Designer room opens the schema designer and the query advice', async () => {
     render(<DatabaseLensPage />);
     await screen.findByText(/No connections yet/);
-    const text = document.body.textContent || '';
-    for (const name of ['indexRecommendation', 'schema-list', 'row-update', 'dataset-move', 'query-history']) {
-      expect(text).toContain(name);
+    fireEvent.click(screen.getByRole('button', { name: 'Designer' }));
+    for (const tool of ['Schema designer', 'Schema and query advice']) {
+      expect(await screen.findByRole('button', { name: new RegExp(tool) })).toBeTruthy();
     }
     const src = fs.readFileSync(path.join(process.cwd(), 'components/database/CardIndex.tsx'), 'utf8');
     expect(src).toContain('beforeunload');

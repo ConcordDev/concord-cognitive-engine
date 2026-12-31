@@ -36,7 +36,7 @@ async function realSession(request: APIRequestContext) {
   const email = `${uniq}@concord-smoke.test`;
   const password = 'PlaywrightShots!7731';
   await request.post(`${BACKEND}/api/auth/register`, {
-    data: { username: uniq, email, password, _t: Date.now() - 3_500 },
+    data: { username: uniq, email, password, dateOfBirth: '1990-01-01', _t: Date.now() - 3_500 },
     headers: { 'content-type': 'application/json' },
   });
   const login = await request.post(`${BACKEND}/api/auth/login`, {
