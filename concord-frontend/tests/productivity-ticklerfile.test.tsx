@@ -65,6 +65,27 @@ describe('TicklerFile', () => {
     expect(document.body.textContent).not.toMatch(/karma: [0-9]|[0-9]+-day streak|current streak/i);
   });
 
+  it('deleting a slip or a habit asks in place; only the second press deletes', async () => {
+    render(<TicklerFile />);
+    await screen.findByText('TEST water plants');
+    const called = (a: string) => lensRun.mock.calls.some((c: any[]) => c[0]?.action === a);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete slip' }));
+    expect(screen.getByText('Delete this slip for good?')).toBeInTheDocument();
+    expect(called('task-delete')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByText('Delete this slip for good?')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete slip' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(called('task-delete')).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete habit Morning page' }));
+    expect(called('habit-delete')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(called('habit-delete')).toBe(true));
+  });
+
   it('quick-add previews before filing; confirm is the save', async () => {
     render(<TicklerFile />);
     await screen.findByText('TEST water plants');

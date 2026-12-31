@@ -68,6 +68,30 @@ async function run(name: string, params: Record<string, unknown> = {}) {
   return data?.result ?? data;
 }
 
+/**
+ * A delete that asks in place: the first press shows the question with
+ * Delete and Keep (focus on Keep); only the second press deletes.
+ */
+function ConfirmDelete({ label, question, onConfirm, busy, className, ariaLabel }: {
+  label: string; question: string; onConfirm: () => void; busy?: boolean; className?: string; ariaLabel?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button type="button" disabled={busy} aria-label={ariaLabel} onClick={() => setAsking(true)} className={className}>{label}</button>
+    );
+  }
+  return (
+    <span role="group" aria-label={question} className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-[#f7e3dc] px-3 py-1.5 text-sm text-[#8a3b22]">
+      <span>{question}</span>
+      <button type="button" disabled={busy} onClick={() => { setAsking(false); onConfirm(); }}
+        className="min-h-[36px] rounded-md bg-[#8a3b22] px-3 font-semibold text-white disabled:opacity-50">Delete</button>
+      <button type="button" autoFocus onClick={() => setAsking(false)}
+        className="min-h-[36px] rounded-md px-3 font-medium text-[#3d2c1e]">Keep</button>
+    </span>
+  );
+}
+
 export default function TicklerFile() {
   const [room, setRoom] = useState<Room>('today');
   const [board, setBoard] = useState<any>(null);
@@ -519,13 +543,14 @@ function Slip({ t, board, act, busy, today, timezone }: any) {
                   return r.note;
                 })}>Calendar reminder</button>
             )}
-            <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
-              onClick={() => act(async () => {
+            <ConfirmDelete label="Delete slip" question="Delete this slip for good?" busy={busy}
+              className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
+              onConfirm={() => act(async () => {
                 const r = await run('task-delete', { id: t.id });
                 return r.calendarEventRemoved === true
                   ? 'Slip removed from the file, and its Calendar reminder event with it.'
                   : r.calendarNote ? `Slip removed from the file. ${r.calendarNote}` : 'Slip removed from the file.';
-              })}>Delete slip</button>
+              })} />
           </div>
         </div>
       )}
@@ -560,8 +585,9 @@ function ProjectsRoom({ board, allOpen, act, busy, today, timezone }: any) {
         <button type="button" disabled={busy || !name.trim()} className="min-h-[44px] rounded-lg bg-[#2b3bdb] px-4 font-medium text-white disabled:opacity-50"
           onClick={() => act(async () => { await run('project-create', { name }); setName(''); return 'Project folder added.'; })}>Add project</button>
         {selected && (
-          <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
-            onClick={() => act(async () => { await run('project-delete', { id: selected }); setSelected(null); return 'Project folder removed; its slips stay, unfiled.'; })}>Delete project</button>
+          <ConfirmDelete label="Delete project" question="Delete this project folder? Its slips stay, unfiled." busy={busy}
+            className="min-h-[44px] rounded-lg border border-[#d8a08a] px-4 text-[#8a3b22] disabled:opacity-50"
+            onConfirm={() => act(async () => { await run('project-delete', { id: selected }); setSelected(null); return 'Project folder removed; its slips stay, unfiled.'; })} />
         )}
       </div>
       <SlipList slips={slips} board={board} act={act} busy={busy} today={today} timezone={timezone}
@@ -677,9 +703,9 @@ function HabitsRoom({ habits, act, busy, today }: any) {
                 className={`min-h-[40px] rounded-full px-4 text-sm disabled:opacity-50 ${h.doneToday ? 'border border-[#8a4b2a] text-[#8a4b2a]' : 'bg-[#2b3bdb] text-white'}`}>
                 {h.doneToday ? 'Recorded today ✓' : 'Record today'}
               </button>
-              <button type="button" disabled={busy} aria-label={`Delete habit ${h.name}`}
-                onClick={() => act(async () => { await run('habit-delete', { id: h.id }); return 'Habit removed.'; })}
-                className="min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50">Delete</button>
+              <ConfirmDelete label="Delete" ariaLabel={`Delete habit ${h.name}`} question={`Delete the habit ${h.name} and its check-ins?`} busy={busy}
+                className="min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50"
+                onConfirm={() => act(async () => { await run('habit-delete', { id: h.id }); return 'Habit removed.'; })} />
             </div>
           </li>
         ))}
@@ -733,9 +759,11 @@ function GoalsRoom({ goals, allOpen, act, busy }: any) {
             <div className="flex flex-wrap items-baseline gap-3">
               <span className="font-medium">{g.title}</span>
               <span className="text-sm text-[#7a6248]">{g.progress.percent == null ? 'No milestones or linked slips yet' : `${g.progress.done}/${g.progress.total} · ${g.progress.percent}%`}</span>
-              <button type="button" disabled={busy} aria-label={`Delete goal ${g.title}`}
-                onClick={() => act(async () => { await run('goal-delete', { id: g.id }); return 'Goal removed.'; })}
-                className="ml-auto min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50">Delete</button>
+              <span className="ml-auto">
+                <ConfirmDelete label="Delete" ariaLabel={`Delete goal ${g.title}`} question={`Delete the goal ${g.title}?`} busy={busy}
+                  className="min-h-[40px] rounded px-2 text-sm text-[#8a3b22] disabled:opacity-50"
+                  onConfirm={() => act(async () => { await run('goal-delete', { id: g.id }); return 'Goal removed.'; })} />
+              </span>
             </div>
             <div className="mt-1 h-1.5 rounded-full bg-[#e7dbc3]">
               <div className="h-1.5 rounded-full bg-[#2b3bdb]" style={{ width: `${g.progress.percent || 0}%` }} />
