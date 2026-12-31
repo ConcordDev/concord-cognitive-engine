@@ -159,11 +159,17 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       if (!["available", "dispatched", "en_route", "on_scene", "transporting", "clear", "out_of_service"].includes(u.status)) {
         return emErr(`unit ${u.name} needs an explicit status — availability is never assumed`);
       }
+      if (typeof u.distanceKm === "number" && Number.isFinite(u.distanceKm) && (u.distanceKm < 0 || u.distanceKm > 20000)) {
+        return { ok: false, error: "invalid_input", reason: "bounds_quantity", field: "distanceKm", message: `unit ${u.name.trim()} distanceKm must be between 0 and 20000 (got ${u.distanceKm}).` };
+      }
       if (!numOk(u.distanceKm, 0, 20000)) return emErr(`unit ${u.name} needs a recorded distanceKm (0-20000) — no default distance is invented`);
       if (u.kind !== undefined && !UNIT_KINDS.includes(u.kind)) return emErr(`unit ${u.name.trim()} kind must be one of ${UNIT_KINDS.join(", ")} when recorded`);
     }
     for (const inc of data.incidents) {
       if (!isObj(inc) || !(strOk(inc.description, 200) || strOk(inc.type, 80))) return emErr("every incident needs a description or type");
+      if (typeof inc.priority === "number" && Number.isFinite(inc.priority) && (inc.priority < 1 || inc.priority > 5)) {
+        return { ok: false, error: "invalid_input", reason: "bounds_quantity", field: "priority", message: `incident priority must be between 1 and 5 (got ${inc.priority}).` };
+      }
       if (!intOk(inc.priority, 1, 5)) return emErr("every incident needs an explicit priority 1-5 — no default is invented");
       if (inc.kind !== undefined && !INCIDENT_KINDS.includes(inc.kind)) return emErr(`incident kind must be one of ${INCIDENT_KINDS.join(", ")} when recorded`);
     }
@@ -821,8 +827,16 @@ export default function registerEmergencyServicesActions(registerLensAction) {
   // invalid refuses. Coordinates validate the same on both paths.
   function validateIncidentParams(params) {
     if (!isObj(params)) return { error: "incident details required" };
+    // Present but out of bounds keeps the GB-1539 bounds shape
+    // (invalid_input + field + message); missing stays a plain refusal.
+    if (typeof params.summary === "string" && params.summary.trim().length > 200) {
+      return { bounds: { field: "summary", message: `summary must be 200 characters or fewer (got ${params.summary.trim().length}).` } };
+    }
     if (!strOk(params.summary, 200)) return { error: "incident summary required (text, up to 200 characters)" };
     if (params.kind !== undefined && !INCIDENT_KINDS.includes(params.kind)) return { error: `unknown incident kind — one of ${INCIDENT_KINDS.join(", ")}` };
+    if (params.priority !== undefined && typeof params.priority === "number" && Number.isFinite(params.priority) && (params.priority < 1 || params.priority > 5)) {
+      return { bounds: { field: "priority", message: `priority must be between 1 and 5 (got ${params.priority}).` } };
+    }
     if (params.priority !== undefined && !intOk(params.priority, 1, 5)) return { error: "priority must be an integer 1-5" };
     if (params.location !== undefined && !strOk(params.location, 200, true)) return { error: "location must be text up to 200 characters" };
     const coords = coordPair(params);
@@ -853,6 +867,7 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const scope = emScope(ctx, params, EMS_WRITE_TIERS);
       if (!scope.ok) return scope;
       const v = validateIncidentParams(params);
+      if (v.bounds) return { ok: false, error: "invalid_input", reason: "bounds_quantity", field: v.bounds.field, message: v.bounds.message };
       if (v.error) return emErr(v.error);
       const { incident, alert } = createIncidentRecord(s, scope, v);
       return { ok: true, result: { incident, alert } };
@@ -1214,6 +1229,7 @@ export default function registerEmergencyServicesActions(registerLensAction) {
       const scope = emScope(ctx, params, EMS_WRITE_TIERS);
       if (!scope.ok) return scope;
       const v = validateIncidentParams(params);
+      if (v.bounds) return { ok: false, error: "invalid_input", reason: "bounds_quantity", field: v.bounds.field, message: v.bounds.message };
       if (v.error) return emErr(v.error);
       const { incident, alert } = createIncidentRecord(s, scope, v);
       return { ok: true, result: { incident, alert } };
