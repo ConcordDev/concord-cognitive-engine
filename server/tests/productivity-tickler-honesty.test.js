@@ -49,6 +49,20 @@ describe("tickler recurrence civil dates", () => {
     const dst = call("tickler-add", A, { content: "DST", dueDate: "2026-03-07", recurring: "every_3_days" }).result.task;
     assert.equal(call("task-complete", A, { id: dst.id }).result.spawned.dueDate, "2026-03-10");
   });
+  it("a typed repeat with no date starts on its first real day and can be filed", () => {
+    const first = (text, today) => call("tickler-parse", A, { text, today }).result.parsed.dueDate;
+    assert.equal(first("Water plants every weekday 9am", "2026-12-31"), "2026-12-31"); // Thursday
+    assert.equal(first("Water plants every weekday 9am", "2027-01-02"), "2027-01-04"); // Saturday -> Monday
+    assert.equal(first("Stretch every day", "2027-01-02"), "2027-01-02");
+    assert.equal(first("Expenses monthly last tuesday", "2026-12-28"), "2026-12-29");
+    assert.equal(first("Expenses monthly last tuesday", "2026-12-30"), "2027-01-26");
+    assert.equal(first("Expenses monthly last tuesday", "2027-01-31"), "2027-02-23");
+    assert.equal(first("Email Sam tomorrow every week", "2026-12-31"), "2027-01-01");
+    assert.equal(first("Buy milk", "2026-12-31"), null);
+    const p = call("tickler-parse", A, { text: "Water plants every weekday 9am", today: "2026-12-31" }).result.parsed;
+    assert.equal(call("tickler-add", A, { ...p, today: "2026-12-31" }).result.task.dueDate, "2026-12-31");
+  });
+
   it("invalid due date and recurring without due date refused", () => {
     assert.equal(call("tickler-add", A, { content: "X", dueDate: "2026-02-30" }).ok, false);
     assert.equal(call("tickler-add", A, { content: "X", recurring: "weekly" }).ok, false);

@@ -868,6 +868,16 @@ export default function registerProductivityActions(registerLensAction) {
 
   // ── Natural-language quick add ───────────────────────────────────────
   // Parses "submit report tomorrow 5pm p1 #work !daily" into a real task.
+  // The first day a repeat lands on, counting today.
+  function firstOccurrence(recurring, today) {
+    if (recurring === "weekday") {
+      return [0, 6].includes(new Date(today + "T00:00:00Z").getUTCDay()) ? advanceDate(today, recurring) : today;
+    }
+    if (!String(recurring).startsWith("monthly_")) return today;
+    // Step from last month to get this month's day; if that has passed, next month's.
+    const thisMonth = advanceDate(addCivilDays(`${today.slice(0, 8)}01`, -1), recurring);
+    return thisMonth >= today ? thisMonth : advanceDate(today, recurring);
+  }
   function parseQuickAdd(text, todayStr) {
     let raw = String(text == null ? "" : text).trim();
     if (!raw) return null;
@@ -955,6 +965,9 @@ export default function registerProductivityActions(registerLensAction) {
         }
       }
     }
+
+    // "every weekday 9am" names no date, but a repeat has to start somewhere.
+    if (out.recurring && !out.dueDate && !out.invalidDate) out.dueDate = firstOccurrence(out.recurring, isoToday);
 
     out.content = raw.replace(/\s+/g, " ").trim();
     if (!out.content) out.content = String(text).trim();

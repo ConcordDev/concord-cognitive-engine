@@ -43,13 +43,11 @@ async function realSession(request: APIRequestContext) {
     headers: { 'content-type': 'application/json' },
   });
   if (!reg.ok()) throw new Error(`Sign-up refused. status=${reg.status()} ${await reg.text()}`);
-  const login = await request.post(`${BACKEND}/api/auth/login`, {
-    data: { email, password },
-    headers: { 'content-type': 'application/json' },
-  });
-  const raw = (login.headersArray() as Array<{ name: string; value: string }>)
+  // Signing up signs the account in, so its own cookies are the session. A
+  // second sign-in per picture ran into the server's 20-per-15-minutes limit.
+  const raw = (reg.headersArray() as Array<{ name: string; value: string }>)
     .filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);
-  if (raw.length === 0) throw new Error(`No Set-Cookie on /api/auth/login. status=${login.status()}`);
+  if (raw.length === 0) throw new Error(`No Set-Cookie on /api/auth/register. status=${reg.status()}`);
   return raw.map((r) => {
     const [pair] = r.split(';');
     const [name, value] = pair.split('=');
