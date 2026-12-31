@@ -35,7 +35,8 @@ describe('a conversation', () => {
       'channel-live-state': { typing: ['Dana'], newMessages: [{ ...messages[0], id: 'm3', body: 'any news?' }], latestTs: at } });
     const onOpenThread = vi.fn();
     render(<MessageStream channel={{ id: 'c1', name: 'general', kind: 'channel' }} onOpenThread={onOpenThread} />);
-    await screen.findByText(/on it/);
+    // Not the text "on it": the Action items button matches that before anything loads.
+    await screen.findByRole('button', { name: 'Edit message' });
     return onOpenThread;
   };
 
