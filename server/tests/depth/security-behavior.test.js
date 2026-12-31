@@ -477,11 +477,11 @@ describe("security — badge audit + camera tiles + threat-enrich (local)", () =
     const fresh = await depthCtx("security-cam");
     const add = await lensRun("security", "camera-add", { params: { name: "Lobby Cam", zone: "lobby", kind: "ptz", motionDetection: true } }, fresh);
     assert.equal(add.result.camera.kind, "ptz");
-    assert.equal(add.result.camera.status, "online");
+    assert.equal(add.result.camera.status, "offline"); // recorded status starts offline: nothing probed it (lens 25)
     const id = add.result.camera.id;
     const list = await lensRun("security", "camera-list", {}, fresh);
     assert.equal(list.result.count, 1);
-    assert.equal(list.result.online, 1);
+    assert.equal(list.result.online, 0);
     const upd = await lensRun("security", "camera-update", { params: { id, status: "offline" } }, fresh);
     assert.equal(upd.result.camera.status, "offline");
     const del = await lensRun("security", "camera-delete", { params: { id } }, fresh);

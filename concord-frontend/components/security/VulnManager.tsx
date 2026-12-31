@@ -119,7 +119,7 @@ export function VulnManager() {
         </div>
       )}
       {dash && (
-        <p className={cn('text-[11px] mb-2', dash.posture === 'at-risk' ? 'text-rose-400' : dash.posture === 'needs-attention' ? 'text-amber-400' : 'text-emerald-400')}>
+        <p className={cn('text-[11px] mb-2', dash.posture === 'at-risk' ? 'text-rose-400' : dash.posture === 'needs-attention' ? 'text-amber-400' : dash.posture === 'healthy' ? 'text-emerald-400' : 'text-zinc-400')}>
           Posture: {dash.posture.replace('-', ' ')}
         </p>
       )}
