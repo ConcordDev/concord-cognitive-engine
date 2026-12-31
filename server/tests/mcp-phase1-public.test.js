@@ -584,6 +584,100 @@ describe("result shaping", () => {
         { text: t }, null).text, t, t);
     }
   });
+  it("cure21: decorated keys, identity keys, prose, numeric, encoded, huge", () => {
+    const shape = (text) =>
+      shapeMcpResult("concord.dtu.search", { text }, null).text;
+    // Quoted/bracket/backtick unknown-field keys do not shield
+    // an interleaved identity value.
+    for (const t of [
+      "count: 3 'a':'hello' 'b':'priya'",
+      'count: 3 "a":"hello" "b":"priya"',
+      "count: 3 [a]:hello [b]:priya",
+      "count: 3 `a`:hello `b`:priya",
+      "count: 3 [owner]:priya",
+      "'a':'hello' 'b':'priya'",
+      "[a]:hello [b]:priya",
+    ]) {
+      const out = shape(t);
+      assert.ok(out.includes("[redacted]") && !out.includes("priya"),
+        `${t} => ${out}`);
+      if (!t.includes("owner")) {
+        assert.ok(out.includes("hello"), `${t} => ${out}`);
+      }
+    }
+    // Identity as a field key redacts the key; legit and
+    // structured keys keep.
+    for (const t of ["count: 3 priya:nair", "count: 3 priya=nair",
+      "count: 3 priya:hello", "priya:hello"]) {
+      const out = shape(t);
+      assert.ok(!/priya|nair/.test(out), `${t} => ${out}`);
+    }
+    assert.equal(shape("count: 3 title: hello"), "count: 3 title: hello");
+    // Bare and prose-shielded name sequences redact; legit
+    // prose phrases keep whole.
+    for (const t of ["priya nair", "hello priya nair", "hello priya"]) {
+      const out = shape(t);
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair/.test(out), `${t} => ${out}`);
+    }
+    for (const t of [
+      "count: 3 quick brown fox", "count: 3 ready steady go",
+      "count: 3 chapter verse", "count: 3 Paris hotels",
+      "count: 3 may flowers",
+      "quick brown fox jumps over the lazy dog",
+      "ready steady go", "chapter verse",
+      "Paris hotels are nice", "may flowers bloom",
+    ]) {
+      assert.equal(shape(t), t, t);
+    }
+    // Numeric identity shapes redact; a bare timestamp and a
+    // legit count keep.
+    for (const t of [
+      "count: 3 555-123-4567", "count: 3 123-45-6789",
+      "owner: 5551234567", "phone: 5551234567",
+      "(555) 123-4567", "+44 20 7946 0958", "123 45 6789",
+      "5551234567",
+    ]) {
+      const out = shape(t);
+      assert.ok(out.includes("[redacted]")
+        && !/555|123-45|7946/.test(out), `${t} => ${out}`);
+    }
+    assert.equal(shape("count: 1234567890"), "count: 1234567890");
+    assert.equal(shape("at 1700000000 today"), "at 1700000000 today");
+    // Percent-encoded separators do not shield a surname.
+    for (const t of ["priya%2Fnair", "hello priya%2Fnair",
+      "%2Fnair", "owner%3Apriya", "count: 3 priya%2Fnair"]) {
+      const out = shape(t);
+      assert.ok(!/priya|nair/.test(out), `${t} => ${out}`);
+    }
+    assert.equal(shape("hello%2Fworld"), "hello/world");
+    // Huge strings process whole: no silent unprocessed tail.
+    const big = "hello world today items ".repeat(12000)
+      + " priya nair";
+    assert.ok(big.length > 262144);
+    const bigOut = shape(big);
+    assert.ok(bigOut.endsWith("[redacted]")
+      && !bigOut.includes("priya"), bigOut.slice(-60));
+    const bigOwner = shape(
+      "hello world today items ".repeat(12000) + " owner: priya");
+    assert.ok(!bigOwner.includes("priya"), bigOwner.slice(-60));
+    // Quoted/bracket pair sequences keep structure and legit
+    // values at scale, and distinct pairs stay linear.
+    for (const n of [200, 1000, 5000]) {
+      const quoted = Array.from({ length: n },
+        (_, i) => `'k${i}':'hello'`).join(" ");
+      assert.equal(shape(quoted), quoted, `quoted ${n}`);
+      const bracket = Array.from({ length: n },
+        (_, i) => `[k${i}]:hello`).join(" ");
+      assert.equal(shape(bracket), bracket, `bracket ${n}`);
+    }
+    const distinct = "count: 3 " + Array.from(
+      { length: 20000 }, (_, i) => `k${i}: hello `).join("");
+    const started = Date.now();
+    assert.equal(shape(distinct), distinct);
+    assert.ok(Date.now() - started < 4000,
+      `distinct pairs took ${Date.now() - started}ms`);
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the

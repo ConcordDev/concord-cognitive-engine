@@ -177,6 +177,167 @@ export default function Page() {
     }
   });
 
+  it('cure21: cross-file, hook, JSX-children and private provenance', () => {
+    const page = `import { notFound } from 'next/navigation';
+import Panel from './Panel';
+export default function Page() {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return <Panel />;
+}
+`;
+    const wrap = (body: string) =>
+      `export default function Panel(){ const f=()=>{ ${body} };`
+      + ` return <button onClick={f}>hi</button>; }\n`;
+    const timer = `export const t = setTimeout;\n`;
+    const cases: Record<string, Record<string, string>> = {
+      'x21-named': {
+        'Panel.tsx': `import { t } from './timer';\n`
+          + wrap(`t('x');`),
+        'timer.ts': timer,
+      },
+      'x21-default': {
+        'Panel.tsx': `import t from './timer';\n` + wrap(`t('x');`),
+        'timer.ts': `export default setTimeout;\n`,
+      },
+      'x21-namespace': {
+        'Panel.tsx': `import * as ns from './timer';\n`
+          + wrap(`ns.t('x');`),
+        'timer.ts': timer,
+      },
+      'x21-reexport': {
+        'Panel.tsx': `import { t } from './barrel';\n`
+          + wrap(`t('x');`),
+        'barrel.ts': `export { t } from './timer';\n`,
+        'timer.ts': timer,
+      },
+      'x21-star-reexport': {
+        'Panel.tsx': `import { t } from './barrel';\n`
+          + wrap(`t('x');`),
+        'barrel.ts': `export * from './timer';\n`,
+        'timer.ts': timer,
+      },
+      'x21-dynamic': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const f=async()=>{ const m=await import('./timer');`
+          + ` m.t('x'); };`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+        'timer.ts': timer,
+      },
+      'x21-dynamic-destructure': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const f=async()=>{ const { t }=await import('./timer');`
+          + ` t('x'); };`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+        'timer.ts': timer,
+      },
+      // Legit imported timer called with a function stays exempt.
+      'x21-legit-imported': {
+        'Panel.tsx': `import { t } from './timer';\n`
+          + wrap(`t(()=>{}, 10);`),
+        'timer.ts': timer,
+      },
+      'x21-usestate': {
+        'Panel.tsx': `import { useState } from 'react';\n`
+          + `export default function Panel(){`
+          + ` const [t]=useState(()=>setTimeout);`
+          + ` const f=()=>t('x');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x21-usememo': {
+        'Panel.tsx': `import { useMemo } from 'react';\n`
+          + `export default function Panel(){`
+          + ` const t=useMemo(()=>setTimeout, []);`
+          + ` const f=()=>t('x');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x21-jsx-children': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const Child=({children}:any)=>{ children('x');`
+          + ` return <div/>; };`
+          + ` return <Child>{setTimeout}</Child>; }\n`,
+      },
+      'x21-private-field': {
+        'Panel.tsx': wrap(
+          `class C{ #t=setTimeout; run(){ this.#t('x'); } }`
+          + ` new C().run();`),
+      },
+      'x21-private-method': {
+        'Panel.tsx': wrap(
+          `class C{ #get(){ return setTimeout; }`
+          + ` run(){ this.#get()('x'); } } new C().run();`),
+      },
+      // False positives: debounce and legit context stay exempt.
+      'x21-debounce': {
+        'Panel.tsx': `export default function Panel(){`
+          + ` const debounce=(fn:any,ms:number)=>{ let id:any;`
+          + ` return (...a:any[])=>{ clearTimeout(id);`
+          + ` id=setTimeout(()=>fn(...a),ms); }; };`
+          + ` const save=debounce(()=>{},200);`
+          + ` const f=()=>save();`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      'x21-debounce-direct': {
+        'Panel.tsx': wrap(
+          `const debounce=(fn:any)=>setTimeout(fn,10);`
+          + ` debounce(()=>{});`),
+      },
+      'x21-context': {
+        'Panel.tsx': `import { createContext, useContext }`
+          + ` from 'react';\n`
+          + `const Ctx=createContext<any>(()=>{});\n`
+          + `export default function Panel(){`
+          + ` const save=useContext(Ctx);`
+          + ` const f=()=>save('hello');`
+          + ` return <button onClick={f}>hi</button>; }\n`,
+      },
+      // Eval-adjacent code-from-string sinks are graded.
+      'x21-script-element': {
+        'Panel.tsx': wrap(
+          `const s=document.createElement('script');`
+          + ` s.textContent='x'; document.body.appendChild(s);`),
+      },
+      'x21-innerhtml': {
+        'Panel.tsx': wrap(
+          `const d=document.createElement('div');`
+          + ` d.innerHTML='<img src=x onerror=alert(1)>';`),
+      },
+      'x21-worker-blob': {
+        'Panel.tsx': wrap(
+          `const w=new Worker(URL.createObjectURL(`
+          + `new Blob(['x'])));`),
+      },
+      'x21-worker-string': {
+        'Panel.tsx': wrap(`const w=new Worker('x');`),
+      },
+      // Plain literal markup and a bundled worker file keep.
+      'x21-innerhtml-literal': {
+        'Panel.tsx': wrap(
+          `const d=document.createElement('div');`
+          + ` d.innerHTML='<div>hi</div>';`),
+      },
+      'x21-worker-file': {
+        'Panel.tsx': wrap(`const w=new Worker('/worker.js');`),
+      },
+    };
+    for (const [id, files] of Object.entries(cases)) {
+      lens(id, { 'page.tsx': page, ...files });
+    }
+    const t = tiers();
+    const exempt = ['x21-legit-imported', 'x21-debounce',
+      'x21-debounce-direct', 'x21-context',
+      'x21-innerhtml-literal', 'x21-worker-file'];
+    for (const id of Object.keys(cases)) {
+      if (exempt.includes(id)) {
+        expect(t[id].tier, id).toBe('DEV-ONLY');
+      } else {
+        expect(t[id].tier, id).not.toBe('DEV-ONLY');
+      }
+    }
+    for (const id of Object.keys(cases)) {
+      rmSync(join(dir, id), { recursive: true });
+    }
+  });
+
   it('the real retired routes are REDIRECT to the lens that took them over', () => {
     const r = spawnSync(NPX, ['--yes', 'tsx', SCRIPT, '--json'], { cwd: FRONTEND, encoding: 'utf-8', maxBuffer: 1e8 });
     const out = JSON.parse(r.stdout) as Array<{ lensId: string; tier: string; redirectsTo?: string }>;

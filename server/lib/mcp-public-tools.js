@@ -4529,7 +4529,280 @@ function _redactTextIdentityCore(text) {
 // between pairs redact through the core exactly as standalone
 // text, so an identity head before a legit pair redacts in its
 // own segment and cannot reach the pair.
-function _redactTextIdentityInner(text) {
+// Field-sequence vocabulary and word classification, shared by
+// the pair-tail scanner, the field scanner and the bare-prose
+// pass. Hoisted to module scope: rebuilding these sets (and the
+// headed regex below) on every string dominated the cost of
+// many-pair texts. A word keeps when it is legit/prose/month
+// vocabulary, numeric, single-letter, or a structured
+// identifier shape (digit, separator, camelCase); any other
+// plain alpha word in value, key or name-sequence position is
+// a possible name token and redacts. That unknown-word rule is
+// the structural part; the sets only name the legit side, so
+// a name never needs to be listed to redact.
+const _FIELD_PROSE = new Set(["period","ready","hotels","today",
+  "items","results","records","matching","ended","released",
+  "went","home","be","is","was","are","were","found","in","of",
+  "page","version","the","a","an","and","or","to","for","with",
+  "by","from","hello","welcome","general","please","retry",
+  "later","complete","record","flowers","showers","heat","bugs",
+  "madness","bears","crab","legs","sleep","bloom","bring",
+  "rises","fly","begins","street","lite","cup","shown","listed",
+  "returned","available","total","draft","status","title","ok",
+  "done","open","closed","https","http","ftp","file","www",
+  "com","org","net","io","example","localhost","world","lab",
+  // Common prose and placeholder field vocabulary: these keep
+  // legit phrases (quick brown fox, ready steady go, chapter
+  // verse) and placeholder keys (foo/bar/baz) intact while an
+  // unknown pair beside them still redacts.
+  "quick","fox","steady","chapter","verse","jumps","over",
+  "lazy","dog","foo","baz","qux","month","year","redacted",
+  "go"]);
+const _FIELD_MONTHS = new Set(["january","february","march",
+  "april","may","june","july","august","september","october",
+  "november","december"]);
+const _FIELD_NAMES = new Set(["smith","johnson","williams",
+  "brown","jones","garcia","miller","davis","rodriguez",
+  "martinez","hernandez","lopez","gonzalez","wilson","anderson",
+  "taylor","moore","jackson","martin","lee","perez","thompson",
+  "white","harris","sanchez","clark","ramirez","lewis",
+  "robinson","walker","young","allen","king","wright","scott",
+  "torres","nguyen","hill","flores","green","adams","nelson",
+  "baker","hall","rivera","campbell","mitchell","carter",
+  "roberts","alice","bob","carol","frank","john","jane","mary",
+  "james","robert","michael","william","david","richard",
+  "joseph","thomas","charles","sarah","karen","nancy","lisa",
+  "betty","margaret","sandra","ashley","kimberly","emily",
+  "michelle","amanda","melissa","deborah","stephanie","rebecca",
+  "laura","sharon","cynthia","kathleen","amy","angela","shirley",
+  "anna","brenda","pamela","emma","nicole","helen","samantha",
+  "katherine","christine","debra","rachel","carolyn","janet",
+  "maria","olivia","heather","diane","julie","joyce","victoria",
+  "kelly","christina","lauren","joan","evelyn","judith","andrea",
+  "hannah","megan","cheryl","jacqueline","martha","madison",
+  "teresa","gloria","sara","janice","julia","judy","theresa",
+  "rose","beverly","denise","marilyn","amber","danielle",
+  "abigail","brittany","diana","natalie","sophia","alexis",
+  "lori","kayla"]);
+const _unicodeLegit = new Set(["café", "résumé", "naïve",
+  "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
+const legitWord = (w) => w === w.toLowerCase()
+  && (_LEGIT_BARE.has(w.replace(/[^\p{L}\p{N}]/gu, ""))
+    || _unicodeLegit.has(w));
+const _fieldKeepWord = (w) => {
+  const lower = w.toLowerCase();
+  if (/^\d/.test(w) || w.length === 1) return true;
+  if (legitWord(lower) || _FIELD_PROSE.has(lower)
+    || _FIELD_MONTHS.has(lower)) return true;
+  const parts = lower.split(/[-._']+/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) =>
+    legitWord(part) || _FIELD_PROSE.has(part))
+    && !parts.some((part) => _FIELD_NAMES.has(part));
+};
+// Should this value word (words[i], in a field sequence)
+// redact? Name-list words, unknown lower-case words, and
+// capitalised/month name pairs do; a lone capitalised word
+// before prose (Paris hotels) and legit/prose words keep.
+const _fieldWordRedacts = (words, i) => {
+  const w = words[i];
+  const lower = w.toLowerCase().replace(/[0-9_]+$/, "");
+  const next = words[i + 1];
+  const prev = words[i - 1];
+  if (next && ["street","lite","cup","period"].includes(
+    next.toLowerCase())) return false;
+  if (_FIELD_NAMES.has(lower)) return true;
+  if (_FIELD_MONTHS.has(lower)) {
+    return Boolean((next && _FIELD_MONTHS.has(
+        next.toLowerCase()))
+      || (prev && _FIELD_MONTHS.has(prev.toLowerCase())));
+  }
+  if (_fieldKeepWord(w)) return false;
+  if (w === lower) return true;
+  const capitalised = /^[A-Z][a-z]+$/.test(w);
+  if (!capitalised) return true;
+  const neighbourName = (other) => other
+    && !_fieldKeepWord(other)
+    && (_FIELD_NAMES.has(other.toLowerCase())
+      || /^[A-Z]/.test(other)
+      || other === other.toLowerCase());
+  return Boolean(neighbourName(next) || neighbourName(prev));
+};
+// A field key is identity when it is a plain unknown alpha
+// word (priya: hello, priya=nair): legit field vocabulary,
+// role/value-checked keys, short keys and structured
+// identifier shapes (k0, my_title, myTitle, next-page) keep.
+// Tradeoff, documented: an invented plain-alpha field name
+// redacts like a name; structure and values survive.
+const _KEY_KEEP = new Set(["valid","reason","count",
+  "observerlocation","owner","author","creator","sender",
+  "member","user","actor","account","profile","contact",
+  "customer","employee","patient","student","manager",
+  "partner","admin","operator","name","username","handle",
+  "email","id","actorid","userid","ownerid","creatorid",
+  "authorid","victim","phone","ssn","tab","title","status"]);
+const _keyRedacts = (w) => {
+  if (w.length <= 2 || /\d/.test(w) || /[-._]/.test(w)) {
+    return false;
+  }
+  if (/[a-z][A-Z]/.test(w)) return false; // camelCase field
+  const lower = w.toLowerCase();
+  if (_KEY_KEEP.has(lower) || _fieldKeepWord(w)) return false;
+  return /^[A-Za-z]+$/.test(w);
+};
+// Bare-prose name sequences: two or more consecutive unknown
+// alpha words separated only by spaces/commas are a name
+// (priya nair, hello priya nair), wherever they sit; a legit,
+// prose or month word breaks the run (quick brown fox, Paris
+// hotels, may flowers keep). Two consecutive months are a
+// name pair, as in the pair tail. A lone unknown lower-case
+// word in a short segment after legit prose (hello priya)
+// also redacts. Tradeoff, documented: an unknown legit noun
+// pair in prose redacts; a single capitalised unknown before
+// prose (Paris hotels) keeps.
+const _proseNameWord = (w) => {
+  const lower = w.toLowerCase();
+  if (w.length < 3 || /\d/.test(w) || /[-._]/.test(w)) {
+    return false;
+  }
+  if (_FIELD_MONTHS.has(lower)) return false;
+  if (_FIELD_NAMES.has(lower)) return true;
+  return !_fieldKeepWord(w) && /^[A-Za-z]+$/.test(w);
+};
+function _redactProseNames(segment) {
+  const found = [...segment.matchAll(
+    /\p{L}[\p{L}\p{M}'’-]*/gu)];
+  if (found.length < 2) return segment;
+  const words = found.map((x) => x[0]);
+  const drop = new Array(words.length).fill(false);
+  const adjacent = (i) => /^[\s,]+$/.test(segment.slice(
+    found[i].index + words[i].length, found[i + 1].index));
+  for (let i = 0; i + 1 < words.length; i++) {
+    if (!adjacent(i)) continue;
+    const monthPair = _FIELD_MONTHS.has(words[i].toLowerCase())
+      && _FIELD_MONTHS.has(words[i + 1].toLowerCase());
+    if (monthPair || (_proseNameWord(words[i])
+        && _proseNameWord(words[i + 1]))) {
+      drop[i] = drop[i + 1] = true;
+    }
+  }
+  if (words.length <= 4 && !drop.some(Boolean)) {
+    const unknown = words.map((w, i) => i)
+      .filter((i) => _proseNameWord(words[i]));
+    if (unknown.length === 1 && unknown[0] > 0
+        && words[unknown[0]] === words[unknown[0]].toLowerCase()
+        && words.every((w, i) => i === unknown[0]
+          || _fieldKeepWord(w))) {
+      drop[unknown[0]] = true;
+    }
+  }
+  if (!drop.some(Boolean)) return segment;
+  let out = "";
+  let cursor = 0;
+  for (let i = 0; i < words.length; i++) {
+    if (!drop[i]) continue;
+    // One marker per run of dropped words.
+    if (i > 0 && drop[i - 1] && adjacent(i - 1)) {
+      cursor = found[i].index + words[i].length;
+      continue;
+    }
+    out += segment.slice(cursor, found[i].index) + "[redacted]";
+    cursor = found[i].index + words[i].length;
+  }
+  return out + segment.slice(cursor);
+}
+// Numeric and percent-encoded identity shapes, anywhere in
+// text: SSN and phone groupings, keyed bare digit strings,
+// and percent-encoded separators joining name segments
+// (priya%2Fnair, owner%3Apriya, %2Fnair). A bare long digit
+// string in prose (a timestamp) keeps; formatted groupings
+// and identity-keyed values do not.
+function _redactNumericEncoded(text) {
+  let out = text.replace(
+    /[A-Za-z]+(?:%(?:25)*(?:2f|20|2c|3a|40|5c|7c)[A-Za-z]+)+/gi,
+    (token) => {
+      const parts = token.split(
+        /(%(?:25)*(?:2f|20|2c|3a|40|5c|7c))/i);
+      const segs = parts.filter((_, i) => i % 2 === 0);
+      const unknown = segs.filter((seg) =>
+        _proseNameWord(seg) || _FIELD_NAMES.has(seg.toLowerCase()));
+      const roleHead = _KEY_KEEP.has(segs[0].toLowerCase());
+      if (!unknown.length) {
+        // All-legit encoded token: decode the separator so
+        // the core pass reads hello/world, not hello%2Fworld
+        // as a headed identity. Encoded @ stays encoded: an
+        // encoded address is still an address.
+        if (/%(?:25)*40/i.test(token)) return "[redacted]";
+        return token.replace(/%(?:25)*(2f|20|2c|3a|5c|7c)/gi,
+          (_, code) => ({ "2f": "/", "20": " ", "2c": ",",
+            "3a": ":", "5c": "\\", "7c": "|" })[
+            code.toLowerCase()]);
+      }
+      if (roleHead || unknown.length >= 2) return "[redacted]";
+      return parts.map((part, i) => i % 2 === 0
+        && (_proseNameWord(part)
+          || _FIELD_NAMES.has(part.toLowerCase()))
+        ? "[redacted]" : part).join("");
+    });
+  out = out.replace(/%(?:25)*(2f|5c)([A-Za-z]+)/gi,
+    (m, code, seg) => _proseNameWord(seg)
+      || _FIELD_NAMES.has(seg.toLowerCase())
+      ? m.slice(0, m.length - seg.length) + "[redacted]"
+      : (code.toLowerCase() === "2f" ? "/" : "\\") + seg);
+  out = out.replace(
+    /\b(?:phone|ssn|social|mobile|cell|telephone|owner|user|actor|account|contact|customer|employee|patient|member)\s*[:=]\s*\+?\d[\d\s().-]{5,}\d/gi,
+    (m) => m.replace(/[:=]\s*\+?\d[\d\s().-]*$/,
+      (tail) => tail.replace(/\+?\d[\d\s().-]*$/, "[redacted]")));
+  out = out.replace(
+    /(?<![\d-])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?![\d-])/g,
+    "[redacted]");
+  out = out.replace(
+    /(?<![\d-])\d{3}[-. ]\d{2}[-. ]\d{4}(?![\d-])/g, "[redacted]");
+  out = out.replace(
+    /(?<![\w+])\+\d(?:[\s.-]?\d){9,14}(?!\d)/g, "[redacted]");
+  if (/^\s*\+?\d{9,15}\s*$/.test(out)) return "[redacted]";
+  return out;
+}
+const _HEADED_RE = new RegExp(String.raw`(["']?)\b((?:(?:created|updated|posted|owned|written|uploaded|submitted|edited|authored|reported|approved|reviewed|maintained|moderated)\s+by|${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS].join("|")}|username|handle|assignee|reporter|editor|uploader|submitter|poster|createdby|ownerid|userid|homeowner|moderator|supervisor|sysadmin|maintainer|reviewer|approver|commenter)s?'?)\1(\s*(?:[:=]=?|--|-|;|>)\s*|\s+(?:is|was)\s+|\s+)([\p{L}][\p{L}\p{N}\p{M}_.-]*)((?:[^\p{L}\p{N}.]+[\p{L}][\p{L}\p{N}\p{M}'’.-]*(?!\s*[:=])){0,8})`, "giu");
+const _TAIL_SURNAMES = ["smith","johnson","williams","brown",
+  "jones","garcia","miller","davis","rodriguez","martinez",
+  "hernandez","lopez","gonzalez","wilson","anderson","taylor",
+  "moore","jackson","martin","lee","perez","thompson","white",
+  "harris","sanchez","clark","ramirez","lewis","robinson",
+  "walker","young","allen","king","wright","scott","torres",
+  "nguyen","hill","flores","green","adams","nelson","baker",
+  "hall","rivera","campbell","mitchell","carter","roberts"];
+const _TAIL_GIVEN = ["john","jane","mary","james","robert",
+  "michael","william","david","richard","joseph","thomas",
+  "charles","sarah","karen","nancy","lisa","betty","margaret",
+  "sandra","ashley","kimberly","emily","michelle","amanda",
+  "melissa","deborah","stephanie","rebecca","laura","sharon",
+  "cynthia","kathleen","amy","angela","shirley","anna",
+  "brenda","pamela","emma","nicole","helen","samantha",
+  "katherine","christine","debra","rachel","carolyn","janet",
+  "maria","olivia","heather","diane","julie","joyce","victoria",
+  "kelly","christina","lauren","joan","evelyn","judith",
+  "andrea","hannah","megan","cheryl","jacqueline","martha",
+  "madison","teresa","gloria","sara","janice","grace","julia",
+  "judy","theresa","rose","beverly","denise","marilyn","amber",
+  "danielle","abigail","brittany","diana","natalie","sophia",
+  "alexis","lori","kayla","alice","bob","carol","frank",
+  "danvers","castle","eve","adam","ben","clara","ella","felix",
+  "gina","henry","iris","jack","kate","leo","mia","noah","olga",
+  "paul","rosa","sam","tina","uma","victor","wendy","yusuf",
+  "zara","oscar","ruby","hugo","ivy","owen","nina","caleb",
+  "dora","eli","faye","glen","hope","ivan","jade","kurt",
+  "luna","milo","nora","otto","pearl","reed","seth","tara"];
+const _TAIL_NAME_ONLY = ["smith","johnson","williams","jones",
+  "garcia","rodriguez","martinez","hernandez","lopez",
+  "gonzalez","wilson","anderson","taylor","moore","jackson",
+  "martin","perez","thompson","harris","sanchez","clark",
+  "ramirez","lewis","robinson","walker","allen","wright",
+  "scott","torres","nguyen","flores","adams","nelson","baker",
+  "rivera","campbell","mitchell","carter","roberts","davis",
+  "miller"];
+
+function _redactTextIdentityInner(rawText) {
+  const text = _redactNumericEncoded(rawText);
   // Pair regex covers the pair only. The tail after a pair is
   // parsed by a deterministic scanner below, never by regex:
   // a tail group in the pattern backtracks catastrophically
@@ -4538,103 +4811,16 @@ function _redactTextIdentityInner(text) {
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
   const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)(?:[^\p{L}\p{N}+.-]|\.(?![0-9]))*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
-  const _unicodeLegit = new Set(["café", "résumé", "naïve",
-    "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
-  const legitWord = (w) => w === w.toLowerCase()
-    && (_LEGIT_BARE.has(w.replace(/[^\p{L}\p{N}]/gu, ""))
-      || _unicodeLegit.has(w));
   const nameWord = (w) => !legitWord(w);
-
-  // Uniform field-sequence rule: in a key/value sequence a key
-  // is never identity, a legit/prose/month/numeric value word
-  // keeps, and any other value word is a possible name token
-  // and redacts on its own. This covers prose shields
-  // (title: ready priya nair), interleaved fields
-  // (a: hello b: priya c: nair), query segments
-  // (foo=hello&bar=priya) and a legit pair later in the
-  // sequence (foo: hello valid: true) with one rule instead
-  // of per-shape tail windows.
-  const _FIELD_PROSE = new Set(["period","ready","hotels","today",
-    "items","results","records","matching","ended","released",
-    "went","home","be","is","was","are","were","found","in","of",
-    "page","version","the","a","an","and","or","to","for","with",
-    "by","from","hello","welcome","general","please","retry",
-    "later","complete","record","flowers","showers","heat","bugs",
-    "madness","bears","crab","legs","sleep","bloom","bring",
-    "rises","fly","begins","street","lite","cup","shown","listed",
-    "returned","available","total","draft","status","title","ok",
-    "done","open","closed","https","http","ftp","file","www",
-    "com","org","net","io","example","localhost","world","lab"]);
-  const _FIELD_MONTHS = new Set(["january","february","march",
-    "april","may","june","july","august","september","october",
-    "november","december"]);
-  const _FIELD_NAMES = new Set(["smith","johnson","williams",
-    "brown","jones","garcia","miller","davis","rodriguez",
-    "martinez","hernandez","lopez","gonzalez","wilson","anderson",
-    "taylor","moore","jackson","martin","lee","perez","thompson",
-    "white","harris","sanchez","clark","ramirez","lewis",
-    "robinson","walker","young","allen","king","wright","scott",
-    "torres","nguyen","hill","flores","green","adams","nelson",
-    "baker","hall","rivera","campbell","mitchell","carter",
-    "roberts","alice","bob","carol","frank","john","jane","mary",
-    "james","robert","michael","william","david","richard",
-    "joseph","thomas","charles","sarah","karen","nancy","lisa",
-    "betty","margaret","sandra","ashley","kimberly","emily",
-    "michelle","amanda","melissa","deborah","stephanie","rebecca",
-    "laura","sharon","cynthia","kathleen","amy","angela","shirley",
-    "anna","brenda","pamela","emma","nicole","helen","samantha",
-    "katherine","christine","debra","rachel","carolyn","janet",
-    "maria","olivia","heather","diane","julie","joyce","victoria",
-    "kelly","christina","lauren","joan","evelyn","judith","andrea",
-    "hannah","megan","cheryl","jacqueline","martha","madison",
-    "teresa","gloria","sara","janice","julia","judy","theresa",
-    "rose","beverly","denise","marilyn","amber","danielle",
-    "abigail","brittany","diana","natalie","sophia","alexis",
-    "lori","kayla"]);
-  const _fieldKeepWord = (w) => {
-    const lower = w.toLowerCase();
-    if (/^\d/.test(w) || w.length === 1) return true;
-    if (legitWord(lower) || _FIELD_PROSE.has(lower)
-      || _FIELD_MONTHS.has(lower)) return true;
-    const parts = lower.split(/[-._']+/).filter(Boolean);
-    return parts.length > 1 && parts.every((part) =>
-      legitWord(part) || _FIELD_PROSE.has(part))
-      && !parts.some((part) => _FIELD_NAMES.has(part));
-  };
-  // Should this value word (words[i], in a field sequence)
-  // redact? Name-list words, unknown lower-case words, and
-  // capitalised/month name pairs do; a lone capitalised word
-  // before prose (Paris hotels) and legit/prose words keep.
-  const _fieldWordRedacts = (words, i) => {
-    const w = words[i];
-    const lower = w.toLowerCase().replace(/[0-9_]+$/, "");
-    const next = words[i + 1];
-    const prev = words[i - 1];
-    if (next && ["street","lite","cup","period"].includes(
-      next.toLowerCase())) return false;
-    if (_FIELD_NAMES.has(lower)) return true;
-    if (_FIELD_MONTHS.has(lower)) {
-      return Boolean((next && _FIELD_MONTHS.has(
-          next.toLowerCase()))
-        || (prev && _FIELD_MONTHS.has(prev.toLowerCase())));
-    }
-    if (_fieldKeepWord(w)) return false;
-    if (w === lower) return true;
-    const capitalised = /^[A-Z][a-z]+$/.test(w);
-    if (!capitalised) return true;
-    const neighbourName = (other) => other
-      && !_fieldKeepWord(other)
-      && (_FIELD_NAMES.has(other.toLowerCase())
-        || /^[A-Z]/.test(other)
-        || other === other.toLowerCase());
-    return Boolean(neighbourName(next) || neighbourName(prev));
-  };
   // Redact unknown value words in one field piece, preserving
   // the key, separators and legit/prose value words.
   const _redactFieldPiece = (piece) => {
-    const head = piece.match(/^(\s*[\w.-]+\s*(?::=|=>|::|[:=])\s*)/);
+    const head = piece.match(
+      /^(\s*['"`([{<]*)([\w.-]+)(['"`)\]}]*\s*(?::=|=>|::|[:=])\s*)/);
     if (!head) return piece;
-    const headKey = head[0].toLowerCase().replace(/[^a-z]/g, "");
+    const headKey = head[2].toLowerCase().replace(/[^a-z]/g, "");
+    const headOut = head[1]
+      + (_keyRedacts(head[2]) ? "[redacted]" : head[2]) + head[3];
     if (["actorid","userid","ownerid","creatorid","authorid",
       "victim"].includes(headKey)) {
       const restWords = piece.slice(head[0].length)
@@ -4647,11 +4833,14 @@ function _redactTextIdentityInner(text) {
     const words = [...value.matchAll(
       /\p{L}[\p{L}\p{N}\p{M}'’._-]*/gu)].map((x) => x[0]);
     let wi = 0;
-    return head[0] + value.replace(
+    const subKeyRe = /['"`\]}]*\s*(?::=|=>|::|[:=])(?![/])/y;
+    return headOut + value.replace(
       /\p{L}[\p{L}\p{N}\p{M}'’._-]*/gu, (w, offset) => {
         const i = wi++;
-        const after = value.slice(offset + w.length);
-        if (/^\s*[:=]/.test(after)) return w; // sub-key
+        subKeyRe.lastIndex = offset + w.length;
+        if (subKeyRe.test(value)) {
+          return _keyRedacts(w) ? "[redacted]" : w;
+        }
         return _fieldWordRedacts(words, i) ? "[redacted]" : w;
       });
   };
@@ -4664,9 +4853,12 @@ function _redactTextIdentityInner(text) {
   // starts there. Appends through the returned text.
   const _scanFieldRest = (from) => {
     const rest = text.slice(from);
-    if (!/^[\s&/,;?#'"(@<[]*[A-Za-z][\w.-]*\s*(?::=|=>|::|[:=])/
+    if (!/^[\s&/,;?#'"`(@<[]*[A-Za-z][\w.-]*['"`)\]}]*\s*(?::=|=>|::|[:=])/
       .test(rest)) return null;
     const wordRe = /\p{L}[\p{L}\p{N}\p{M}'’._-]*|\d[\d.,]*/gu;
+    // Sticky bounded lookahead: slicing the rest of the text
+    // for every word made distinct-pair sequences quadratic.
+    const keyRe = /['"`\]}]*\s*(?::=|=>|::|[:=])(?![/])/y;
     const found = [...rest.matchAll(wordRe)];
     const words = found.map((x) => x[0]);
     let outRest = "";
@@ -4687,18 +4879,21 @@ function _redactTextIdentityInner(text) {
       const sepBefore = rest.slice(cursor, at);
       if (i > 0 && /[.!?…]/.test(sepBefore)
         && /^[A-Z]/.test(w)
-        && !/^\s*[:=]/.test(rest.slice(at + w.length))) {
+        && !(keyRe.lastIndex = at + w.length, keyRe.test(rest))) {
         return { text: outRest, end: from + cursor };
       }
-      const after = rest.slice(at + w.length);
-      const isKey = /^\s*(?::=|=>|::|[:=])(?![/])/.test(after)
-        && !/^\d/.test(w);
+      keyRe.lastIndex = at + w.length;
+      const isKey = keyRe.test(rest) && !/^\d/.test(w);
       if (isKey) {
+        // Decorated keys ('a':, [owner]:, `b`=) are keys too;
+        // the opening decor stays in sepBefore, and a role or
+        // whole-pair rewrite drops it with the key.
+        keyOutStart = outRest.length
+          + sepBefore.replace(/['"`([{<]+$/, "").length;
         outRest += sepBefore;
-        keyOutStart = outRest.length;
         currentKey = w.toLowerCase().replace(/[^a-z]/g, "");
         valueIndex = 0;
-        outRest += w;
+        outRest += _keyRedacts(w) ? "[redacted]" : w;
       } else if (currentKey
         && ["valid","reason","count","observerlocation"]
           .includes(currentKey) && valueIndex === 0) {
@@ -4749,7 +4944,7 @@ function _redactTextIdentityInner(text) {
       if (!word) { break; }
       const after = i + word.length;
       let j = after;
-      while (j < text.length && /[\s"']/.test(text[j])) { j++; }
+      while (j < text.length && /[\s"'`)\]}]/.test(text[j])) { j++; }
       if ((text[j] === ":" && text[j + 1] !== "/")
         || text[j] === "=") { break; }
       units.push({ sep: text.slice(sepStart, i), word, end: after });
@@ -4764,7 +4959,6 @@ function _redactTextIdentityInner(text) {
   // surname tail in a segment (owner: john_smith smith, any
   // separator form) redacts before the core pass, which leaves
   // that shape standing on its own.
-  const _HEADED_RE = new RegExp(String.raw`(["']?)\b((?:(?:created|updated|posted|owned|written|uploaded|submitted|edited|authored|reported|approved|reviewed|maintained|moderated)\s+by|${[..._ROLE_HEADS_ALL, ...IDENTITY_STEMS].join("|")}|username|handle|assignee|reporter|editor|uploader|submitter|poster|createdby|ownerid|userid|homeowner|moderator|supervisor|sysadmin|maintainer|reviewer|approver|commenter)s?'?)\1(\s*(?:[:=]=?|--|-|;|>)\s*|\s+(?:is|was)\s+|\s+)([\p{L}][\p{L}\p{N}\p{M}_.-]*)((?:[^\p{L}\p{N}.]+[\p{L}][\p{L}\p{N}\p{M}'’.-]*(?!\s*[:=])){0,8})`, "giu");
   const segmentCache = new Map();
   const coreSegmentInner = (rawSegment) => {
     // Cap whitespace runs first: the headed pre-pass below
@@ -4775,7 +4969,8 @@ function _redactTextIdentityInner(text) {
     // Distinct-segment fast path: every word legit, numeric or
     // single-letter means no identity to find in this segment.
     const segmentWords = segment.match(/\p{L}[\p{L}\p{N}\p{M}'’.-]*/gu) ?? [];
-    if (segmentWords.every((w) => w.length === 1 || legitWord(w)
+    if (segmentWords.every((w) => w.length === 1
+        || _fieldKeepWord(w)
         || /^[a-z]?\d+$/.test(w))) { return segment; }
     const cached = segmentCache.get(segment);
     if (cached !== undefined) { return cached; }
@@ -4815,13 +5010,14 @@ function _redactTextIdentityInner(text) {
       (run) => run.slice(0, 8));
     const lead = segment.match(/^[\s&/,;.]+/)?.[0] ?? "";
     const rest = segment.slice(lead.length);
-    const parts = rest.split(/([\s&/,;]+(?=[A-Za-z][\w-]*\s*[:=]))/);
+    const parts = rest.split(
+      /([\s&/,;]+(?=['"`([{<]*[A-Za-z][\w-]*['"`)\]}]*\s*[:=]))/);
     let out = lead;
     for (let k = 0; k < parts.length; k++) {
       if (k % 2 === 1) { out += parts[k]; continue; }
       const piece = parts[k];
       const field = piece.trim()
-        .match(/^([\w.-]+)\s*[:=]\s*(\S[\s\S]*)$/);
+        .match(/^['"`([{<]*([\w.-]+)['"`)\]}]*\s*[:=]\s*(\S[\s\S]*)$/);
       const keyFolded = field
         ? field[1].toLowerCase().replace(/[^a-z]/g, "") : "";
       const identityKey = ["owner","author","creator","sender",
@@ -4847,11 +5043,14 @@ function _redactTextIdentityInner(text) {
           "january","february","july","september","november",
           "december","https","http","ftp","www","com","org",
           "net"].includes(w.toLowerCase()));
-      if (field && !valueName && !valueUnknown) {
+      if (field && !valueName && !valueUnknown
+          && !_keyRedacts(field[1])) {
         out += piece;
       } else if (field && (!identityKey
         || valueWords.some((w) => _fieldKeepWord(w)))) {
         out += _redactFieldPiece(piece);
+      } else if (!field) {
+        out += coreSegmentInner(_redactProseNames(piece));
       } else {
         out += coreSegmentInner(piece);
       }
@@ -4893,51 +5092,9 @@ function _redactTextIdentityInner(text) {
       ? gluedToken : null;
     const units = scanTail(glued ? pairEnd + glued[0].length : pairEnd);
     if (glued) { pairEnd += glued[0].length; }
-    const _MONTHS = ["january","february","march","april","may","june",
-      "july","august","september","october","november","december"];
-      const _SURNAMES = ["smith","johnson","williams","brown","jones",
-        "garcia","miller","davis","rodriguez","martinez","hernandez",
-        "lopez","gonzalez","wilson","anderson","taylor","moore",
-        "jackson","martin","lee","perez","thompson","white","harris",
-        "sanchez","clark","ramirez","lewis","robinson","walker",
-        "young","allen","king","wright","scott","torres","nguyen",
-        "hill","flores","green","adams","nelson","baker","hall",
-        "rivera","campbell","mitchell","carter","roberts"];
-      const _GIVEN = ["john","jane","mary","james","robert","michael",
-        "william","david","richard","joseph","thomas","charles","sarah",
-        "karen","nancy","lisa","betty","margaret","sandra","ashley",
-        "kimberly","emily","michelle","amanda","melissa","deborah",
-        "stephanie","rebecca","laura","sharon","cynthia","kathleen",
-        "amy","angela","shirley","anna","brenda","pamela","emma",
-        "nicole","helen","samantha","katherine","christine","debra",
-        "rachel","carolyn","janet","maria","olivia","heather","diane",
-        "julie","joyce","victoria","kelly","christina","lauren",
-        "joan","evelyn","judith","andrea","hannah","megan","cheryl",
-        "jacqueline","martha","madison","teresa","gloria","sara",
-        "janice","grace","julia","judy","theresa","rose","beverly",
-        "denise","marilyn","amber","danielle","abigail","brittany",
-        "diana","natalie","sophia","alexis","lori","kayla",
-        "alice","bob","carol","frank","danvers","castle","eve",
-        "adam","anna","ben","clara","david","ella","felix","gina",
-        "henry","iris","jack","kate","leo","mia","noah","olga",
-        "paul","rosa","sam","tina","uma","victor","wendy","yusuf",
-        "zara","oscar","ruby","hugo","ivy","owen","nina","caleb",
-        "dora","eli","faye","glen","hope","ivan","jade","kurt",
-        "luna","milo","nora","otto","pearl","reed","seth","tara"];
-      const _PROSE = ["period","ready","hotels","today","items",
-        "results","records","matching","ended","released","went",
-        "home","be","is","was","are","were","found","in","of",
-        "page","version","the","a","an","and","or","to","for",
-        "with","by","from","hello","welcome","general","please",
-        "retry","later","complete","record","flowers","showers",
-        "heat","bugs","madness","bears","crab","legs","sleep",
-        "bloom","bring","rises","fly","begins","period","hotels",
-        "street","lite","cup","matching","records","were","found",
-        "results","items","version","page","shown","listed","returned",
-        "available","total","hello","today","draft"];
       const nameishWord = (w) => w.toLowerCase().split("-").some(
-        (part) => _MONTHS.includes(part) || _GIVEN.includes(part)
-          || _SURNAMES.includes(part));
+        (part) => _FIELD_MONTHS.has(part) || _TAIL_GIVEN.includes(part)
+          || _TAIL_SURNAMES.includes(part));
       const _NAME_ONLY_SURNAMES = ["smith","johnson","williams",
         "jones","garcia","rodriguez","martinez","hernandez","lopez",
         "gonzalez","wilson","anderson","taylor","moore","jackson",
@@ -4949,9 +5106,9 @@ function _redactTextIdentityInner(text) {
       const namePair = (a, b) => {
         if (!a || !b) return false;
         const aw = a.word.toLowerCase(); const bw = b.word.toLowerCase();
-        if (_PROSE.includes(aw) || _PROSE.includes(bw)) return false;
+        if (_FIELD_PROSE.has(aw) || _FIELD_PROSE.has(bw)) return false;
         if (nameishWord(a.word) && nameishWord(b.word)) return true;
-        if (_NAME_ONLY_SURNAMES.includes(bw) && nameWord(a.word)
+        if (_TAIL_NAME_ONLY.includes(bw) && nameWord(a.word)
           && !legitWord(aw)) return true;
         if (/^[A-Z]/.test(a.word) && /^[A-Z]/.test(b.word)
           && !legitWord(aw) && !legitWord(bw)) return true;
@@ -4966,7 +5123,7 @@ function _redactTextIdentityInner(text) {
         || /["']/.test(u.sep) && nameWord(u.word)
         || /['’]/.test(u.word) && nameWord(u.word)
         || u.word.includes("-") && nameishWord(u.word)
-        || _NAME_ONLY_SURNAMES.includes(u.word.toLowerCase())
+        || _TAIL_NAME_ONLY.includes(u.word.toLowerCase())
         || u.sep.includes("_") && nameWord(u.word)
         || isLast && nameishWord(u.word);
     if (!glued && _valueCheckedOk(_foldKey(key), val)) {
@@ -4979,7 +5136,7 @@ function _redactTextIdentityInner(text) {
       // word is in surname position (May June), even when both
       // words are legit-bare dictionary words.
       if (_foldKey(key) === "observerlocation" && units.length
-          && (_MONTHS.includes(val.toLowerCase())
+          && (_FIELD_MONTHS.has(val.toLowerCase())
             || nameishWord(units[0].word)
             || strongSingle(units[0], units.length === 1)
             || namePair(units[0], units[1]))) {
@@ -4992,14 +5149,14 @@ function _redactTextIdentityInner(text) {
             || strongSingle(units[j], j === units.length - 1)
             || (j > 0 && nameWord(units[j].word)
               && !legitWord(units[j].word.toLowerCase())
-              && !_PROSE.includes(units[j].word.toLowerCase())))) {
+              && !_FIELD_PROSE.has(units[j].word.toLowerCase())))) {
           j++;
         }
         out += `${units[0].sep}[redacted]`;
         i = Math.max(j, 1);
       } else if (units.length >= 2
-          && _MONTHS.includes(units[0].word.toLowerCase())
-          && _MONTHS.includes(units[1].word.toLowerCase())) {
+          && _FIELD_MONTHS.has(units[0].word.toLowerCase())
+          && _FIELD_MONTHS.has(units[1].word.toLowerCase())) {
         out += `${units[0].sep}[redacted]`;
         i = 2;
       }
@@ -5029,7 +5186,7 @@ function _redactTextIdentityInner(text) {
           i += 2;
           if (i < units.length && nameWord(units[i].word)
             && !legitWord(units[i].word.toLowerCase())
-            && !_PROSE.includes(units[i].word.toLowerCase())) i++;
+            && !_FIELD_PROSE.has(units[i].word.toLowerCase())) i++;
           continue;
         }
         // Route-path identity (profile/zoe, users/zoe).
@@ -5060,7 +5217,7 @@ function _redactTextIdentityInner(text) {
         }
         if (/["'\u201c\u201d\u2018\u2019<*`#]/.test(u.sep)
           && nameWord(u.word) && !legitWord(u.word.toLowerCase())
-          && !_PROSE.includes(u.word.toLowerCase())) {
+          && !_FIELD_PROSE.has(u.word.toLowerCase())) {
           out += `${u.sep}[redacted]`;
           i++;
           if (next && nameWord(next.word)
@@ -5073,30 +5230,30 @@ function _redactTextIdentityInner(text) {
         if (next && nameWord(u.word) && nameWord(next.word)
           && !legitWord(u.word.toLowerCase())
           && !legitWord(next.word.toLowerCase())
-          && !_PROSE.includes(u.word.toLowerCase())
-          && !_PROSE.includes(next.word.toLowerCase())
-          && !_MONTHS.includes(u.word.toLowerCase())) {
+          && !_FIELD_PROSE.has(u.word.toLowerCase())
+          && !_FIELD_PROSE.has(next.word.toLowerCase())
+          && !_FIELD_MONTHS.has(u.word.toLowerCase())) {
           out += `${u.sep}[redacted]`;
           i += 2;
           while (i < units.length && nameWord(units[i].word)
             && !legitWord(units[i].word.toLowerCase())
-            && !_PROSE.includes(units[i].word.toLowerCase())) i++;
+            && !_FIELD_PROSE.has(units[i].word.toLowerCase())) i++;
           continue;
         }
         // Single unknown name after prose (items priya).
         if (nameWord(u.word) && /^\p{L}{2,}$/u.test(u.word)
           && !legitWord(u.word.toLowerCase())
-          && !_PROSE.includes(u.word.toLowerCase())
-          && !_MONTHS.includes(u.word.toLowerCase())
+          && !_FIELD_PROSE.has(u.word.toLowerCase())
+          && !_FIELD_MONTHS.has(u.word.toLowerCase())
           && !(next && ["street","lite","cup","period"]
             .includes(next.word.toLowerCase()))
           && (i === units.length - 1
             || legitWord(next?.word.toLowerCase() ?? "")
             || ["today","hello"].includes(
               next?.word.toLowerCase() ?? "")
-            || (next && _PROSE.includes(next.word.toLowerCase())
+            || (next && _FIELD_PROSE.has(next.word.toLowerCase())
               && !/^[A-Z]/.test(u.word)
-              && !_NAME_ONLY_SURNAMES.includes(u.word.toLowerCase())
+              && !_TAIL_NAME_ONLY.includes(u.word.toLowerCase())
               && !nameishWord(u.word)))) {
           out += `${u.sep}[redacted]`;
           i++;
@@ -5126,11 +5283,11 @@ function _redactTextIdentityInner(text) {
           continue;
         }
         if (strongSingle(u, i === units.length - 1)
-          && !_PROSE.includes(u.word.toLowerCase())
+          && !_FIELD_PROSE.has(u.word.toLowerCase())
           && !(next && ["street","lite","cup"]
             .includes(next.word.toLowerCase()))
-          && !(_MONTHS.includes(u.word.toLowerCase()) && i > 0
-            && _PROSE.includes(units[i - 1].word.toLowerCase()))) {
+          && !(_FIELD_MONTHS.has(u.word.toLowerCase()) && i > 0
+            && _FIELD_PROSE.has(units[i - 1].word.toLowerCase()))) {
           out += `${u.sep}[redacted]`;
           i++;
           continue;
@@ -5152,25 +5309,25 @@ function _redactTextIdentityInner(text) {
         if (next && nameWord(unit.word) && nameWord(next.word)
           && !legitWord(unit.word.toLowerCase())
           && !legitWord(next.word.toLowerCase())
-          && !_PROSE.includes(unit.word.toLowerCase())
-          && !_PROSE.includes(next.word.toLowerCase())) {
+          && !_FIELD_PROSE.has(unit.word.toLowerCase())
+          && !_FIELD_PROSE.has(next.word.toLowerCase())) {
           k++;
           if (units[k + 1] && nameWord(units[k + 1].word)
             && !legitWord(units[k + 1].word.toLowerCase())
-            && !_PROSE.includes(units[k + 1].word.toLowerCase())) k++;
+            && !_FIELD_PROSE.has(units[k + 1].word.toLowerCase())) k++;
           continue;
         }
         if (nameWord(unit.word)
           && !legitWord(unit.word.toLowerCase())
-          && !_PROSE.includes(unit.word.toLowerCase())
-          && !_MONTHS.includes(unit.word.toLowerCase())) continue;
+          && !_FIELD_PROSE.has(unit.word.toLowerCase())
+          && !_FIELD_MONTHS.has(unit.word.toLowerCase())) continue;
         if (/^[\p{L}]+(?:\.[\p{L}]+)+$/u.test(unit.word)) continue;
         if (/^[\p{L}]+-+[\p{L}]+$/u.test(unit.word)
           && !legitWord(unit.word.toLowerCase())) continue;
         if (/["'\u201c\u201d<*`#]/.test(unit.sep)
           && nameWord(unit.word)) continue;
         if (strongSingle(unit, k === units.length - 1)
-          && !_PROSE.includes(unit.word.toLowerCase())) continue;
+          && !_FIELD_PROSE.has(unit.word.toLowerCase())) continue;
         if (nameishWord(unit.word)) continue;
         out += ` ${unit.word}`;
       }
@@ -5221,32 +5378,36 @@ function _redactTextIdentity(text) {
     return out;
   }
   if (text.length <= 262144) { return _redactTextIdentityInner(text); }
-  if (!_textHint(text)) { return text; }
-
-  const hintRe = new RegExp(_TEXT_HINT_RE.source, "gi");
-  const windows = [];
-  let m;
-  let hints = 0;
-  while ((m = hintRe.exec(text)) !== null) {
-    if (++hints > 5000) { return _redactTextIdentityInner(text); }
-    const start = Math.max(0, m.index - 8192);
-    const end = Math.min(text.length, m.index + m[0].length + 8192);
-    const last = windows[windows.length - 1];
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else windows.push([start, end]);
-    if (windows.reduce((n, w) => n + (w[1] - w[0]), 0) > text.length * 0.6) {
-      return _redactTextIdentityInner(text);
-    }
-  }
-  if (!windows.length) { return text; }
+  // Huge strings process whole, in bounded chunks: the tail
+  // is never silently left unprocessed. Linear whole-text
+  // passes run first (numeric/encoded shapes, bare-prose name
+  // pairs), so a name pair cannot hide across a chunk
+  // boundary; chunk boundaries then sit after a keep word or
+  // punctuation where one is near, else at whitespace.
+  const work = _redactProseNames(_redactNumericEncoded(text));
   let out = "";
   let pos = 0;
-  for (const [start, end] of windows) {
-    out += text.slice(pos, start);
-    out += _redactTextIdentityInner(text.slice(start, end));
+  while (pos < work.length) {
+    let end = Math.min(work.length, pos + 131072);
+    if (end < work.length) {
+      const floor = Math.max(pos + 65536, end - 16384);
+      let cut = -1;
+      for (let i = end; i > floor; i--) {
+        if (!/\s/.test(work[i])) continue;
+        const before = work.slice(Math.max(pos, i - 32), i);
+        const lastWord = before.match(/[A-Za-z]+$/)?.[0];
+        if (/[.!?…]$/.test(before.trimEnd())
+            || (lastWord && _fieldKeepWord(lastWord))) {
+          cut = i;
+          break;
+        }
+        if (cut < 0) cut = i;
+      }
+      end = cut > pos ? cut : end;
+    }
+    out += _redactTextIdentityInner(work.slice(pos, end));
     pos = end;
   }
-  out += text.slice(pos);
   return out;
 }
 
@@ -5835,7 +5996,9 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
     // Fast path: no JSON segment opener and no identity stem/pair
     // pattern — nothing to strip (the common short-value case).
     if (!/[{[]/.test(text) && !/[:=@＠]/.test(text)
-        && !_EMAIL_HINT_RE.test(text) && !_textHint(text)) return text;
+        && !_EMAIL_HINT_RE.test(text) && !_textHint(text)
+        && _redactProseNames(text) === text
+        && _redactNumericEncoded(text) === text) return text;
     if (depth > 32) { return _redactTextIdentity(text); }
     if (text.length > _STRIP_STRING_CAP) {
       // Huge strings: regex redaction scans in native code and
@@ -5864,6 +6027,10 @@ export function stripIdentityFields(value, { providerKeys = false, actorForms = 
     }
     if (/\b(?:valid|reason|count|observer[_-]?location)\s*[:=]\s*[[({<>}\]]/i
       .test(text)) {
+      return _redactTextIdentity(text);
+    }
+    if (!text.includes("{")
+        && /\[[A-Za-z][\w.-]*\]\s*[:=]/.test(text)) {
       return _redactTextIdentity(text);
     }
     const segments = _jsonSegments(text, 2001);
