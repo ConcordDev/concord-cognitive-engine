@@ -161,6 +161,7 @@ export default function Spectrograph() {
   const [pendingAudio, setPendingAudio] = useState<any>(null);
   const pendingBlobRef = useRef<Blob | null>(null);
   const [confirmKey, setConfirmKey] = useState('');
+  const [sentTasks, setSentTasks] = useState<Record<string, boolean>>({});
   const [transcribing, setTranscribing] = useState(false);
   const [recordingMic, setRecordingMic] = useState(false);
   const [micSeconds, setMicSeconds] = useState(0);
@@ -274,6 +275,26 @@ export default function Spectrograph() {
       setNotice(`Stored audio ready: ${filename}, ${peaks.durationSec}s, peaks decoded from the actual file. Add title + lines, then save the strip.`);
     } catch (e: any) {
       setError(`Audio store failed: ${String(e?.message || e)}. Nothing was drawn from it.`);
+    } finally { setBusy(false); }
+  };
+
+  /** Cross-app: a spoken action item becomes a Productivity to-do,
+   *  labelled from-voice so Productivity can show where it came from. */
+  const sendToProductivity = async (key: string, text: string, stripTitle: string) => {
+    setBusy(true); setError('');
+    try {
+      const r: any = await lensRun({
+        domain: 'productivity', action: 'task-add', inlineError: true,
+        input: { content: `${text} (from the voice strip “${stripTitle}”)`, labels: ['from-voice'] },
+      });
+      const macro = r?.data?.result ?? r?.data;
+      if (r?.data?.ok === false || macro?.ok === false) {
+        setError(`Could not add the to-do (${r?.data?.error || macro?.error || 'refused'}). The strip is unchanged.`);
+        return;
+      }
+      setSentTasks((m) => ({ ...m, [key]: true }));
+    } catch (e: any) {
+      setError(`Could not add the to-do: ${String(e?.message || e)}. The strip is unchanged.`);
     } finally { setBusy(false); }
   };
 
@@ -699,7 +720,17 @@ export default function Spectrograph() {
                       <div className="mt-3 border-t border-[color:var(--sp-line)] pt-2">
                         <h4 className="text-sm font-extrabold">Action items — cue-matched quotes</h4>
                         {selected.summary.actionItems.map((a: any, i: number) => (
-                          <p key={i} className="mt-1 text-sm">“{a.text}” <span className="text-xs text-[color:var(--sp-ink-2)]">— {a.speaker} said it (owner not assigned by Concord)</span></p>
+                          <p key={i} className="mt-1 text-sm">“{a.text}” <span className="text-xs text-[color:var(--sp-ink-2)]">— {a.speaker} said it (owner not assigned by Concord)</span>{' '}
+                            {sentTasks[`${selected.id}:${i}`] ? (
+                              <Link href="/lenses/productivity" className="text-xs font-bold text-[color:var(--sp-ok-ink)] underline-offset-2 hover:underline">Added to Productivity</Link>
+                            ) : (
+                              <button type="button" disabled={busy} className={btnLink}
+                                aria-label={`Add “${a.text}” to Productivity as a to-do`}
+                                onClick={() => sendToProductivity(`${selected.id}:${i}`, a.text, selected.title)}>
+                                Add to Productivity
+                              </button>
+                            )}
+                          </p>
                         ))}
                       </div>
                     )}

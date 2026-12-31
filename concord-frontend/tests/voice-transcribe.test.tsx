@@ -123,3 +123,23 @@ describe('deletes ask first, on the page', () => {
     expect(input.disabled).toBe(false);
   });
 });
+
+describe('action items reach Productivity', () => {
+  it('Add to Productivity files a from-voice to-do and links there', async () => {
+    const rec = {
+      id: 'rec1', title: 'Planning', folder: 'All recordings', durationSec: 60, createdAt: '2026-12-24T12:00:00Z',
+      timing: { kind: 'timed', source: 'timecodes entered by you' }, consent: { confirmed: true, at: '2026-12-24T12:00:00Z' },
+      hasAudio: false, audio: null, stripNote: 'Bands from stated timecodes.',
+      segments: [{ id: 's1', speaker: 'Dana', text: 'I will book the van.', startSec: 0, highlighted: false, speakerSource: null, hasVector: false }],
+      summary: { keyPoints: [], actionItems: [{ text: 'I will book the van.', speaker: 'Dana' }], speakers: ['Dana'], composedAt: '2026-12-24T12:05:00Z' },
+      translations: [], talkTime: [{ speaker: 'Dana', seconds: 60, share: 100 }], wordShare: [], share: null,
+    };
+    lensRun.mockImplementation((spec: any) => (spec.action === 'strip-board' ? ok({ ...board, recordings: [rec] }) : ok({ task: { id: 't1' } })));
+    render(<Spectrograph />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add “I will book the van.” to Productivity as a to-do' }));
+    expect(await screen.findByRole('link', { name: 'Added to Productivity' })).toHaveAttribute('href', '/lenses/productivity');
+    const call = lensRun.mock.calls.find(([s]) => s.action === 'task-add')![0];
+    expect(call).toMatchObject({ domain: 'productivity', inlineError: true, input: { labels: ['from-voice'] } });
+    expect(call.input.content).toContain('I will book the van.');
+  });
+});
