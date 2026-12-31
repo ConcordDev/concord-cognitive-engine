@@ -1,0 +1,70 @@
+/* DIY — the workshop drawer. Lens-only tokens.
+   Day: pine trays, kraft labels, sage tape, safety orange.
+   Night: the same drawer under a shop light; wood keeps its colour. */
+.dw-root {
+  --dw-card: #fffdf4;
+  --dw-paper: #faf3df;
+  --dw-field: #ffffff;
+  --dw-chip: #f0e6cc;
+  --dw-hover: #e9dfc4;
+  --dw-ink: #2e2a1e;
+  --dw-ink-2: #5c5138;
+  --dw-ink-3: #7a6a45;
+  --dw-mute: #a08c5f;
+  --dw-line: #e3d5b8;
+  --dw-line-2: #cbb98f;
+  --dw-line-soft: #e8d9b8;
+  --dw-sage: #5f7161;
+  --dw-sage-soft: #eef3ea;
+  --dw-sage-line: #d8e2d4;
+  --dw-sage-deep: #40513f;
+  --dw-sage-ink: #33402f;
+  --dw-orange: #c2410c;
+  --dw-on-orange: #ffffff;
+  --dw-brass: #e8c87a;
+  --dw-warn-bg: #fdf3d7;
+  --dw-warn-ink: #7a5a12;
+  --dw-err-bg: #fbeae7;
+  --dw-err-line: #8c2f24;
+  --dw-err-ink: #6e2118;
+  --dw-tray-edge: #d9b98a;
+  --dw-tray-inset: #f3e5c8;
+  --dw-wood: #c9a86a;
+  --dw-wood-hi: #e8cfa3;
+  --dw-wood-mid: #dcb87f;
+  --dw-wood-ink: #5c4632;
+  --dw-shadow: rgba(120, 85, 30, 0.08);
+  --dw-shadow-2: rgba(120, 85, 30, 0.12);
+  color-scheme: light;
+}
+html:not(.light) .dw-root {
+  --dw-card: #1d1a13;
+  --dw-paper: #17140e;
+  --dw-field: #241f17;
+  --dw-chip: #2c2619;
+  --dw-hover: #2f2a1e;
+  --dw-ink: #efe7d2;
+  --dw-ink-2: #cdbf9c;
+  --dw-ink-3: #a9997a;
+  --dw-mute: #827559;
+  --dw-line: #3a3224;
+  --dw-line-2: #4c432f;
+  --dw-line-soft: #2f2a1f;
+  --dw-sage: #9db59f;
+  --dw-sage-soft: #1c241c;
+  --dw-sage-line: #2c392c;
+  --dw-sage-deep: #b9cfbb;
+  --dw-sage-ink: #d2e2d3;
+  --dw-orange: #f07a3e;
+  --dw-on-orange: #1d0d04;
+  --dw-warn-bg: #2f2612;
+  --dw-warn-ink: #e8c46b;
+  --dw-err-bg: #34160f;
+  --dw-err-line: #c2503f;
+  --dw-err-ink: #f8c8bf;
+  --dw-tray-edge: #6b5636;
+  --dw-tray-inset: #2a2418;
+  --dw-shadow: rgba(0, 0, 0, 0.4);
+  --dw-shadow-2: rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}

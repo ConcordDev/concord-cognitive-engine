@@ -80,9 +80,9 @@ describe("diy project workshop CRUD", () => {
     assert.equal(call("project-get", ctxA, { projectId: p.id }).result.project.name, "Garden Bench");
   });
 
-  it("rejects a nameless project; unknown difficulty falls back to intermediate", () => {
+  it("rejects a nameless project; unknown difficulty refuses (audit 7-10, no silent intermediate)", () => {
     assert.equal(call("project-create", ctxA, {}).ok, false);
-    assert.equal(call("project-create", ctxA, { name: "X", difficulty: "wizard" }).result.project.difficulty, "intermediate");
+    assert.equal(call("project-create", ctxA, { name: "X", difficulty: "wizard" }).ok, false);
   });
 
   it("deletes a project", () => {
@@ -220,17 +220,22 @@ describe("diy cut list persistence (FIX-diy-003)", () => {
     const created = call("project-create", ctxA, { name: "Bookshelf" });
     assert.equal(created.ok, true);
     const pid = created.result.project.id;
+    // Zero-length cut refuses the whole save atomically (audit 7-10
+    // legacy guards) — never silently dropped.
+    assert.equal(call("cutlist-save", ctxA, {
+      projectId: pid, stockLength: 96,
+      cuts: [{ label: "Bad", length: 0, quantity: 1 }],
+    }).ok, false);
     const saved = call("cutlist-save", ctxA, {
       projectId: pid,
       stockLength: 96,
       cuts: [
         { label: "Side", length: 72, quantity: 2 },
         { label: "Shelf", length: 30.5, quantity: 4 },
-        { label: "Bad", length: 0, quantity: 1 },
       ],
     });
     assert.equal(saved.ok, true);
-    assert.equal(saved.result.cutList.cuts.length, 2); // zero-length cut dropped
+    assert.equal(saved.result.cutList.cuts.length, 2);
     const got = call("project-get", ctxA, { projectId: pid });
     assert.equal(got.result.project.cutList.stockLength, 96);
     assert.equal(got.result.project.cutList.cuts[1].length, 30.5);
