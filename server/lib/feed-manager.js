@@ -26,7 +26,7 @@ import { feedAttribution } from "./source-attribution.js";
 import { browserEngine } from "./browser-engine.js";
 import { checkQualityGate, logRejectedDTU, pruneQualityLog } from "./ingest-quality.js";
 import { getDedupKey, hashDedupKey } from "./dedup-keys.js";
-import { hostTier, isExcludedHost, restrictedContentText } from "./news-outlet-policy.js";
+import { hostTier, isExcludedHost, restrictedContentText, plainText, feedLink } from "./news-outlet-policy.js";
 import { summaryForItem, queueItemForSummary } from "./news-summarizer.js";
 import { normalizeTagList } from "./dtu-tags.js";
 import { trackFeedJob } from "../emergent/feed.js";
@@ -264,12 +264,12 @@ export function parseRSS(text, feedSource, { strictDates = false } = {}) {
     const categories = extractAllXMLFields(raw, "category");
     if (title) {
       items.push({
-        title: cleanCDATA(title),
-        sourceUrl: link || "",
-        summary: cleanCDATA(description || "").slice(0, 200),
+        title: plainText(title),
+        sourceUrl: feedLink(link),
+        summary: plainText(description || "").slice(0, 200),
         publishedAt: dateOf(pubDate),
         categories,
-        content: cleanCDATA(description || ""),
+        content: plainText(description || ""),
       });
     }
   }
@@ -285,12 +285,12 @@ export function parseRSS(text, feedSource, { strictDates = false } = {}) {
       const categories = [...raw.matchAll(/term="([^"]*)"/g)].map(m => m[1]);
       if (title) {
         items.push({
-          title: cleanCDATA(title),
-          sourceUrl: link || "",
-          summary: cleanCDATA(summary || "").slice(0, 200),
+          title: plainText(title),
+          sourceUrl: feedLink(link),
+          summary: plainText(summary || "").slice(0, 200),
           publishedAt: dateOf(published),
           categories,
-          content: cleanCDATA(summary || ""),
+          content: plainText(summary || ""),
         });
       }
     }
@@ -341,14 +341,10 @@ function extractAllXMLFields(xml, tag) {
   const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "gi");
   const results = [];
   let m;
-  while ((m = re.exec(xml)) !== null) results.push(cleanCDATA(m[1]));
+  while ((m = re.exec(xml)) !== null) results.push(plainText(m[1]));
   return results;
 }
 
-function cleanCDATA(str) {
-  if (!str) return "";
-  return str.replace(/<!\[CDATA\[/g, "").replace(/\]\]>/g, "").replace(/<[^>]*>/g, "").trim();
-}
 
 function tryParseDate(str) {
   try {

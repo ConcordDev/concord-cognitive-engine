@@ -6,11 +6,15 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import dns from "node:dns/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { installSharedFetch, shareKey, _resetSharedFetchForTest } from "../lib/shared-fetch.js";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "domains");
 const realFetch = globalThis.fetch;
+// Stand-in name lookups too, so the result doesn't depend on the machine having internet.
+const realLookup = dns.lookup;
+dns.lookup = async (_host, opts) => (opts?.all ? [{ address: "93.184.216.34", family: 4 }] : { address: "93.184.216.34", family: 4 });
 let hits = new Map();
 // Empty but well-formed: an answer an app rejects as broken is rightly asked for again.
 const body = JSON.stringify({ events: [], leagues: [{ calendar: [] }], data: [], results: [], items: [], features: [], elements: [], message: "ok", Response: "Success" });
@@ -21,7 +25,7 @@ globalThis.fetch = async (u, init) => {
   return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
 };
 installSharedFetch();
-after(() => { globalThis.fetch = realFetch; setTimeout(() => process.exit(process.exitCode || 0), 200).unref(); });
+after(() => { globalThis.fetch = realFetch; dns.lookup = realLookup; setTimeout(() => process.exit(process.exitCode || 0), 200).unref(); });
 
 const P = { q: "water", query: "water", symbol: "BTC", symbols: ["BTC"], coin: "bitcoin", word: "water", term: "water", name: "water", lat: 40.7, lng: -74, lon: -74, latitude: 40.7, longitude: -74, zip: "10001", state: "NY", station: "8518750", stationId: "8518750", id: "1", owner: "nodejs", repo: "node", limit: 5, date: "2026-12-30", country: "US", drug: "aspirin", vin: "1HGCM82633A004352", make: "honda", model: "civic", year: 2003, city: "Boston", address: "1 Main St", ticker: "AAPL", topic: "water", cve: "CVE-2024-3094", text: "water", days: 1 };
 const ctx = { actor: { userId: "u1" }, db: null, state: {}, STATE: {} };
