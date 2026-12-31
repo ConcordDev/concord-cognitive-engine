@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { CrisisCard } from '@/components/mental-health/CrisisCard';
+import './weatherinside.css';
 
 type Tab = 'map' | 'triggers' | 'coping' | 'share';
 const TABS: { id: Tab; label: string }[] = [
@@ -178,17 +179,17 @@ export function WeatherInside() {
     return <p role={loadError ? 'alert' : 'status'} className="text-sm">{loadError || 'Opening the weather…'}</p>;
   }
 
-  const panel = 'rounded-xl border border-white/10 bg-[#252A28] p-4';
-  const input = 'w-full min-h-11 rounded-lg border border-white/20 bg-[#1C1F1E] px-3 py-2 text-sm text-[#E9EDEA] placeholder:text-[#E9EDEA]/40';
+  const panel = 'rounded-xl border border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] bg-[color:var(--wi-card)] p-4';
+  const input = 'w-full min-h-11 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_20%,transparent)] bg-[color:var(--wi-bg)] px-3 py-2 text-sm text-[color:var(--wi-ink)] placeholder:text-[color:color-mix(in_srgb,var(--wi-ink)_40%,transparent)]';
   const triggerRows = (limit: number) => (
     <div>
       {board.triggers.slice(0, limit).map((t: any) => (
-        <div key={t.name} className="border-b border-white/10 py-2.5 last:border-0">
+        <div key={t.name} className="border-b border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] py-2.5 last:border-0">
           <p className="flex flex-wrap items-baseline gap-2 text-[14.5px]">
             <strong>{t.name}</strong>
             <span className="text-[12.5px] opacity-70">in {t.count} of {t.ofCheckins} check-ins</span>
           </p>
-          <div className="mt-1.5 h-2 rounded-full bg-white/10" role="img"
+          <div className="mt-1.5 h-2 rounded-full bg-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)]" role="img"
             aria-label={`Bar: ${t.name} in ${t.count} of ${t.ofCheckins} check-ins`}>
             <div className="h-2 rounded-full" style={{ width: `${t.ofCheckins ? (t.count / t.ofCheckins) * 100 : 0}%`, backgroundColor: SAGE }} />
           </div>
@@ -204,7 +205,7 @@ export function WeatherInside() {
   const copingCards = (
     <div>
       {board.coping.map((c: any) => (
-        <div key={c.id} className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[#1C1F1E] px-3 py-2.5">
+        <div key={c.id} className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] bg-[color:var(--wi-bg)] px-3 py-2.5">
           <span className="min-w-0 flex-1">
             <span className="block text-[14.5px] font-medium">{c.title}</span>
             <span className="block text-[12.5px] opacity-70">
@@ -212,7 +213,7 @@ export function WeatherInside() {
             </span>
           </span>
           <button type="button" disabled={busy || c.helpedToday}
-            className="min-h-11 rounded-lg border border-white/25 px-3 text-sm disabled:opacity-50"
+            className="min-h-11 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] px-3 text-sm disabled:opacity-50"
             onClick={() => void act(() => run('weather-coping-helped', { id: c.id, date: todayLocal() }))}>
             {c.helpedToday ? 'Helped today ✓' : 'This helped today'}
           </button>
@@ -229,8 +230,8 @@ export function WeatherInside() {
   );
 
   return (
-    <section aria-label="The Weather Inside" className="rounded-xl bg-[#1C1F1E] p-3 text-[#E9EDEA] sm:p-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/10 pb-2">
+    <section aria-label="The Weather Inside" className="wi-root rounded-xl bg-[color:var(--wi-bg)] p-3 text-[color:var(--wi-ink)] sm:p-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] pb-2">
         <nav aria-label="Weather Inside rooms" className="flex flex-nowrap gap-1 overflow-x-auto">
           {TABS.map((t) => (
             <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
@@ -246,8 +247,8 @@ export function WeatherInside() {
           </span>
         </span>
       </div>
-      {notice && !error && <p role="status" className="mt-3 rounded-lg border border-white/15 bg-[#252A28] px-3 py-2 text-sm">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-lg border border-white/25 bg-[#252A28] px-3 py-2 text-sm">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_15%,transparent)] bg-[color:var(--wi-card)] px-3 py-2 text-sm">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] bg-[color:var(--wi-card)] px-3 py-2 text-sm">{error}</p>}
       {risk && <div className="mt-3"><CrisisCard onDismiss={() => setRisk(false)} /></div>}
 
       {tab === 'map' && (
@@ -281,8 +282,8 @@ export function WeatherInside() {
                     onClick={() => { setWord(w); setError(''); }}
                     className="min-h-11 rounded-lg border px-1 py-2.5 text-[14px] font-medium"
                     style={word === w
-                      ? { backgroundColor: '#33463a', borderColor: SAGE, color: '#E9EDEA' }
-                      : { borderColor: 'rgba(255,255,255,0.18)', color: '#E9EDEA' }}>
+                      ? { backgroundColor: 'var(--wi-sage-deep)', borderColor: SAGE, color: 'var(--wi-ink)' }
+                      : { borderColor: 'color-mix(in srgb, var(--wi-ink) 18%, transparent)', color: 'var(--wi-ink)' }}>
                     {w}
                   </button>
                 ))}
@@ -301,7 +302,7 @@ export function WeatherInside() {
                     <button key={f} type="button" aria-pressed={factors.includes(f)}
                       onClick={() => setFactors(factors.includes(f) ? factors.filter((x) => x !== f) : [...factors, f])}
                       className="min-h-11 rounded-full border px-3 text-[13px]"
-                      style={factors.includes(f) ? { backgroundColor: '#33463a', borderColor: SAGE } : { borderColor: 'rgba(255,255,255,0.2)' }}>
+                      style={factors.includes(f) ? { backgroundColor: 'var(--wi-sage-deep)', borderColor: SAGE } : { borderColor: 'color-mix(in srgb, var(--wi-ink) 20%, transparent)' }}>
                       {f}
                     </button>
                   ))}
@@ -326,7 +327,7 @@ export function WeatherInside() {
                 <span className="mt-1 block text-[12px] opacity-65">Today, or an earlier day you are recording late — it is labelled with that day.</span>
               </label>
               <button type="submit" disabled={busy || !word}
-                className="mt-4 min-h-11 w-full rounded-lg px-4 py-2.5 text-[15px] font-bold text-[#2b1d10] disabled:opacity-50"
+                className="mt-4 min-h-11 w-full rounded-lg px-4 py-2.5 text-[15px] font-bold text-[color:var(--wi-on-apricot)] disabled:opacity-50"
                 style={{ backgroundColor: APRICOT }}>
                 Record check-in
               </button>
@@ -338,7 +339,7 @@ export function WeatherInside() {
             <div className={panel}>
               <p className="flex items-baseline justify-between gap-2">
                 <h3 className="text-[17px] font-semibold" style={{ fontFamily: "var(--cn-font-head, Georgia, serif)" }}>What tends to come before</h3>
-                <span className="rounded-full border border-white/20 px-2 py-0.5 text-[11px] opacity-80">from your check-ins</span>
+                <span className="rounded-full border border-[color:color-mix(in_srgb,var(--wi-ink)_20%,transparent)] px-2 py-0.5 text-[11px] opacity-80">from your check-ins</span>
               </p>
               <div className="mt-1">{triggerRows(3)}</div>
             </div>
@@ -383,7 +384,7 @@ export function WeatherInside() {
               <input aria-label="Coping card note" className={`${input} mt-2`} value={copingForm.note}
                 onChange={(e) => setCopingForm({ ...copingForm, note: e.target.value })}
                 placeholder="A note to yourself (optional)" />
-              <button type="submit" disabled={busy} className="mt-3 min-h-11 rounded-lg px-4 py-2 text-[14.5px] font-bold text-[#2b1d10] disabled:opacity-50" style={{ backgroundColor: APRICOT }}>
+              <button type="submit" disabled={busy} className="mt-3 min-h-11 rounded-lg px-4 py-2 text-[14.5px] font-bold text-[color:var(--wi-on-apricot)] disabled:opacity-50" style={{ backgroundColor: APRICOT }}>
                 Add to my list
               </button>
             </form>
@@ -396,13 +397,13 @@ export function WeatherInside() {
                 <button key={k} type="button" aria-pressed={ideaKinds.includes(k)}
                   onClick={() => setIdeaKinds(ideaKinds.includes(k) ? ideaKinds.filter((x) => x !== k) : [...ideaKinds, k])}
                   className="min-h-11 rounded-full border px-3 text-[13px] capitalize"
-                  style={ideaKinds.includes(k) ? { backgroundColor: '#33463a', borderColor: SAGE } : { borderColor: 'rgba(255,255,255,0.2)' }}>
+                  style={ideaKinds.includes(k) ? { backgroundColor: 'var(--wi-sage-deep)', borderColor: SAGE } : { borderColor: 'color-mix(in srgb, var(--wi-ink) 20%, transparent)' }}>
                   {k}
                 </button>
               ))}
             </div>
             <button type="button" disabled={busy || ideaKinds.length === 0}
-              className="mt-3 min-h-11 rounded-lg border border-white/25 px-4 text-sm disabled:opacity-50"
+              className="mt-3 min-h-11 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] px-4 text-sm disabled:opacity-50"
               onClick={async () => {
                 const res = await act(() => run('copingStrategies', { triggers: ideaKinds }), false);
                 if (res) setIdeas(res);
@@ -413,7 +414,7 @@ export function WeatherInside() {
               <ul className="mt-3 space-y-1.5 text-[14px]">
                 {ideas.note && <li className="opacity-75">{ideas.note}</li>}
                 {ideas.strategies.map((s) => (
-                  <li key={s} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[#1C1F1E] px-3 py-2">
+                  <li key={s} className="flex flex-wrap items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] bg-[color:var(--wi-bg)] px-3 py-2">
                     <span className="flex-1">{s}</span>
                     <button type="button" disabled={busy} className="min-h-11 px-2 text-sm underline"
                       onClick={() => void act(() => run('weather-coping-add', { title: s }))}>
@@ -438,14 +439,14 @@ export function WeatherInside() {
             ['weeklyPattern', 'Share weekly pattern'],
             ['copingList', 'Share coping list'],
           ] as const).map(([key, label]) => (
-            <label key={key} className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#1C1F1E] px-3 py-2 text-[14.5px]">
+            <label key={key} className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] bg-[color:var(--wi-bg)] px-3 py-2 text-[14.5px]">
               <span>{label}</span>
               <input type="checkbox" aria-label={label} checked={share[key]} className="h-5 w-5 accent-[#8FAF9A]"
                 onChange={(e) => setShare({ ...share, [key]: e.target.checked })} />
             </label>
           ))}
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={busy} className="min-h-11 rounded-lg px-4 py-2 text-[14.5px] font-bold text-[#2b1d10] disabled:opacity-50" style={{ backgroundColor: APRICOT }}
+            <button type="button" disabled={busy} className="min-h-11 rounded-lg px-4 py-2 text-[14.5px] font-bold text-[color:var(--wi-on-apricot)] disabled:opacity-50" style={{ backgroundColor: APRICOT }}
               onClick={async () => {
                 const saved = await act(() => run('weather-share-save', share));
                 if (saved) {
@@ -455,14 +456,14 @@ export function WeatherInside() {
               }}>
               Save sharing choices
             </button>
-            <button type="button" disabled={busy} className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
+            <button type="button" disabled={busy} className="min-h-11 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] px-4 text-sm"
               onClick={async () => {
                 const s = await act(() => run('weather-share-summary', { today: todayLocal() }), false);
                 if (s) setSummary(s.text);
               }}>
               Preview summary
             </button>
-            <button type="button" disabled={busy} className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
+            <button type="button" disabled={busy} className="min-h-11 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] px-4 text-sm"
               onClick={() => {
                 const tomorrow = new Date(Date.now() + 86400000);
                 const d = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
@@ -473,13 +474,13 @@ export function WeatherInside() {
           </div>
           {summary && (
             <div className="mt-3">
-              <pre className="whitespace-pre-wrap rounded-lg border border-white/10 bg-[#1C1F1E] p-3 text-[13.5px] leading-relaxed">{summary}</pre>
+              <pre className="whitespace-pre-wrap rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] bg-[color:var(--wi-bg)] p-3 text-[13.5px] leading-relaxed">{summary}</pre>
               <div className="mt-2 flex gap-2">
-                <button type="button" className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
+                <button type="button" className="min-h-11 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] px-4 text-sm"
                   onClick={async () => { await navigator.clipboard?.writeText(summary).catch(() => {}); setNotice('Summary copied. Sharing it is your choice, in your own words, wherever you paste it.'); }}>
                   Copy summary
                 </button>
-                <button type="button" className="min-h-11 rounded-lg border border-white/25 px-4 text-sm"
+                <button type="button" className="min-h-11 rounded-lg border border-[color:color-mix(in_srgb,var(--wi-ink)_25%,transparent)] px-4 text-sm"
                   onClick={() => {
                     const blob = new Blob([summary], { type: 'text/plain' });
                     const url = URL.createObjectURL(blob);
@@ -497,7 +498,7 @@ export function WeatherInside() {
         </div>
       )}
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3 text-[12.5px] opacity-80">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--wi-ink)_10%,transparent)] pt-3 text-[12.5px] opacity-80">
         <span>Journal in Mind (Journal place) · Patterns in Calendar (reminder above) · Notes on your computer (summary download)</span>
         <span>Mind is not therapy. If things feel unsafe, use <strong>Get help now</strong> at the top of Mind.</span>
       </footer>
