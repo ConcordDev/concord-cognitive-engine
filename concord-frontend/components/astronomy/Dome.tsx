@@ -12,6 +12,7 @@
  * and passes sourced or plainly unavailable.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './dome.css';
 
@@ -311,14 +312,16 @@ export function Dome() {
       className="dm-root rounded-[24px] bg-[color:var(--dm-bg)] p-3 text-[color:var(--dm-text)] sm:p-5"
       style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--dm-rule) 0 1px, transparent 1px 26px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav aria-label="Dome rooms" className="flex flex-wrap gap-1 pb-1 sm:flex-nowrap sm:overflow-x-auto">
+        <nav aria-label="Dome rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t
-                ? { backgroundColor: 'var(--dm-tab)', color: 'var(--dm-on-tab)' }
-                : { color: 'var(--dm-text)', opacity: 0.72 }}>
-              {t}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold transition-colors ${tab === t ? 'text-[color:var(--dm-on-tab)]' : 'text-[color:var(--dm-text)] opacity-75 hover:opacity-100'}`}>
+              {/* The dome slit turns to the chosen room. */}
+              {tab === t && (
+                <motion.span layoutId="dm-room-pill" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--dm-tab)]"
+                  transition={{ type: 'spring', stiffness: 480, damping: 40 }} />
+              )}
+              <span className="relative">{t}</span>
             </button>
           ))}
         </nav>
@@ -339,6 +342,9 @@ export function Dome() {
       {notice && !error && <p role="status" className={`mt-3 rounded-xl border px-4 py-2.5 text-sm font-semibold border-[color:var(--dm-line)] bg-[color:var(--dm-card)]`}>{notice}</p>}
       {error && <p role="alert" className={`mt-3 rounded-xl border-2 px-4 py-2.5 text-sm font-semibold border-[color:var(--dm-err-line)] bg-[color:var(--dm-card)]`}>{error}</p>}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {tab === 'Tonight' && (
         <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className={panel}>
@@ -812,6 +818,9 @@ export function Dome() {
           </div>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className={`mt-4 flex flex-wrap justify-between gap-2 border-t pt-3 text-[12.5px] font-semibold opacity-85 border-[color:var(--dm-line)]`}>
         <span>Calendar plan in Planner · Files via log export · Darkroom/Local/Marketplace link-only, not counted</span>
