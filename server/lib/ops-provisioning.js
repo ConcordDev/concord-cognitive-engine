@@ -2076,15 +2076,20 @@ function maybePrunePairings(db, deps = {}) {
   } catch { /* retention must not mask the tool result */ }
 }
 
+// Our bot's name, or null. There is no fallback: a guessed name sends a client's customers
+// to a stranger's bot.
 function telegramBotUsername() {
-  const botRaw = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
-  return /^[A-Za-z0-9_]{1,64}$/.test(botRaw) ? botRaw : "concord_bot";
+  const name = String(process.env.OPS_TELEGRAM_BOT_USERNAME || "").trim().replace(/^@/, "");
+  return /^[A-Za-z0-9_]{5,32}$/.test(name) ? name : null;
 }
 
+/** The link a client gives to customers, or null while the bot's name isn't set. */
 export function customerDeepLink(slug) {
+  const bot = telegramBotUsername();
+  if (!bot) return null;
   const raw = String(slug || "").slice(0, 80);
   const clean = /^[a-z0-9][a-z0-9-]*$/.test(raw) ? raw : encodeURIComponent(raw);
-  return `https://t.me/${telegramBotUsername()}?start=biz_${clean}`;
+  return `https://t.me/${bot}?start=biz_${clean}`;
 }
 
 function pairingIssue(db, actor, args, deps) {
@@ -2096,6 +2101,8 @@ function pairingIssue(db, actor, args, deps) {
   if (row.payment_status !== "paid" && !row.payment_override_by) {
     return fail("payment_not_confirmed");
   }
+  const bot = telegramBotUsername();
+  if (!bot) return fail("bot_name_not_set", { message: "Client links are off until the owner sets the bot's name on the server (OPS_TELEGRAM_BOT_USERNAME)." });
   const ts = nowSec(deps);
   // A fresh code invalidates any still-open earlier code.
   db.prepare(
@@ -2109,9 +2116,7 @@ function pairingIssue(db, actor, args, deps) {
     "INSERT INTO ops_pairings (id, business_id, operator_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run(randomId("pair_"), row.business_id, actor.operatorId, sha256(code.replace("-", "")), expires_at, ts);
   maybePrunePairings(db, deps);
-  // A malformed/oversized bot username from the environment must not
-  // inflate the deep link or QR payload past the result cap.
-  const deep_link = `https://t.me/${telegramBotUsername()}?start=pair_${code.replace("-", "")}`;
+  const deep_link = `https://t.me/${bot}?start=pair_${code.replace("-", "")}`;
   const customer_deep_link = customerDeepLink(row.slug);
   return {
     ok: true,
