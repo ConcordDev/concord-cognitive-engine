@@ -9,15 +9,22 @@ import { resolve } from 'node:path';
 // 'feed' and 'thread' left these lists: they now redirect to the Social lens. 'message' left the
 // FAB list: the rebuilt Messages page has no floating button (compose lives in its own toolbar).
 // 'dtus' left this list: its page is now the Binder shell (no hand-rolled FAB; fixed-bottom tray is its own surface).
-const FAB_PAGES = ['affect', 'cri', 'docs', 'inference', 'commonsense', 'metalearning', 'attention', 'daily', 'hypothesis', 'metacognition', 'reflection'];
+// 'docs' left the FAB list: the Herbarium has no floating button (checked below), and its room strip lives in the component.
+const FAB_PAGES = ['affect', 'cri', 'inference', 'commonsense', 'metalearning', 'attention', 'daily', 'hypothesis', 'metacognition', 'reflection'];
 const STRIP_PAGES = ['affect', 'cri', 'docs', 'inference', 'metalearning', 'attention', 'daily', 'hypothesis', 'metacognition', 'reflection'];
-const src = (l: string) => readFileSync(resolve(__dirname, `../app/lenses/${l}/page.tsx`), 'utf8');
+const COMPONENT_SRC: Record<string, string> = { docs: '../components/docs/Herbarium.tsx' };
+const src = (l: string) => readFileSync(resolve(__dirname, COMPONENT_SRC[l] ?? `../app/lenses/${l}/page.tsx`), 'utf8');
 
 describe('H6a/H6b mobile FAB + strips', () => {
   it.each(FAB_PAGES)('%s FAB sits above the bottom nav, left of Help', (l) => {
     const s = src(l);
     expect(s).toContain('fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem]');
     expect(s).not.toMatch(/fixed bottom-8 right-8 z-30/);
+  });
+
+  it('docs draws no hand-rolled floating button', () => {
+    const s = src('docs') + readFileSync(resolve(__dirname, '../app/lenses/docs/page.tsx'), 'utf8');
+    expect(s).not.toMatch(/\bfixed bottom-/);
   });
 
   it.each(STRIP_PAGES)('%s view strip scrolls without a bar and tabs do not shrink', (l) => {
