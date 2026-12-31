@@ -324,23 +324,25 @@ export function WorkbenchPanel() {
         {/* Upload area */}
         <div className="lg:col-span-2 space-y-4">
           {/* Drop zone */}
-          <div
+          {/* The whole box is the label: a click or tap anywhere opens the picker. */}
+          <label
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
+            data-testid="ingest-drop"
             className={cn(
-              'border-2 border-dashed rounded-xl p-8 text-center transition-colors',
-              dragOver ? 'border-neon-cyan bg-neon-cyan/5' : 'border-lattice-border hover:border-gray-600'
+              'group block cursor-pointer border-2 border-dashed rounded-xl p-8 text-center transition-colors focus-within:ring-2 focus-within:ring-neon-cyan focus-within:ring-offset-2 focus-within:ring-offset-lattice-bg',
+              dragOver ? 'border-neon-cyan bg-neon-cyan/5' : 'border-lattice-border hover:border-gray-600 hover:bg-white/[0.02]'
             )}
           >
-            <Upload className="w-10 h-10 text-gray-400 mx-auto mb-3" />
-            <p className="text-sm text-gray-300">Drag & drop a text file here</p>
-            <p className="text-xs text-gray-400 mt-1">or</p>
-            <label className="inline-block mt-2 px-4 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-sm text-gray-300 hover:text-white hover:border-gray-500 cursor-pointer transition-colors">
+            <Upload className="w-10 h-10 text-gray-400 mx-auto mb-3" aria-hidden />
+            <span className="block text-sm text-gray-300">Drag & drop a text file here</span>
+            <span className="block text-xs text-gray-400 mt-1">or</span>
+            <span className="inline-block mt-2 px-4 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-sm text-gray-300 group-hover:text-white group-hover:border-gray-500 transition-colors">
               Browse files
-              <input type="file" className="hidden" accept=".txt,.md,.csv,.json" onChange={handleFileInput} />
-            </label>
-          </div>
+            </span>
+            <input type="file" className="sr-only" aria-label="Text file to ingest" accept=".txt,.md,.csv,.json" onChange={handleFileInput} />
+          </label>
 
           {/* Title and domain */}
           <div className="flex gap-3">
