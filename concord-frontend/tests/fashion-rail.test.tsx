@@ -127,7 +127,7 @@ describe("fashion cleaner's rail", () => {
     render(<CleanersRail />);
     fireEvent.click(await screen.findByRole('button', { name: 'Pass on' }));
     await screen.findByText(/never worn on record/);
-    expect(screen.getByText(/Selling is not open here/)).toBeTruthy();
+    expect(await screen.findByText(/Selling is not open here/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/estimated value|worth USD|Buy now|Checkout/);
     expect(screen.getByRole('button', { name: 'Record listing' })).toBeTruthy();
   });

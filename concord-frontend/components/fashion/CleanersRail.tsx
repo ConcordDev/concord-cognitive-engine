@@ -21,9 +21,11 @@
  * Old fashion panels unmounted (do-not-rewire), records preserved.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './cleanersrail.css';
 
 type Room = 'closet' | 'today' | 'log' | 'plans' | 'passon' | 'friends';
 const ROOMS: { id: Room; label: string }[] = [
@@ -31,14 +33,14 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'log', label: 'Log' }, { id: 'plans', label: 'Plans' },
   { id: 'passon', label: 'Pass on' }, { id: 'friends', label: 'Friends' },
 ];
-const PERI = '#5b5bd6';
-const panel = 'rounded-xl border border-[#dfe1ee] bg-white shadow-[0_2px_10px_rgba(40,45,90,0.06)]';
-const inputCls = 'w-full rounded-lg border border-[#c9cce0] bg-white px-2.5 py-2 text-sm text-[#23233a] placeholder:text-[#9a9db8] focus:outline-none focus:ring-2 focus:ring-[#5b5bd6]/30';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#7c7fa3]';
-const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-const btnQuiet = 'min-h-[40px] rounded-lg border border-[#7c7fa3] bg-white px-3 py-1.5 text-sm font-medium text-[#23233a] hover:bg-[#f4f4fb] disabled:opacity-50';
-const btnLink = 'text-xs font-medium text-[#7c7fa3] underline-offset-2 hover:underline disabled:opacity-50';
-const chip = 'rounded-full border border-[#dfe1ee] bg-[#f4f4fb] px-2 py-0.5 text-[11px] font-bold text-[#4a4d6e]';
+const PERI = 'var(--cr-peri)';
+const panel = 'rounded-xl border border-[color:var(--cr-line)] bg-[color:var(--cr-card)] shadow-[0_2px_10px_var(--cr-lift)]';
+const inputCls = 'w-full rounded-lg border border-[color:var(--cr-line-2)] bg-[color:var(--cr-card)] px-2.5 py-2 text-sm text-[color:var(--cr-ink)] placeholder:text-[color:var(--cr-faint)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--cr-peri)_30%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--cr-muted)]';
+const btnMain = 'min-h-[40px] rounded-lg px-4 py-2 text-sm font-bold text-[color:var(--cr-on-peri)] disabled:opacity-50';
+const btnQuiet = 'min-h-[40px] rounded-lg border border-[color:var(--cr-muted)] bg-[color:var(--cr-card)] px-3 py-1.5 text-sm font-medium text-[color:var(--cr-ink)] hover:bg-[color:var(--cr-wash)] disabled:opacity-50';
+const btnLink = 'text-xs font-medium text-[color:var(--cr-muted)] underline-offset-2 hover:underline disabled:opacity-50';
+const chip = 'rounded-full border border-[color:var(--cr-line)] bg-[color:var(--cr-wash)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--cr-ink-2)]';
 const CATEGORIES = ['top', 'bottom', 'dress', 'outerwear', 'shoes', 'accessory', 'bag', 'activewear', 'underwear'];
 const GARMENT: Record<string, string> = {
   navy: '#26355e', black: '#26262b', cream: '#efe6d4', white: '#f7f7f5', denim: '#3d5a80',
@@ -47,7 +49,7 @@ const GARMENT: Record<string, string> = {
   pink: '#e8b4c8', blush: '#ecc9c0', lavender: '#c5b8e0', yellow: '#e3c878', rust: '#b65c38',
   khaki: '#a89a72', burgundy: '#6e2b3a', teal: '#2a7f7f', orange: '#d97b36',
 };
-const garmentColor = (item: any) => GARMENT[String(item.color || '').toLowerCase()] || '#b9bdd6';
+const garmentColor = (item: any) => GARMENT[String(item.color || '').toLowerCase()] || 'var(--cr-line-3)';
 const todayLocal = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -67,6 +69,22 @@ async function runRaw(action: string, input: Record<string, unknown> = {}) {
   if (macro?.ok === false) throw new Error(railWords(macro.error || `${action} failed`));
   const data = macro?.result ?? macro;
   return { data, note: (macro?.note || data?.note) as string | undefined };
+}
+
+// Asks on the rail, in place, before anything is deleted. No browser dialog.
+function ConfirmButton({ question, onConfirm, children, className, disabled }:
+  { question: string; onConfirm: () => unknown; children: ReactNode; className?: string; disabled?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span role="alertdialog" aria-label={question} className="inline-flex flex-wrap items-center gap-2 text-xs font-semibold">
+        {question}
+        <button type="button" disabled={disabled} className={className} onClick={() => { setAsking(false); void onConfirm(); }}>{children}</button>
+        <button type="button" className="min-h-[40px] px-1 text-xs font-bold underline" onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    );
+  }
+  return <button type="button" className={className} disabled={disabled} onClick={() => setAsking(true)}>{children}</button>;
 }
 
 export default function CleanersRail() {
@@ -140,10 +158,10 @@ export default function CleanersRail() {
     return (board?.wearLog || []).filter((w: any) => w.date >= cutoff).length;
   }, [board]);
 
-  if (loading) return <div role="status" className="min-h-full bg-[#f2f3fa] p-6 text-sm">Rolling the rail in…</div>;
+  if (loading) return <div role="status" className="min-h-full bg-[color:var(--cr-wash-2)] p-6 text-sm">Rolling the rail in…</div>;
   if (loadError) {
     return (
-      <div className="min-h-full bg-[#f2f3fa] p-6">
+      <div className="min-h-full bg-[color:var(--cr-wash-2)] p-6">
         <p role="alert" className="rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">
           The rail could not load: {loadError}
         </p>
@@ -163,21 +181,21 @@ export default function CleanersRail() {
       <button key={item.id} type="button" onClick={() => setSelectedId(item.id)}
         aria-label={`Open ${item.name}, ${item.stateLabel}`}
         className={`group relative w-[168px] shrink-0 text-left transition-transform ${lifted ? '-translate-y-3 -rotate-2' : ''} ${selected?.id === item.id ? 'z-10' : ''}`}>
-        <span aria-hidden="true" className="mx-auto block h-5 w-px bg-[#9a9db8]" />
-        <span aria-hidden="true" className="mx-auto -mt-1 block h-3 w-8 rounded-t-full border-2 border-b-0 border-[#9a9db8]" />
-        <span className={`relative block overflow-hidden rounded-t-[72px] rounded-b-lg border bg-white/55 backdrop-blur-[1px] ${selected?.id === item.id ? 'border-[#23233a] outline outline-1 outline-[#23233a]' : 'border-[#c9cce0]'} ${away ? 'opacity-60' : ''}`}>
+        <span aria-hidden="true" className="mx-auto block h-5 w-px bg-[color:var(--cr-faint)]" />
+        <span aria-hidden="true" className="mx-auto -mt-1 block h-3 w-8 rounded-t-full border-2 border-b-0 border-[color:var(--cr-faint)]" />
+        <span className={`relative block overflow-hidden rounded-t-[72px] rounded-b-lg border bg-[color:var(--cr-card)] backdrop-blur-[1px] ${selected?.id === item.id ? 'border-[color:var(--cr-ink)] outline outline-1 outline-[color:var(--cr-ink)]' : 'border-[color:var(--cr-line-2)]'} ${away ? 'opacity-60' : ''}`}>
           {item.photo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={item.photo} alt="" className="h-52 w-full object-cover" />
           ) : (
-            <span className="relative block h-52 bg-gradient-to-b from-white via-[#f6f6fb] to-[#e9ebf5] px-4 pt-5">
+            <span className="relative block h-52 bg-gradient-to-b from-[color:var(--cr-card)] via-[color:var(--cr-wash)] to-[color:var(--cr-wash-3)] px-4 pt-5">
               <span aria-hidden="true" className="mx-auto block h-36 rounded-t-[56px] rounded-b-md shadow-inner" style={{ background: `linear-gradient(180deg, ${garmentColor(item)} 0%, ${garmentColor(item)}d9 72%, ${garmentColor(item)}a6 100%)` }} />
               <span aria-hidden="true" className="absolute inset-x-0 top-0 h-full bg-gradient-to-r from-white/50 via-transparent to-white/40" />
               <span className="absolute left-1/2 top-9 -translate-x-1/2 rotate-[-2deg] rounded-sm bg-[#e8dcc0] px-2 py-2.5 text-center text-[11px] font-bold leading-tight text-[#5c5138] shadow">
                 {item.stateLabel}
                 <span className="block font-normal capitalize">{item.category}</span>
               </span>
-              <span aria-hidden="true" className="absolute bottom-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded bg-[#c9cce0]" />
+              <span aria-hidden="true" className="absolute bottom-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded bg-[color:var(--cr-line-2)]" />
             </span>
           )}
           {item.photo && (
@@ -185,17 +203,17 @@ export default function CleanersRail() {
               {item.stateLabel}
             </span>
           )}
-          <span className="block bg-white px-2.5 py-2">
+          <span className="block bg-[color:var(--cr-card)] px-2.5 py-2">
             <span className="flex items-center gap-1.5 text-[11px] font-bold">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: lifted ? PERI : away ? '#b9bdd6' : item.displayState === 'dirty' ? '#c98a3d' : '#23233a' }} />
+              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: lifted ? PERI : away ? 'var(--cr-line-3)' : item.displayState === 'dirty' ? '#c98a3d' : 'var(--cr-ink)' }} />
               {item.stateLabel}
             </span>
             <span className="block truncate text-sm font-extrabold">{item.name}</span>
-            <span className="block text-[11px] capitalize text-[#7c7fa3]">
+            <span className="block text-[11px] capitalize text-[color:var(--cr-muted)]">
               {item.color ? `${item.color} · ` : ''}{item.category} · {item.timesWorn} wears
               {item.costPerWear != null ? ` · ${money(item.costPerWear)}/wear` : ''}
             </span>
-            {item.railLend && <span className="block text-[11px] text-[#7c7fa3]">To {item.railLend.person}{item.railLend.returnDate ? ` · back ${item.railLend.returnDate}` : ''}</span>}
+            {item.railLend && <span className="block text-[11px] text-[color:var(--cr-muted)]">To {item.railLend.person}{item.railLend.returnDate ? ` · back ${item.railLend.returnDate}` : ''}</span>}
           </span>
         </span>
       </button>
@@ -203,40 +221,48 @@ export default function CleanersRail() {
   };
 
   const pieceRow = (item: any) => (
-    <p key={item.id} className="mt-1.5 flex flex-wrap items-center gap-2 border-b border-[#eef0fa] pb-1.5 text-sm">
+    <p key={item.id} className="mt-1.5 flex flex-wrap items-center gap-2 border-b border-[color:var(--cr-bg)] pb-1.5 text-sm">
       <span aria-hidden="true" className="h-4 w-4 rounded" style={{ backgroundColor: garmentColor(item) }} />
       <strong>{item.name}</strong>
       <span className={chip}>{item.stateLabel}</span>
-      <span className="text-xs capitalize text-[#7c7fa3]">{item.category} · {item.timesWorn} wears{item.lastWorn ? ` · last ${item.lastWorn}` : ' · never worn'}</span>
+      <span className="text-xs capitalize text-[color:var(--cr-muted)]">{item.category} · {item.timesWorn} wears{item.lastWorn ? ` · last ${item.lastWorn}` : ' · never worn'}</span>
     </p>
   );
 
   return (
-    <div className="min-h-full bg-[#f2f3fa] text-[#23233a]">
+    <div className="min-h-full bg-[color:var(--cr-wash-2)] text-[color:var(--cr-ink)]">
       <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
-        <nav aria-label="Fashion rooms" className="flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[#dfe1ee]">
+        <nav aria-label="Fashion rooms" className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[color:var(--cr-line)]">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#5b5bd6]' : 'text-[#7c7fa3] hover:text-[#23233a]'}`}
+              className={`relative inline-flex min-h-11 shrink-0 items-center px-3 py-2 text-base transition-colors ${room === r.id ? 'font-bold' : 'text-[color:var(--cr-muted)] hover:text-[color:var(--cr-ink)]'}`}
               style={room === r.id ? { color: PERI } : undefined}>
               {r.label}
+              {/* The rail's tag slides along to the open room. */}
+              {room === r.id && (
+                <motion.span layoutId="cr-room-tag" aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-[color:var(--cr-peri)]"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+              )}
             </button>
           ))}
-          <span className="ml-auto hidden items-center text-xs text-[#7c7fa3] sm:flex">
+          <span className="ml-auto hidden items-center text-xs text-[color:var(--cr-muted)] sm:flex">
             {agg.pieces} pieces · {agg.byState.clean} clean · {agg.wornToday} worn today
           </span>
         </nav>
         {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
-        {notice && !error && <p role="status" className="mt-3 rounded border border-[#5b5bd6]/40 bg-white px-3 py-2 text-sm font-medium text-[#33336e]">{notice}</p>}
+        {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--cr-peri)_40%,transparent)] bg-[color:var(--cr-card)] px-3 py-2 text-sm font-medium text-[color:var(--cr-notice-ink)]">{notice}</p>}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'closet' && (
           <section aria-label="Closet" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
             <div className="min-w-0">
               <div className="flex flex-wrap items-end gap-3">
                 <h2 className="text-3xl font-extrabold">
-                  {agg.pieces} pieces <span className="text-[#7c7fa3]">·</span> {agg.byState.clean} clean{' '}
-                  <span className="text-[#7c7fa3]">·</span> {wornThisWeek} wears this week
+                  {agg.pieces} pieces <span className="text-[color:var(--cr-muted)]">·</span> {agg.byState.clean} clean{' '}
+                  <span className="text-[color:var(--cr-muted)]">·</span> {wornThisWeek} wears this week
                 </h2>
                 <span className="ml-auto w-full sm:w-72">
                   <label className={labelCls} htmlFor="rail-search">Search pieces, tags, state</label>
@@ -244,7 +270,7 @@ export default function CleanersRail() {
                     placeholder="Narrow this rail…" />
                 </span>
               </div>
-              <p className="mt-1 text-sm text-[#7c7fa3]">
+              <p className="mt-1 text-sm text-[color:var(--cr-muted)]">
                 Showing {Math.min(visible.length, 24)} of {visible.length}
                 {visible.length > 24 ? ` — ${visible.length - 24} more, search to narrow` : ''} · {agg.pieces} total ·{' '}
                 {agg.byState.worn_today} worn today · {agg.byState.at_cleaner} at cleaner · {agg.byState.lent_out} lent out · {agg.byState.dirty} dirty
@@ -252,19 +278,19 @@ export default function CleanersRail() {
               <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Category filter">
                 {['all', ...CATEGORIES].map((cat) => (
                   <button key={cat} type="button" onClick={() => setCategory(cat)}
-                    className={`min-h-11 rounded-full border px-3 py-1.5 text-sm capitalize ${category === cat ? 'border-[#23233a] bg-[#23233a] font-bold text-white' : 'border-[#c9cce0] bg-white'}`}>
+                    className={`min-h-11 rounded-full border px-3 py-1.5 text-sm capitalize ${category === cat ? 'border-[color:var(--cr-ink)] bg-[color:var(--cr-ink)] font-bold text-white' : 'border-[color:var(--cr-line-2)] bg-[color:var(--cr-card)]'}`}>
                     {cat === 'all' ? 'All' : `${cat}${board.aggregate.byCategory[cat] ? ` ${board.aggregate.byCategory[cat]}` : ''}`}
                   </button>
                 ))}
               </div>
 
               <div className={`${panel} mt-3 overflow-hidden`}>
-                <div className="relative bg-gradient-to-b from-[#eef0fa] to-white px-4 pb-4 pt-6">
-                  <div aria-hidden="true" className="absolute left-4 right-4 top-6 h-2.5 rounded-full bg-gradient-to-b from-[#d7dae8] via-[#9a9db8] to-[#6e7194] shadow" />
+                <div className="relative bg-gradient-to-b from-[color:var(--cr-bg)] to-white px-4 pb-4 pt-6">
+                  <div aria-hidden="true" className="absolute left-4 right-4 top-6 h-2.5 rounded-full bg-gradient-to-b from-[#d7dae8] via-[color:var(--cr-faint)] to-[#6e7194] shadow" />
                   {visible.length === 0 ? (
                     <div className="relative py-14 text-center">
                       <p className="text-lg font-extrabold">The rail is empty</p>
-                      <p className="mx-auto mt-1 max-w-md text-sm text-[#7c7fa3]">
+                      <p className="mx-auto mt-1 max-w-md text-sm text-[color:var(--cr-muted)]">
                         Add a piece below and it hangs here in its bag with a state tag. Nothing moves until a wear is recorded — no motor, no auto-stop, just your records.
                       </p>
                     </div>
@@ -273,7 +299,7 @@ export default function CleanersRail() {
                       {visible.slice(0, 24).map(bagCard)}
                     </div>
                   )}
-                  <p className="relative mt-2 border-l-2 pl-3 text-sm text-[#4a4d6e]" style={{ borderColor: PERI }}>
+                  <p className="relative mt-2 border-l-2 pl-3 text-sm text-[color:var(--cr-ink-2)]" style={{ borderColor: PERI }}>
                     The bag comes off only when a wear is recorded — nothing moves until confirmed.
                     Worn-today bags lift; at-cleaner and lent bags hang muted with their state in words.
                   </p>
@@ -285,7 +311,7 @@ export default function CleanersRail() {
                   <span className="flex flex-wrap items-baseline gap-2">
                     <h3 className="text-xl font-extrabold">{selected.name}</h3>
                     <span className={chip}>{selected.stateLabel}</span>
-                    <span className="text-sm capitalize text-[#7c7fa3]">
+                    <span className="text-sm capitalize text-[color:var(--cr-muted)]">
                       {selected.brand ? `${selected.brand} · ` : ''}{selected.color || 'colour not stated'} · {selected.category} · {selected.season}
                     </span>
                   </span>
@@ -311,11 +337,11 @@ export default function CleanersRail() {
                         .then((r) => r && setNotice(`${selected.name} archived off the rail. Wear history stays in the log.`))}>
                       Archive piece
                     </button>
-                    <button type="button" disabled={busy} className={btnLink}
-                      onClick={() => act(() => runRaw('item-delete', { id: selected.id }))
+                    <ConfirmButton disabled={busy} className={btnLink} question={`Delete ${selected.name} and its wear log?`}
+                      onConfirm={() => act(() => runRaw('item-delete', { id: selected.id }))
                         .then((r) => { if (r) { setNotice(`Piece deleted: ${selected.name}, with its wear-log entries.`); setSelectedId(''); } })}>
                       Delete piece
-                    </button>
+                    </ConfirmButton>
                   </span>
                   <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_170px_auto]" onSubmit={(e) => {
                     e.preventDefault();
@@ -404,10 +430,10 @@ export default function CleanersRail() {
                 {pick ? (
                   <div className="mt-2">
                     {pick.pieces.map(pieceRow)}
-                    <p className="mt-2 text-xs text-[#7c7fa3]">{pick.basis}</p>
+                    <p className="mt-2 text-xs text-[color:var(--cr-muted)]">{pick.basis}</p>
                     {pick.missing.length > 0 && <p className="mt-1 text-sm">Missing clean: {pick.missing.join(', ')}.</p>}
                   </div>
-                ) : <p className="mt-1 text-sm text-[#7c7fa3]">No pick yet. Today builds one from clean pieces only, with the basis stated.</p>}
+                ) : <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No pick yet. Today builds one from clean pieces only, with the basis stated.</p>}
                 <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('today')}>Open Today</button>
               </div>
               <div className={`${panel} p-4`}>
@@ -415,10 +441,10 @@ export default function CleanersRail() {
                 {board.recentWears.slice(0, 5).map((w: any) => (
                   <p key={w.id} className="mt-1.5 flex justify-between gap-2 text-sm">
                     <span>{w.label}</span>
-                    <span className="text-xs text-[#7c7fa3]">{w.date === todayLocal() ? 'Today' : w.date}</span>
+                    <span className="text-xs text-[color:var(--cr-muted)]">{w.date === todayLocal() ? 'Today' : w.date}</span>
                   </p>
                 ))}
-                {board.recentWears.length === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">No wears recorded yet. The log starts when a bag lifts.</p>}
+                {board.recentWears.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No wears recorded yet. The log starts when a bag lifts.</p>}
                 <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('log')}>View all</button>
               </div>
               <div className={`${panel} p-4`}>
@@ -429,15 +455,15 @@ export default function CleanersRail() {
                 {board.capsules.slice(0, 2).map((c: any) => (
                   <p key={c.id} className="mt-1.5 text-sm"><strong>{c.name}</strong> · {c.pieces.length}{c.targetSize ? ` of ${c.targetSize}` : ''} pieces</p>
                 ))}
-                {board.packing.length === 0 && board.capsules.length === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">No capsule or trip list yet.</p>}
+                {board.packing.length === 0 && board.capsules.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No capsule or trip list yet.</p>}
                 <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('plans')}>Open Plans</button>
               </div>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Pass on</h3>
-                  <p className="mt-1 text-sm text-[#7c7fa3]">Pieces that don't earn their place, reasons stated.</p>
+                  <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Pieces that don't earn their place, reasons stated.</p>
                   {board.declutter.slice(0, 3).map((d: any) => (
-                    <p key={d.id} className="mt-1.5 text-sm"><strong>{d.name}</strong><span className="block text-xs text-[#7c7fa3]">{d.timesWorn} wears · {d.reasons.join('; ')}</span></p>
+                    <p key={d.id} className="mt-1.5 text-sm"><strong>{d.name}</strong><span className="block text-xs text-[color:var(--cr-muted)]">{d.timesWorn} wears · {d.reasons.join('; ')}</span></p>
                   ))}
                   <p className="mt-1 text-sm">{board.declutter.length} pieces to review</p>
                   <button type="button" className={btnLink} onClick={() => setRoom('passon')}>Review</button>
@@ -463,9 +489,9 @@ export default function CleanersRail() {
                     a.href = url; a.download = r.data.filename || 'cleaners-rail.json'; a.click();
                     URL.revokeObjectURL(url);
                   }}>Download rail export</button>
-                  <label className={`${btnQuiet} cursor-pointer`}>
+                  <label className={`${btnQuiet} cursor-pointer focus-within:ring-2 focus-within:ring-[color:var(--cr-peri)]`}>
                     Import rail
-                    <input type="file" accept="application/json" className="hidden" aria-label="Import rail file"
+                    <input type="file" accept="application/json" className="sr-only" aria-label="Import rail file" disabled={busy}
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
@@ -485,7 +511,7 @@ export default function CleanersRail() {
                     onChange={(e) => setCurrencyForm(e.target.value.toUpperCase())} placeholder="USD" />
                   <button type="submit" disabled={busy} className={btnQuiet}>Set currency</button>
                 </form>
-                <p className="mt-1.5 text-[11px] text-[#7c7fa3]">Closet cost total {money(agg.totalCost)} · {agg.neverWorn} never worn. Totals are entered costs, not a valuation.</p>
+                <p className="mt-1.5 text-[11px] text-[color:var(--cr-muted)]">Closet cost total {money(agg.totalCost)} · {agg.neverWorn} never worn. Totals are entered costs, not a valuation.</p>
               </div>
             </div>
           </section>
@@ -495,7 +521,7 @@ export default function CleanersRail() {
           <section aria-label="Today" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className={`${panel} p-4`}>
               <h2 className="text-xl font-extrabold">Today's outfit</h2>
-              <p className="mt-1 text-sm text-[#7c7fa3]">
+              <p className="mt-1 text-sm text-[color:var(--cr-muted)]">
                 Rule-based pick from clean pieces only. Weather from Open-Meteo for coordinates you give,
                 or a temperature you enter — the basis says which. At-cleaner, lent and dirty pieces are
                 excluded and named, never suggested.
@@ -531,10 +557,10 @@ export default function CleanersRail() {
                 }}>Use my location</button>
               </span>
               {weather && (
-                <p className="mt-2 rounded bg-[#f4f4fb] px-3 py-2 text-sm">
+                <p className="mt-2 rounded bg-[color:var(--cr-wash)] px-3 py-2 text-sm">
                   {weather.current.temp}°C · {weather.current.kind} · {weather.source} for {weather.coordinates.lat}, {weather.coordinates.lon},
                   fetched {new Date(weather.fetchedAt).toLocaleTimeString()}. Forecast, not a guarantee.
-                  <span className="block text-xs text-[#7c7fa3]">
+                  <span className="block text-xs text-[color:var(--cr-muted)]">
                     {weather.days.slice(0, 3).map((d: any) => `${d.date}: ${d.tempMin}–${d.tempMax}°C ${d.kind}${d.precipChance != null ? `, rain ${d.precipChance}%` : ''}`).join(' · ')}
                   </span>
                 </p>
@@ -572,17 +598,17 @@ export default function CleanersRail() {
                 <div className="mt-4">
                   <div className="grid gap-3 sm:grid-cols-3">
                     {pick.pieces.map((p: any) => (
-                      <div key={p.id} className="rounded-lg border border-[#dfe1ee] bg-[#fbfbfe] p-3">
-                        <span aria-hidden="true" className="relative block h-24 overflow-hidden rounded-t-[44px] rounded-b-md bg-gradient-to-b from-white to-[#e9ebf5] px-3 pt-3">
+                      <div key={p.id} className="rounded-lg border border-[color:var(--cr-line)] bg-[color:var(--cr-card-2)] p-3">
+                        <span aria-hidden="true" className="relative block h-24 overflow-hidden rounded-t-[44px] rounded-b-md bg-gradient-to-b from-white to-[color:var(--cr-wash-3)] px-3 pt-3">
                           <span className="block h-16 rounded-t-[36px] rounded-b-sm" style={{ backgroundColor: garmentColor(p) }} />
                           <span className="absolute left-1/2 top-4 -translate-x-1/2 rotate-[-2deg] rounded-sm bg-[#e8dcc0] px-1.5 py-1 text-[10px] font-bold text-[#5c5138] shadow">{p.stateLabel}</span>
                         </span>
                         <p className="mt-2 font-extrabold">{p.name}</p>
-                        <p className="text-xs capitalize text-[#7c7fa3]">{p.stateLabel} · {p.category}</p>
+                        <p className="text-xs capitalize text-[color:var(--cr-muted)]">{p.stateLabel} · {p.category}</p>
                       </div>
                     ))}
                   </div>
-                  <p className="mt-2 text-xs text-[#7c7fa3]">{pick.basis}</p>
+                  <p className="mt-2 text-xs text-[color:var(--cr-muted)]">{pick.basis}</p>
                   <p className="mt-1 text-sm">
                     Excluded: {pick.excluded.at_cleaner} at cleaner · {pick.excluded.lent_out} lent out · {pick.excluded.dirty} dirty
                     {pick.excluded.resaleListed ? ` · ${pick.excluded.resaleListed} pass-on listed` : ''}
@@ -612,7 +638,7 @@ export default function CleanersRail() {
                     }}>
                     Wear this today →
                   </button>
-                  <p className="mt-1 text-center text-xs text-[#7c7fa3]">Records {pick.pieces.length} wears · updates rail tags · already-logged pieces never double-count</p>
+                  <p className="mt-1 text-center text-xs text-[color:var(--cr-muted)]">Records {pick.pieces.length} wears · updates rail tags · already-logged pieces never double-count</p>
                 </div>
               )}
             </div>
@@ -621,13 +647,13 @@ export default function CleanersRail() {
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Outfits</h3>
                 {board.outfits.map((o: any) => (
-                  <div key={o.id} className="mt-2 border-b border-[#eef0fa] pb-2">
+                  <div key={o.id} className="mt-2 border-b border-[color:var(--cr-bg)] pb-2">
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                       <strong>{o.name}</strong>
                       <span className={chip}>{o.occasion}</span>
-                      <span className="text-xs text-[#7c7fa3]">{o.timesWorn} wears{o.lastWorn ? ` · last ${o.lastWorn}` : ''}</span>
+                      <span className="text-xs text-[color:var(--cr-muted)]">{o.timesWorn} wears{o.lastWorn ? ` · last ${o.lastWorn}` : ''}</span>
                     </p>
-                    <p className="mt-0.5 text-sm text-[#4a4d6e]">
+                    <p className="mt-0.5 text-sm text-[color:var(--cr-ink-2)]">
                       {o.pieces.map((p: any) => `${p.name} (${p.stateLabel})`).join(' · ') || 'No pieces left on the rail'}
                       {o.missingPieces ? ` · ${o.missingPieces} deleted piece${o.missingPieces === 1 ? '' : 's'} named missing` : ''}
                     </p>
@@ -640,15 +666,15 @@ export default function CleanersRail() {
                         onClick={() => act(() => runRaw('rail-calendar', { title: `Wear ${o.name}`, date: reminderDate }), false)}>
                         Calendar reminder {reminderDate || '(pick date below)'}
                       </button>
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => act(() => runRaw('outfit-delete', { id: o.id }))
+                      <ConfirmButton disabled={busy} className={btnLink} question={`Delete the outfit ${o.name}?`}
+                        onConfirm={() => act(() => runRaw('outfit-delete', { id: o.id }))
                           .then((r) => r && setNotice(`Outfit deleted: ${o.name}, with its wear-log entries. Pieces stay.`))}>
                         Delete outfit
-                      </button>
+                      </ConfirmButton>
                     </p>
                   </div>
                 ))}
-                {board.outfits.length === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">No outfits yet. Build one from clean pieces below.</p>}
+                {board.outfits.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No outfits yet. Build one from clean pieces below.</p>}
                 <label className={`${labelCls} mt-3`} htmlFor="reminder-date">Outfit reminder date</label>
                 <input id="reminder-date" type="date" className={inputCls} value={reminderDate}
                   onChange={(e) => setReminderDate(e.target.value)} />
@@ -677,7 +703,7 @@ export default function CleanersRail() {
                     <div className="grid max-h-44 gap-1 overflow-y-auto sm:grid-cols-2">
                       {items.map((i) => (
                         <label key={i.id} className="flex min-h-11 items-center gap-2 text-sm">
-                          <input type="checkbox" className="h-5 w-5 accent-[#5b5bd6]"
+                          <input type="checkbox" className="h-5 w-5 accent-[color:var(--cr-peri)]"
                             checked={outfitForm.pieceIds.includes(i.id)}
                             onChange={(e) => setOutfitForm({
                               ...outfitForm,
@@ -696,9 +722,9 @@ export default function CleanersRail() {
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Recent wears</h3>
                 {board.recentWears.slice(0, 6).map((w: any) => (
-                  <p key={w.id} className="mt-1.5 flex justify-between text-sm"><span>{w.label}</span><span className="text-xs text-[#7c7fa3]">{w.date}</span></p>
+                  <p key={w.id} className="mt-1.5 flex justify-between text-sm"><span>{w.label}</span><span className="text-xs text-[color:var(--cr-muted)]">{w.date}</span></p>
                 ))}
-                {board.recentWears.length === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">Nothing worn yet on record.</p>}
+                {board.recentWears.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Nothing worn yet on record.</p>}
               </div>
             </div>
           </section>
@@ -720,14 +746,14 @@ export default function CleanersRail() {
                 const days = new Set(rows.map((w: any) => w.date)).size;
                 return (
                   <>
-                    <p className="mt-1 text-sm text-[#7c7fa3]">{rows.length} wear records · {days} days logged in {logMonth}. Counts come from this log; deleting a line is not offered because wear counts would stop agreeing.</p>
+                    <p className="mt-1 text-sm text-[color:var(--cr-muted)]">{rows.length} wear records · {days} days logged in {logMonth}. Counts come from this log; deleting a line is not offered because wear counts would stop agreeing.</p>
                     {rows.map((w: any) => (
-                      <div key={w.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[#eef0fa] pb-2 text-sm">
+                      <div key={w.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--cr-bg)] pb-2 text-sm">
                         <span className="font-mono font-bold">{w.date}</span>
                         <strong>{w.label}</strong>
                         <span className={chip}>{w.kind}</span>
                         <span className="ml-auto flex items-center gap-2">
-                          <input type="date" aria-label={`Move ${w.label} wear date`} className="rounded border border-[#c9cce0] px-2 py-1 text-sm"
+                          <input type="date" aria-label={`Move ${w.label} wear date`} className="rounded border border-[color:var(--cr-line-2)] px-2 py-1 text-sm"
                             defaultValue={w.date} id={`log-date-${w.id}`} />
                           <button type="button" disabled={busy} className={btnLink} onClick={() => {
                             const el = document.getElementById(`log-date-${w.id}`) as HTMLInputElement | null;
@@ -739,7 +765,7 @@ export default function CleanersRail() {
                         </span>
                       </div>
                     ))}
-                    {rows.length === 0 && <p className="mt-3 text-sm text-[#7c7fa3]">No wears logged in {logMonth}. Empty means unrecorded, not unworn — the rail only knows what was recorded.</p>}
+                    {rows.length === 0 && <p className="mt-3 text-sm text-[color:var(--cr-muted)]">No wears logged in {logMonth}. Empty means unrecorded, not unworn — the rail only knows what was recorded.</p>}
                   </>
                 );
               })()}
@@ -750,20 +776,20 @@ export default function CleanersRail() {
                 {[...items].sort((a, b) => b.timesWorn - a.timesWorn).slice(0, 5).map((i) => (
                   <p key={i.id} className="mt-1.5 flex justify-between text-sm"><span>{i.name}</span><span>{i.timesWorn} wears</span></p>
                 ))}
-                {items.length === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">No pieces yet.</p>}
+                {items.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No pieces yet.</p>}
               </div>
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Cost per wear</h3>
-                <p className="mt-1 text-xs text-[#7c7fa3]">Entered cost ÷ recorded wears. Arithmetic only — no excellent/poor judgement, no valuation.</p>
+                <p className="mt-1 text-xs text-[color:var(--cr-muted)]">Entered cost ÷ recorded wears. Arithmetic only — no excellent/poor judgement, no valuation.</p>
                 {items.filter((i) => i.costPerWear != null).sort((a, b) => a.costPerWear - b.costPerWear).slice(0, 6).map((i) => (
                   <p key={i.id} className="mt-1.5 flex justify-between text-sm">
                     <span>{i.name}</span><span>{money(i.costPerWear)}/wear · {i.timesWorn} wears</span>
                   </p>
                 ))}
-                {items.every((i) => i.costPerWear == null) && <p className="mt-1 text-sm text-[#7c7fa3]">Needs a stated cost and at least one recorded wear.</p>}
+                {items.every((i) => i.costPerWear == null) && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Needs a stated cost and at least one recorded wear.</p>}
                 <h4 className="mt-4 font-extrabold">Never worn · {agg.neverWorn}</h4>
                 {items.filter((i) => i.timesWorn === 0).slice(0, 6).map((i) => (
-                  <p key={i.id} className="mt-1 text-sm">{i.name} <span className="text-xs text-[#7c7fa3]">{i.stateLabel}</span></p>
+                  <p key={i.id} className="mt-1 text-sm">{i.name} <span className="text-xs text-[color:var(--cr-muted)]">{i.stateLabel}</span></p>
                 ))}
               </div>
             </div>
@@ -775,20 +801,20 @@ export default function CleanersRail() {
             <div className="space-y-4">
               <div className={`${panel} p-4`}>
                 <h2 className="text-xl font-extrabold">Trip packing</h2>
-                <p className="mt-1 text-sm text-[#7c7fa3]">Pieces listed for a trip, with live rail state — an at-cleaner piece in the list is flagged, never counted as packed. No packed tick exists in the record, so none is claimed.</p>
+                <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Pieces listed for a trip, with live rail state — an at-cleaner piece in the list is flagged, never counted as packed. No packed tick exists in the record, so none is claimed.</p>
                 {board.packing.map((p: any) => (
-                  <div key={p.id} className="mt-3 border-b border-[#eef0fa] pb-3">
+                  <div key={p.id} className="mt-3 border-b border-[color:var(--cr-bg)] pb-3">
                     <p className="flex flex-wrap gap-2 text-sm">
                       <strong>{p.name}</strong>{p.destination && <span>— {p.destination}</span>}
                       <span className={chip}>{p.pieces.length} pieces listed</span>
                       {p.pieces.some((x: any) => x.displayState === 'at_cleaner' || x.displayState === 'lent_out') && (
                         <span className={chip}>⚠ some pieces away</span>
                       )}
-                      <button type="button" disabled={busy} className={`${btnLink} ml-auto`}
-                        onClick={() => act(() => runRaw('packing-delete', { id: p.id }))
+                      <span className="ml-auto"><ConfirmButton disabled={busy} className={btnLink} question={`Delete the packing list ${p.name}?`}
+                        onConfirm={() => act(() => runRaw('packing-delete', { id: p.id }))
                           .then((r) => r && setNotice(`Packing list deleted: ${p.name}. Pieces stay on the rail.`))}>
                         Delete list
-                      </button>
+                      </ConfirmButton></span>
                     </p>
                     {p.pieces.map((x: any) => (
                       <p key={x.id} className="mt-1 flex items-center gap-2 text-sm">
@@ -830,10 +856,10 @@ export default function CleanersRail() {
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Capsules</h3>
                 {board.capsules.map((c: any) => (
-                  <div key={c.id} className="mt-2 border-b border-[#eef0fa] pb-2">
+                  <div key={c.id} className="mt-2 border-b border-[color:var(--cr-bg)] pb-2">
                     <p className="text-sm"><strong>{c.name}</strong> · {c.pieces.length}{c.targetSize ? ` of ${c.targetSize}` : ''} pieces</p>
                     {c.targetSize ? (
-                      <span className="mt-1 block h-2 overflow-hidden rounded bg-[#eef0fa]">
+                      <span className="mt-1 block h-2 overflow-hidden rounded bg-[color:var(--cr-bg)]">
                         <span className="block h-full" style={{ width: `${Math.min(100, (c.pieces.length / c.targetSize) * 100)}%`, backgroundColor: PERI }} />
                       </span>
                     ) : null}
@@ -883,7 +909,7 @@ export default function CleanersRail() {
                 {board.lookbooks.map((l: any) => (
                   <p key={l.id} className="mt-1.5 text-sm"><strong>{l.name}</strong> · {l.outfits.length} outfits{l.outfits.length ? `: ${l.outfits.join(', ')}` : ''}</p>
                 ))}
-                {board.lookbooks.length === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">No lookbooks yet.</p>}
+                {board.lookbooks.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No lookbooks yet.</p>}
                 <form className="mt-3 flex gap-2" onSubmit={(e) => {
                   e.preventDefault();
                   act(() => runRaw('lookbook-create', { name: planForms.lookbook, outfitIds: board.outfits[0] ? [board.outfits[0].id] : [] }))
@@ -894,15 +920,15 @@ export default function CleanersRail() {
                   <button type="submit" disabled={busy} className={btnQuiet}>Create lookbook</button>
                 </form>
                 {board.moodboards.length > 0 && (
-                  <p className="mt-3 text-sm text-[#7c7fa3]">Moodboards on record: {board.moodboards.map((m: any) => `${m.name} (${m.pinCount} pins)`).join(' · ')} — editing stays in the old panel, named unbuilt here.</p>
+                  <p className="mt-3 text-sm text-[color:var(--cr-muted)]">Moodboards on record: {board.moodboards.map((m: any) => `${m.name} (${m.pinCount} pins)`).join(' · ')} — editing stays in the old panel, named unbuilt here.</p>
                 )}
                 {board.challenges.length > 0 && (
-                  <p className="mt-1 text-sm text-[#7c7fa3]">{board.challenges.length} wear challenge enrolment(s) on record — challenge surface named unbuilt here.</p>
+                  <p className="mt-1 text-sm text-[color:var(--cr-muted)]">{board.challenges.length} wear challenge enrolment(s) on record — challenge surface named unbuilt here.</p>
                 )}
               </div>
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Wishlist — record only</h3>
-                <p className="mt-1 text-sm text-[#7c7fa3]">Things you might buy, with your target price. Concord sells nothing and links nowhere; converting means you bought it elsewhere and it joins the rail.</p>
+                <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Things you might buy, with your target price. Concord sells nothing and links nowhere; converting means you bought it elsewhere and it joins the rail.</p>
                 {board.wishlist.map((w: any) => (
                   <p key={w.id} className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
                     <strong>{w.name}</strong>
@@ -912,11 +938,11 @@ export default function CleanersRail() {
                         .then((r) => r && setNotice(`${w.name} joined the rail as Clean. Wishlist entry removed.`))}>
                       Bought it — add to rail
                     </button>
-                    <button type="button" disabled={busy} className={btnLink}
-                      onClick={() => act(() => runRaw('wishlist-remove', { id: w.id }))
+                    <ConfirmButton disabled={busy} className={btnLink} question={`Remove ${w.name} from your wishlist?`}
+                      onConfirm={() => act(() => runRaw('wishlist-remove', { id: w.id }))
                         .then((r) => r && setNotice(`Wishlist entry removed: ${w.name}.`))}>
                       Remove
-                    </button>
+                    </ConfirmButton>
                   </p>
                 ))}
                 <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_140px_auto]" onSubmit={(e) => {
@@ -940,7 +966,7 @@ export default function CleanersRail() {
                     {board.styleProfile.style || board.styleProfile.vibe || 'profile'} · palette {board.styleProfile.palette || 'not stated'}
                     {board.styleProfile.colors?.length ? ` · colours ${board.styleProfile.colors.join(', ')}` : ''}
                   </p>
-                  <p className="mt-1 text-xs text-[#7c7fa3]">From the old style quiz. Today picks favour these colours and say so in the basis. Re-quiz surface named unbuilt here.</p>
+                  <p className="mt-1 text-xs text-[color:var(--cr-muted)]">From the old style quiz. Today picks favour these colours and say so in the basis. Re-quiz surface named unbuilt here.</p>
                 </div>
               )}
             </div>
@@ -951,20 +977,20 @@ export default function CleanersRail() {
           <section aria-label="Pass on" className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className={`${panel} p-4`}>
               <h2 className="text-xl font-extrabold">Pass on — review</h2>
-              <p className="mt-1 text-sm text-[#7c7fa3]">
+              <p className="mt-1 text-sm text-[color:var(--cr-muted)]">
                 Candidates by stated reasons only: never worn, not worn in 180 days, or cost-per-wear at least 30 after 180 days on the rail.
                 No resale estimate is invented — what a piece fetches is the market's business, not a formula's.
               </p>
               {board.declutter.map((d: any) => (
-                <div key={d.id} className="mt-2 border-b border-[#eef0fa] pb-2 text-sm">
-                  <p><strong>{d.name}</strong> <span className="capitalize text-[#7c7fa3]">{d.category}</span></p>
-                  <p className="text-xs text-[#7c7fa3]">{d.timesWorn} wears{d.lastWorn ? ` · last ${d.lastWorn}` : ''} · {d.reasons.join('; ')}</p>
+                <div key={d.id} className="mt-2 border-b border-[color:var(--cr-bg)] pb-2 text-sm">
+                  <p><strong>{d.name}</strong> <span className="capitalize text-[color:var(--cr-muted)]">{d.category}</span></p>
+                  <p className="text-xs text-[color:var(--cr-muted)]">{d.timesWorn} wears{d.lastWorn ? ` · last ${d.lastWorn}` : ''} · {d.reasons.join('; ')}</p>
                   <button type="button" className={btnLink} onClick={() => setResaleForm({ ...resaleForm, itemId: d.id })}>
                     Record a pass-on listing
                   </button>
                 </div>
               ))}
-              {board.declutter.length === 0 && <p className="mt-2 text-sm text-[#7c7fa3]">Nothing flagged. Every piece is earning its hanger on the stated rules.</p>}
+              {board.declutter.length === 0 && <p className="mt-2 text-sm text-[color:var(--cr-muted)]">Nothing flagged. Every piece is earning its hanger on the stated rules.</p>}
             </div>
             <div className="space-y-4">
               <form className={`${panel} p-4`} onSubmit={(e) => {
@@ -975,7 +1001,7 @@ export default function CleanersRail() {
                 })).then((r) => { if (r) { setResaleForm({ itemId: '', askingPrice: '', channel: 'local', condition: 'good' }); setNotice('Pass-on listing recorded. Concord listed and sold nothing — the asking price is your record for selling elsewhere.'); } });
               }}>
                 <h3 className="text-lg font-extrabold">Record a pass-on listing</h3>
-                <p className="mt-1 rounded bg-[#fdf3d7] px-3 py-2 text-sm">Selling is not open here — this is a record of asking elsewhere, no money moves in Concord.</p>
+                <p className="mt-1 rounded bg-[#fdf3d7] px-3 py-2 text-sm text-[rgb(35,35,58)]">Selling is not open here — this is a record of asking elsewhere, no money moves in Concord.</p>
                 <label className={`${labelCls} mt-3`} htmlFor="resale-piece">Piece</label>
                 <select id="resale-piece" aria-label="Pass-on piece" required className={`${inputCls} min-h-11`} value={resaleForm.itemId}
                   onChange={(e) => setResaleForm({ ...resaleForm, itemId: e.target.value })}>
@@ -1018,7 +1044,7 @@ export default function CleanersRail() {
                     </button>
                   </p>
                 ))}
-                {board.resale.length === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">No pass-on records. Total asking is never summed into a balance — it is not money you have.</p>}
+                {board.resale.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No pass-on records. Total asking is never summed into a balance — it is not money you have.</p>}
               </div>
             </div>
           </section>
@@ -1032,19 +1058,19 @@ export default function CleanersRail() {
                 {items.filter((i) => i.displayState === 'lent_out').map((i) => (
                   <p key={i.id} className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
                     <strong>{i.name}</strong> → {i.railLend?.person}
-                    <span className="text-xs text-[#7c7fa3]">since {i.railLend?.since}{i.railLend?.returnDate ? ` · back by ${i.railLend.returnDate}` : ''}</span>
+                    <span className="text-xs text-[color:var(--cr-muted)]">since {i.railLend?.since}{i.railLend?.returnDate ? ` · back by ${i.railLend.returnDate}` : ''}</span>
                     <button type="button" disabled={busy} className={btnLink}
                       onClick={() => act(() => runRaw('rail-state', { itemId: i.id, status: 'clean', today: todayLocal() }))}>
                       Mark back
                     </button>
                   </p>
                 ))}
-                {agg.lentOut === 0 && <p className="mt-1 text-sm text-[#7c7fa3]">Nothing lent out. Lend from a piece in Closet — record only, nobody notified.</p>}
+                {agg.lentOut === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Nothing lent out. Lend from a piece in Closet — record only, nobody notified.</p>}
                 <h3 className="mt-4 font-extrabold">Borrowed · {agg.borrowedOut} out</h3>
                 {board.borrowed.map((b: any) => (
                   <p key={b.id} className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
                     <strong>{b.name}</strong> from {b.from}
-                    <span className="text-xs text-[#7c7fa3]">
+                    <span className="text-xs text-[color:var(--cr-muted)]">
                       {b.returnedAt ? `returned ${b.returnedAt}` : b.returnDate ? `back by ${b.returnDate}` : 'no return date stated'}
                     </span>
                     {!b.returnedAt && (
@@ -1070,7 +1096,7 @@ export default function CleanersRail() {
                     onChange={(e) => setBorrowForm({ ...borrowForm, returnDate: e.target.value })} />
                   <button type="submit" disabled={busy} className={btnQuiet}>Record borrowed</button>
                 </form>
-                <p className="mt-1.5 text-[11px] text-[#7c7fa3]">Borrowed pieces are not counted in your closet total.</p>
+                <p className="mt-1.5 text-[11px] text-[color:var(--cr-muted)]">Borrowed pieces are not counted in your closet total.</p>
               </div>
               <form className={`${panel} p-4`} onSubmit={(e) => {
                 e.preventDefault();
@@ -1100,13 +1126,13 @@ export default function CleanersRail() {
             </div>
             <div className={`${panel} p-4`}>
               <h3 className="text-lg font-extrabold">Friends feed</h3>
-              <p className="mt-1 text-sm text-[#7c7fa3]">Shared outfits from Concord members. Likes and saves are counts on the post; cloning copies a piece record into your closet, labelled as cloned.</p>
+              <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Shared outfits from Concord members. Likes and saves are counts on the post; cloning copies a piece record into your closet, labelled as cloned.</p>
               {feed.map((post: any) => (
-                <article key={post.id} className="mt-3 border-b border-[#eef0fa] pb-3">
+                <article key={post.id} className="mt-3 border-b border-[color:var(--cr-bg)] pb-3">
                   <p className="flex flex-wrap gap-2 text-sm">
                     <strong>{post.ownerLabel}</strong>
                     <span className={chip}>{post.occasion}</span>
-                    <span className="text-xs text-[#7c7fa3]">{new Date(post.createdAt).toLocaleDateString()}</span>
+                    <span className="text-xs text-[color:var(--cr-muted)]">{new Date(post.createdAt).toLocaleDateString()}</span>
                   </p>
                   <p className="mt-0.5 text-sm">{post.caption}</p>
                   <p className="mt-1 flex flex-wrap gap-1.5">
@@ -1134,21 +1160,23 @@ export default function CleanersRail() {
                       {post.savedByMe ? 'Saved' : 'Save'} · {post.saves}
                     </button>
                     {post.mine && (
-                      <button type="button" disabled={busy} className={btnLink}
-                        onClick={() => act(() => runRaw('social-delete', { id: post.id }), false)
+                      <ConfirmButton disabled={busy} className={btnLink} question={`Delete this feed post?`}
+                        onConfirm={() => act(() => runRaw('social-delete', { id: post.id }), false)
                           .then(async (r) => { if (r) { setNotice('Feed post deleted. The outfit stays in Today.'); await loadFeed(); } })}>
                         Delete post
-                      </button>
+                      </ConfirmButton>
                     )}
                   </p>
                 </article>
               ))}
-              {feed.length === 0 && <p className="mt-2 text-sm text-[#7c7fa3]">No shared outfits yet. Yours could be the first — piece names only, closet stays private.</p>}
+              {feed.length === 0 && <p className="mt-2 text-sm text-[color:var(--cr-muted)]">No shared outfits yet. Yours could be the first — piece names only, closet stays private.</p>}
             </div>
           </section>
         )}
+        </motion.div>
+        </AnimatePresence>
 
-        <footer className="mt-8 border-t border-[#dfe1ee] pt-3 text-xs text-[#7c7fa3]">
+        <footer className="mt-8 border-t border-[color:var(--cr-line)] pt-3 text-xs text-[color:var(--cr-muted)]">
           <p>
             Elsewhere: <strong>Calendar</strong> outfit reminders (Today, confirmed + deduped) ·{' '}
             <Link className="underline" href="/lenses/forecast">Forecast</Link> (link only — weather here is Open-Meteo or entered) ·{' '}
