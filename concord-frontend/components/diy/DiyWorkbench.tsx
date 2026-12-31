@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './diyworkbench.css';
 
@@ -197,8 +198,14 @@ export function DiyWorkbench() {
         {ROOMS.map((r) => (
           <button key={r.id} type="button" onClick={() => setRoom(r.id)}
             aria-current={room === r.id ? 'page' : undefined}
-            className={`min-h-11 rounded-t-lg px-3 py-2 text-base ${room === r.id ? 'bg-[color:var(--dw-sage-soft)] font-bold shadow-[inset_0_-3px_0_var(--dw-sage)]' : 'text-[color:var(--dw-ink-3)] hover:text-[color:var(--dw-ink)]'}`}>
-            {r.label}
+            className={`relative min-h-11 rounded-t-lg px-3 py-2 text-base transition-colors ${room === r.id ? 'font-bold' : 'text-[color:var(--dw-ink-3)] hover:text-[color:var(--dw-ink)]'}`}>
+            {/* A strip of sage tape slides to the chosen drawer. */}
+            {room === r.id && (
+              <motion.span layoutId="dw-room-tape" aria-hidden
+                className="absolute inset-0 rounded-t-lg bg-[color:var(--dw-sage-soft)] shadow-[inset_0_-3px_0_var(--dw-sage)]"
+                transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
+            )}
+            <span className="relative">{r.label}</span>
           </button>
         ))}
         <span className="ml-auto hidden items-center text-xs text-[color:var(--dw-ink-3)] sm:flex">
@@ -209,6 +216,9 @@ export function DiyWorkbench() {
       {error && <p role="alert" className="mt-3 rounded border border-[color:var(--dw-err-line)] bg-[color:var(--dw-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--dw-err-ink)]">{error}</p>}
       {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--dw-sage)_50%,transparent)] bg-[color:var(--dw-card)] px-3 py-2 text-sm font-medium text-[color:var(--dw-sage-ink)]">{notice}</p>}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {room === 'projects' && (
         <section aria-label="Projects" className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-3">
@@ -930,6 +940,9 @@ export function DiyWorkbench() {
           </div>
         </section>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className="mt-6 rounded-b-xl px-4 py-3 text-xs text-[color:var(--dw-wood-ink)]"
         style={{ background: 'linear-gradient(180deg,var(--dw-wood-hi),var(--dw-wood-mid))', border: '3px solid var(--dw-wood)', borderTop: 'none' }}>

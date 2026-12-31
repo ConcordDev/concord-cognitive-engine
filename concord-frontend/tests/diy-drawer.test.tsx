@@ -66,7 +66,7 @@ describe('DIY Workbench Drawer', () => {
     render(<DiyWorkbench />);
     await screen.findByText('Fix the garden gate');
     fireEvent.click(screen.getByRole('button', { name: 'Steps' }));
-    expect(screen.getByText('You are here')).toBeTruthy();
+    expect(await screen.findByText('You are here')).toBeTruthy();
     expect(screen.getByText(/Step 3 of 6 · 2 ticked so far/)).toBeTruthy();
     expect(screen.getAllByText(/Wear a dust mask/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Done — next step/ })).toBeTruthy();
@@ -80,13 +80,13 @@ describe('DIY Workbench Drawer', () => {
     render(<DiyWorkbench />);
     await screen.findByText('Fix the garden gate');
     fireEvent.click(screen.getByRole('button', { name: 'Materials' }));
-    expect(screen.getByText('Wood filler')).toBeTruthy();
+    expect(await screen.findByText('Wood filler')).toBeTruthy();
     expect(screen.getAllByText('Have').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Need').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Concord sells nothing here/)).toBeTruthy();
     expect(screen.queryByText(/Home Depot|Lowe|Amazon/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Safety' }));
-    expect(screen.getByText(/not a safety certification/)).toBeTruthy();
+    expect(await screen.findByText(/not a safety certification/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Run safety check' }));
     expect(await screen.findByText(/Matched hazard level: moderate/)).toBeTruthy();
     expect(screen.getByText(/No score is shown/)).toBeTruthy();
@@ -96,7 +96,7 @@ describe('DIY Workbench Drawer', () => {
     render(<DiyWorkbench />);
     await screen.findByText('Fix the garden gate');
     fireEvent.click(screen.getByRole('button', { name: 'Safety' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Run safety check' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run safety check' }));
     await screen.findByText(/Matched hazard level/);
     expect(lensRun.mock.calls.length).toBeGreaterThan(0);
     for (const [spec] of lensRun.mock.calls) {
