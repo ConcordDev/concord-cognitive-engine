@@ -4537,7 +4537,7 @@ function _redactTextIdentityInner(text) {
   // separator runs, so a punctuated identity value consumes
   // whole, while a following pair key after a separator stays
   // a pair of its own (bad_signature/count:3).
-  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)[^\p{L}\p{N}+.-]*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
+  const pairRe = /(["']?)(valid|reason|count|observer[_-]?location)\1(\s*(?::=|==|===|::|:==|=>|->|:->|[:=~-])\s*)(["']?)(?:[^\p{L}\p{N}+.-]|\.(?![0-9]))*\s*["']?([+-]{0,3}\s*\d+(?:,\d+)*(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_-])|[+-]{0,3}\s*\.\d+(?:[eE][+-]?\d*)?(?![\p{L}\p{N}_-])|[+-]{0,3}[\p{L}\p{N}](?:(?!(?:valid|reason|count|observer[_-]?location)\s*[:=])[\p{L}\p{N}\p{M}_-])*(?:[^\p{L}\p{N}\s;]+(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}](?:(?![\p{L}][\p{L}\p{N}_-]*\s*[:=])[\p{L}\p{N}\p{M}_-])*)*)\4/giu;
   const _unicodeLegit = new Set(["café", "résumé", "naïve",
     "piñata", "façade", "déjà", "voilà", "crème", "brûlée"]);
   const legitWord = (w) => w === w.toLowerCase()
@@ -4991,54 +4991,28 @@ function _redactTextIdentityInner(text) {
         && (legitWord(fieldTail[3].toLowerCase())
           || _MONTHS.includes(fieldTail[3].toLowerCase())
           || /^\d+$/.test(fieldTail[3]))) {
-        const restStart = pos + fieldTail[0].length;
-        const rest = text.slice(restStart);
-        const words = [...rest.matchAll(/[\p{L}][\p{L}\p{N}'’._-]*/gu)];
+        const tailText = text.slice(pos);
+        const words = [...tailText
+          .matchAll(/[\p{L}][\p{L}\p{N}'’._-]*/gu)];
         const firstUnknown = words.find((w) => nameWord(w[0])
           && !["valid","reason","count","observerlocation","title",
             "status","month","page","owner","author"].includes(
             w[0].toLowerCase())
-          && rest[w.index + w[0].length] !== ":"
-          && !/(?:valid|reason|count|observerlocation|actorid)\s*:/i
-            .test(rest.slice(0, w.index)) 
+          && tailText[w.index + w[0].length] !== ":"
           && !legitWord(w[0].toLowerCase())
           && !_PROSE.includes(w[0].toLowerCase())
           && !_MONTHS.includes(w[0].toLowerCase()));
-        // Also unknown words inside captured extra groups.
-        const groupUnknown = [fieldTail[5], fieldTail[6],
-          fieldTail[7]].find((w) => w && nameWord(w)
-          && !legitWord(w.toLowerCase())
-          && !_PROSE.includes(w.toLowerCase())
-          && !_MONTHS.includes(w.toLowerCase())
-          && !["valid","reason","count","observerlocation","title",
-            "status","month","page","owner","author"].includes(
-            w.toLowerCase()));
-        if (groupUnknown && groupUnknown.length > 1) {
-          out += text.slice(pos, pos + fieldTail[0]
-            .lastIndexOf(groupUnknown)) + "[redacted]";
-          pos += fieldTail[0].length;
-          let extra;
-          while ((extra = /^[\s\-._'’/"0-9]*([\p{L}][\p{L}\p{N}'’._-]*)/u
-              .exec(text.slice(pos)))
-            && ((nameWord(extra[1])
-              && !legitWord(extra[1].toLowerCase())
-              && !_PROSE.includes(extra[1].toLowerCase()))
-              || /^[\s\-._'’/]+[\p{L}]+[\s\-._'’/]+([\p{L}]+)/u
-                .test(text.slice(pos)))) {
-            pos += extra[0].length;
-          }
-        } else if (firstUnknown) {
-          out += text.slice(pos, restStart + firstUnknown.index)
+        if (firstUnknown) {
+          out += text.slice(pos, pos + firstUnknown.index)
             + "[redacted]";
-          pos = restStart + firstUnknown.index
-            + firstUnknown[0].length;
+          pos += firstUnknown.index + firstUnknown[0].length;
           let extra;
-          while ((extra = /^[\s\-._'’/"0-9]*([\p{L}][\p{L}\p{N}'’._-]*)/u
+          while ((extra = /^[\s\-._'’,;/"0-9]*([\p{L}][\p{L}\p{N}'’._-]*)/u
               .exec(text.slice(pos)))
             && ((nameWord(extra[1])
               && !legitWord(extra[1].toLowerCase())
               && !_PROSE.includes(extra[1].toLowerCase()))
-              || /^[\s\-._'’/]+[\p{L}]+[\s\-._'’/]+([\p{L}]+)/u
+              || /^[\s\-._'’,;/]+[\p{L}]+[\s\-._'’,;/]+([\p{L}]+)/u
                 .test(text.slice(pos)))) {
             pos += extra[0].length;
           }
@@ -5116,7 +5090,25 @@ function _redactTextIdentityInner(text) {
   }
   if (!matched) { return coreSegment(text); }
   if (pos < text.length) {
-    out += coreSegment(text.slice(pos));
+    const rest = text.slice(pos);
+    const words = [...rest.matchAll(/[\p{L}][\p{L}\p{N}'’._-]*/gu)];
+    const unknowns = words.filter((w) => nameWord(w[0])
+      && rest[w.index + w[0].length] !== ":"
+      && !["title","status","month","page","hello","summary",
+        "note","label","type","kind","category","season","date",
+        "owner","author","valid","reason","count"].includes(
+        w[0].toLowerCase())
+      && !legitWord(w[0].toLowerCase()));
+    if (unknowns.length > 1 && rest.includes(":")
+      && !/(?:valid|reason|count|observerlocation)\s*:/i
+        .test(rest)) {
+      const last = unknowns[unknowns.length - 1];
+      out += coreSegment(rest.slice(0, last.index))
+        + "[redacted]"
+        + coreSegment(rest.slice(last.index + last[0].length));
+    } else {
+      out += coreSegment(rest);
+    }
   }
   return out;
 }

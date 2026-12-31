@@ -533,6 +533,19 @@ describe("result shaping", () => {
         && !/priya|nair/.test(out), `${t} => ${out}`);
     }
   });
+  it("cure19: dot wrappers and interleaved fields redact", () => {
+    for (const t of ["valid: .true. priya nair",
+      "count: 3 owner: priya a: hello nair",
+      "count: 3 foo: hello bar: world baz: today priya nair",
+      "count: 3 title: hello world today priya, nair"]) {
+      const out = shapeMcpResult("concord.dtu.search",
+        { text: t }, null).text;
+      assert.ok(out.includes("[redacted]")
+        && !/priya|nair/.test(out), `${t} => ${out}`);
+    }
+    assert.equal(shapeMcpResult("concord.dtu.search",
+      { text: "count: .5 items" }, null).text, "count: .5 items");
+  });
   it("placeholder exhaustion never disables pair protection", () => {
     // Every fixed placeholder present as decoy text: the legit
     // value-checked pairs still protect and restore, and the
