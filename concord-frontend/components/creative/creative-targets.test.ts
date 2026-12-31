@@ -28,7 +28,9 @@ function unfloored(path: string, src: string): string[] {
       k += 1;
     }
     const tag = src.slice(m.index, k + 1);
-    if (/type="(checkbox|radio|hidden)"/.test(tag) || tag.includes('className="hidden"')) continue;
+    // Inputs that are not drawn (display:none, or visually hidden with sr-only
+    // inside a label that is the real tap target) have no tap size to check.
+    if (/type="(checkbox|radio|hidden)"/.test(tag) || tag.includes('className="hidden"') || /className="sr-only["\s]/.test(tag)) continue;
     const cm = tag.match(/className=\{?["`]([^"`]*)["`]/);
     if (!cm) continue;
     const cls = cm[1];
@@ -47,6 +49,13 @@ describe('Creative lens touch targets (FIX-creative-012, tap leg)', () => {
     expect(src).toContain("const BTN = 'inline-flex min-h-11");
     expect(src).toContain("const BTN_GHOST = 'inline-flex h-11 w-11");
     expect(src).toContain("const INPUT = 'min-h-11 w-full");
+  });
+
+  it('the floor check skips visually hidden inputs and still catches small visible controls', () => {
+    expect(unfloored('x', '<label className="block min-h-11"><input type="file" className="sr-only" /></label>')).toEqual([]);
+    expect(unfloored('x', '<input type="file" className="hidden" />')).toEqual([]);
+    expect(unfloored('x', '<input type="file" className="sr-only-ish h-6" />')).toEqual(['x: sr-only-ish h-6']);
+    expect(unfloored('x', '<button className="h-6 px-2">Go</button>')).toEqual(['x: h-6 px-2']);
   });
 
   it('no control in the creative components sits under the floor', () => {
