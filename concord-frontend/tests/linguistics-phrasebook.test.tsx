@@ -130,7 +130,27 @@ describe('Language Phrasebook', () => {
       && c[0]?.input?.id === 'v9'
       && c[0]?.input?.definition === 'the small hours before dawn')).toBe(true);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete word madrugada' }));
-    expect(lensRunMock.mock.calls.some((c: any[]) => c[0]?.action === 'phrase-vocab-delete'
-      && c[0]?.inlineError === true && c[0]?.input?.id === 'v9')).toBe(true);
+    // The delete asks on the page first; the second press deletes.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete word' }));
+    await vi.waitFor(() => expect(lensRunMock.mock.calls.some((c: any[]) => c[0]?.action === 'phrase-vocab-delete'
+      && c[0]?.inlineError === true && c[0]?.input?.id === 'v9')).toBe(true));
+  });
+});
+
+describe('phrasebook deletes ask first', () => {
+  it('Delete word asks inline; Keep cancels; the second press deletes', async () => {
+    lensRunMock.mockReset();
+    lensRunMock.mockResolvedValue({ data: { ok: true, result: board } });
+    render(<Phrasebook />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lexicon' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete word comboio' }));
+    const deletes = () => lensRunMock.mock.calls.filter((c: any[]) => (c[0]?.action ?? c[1]) === "phrase-vocab-delete").length;
+    expect(deletes()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete word comboio' }));
+    expect(screen.getByRole('alertdialog', { name: 'Delete “comboio” from your lexicon?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete word' }));
+    await vi.waitFor(() => expect(deletes()).toBe(1));
   });
 });

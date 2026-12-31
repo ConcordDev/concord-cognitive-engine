@@ -40,6 +40,23 @@ async function run(name: string, params: Record<string, unknown> = {}) {
   return data?.result ?? data;
 }
 
+/** A delete asks on the page first: the first press opens an inline ask,
+ *  the second confirms, Keep cancels. */
+function ConfirmButton({ question, onConfirm, children, className, disabled, ...rest }:
+  { question: string; onConfirm: () => unknown; children: React.ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span role="alertdialog" aria-label={question} className="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
+        {question}
+        <button type="button" disabled={disabled} className={className} onClick={() => { setAsking(false); void onConfirm(); }}>{children}</button>
+        <button type="button" className={className} onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    );
+  }
+  return <button {...rest} type="button" className={className} disabled={disabled} onClick={() => setAsking(true)}>{children}</button>;
+}
+
 const onionskin: React.CSSProperties = {
   backgroundColor: 'var(--pb-paper)',
   backgroundImage:
@@ -302,8 +319,8 @@ export default function Phrasebook() {
                           id: p.id, sourceText: p.sourceText, targetText: p.targetText,
                           ipa: p.ipa || '', example: p.example || '', note: p.note || '',
                         })}>Edit phrase</button>
-                        <button type="button" disabled={busy} className={btnLink}
-                          onClick={() => act('phrase-delete', { id: p.id })}>Delete phrase</button>
+                        <ConfirmButton disabled={busy} className={btnLink} question="Delete this phrase and its review history?"
+                          onConfirm={() => act('phrase-delete', { id: p.id })}>Delete phrase</ConfirmButton>
                       </div>
                     </div>
                   ))}
@@ -587,12 +604,12 @@ export default function Phrasebook() {
                       <div className="mt-2">
                         <label className={labelCls} htmlFor={`vocab-meaning-${w.id}`}>Meaning for {w.word}</label>
                         <textarea id={`vocab-meaning-${w.id}`} className={inputCls} rows={2}
-                          value={vocabEdit.definition}
+                          value={vocabEdit?.definition ?? ''}
                           onChange={(e) => setVocabEdit({ id: w.id, definition: e.target.value })} />
                         <div className="mt-2 flex flex-wrap gap-2">
                           <button type="button" disabled={busy} className={btnMain} style={{ backgroundColor: BERRY }}
                             aria-label={`Save meaning for ${w.word}`}
-                            onClick={() => act('phrase-vocab-update', { id: w.id, definition: vocabEdit.definition })
+                            onClick={() => act('phrase-vocab-update', { id: w.id, definition: vocabEdit?.definition ?? '' })
                               .then((r) => r && setVocabEdit(null))}>
                             Save meaning
                           </button>
@@ -605,8 +622,8 @@ export default function Phrasebook() {
                         <button type="button" className={btnLink} onClick={() => speak(w.word, settings.targetCode)}>Speak (device voice)</button>
                         <button type="button" className={btnLink} aria-label={`Edit meaning for ${w.word}`}
                           onClick={() => setVocabEdit({ id: w.id, definition: w.definition || '' })}>Edit meaning</button>
-                        <button type="button" disabled={busy} className={btnLink} aria-label={`Delete word ${w.word}`}
-                          onClick={() => act('phrase-vocab-delete', { id: w.id })}>Delete word</button>
+                        <ConfirmButton disabled={busy} className={btnLink} aria-label={`Delete word ${w.word}`} question={`Delete “${w.word}” from your lexicon?`}
+                          onConfirm={() => act('phrase-vocab-delete', { id: w.id })}>Delete word</ConfirmButton>
                       </div>
                     )}
                   </article>
