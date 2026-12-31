@@ -112,6 +112,21 @@ describe('TicklerFile', () => {
     expect(screen.queryByText('@from-docs')).toBeNull();
   });
 
+  it('slips from Voice, Mine and Council link back too, by their own labels', async () => {
+    const base = lensRun.getMockImplementation()!;
+    const handed = [['from-voice', 'TEST send the minutes'], ['from-mine', 'TEST renew the permit'], ['from-council', 'TEST get roof quotes']]
+      .map(([label, content], i) => ({ ...slip, id: `tsk-o${i}`, content, labels: [label], recurring: null, nextDue: null }));
+    lensRun.mockImplementation(async (spec: any) => spec?.action === 'tickler-board'
+      ? { data: { ok: true, result: { ...board, today: { ...board.today, slips: handed } } } }
+      : base(spec));
+    render(<TicklerFile />);
+    await screen.findByText('TEST send the minutes');
+    expect(screen.getByRole('link', { name: 'From a voice note' }).getAttribute('href')).toBe('/lenses/voice');
+    expect(screen.getByRole('link', { name: 'From Mine permits' }).getAttribute('href')).toBe('/lenses/mining');
+    expect(screen.getByRole('link', { name: 'From a council meeting' }).getAttribute('href')).toBe('/lenses/council');
+    expect(screen.queryByText(/@from-/)).toBeNull();
+  });
+
   it('quick-add previews before filing; confirm is the save', async () => {
     render(<TicklerFile />);
     await screen.findByText('TEST water plants');

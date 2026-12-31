@@ -27,6 +27,9 @@ const ROOMS: { id: Room; label: string }[] = [
 const ORIGIN_LABELS: Record<string, { text: string; href: string }> = {
   'from-diary': { text: 'From your diary', href: '/lenses/daily' },
   'from-docs': { text: 'From Docs', href: '/lenses/docs' },
+  'from-voice': { text: 'From a voice note', href: '/lenses/voice' },
+  'from-mine': { text: 'From Mine permits', href: '/lenses/mining' },
+  'from-council': { text: 'From a council meeting', href: '/lenses/council' },
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const RECURRING = [
