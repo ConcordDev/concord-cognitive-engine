@@ -129,7 +129,8 @@ export default function Barograph() {
     setBaro(br?.ok ? br : null);
     // A refused read is named inline — never rendered as honest-empty.
     const refused = [recent, hr, md, rg, dec, acc, arc, al, br].find((r: any) => r?.ok === false);
-    if (refused) setError(baroWords(refused.error || refused.reason));
+    // A refused read is a read, not a save: say what is missing, never "did not save".
+    if (refused) setError('Some forecast records could not be read just now, so nothing is shown in their place. Retry, or load another world.');
     setScrub(0);
   }, []);
 
@@ -266,7 +267,15 @@ export default function Barograph() {
           ))}
         </nav>
 
-        {error && <p role="alert" className="mt-3 rounded border border-[color:var(--bo-err-line)] bg-[color:var(--bo-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--bo-err-ink)]">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded border border-[color:var(--bo-err-line)] bg-[color:var(--bo-err-bg)] px-3 py-2 text-sm font-medium text-[color:var(--bo-err-ink)]">
+            <span className="min-w-0 flex-1">{error}</span>
+            <button type="button" disabled={busy} className={btnQuiet}
+              onClick={() => { setError(''); setBusy(true); loadAll(worldId).catch((e) => setError(String(e.message || e))).finally(() => setBusy(false)); }}>
+              Retry
+            </button>
+          </p>
+        )}
         {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--bo-violet)_40%,transparent)] bg-[color:var(--bo-card)] px-3 py-2 text-sm font-medium text-[color:var(--bo-violet-deep)]">{notice}</p>}
         <p className="mt-3 text-sm font-medium text-[color:var(--bo-ink-2)]">
           {w

@@ -127,7 +127,7 @@ describe('Forecast Barograph', () => {
       return ok({ ok: true });
     });
     render(<Barograph />);
-    expect(await screen.findByText(/That did not save\. Nothing was changed\./)).toBeTruthy();
+    expect(await screen.findByText(/could not be read just now, so nothing is shown in their place/)).toBeTruthy();
     expect(screen.queryByText(/missing_inputs/)).toBeNull();
     for (const call of lensRun.mock.calls) expect(call[0]).toMatchObject({ domain: 'forecast', inlineError: true });
   });
