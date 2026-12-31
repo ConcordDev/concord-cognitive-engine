@@ -89,3 +89,21 @@ export async function runHLMPassOffThread(source, { timeoutMs = DEFAULT_TIMEOUT_
     })();
   });
 }
+
+let _shared = null; // { at, pass }
+let _sharedRun = null;
+
+/**
+ * The latest pass, for screens. Everyone who asks shares one run, and it is kept for `maxAgeMs`.
+ * The topology screen refreshes every minute for each person who has it open, and each refresh used
+ * to do the whole calculation on the main thread: 0.35 s at 315 items, 34 s at 5,000.
+ */
+export function sharedHLMPass(getSource, { maxAgeMs = 20 * 60_000, now = Date.now, run = runHLMPassOffThread } = {}) {
+  if (_shared && now() - _shared.at < maxAgeMs) return Promise.resolve(_shared.pass);
+  _sharedRun ||= Promise.resolve().then(() => run(getSource()))
+    .then((pass) => { if (pass?.ok && !pass.skipped) _shared = { at: now(), pass }; return pass; })
+    .finally(() => { _sharedRun = null; });
+  return _sharedRun;
+}
+
+export function _resetSharedHLMPassForTest() { _shared = null; _sharedRun = null; }
