@@ -11,6 +11,7 @@
  * payouts are recorded through the existing creator macros.
  */
 import { useState } from 'react';
+import LensAgentFab from '@/components/lens/LensAgentFab';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';
 import { CreatorProvider } from '@/components/creator/CreatorProvider';
@@ -21,10 +22,15 @@ export default function CreatorLensPage() {
   useLensNav('creator');
   const [view, setView] = useState<CreatorView>('home');
   return (
-    <LensShell lensId="creator" asMain={false}>
+    <LensShell lensId="creator" asMain={false} disableAgentFab>
       <CreatorProvider view={view} setView={setView}>
         <CreatorStudio />
       </CreatorProvider>
+      {/* Creator's own instructions for the helper, in place of the shell's general ones. */}
+      <LensAgentFab
+        lensId="creator"
+        lensPrompt="You're inside Concord's Creator Studio — royalty cascade, listings, pipeline, audience. Prefer expert_mode for growth research, run_lens_action for listing/profile updates, create_dtu to save analysis."
+      />
     </LensShell>
   );
 }

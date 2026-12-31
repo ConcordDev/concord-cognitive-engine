@@ -865,9 +865,9 @@ function ensureBaroTables(db) {
       created_at INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE TABLE IF NOT EXISTS baro_calendar_receipts (
-      user_id TEXT NOT NULL, key TEXT NOT NULL, event_id TEXT,
+      user_id TEXT NOT NULL, receipt_key TEXT NOT NULL, event_id TEXT,
       created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      PRIMARY KEY (user_id, key)
+      PRIMARY KEY (user_id, receipt_key)
     );
   `);
 }
@@ -1134,7 +1134,7 @@ export async function baroCalendar(db, userId, params = {}) {
   try {
     ensureBaroTables(db);
     const key = `${date}|${title.toLowerCase()}`;
-    let existing = db.prepare(`SELECT event_id FROM baro_calendar_receipts WHERE user_id = ? AND key = ?`).get(userId, key);
+    let existing = db.prepare(`SELECT event_id FROM baro_calendar_receipts WHERE user_id = ? AND receipt_key = ?`).get(userId, key);
     const marker = `forecast-baro:${key}`;
     if (existing) {
       // Stale-receipt heal: only a conclusive search showing the event
@@ -1156,7 +1156,7 @@ export async function baroCalendar(db, userId, params = {}) {
           } catch { conclusive = false; }
         }
         if (!alive && conclusive) {
-          db.prepare(`DELETE FROM baro_calendar_receipts WHERE user_id = ? AND key = ?`).run(userId, key);
+          db.prepare(`DELETE FROM baro_calendar_receipts WHERE user_id = ? AND receipt_key = ?`).run(userId, key);
           existing = null;
         }
       }
@@ -1175,7 +1175,7 @@ export async function baroCalendar(db, userId, params = {}) {
     if (!r?.ok || !eventId) {
       return { ok: true, confirmed: false, deduped: false, note: "Calendar did not confirm — this alert check is record-only here and no reminder is claimed." };
     }
-    db.prepare(`INSERT INTO baro_calendar_receipts (user_id, key, event_id) VALUES (?, ?, ?)`).run(userId, key, String(eventId));
+    db.prepare(`INSERT INTO baro_calendar_receipts (user_id, receipt_key, event_id) VALUES (?, ?, ?)`).run(userId, key, String(eventId));
     return { ok: true, confirmed: true, deduped: false, eventId, note: `Alert check block in Calendar on ${date}. No push reminder is claimed.` };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }
