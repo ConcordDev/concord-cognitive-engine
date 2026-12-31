@@ -1,8 +1,12 @@
 /**
- * Offline render a server-generated `song` (from studio.compose) into a WAV
- * Blob using the same Concord Studio synthesis engine. Runs in an
- * OfflineAudioContext so it produces real PCM without touching the live
- * audio output.
+ * Turns a song from studio.compose into audio in the browser, without touching
+ * the live output.
+ *
+ * Songs written now name a sound from Studio's library on every track, drums
+ * included, and are rendered by Studio's own exporter: the recorded instruments
+ * load, the mix is levelled, and what plays here is what Studio plays. Songs
+ * made before that carry a `drums` pattern and three synths; they still render
+ * the way they were made.
  */
 
 import { SynthEngine, DrumMachineEngine, DEFAULT_SYNTH_PRESETS } from './engine';
@@ -19,12 +23,18 @@ export interface ComposedSong {
   durationSec: number;
   tracks: {
     name: string;
-    role: 'chords' | 'bass' | 'melody';
+    role: 'chords' | 'bass' | 'melody' | 'drums';
     preset: string;
+    /** The sound's name, for people. Songs on Studio's library have it. */
+    sound?: string;
     // studio.compose emits DAW MIDINote shape (lengthBeats); durationBeats is accepted too.
     notes: { pitch: number; startBeat: number; lengthBeats?: number; durationBeats?: number; velocity?: number }[];
   }[];
-  drums: {
+  sections?: { name: string; startBar: number; bars: number; parts: string[] }[];
+  /** Track levels in dB. */
+  mixer?: { levels?: Partial<Record<string, number>> } | null;
+  /** Only on songs made with the older synth writer. */
+  drums?: {
     steps: number;
     stepBeats: number;
     lanes: { pad: 'kick' | 'snare' | 'hat'; hits: number[] }[];
@@ -36,6 +46,30 @@ export interface RenderSongOptions {
   tailSec?: number;
   masterGain?: number;
   channels?: number;
+  /** A smaller file for saving. Library songs only; the older ones are always WAV. */
+  format?: 'wav' | 'mp3';
+}
+
+export interface RenderedSong { blob: Blob; buffer?: DAWAudioBuffer; durationSec: number }
+
+/** The song as a Studio project: one track per part, on the sounds it names. */
+async function songProject(song: ComposedSong) {
+  const { createMidiClip, createProject, createTrack } = await import('./project');
+  const project = createProject(song.title);
+  const tracks = song.tracks.map((t, i) => {
+    const track = { ...createTrack(t.role === 'drums' ? 'drums' : 'instrument', i), name: t.name, instrumentId: t.preset, volume: song.mixer?.levels?.[t.role] ?? 0 };
+    const clip = { ...createMidiClip(track, 0, song.bars * 4), midiNotes: t.notes.map((n, k) => ({ id: `${t.role}_${k}`, pitch: n.pitch, velocity: n.velocity ?? 100, startBeat: n.startBeat, lengthBeats: Number(n.lengthBeats ?? n.durationBeats) || 0.25, channel: 0 })) };
+    return { ...track, clips: [clip] };
+  });
+  return { ...project, bpm: song.bpm, key: song.key, scale: song.scale, genre: song.genre, tracks, transport: { ...project.transport, bpm: song.bpm } };
+}
+
+async function renderLibrarySong(song: ComposedSong, opts: RenderSongOptions): Promise<RenderedSong> {
+  const { exportProject } = await import('./render');
+  const { mix } = await exportProject(await songProject(song), new Map(), {
+    format: opts.format ?? 'wav', bitDepth: 16, sampleRate: opts.sampleRate ?? 44100, bitrate: 320, target: { lufs: -14, ceilingDb: -1 }, stems: false,
+  });
+  return { blob: mix.blob, durationSec: song.durationSec };
 }
 
 const PAD_MAP: Record<'kick' | 'snare' | 'hat', string> = {
@@ -69,7 +103,8 @@ function audioBufferToDawBuffer(nativeBuffer: AudioBuffer): DAWAudioBuffer {
 export async function renderSongToWav(
   song: ComposedSong,
   opts: RenderSongOptions = {}
-): Promise<{ blob: Blob; buffer: DAWAudioBuffer; durationSec: number }> {
+): Promise<RenderedSong> {
+  if (!song.drums && song.tracks.some((t) => t.sound)) return renderLibrarySong(song, opts);
   const sampleRate = opts.sampleRate ?? 44100;
   const tailSec = opts.tailSec ?? 1;
   const durationSec = song.durationSec ?? (song.bars * 4 * 60) / song.bpm;

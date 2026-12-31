@@ -17,6 +17,7 @@
 // CONCORD_CHAT_AGENT_ROUTE=0 turns the routing off.
 
 import { isSmallTalk } from "./small-talk.js";
+import { isSongChange } from "../song-brief.js";
 import { trustedNote } from "./agent-history-sanitize.js";
 import { resolveDueDate } from "./today.js";
 import { collectRetrievedDtus, guardDtuCitations } from "./dtu-citation-guard.js";
@@ -118,7 +119,12 @@ const MUSIC_RE = [
   /\bplay\s+(?:me\s+)?(?:some(?:thing)?\s+)?(?:a\s+)?(?:real\s+)?["'A-Z]/,
   // "Can you make music", "make me some beats" (no article).
   /\b(?:make|compose|create|generate|produce)\s+(?:me\s+|us\s+)?(?:some\s+)?(?:music|beats?|songs?|tunes?)\b/i,
+  // "I need a dark beat", "cook up a drill beat", "drop a beat", "a trap beat at 140".
+  /\b(?:need|want|cook(?:\s+up)?|build|drop|lay\s+down|do)\s+(?:me\s+|us\s+)?(?:a|an|some|another)\b[^.?!]{0,40}\b(?:beat|instrumental|song|tune|melody)\b/i,
+  /^\W*(?:a|an|some)?\s*(?:[\w&'-]+\s+){0,5}?(?:trap|drill|lo-?fi|house|techno|r&b|jazz|rap|hip[\s-]?hop|afrobeats?|reggaeton|phonk|rock|pop|boom[\s-]?bap|type)\s+(?:beat|instrumental)\b/i,
 ];
+/** The last reply gave the person a song, so "make it darker" is about it. */
+const SONG_REPLY_RE = /\bready to play below\b|\bopen (?:it )?in Studio\b|\bBPM\b/i;
 
 // A URL plus a read/summarize ask: fetch the page instead of answering from memory.
 const URL_RE = /https?:\/\/[^\s<>"]+/i;
@@ -329,6 +335,7 @@ export function chatAgentRoute(prompt, opts = {}) {
   if (parseRememberAsk(p)) return "remember";
   if (LOCAL_FILE_RE.some((r) => r.test(p))) return "local_file";
   if (MUSIC_RE.some((r) => r.test(p))) return "music";
+  if (opts?.prevRoute === "music" && SONG_REPLY_RE.test(String(opts?.prevReply || "")) && isSongChange(p)) return "music";
   if (URL_RE.test(p) && BROWSE_ASK_RE.test(p)) return "browse";
   if (isCodeAsk(p)) return "code";
   if (ACTION_RE.some((r) => r.test(p)) && !DATA_VIEW_RE.test(p)) return "action";
@@ -403,7 +410,7 @@ const ROUTE_HINT = {
   dtu: "This request is about the user's DTUs: look them up with run_lens_action dtu.search (or expert_mode) and cite only DTUs the tool returned. If none match, say so.",
   compute: "This request is a computation: use run_compute (or the compute engines) rather than doing the math in your head. For a word problem (money, interest, trips, fuel, force, rates), write the formula as ONE arithmetic expression with the numbers filled in and call run_compute with key symbolic.evaluate and input {\"expression\": \"5000*(1+0.06)^10\"} (^ for powers). Never invent a compute function name. Then state the result with units and the formula you used.",
   save: "The user wants this saved: call create_dtu with a short title and the user's own words as the summary, then give the stored DTU id. If create_dtu fails, say it was not saved and why.",
-  music: "This is a music request. For a NEW song, call run_lens_action studio.compose (choose genre, key, bpm, bars and a title from the request; if the user only asks whether you can make music, make a short sample now with your own picks instead of asking). For REAL music by an artist or a named song, call run_lens_action music.ingest-itunes with the artist or song as term. When a tool returns a song or preview, say it is ready to play below (never that it is playing). Never invent Spotify, YouTube or other links. If the tool fails, say so.",
+  music: "This is a music request. For a NEW song, call run_lens_action studio.compose with a title and request: what they asked for in their words, including anything they said about it earlier (add genre, key, bpm or bars only if they said them). To change the song you just made, call it again the same way with what to change. If the user only asks whether you can make music, make a short sample now with your own picks instead of asking. For REAL music by an artist or a named song, call run_lens_action music.ingest-itunes with the artist or song as term. When a tool returns a song or preview, say it is ready to play below (never that it is playing). Never invent Spotify, YouTube or other links. If the tool fails, say so.",
   browse: "The user gave a URL: call browse_url on it first and answer only from the page it returns. If the fetch fails or is blocked, say you could not read the full page; if the tool result includes the search listing for that link, answer from it (title, outlet, date, snippet) and say that is all you have. Do not summarize from memory.",
   action: "The user wants something created or changed in a Concord lens. Use run_lens_action with the right action (tasks: productivity.task-add; calendar events: calendar.events-create; otherwise call list_lens_actions for the domain first). Use the user's own words for the item text, unchanged. Report only what the tool returned. If no action fits or the tool failed, say plainly that nothing was created and why. Never say it was added unless a tool call succeeded.",
   code: "This is a coding request: use Concord's code tools through run_lens_action, not a prose answer. New program or script: code.build with {\"request\": the user's words, \"language\": \"python\"|\"javascript\"|...}; it generates, runs where execution is enabled, type-checks and repairs, and its status is honest (say done only if it returned done; if it says unrun, say the code was not executed). Tests for given code: code.test-generate with {\"code\": ..., \"framework\": ...}. A change across several files: code.multi-file-plan with {\"prompt\", \"files\"}, then code.multi-file-apply with the returned edits. A verified fix to a project or repo: code.propose-verified-patch with {\"projectId\" or \"repo\", \"taskQuery\"}. If run_python is in your tool list you can check pure Python yourself with it. Show the code the tool returned. A big multi-step build: start_long_task with mode code.",
@@ -565,7 +572,14 @@ export const WRITE_CLAIM_RE = /\b(?:added|created|saved|scheduled|booked|logged|
 
 const PLAYABLE_CLAIM_RE = /\b(?:ready to play|play(?:able)? (?:it )?below|tap play|press play|is playing|now playing|here(?:'s| is) (?:your|the) (?:song|track|preview))\b/i;
 const REAL_MUSIC_RE = /\b(?:play|listen to|put on|queue|find)\b/i;
-const NEW_MUSIC_RE = /\b(?:make|compose|write|create|generate|produce)\b/i;
+const NEW_MUSIC_RE = /\b(?:make|compose|write|create|generate|produce|need|want|cook|build|drop)\b|\b(?:beat|instrumental)\b/i;
+
+/** What was written, in plain words. */
+function songReply(song) {
+  const plays = song.tracks.map((t) => String(t.sound || t.name).toLowerCase());
+  const list = plays.length > 1 ? `${plays.slice(0, -1).join(", ")} and ${plays.at(-1)}` : plays[0];
+  return `I wrote "${song.title}": ${song.genre} in ${song.key} ${song.scale} at ${song.bpm} BPM, about ${Math.round(song.durationSec)} seconds, with ${list}.${song.notes?.length ? ` ${song.notes.join(" ")}` : ""} It's ready to play below. Tell me what to change, like darker, slower or no drums, or open it in Studio.`;
+}
 
 /** "Play a real song by Daft Punk" → "Daft Punk"; "play Bohemian Rhapsody" → "Bohemian Rhapsody". */
 export function realMusicTerm(prompt) {
@@ -787,6 +801,20 @@ export async function answerViaAgent({ runMacro, ctx, history = [], prompt, rout
         answer = `I couldn't look up "${term}" right now (${String(e?.message || e)}).`;
       }
     }
+  }
+  // A new song the model talked about but never wrote: write it from their words.
+  if (route === "music" && !hasPlayable(artifacts) && lensActions && (isSongChange(prompt) || (NEW_MUSIC_RE.test(prompt) && !REAL_MUSIC_RE.test(prompt)))
+    && !toolCalls.some((t) => t?.domain === "studio" && t.action === "compose")) {
+    try {
+      const { executeToolCall } = await import("../chat-agent.js");
+      const tc = await executeToolCall({ ...ctx, userPrompt: prompt }, runMacro, lensActions, { tool: "run_lens_action", params: { domain: "studio", action: "compose", params: {} } });
+      toolCalls.push(tc);
+      const song = tc?.ok && tc.artifact?.kind === "song" ? tc.artifact.song : null;
+      if (song) {
+        artifacts = [...artifacts, tc.artifact];
+        answer = songReply(song);
+      }
+    } catch { /* the honest failure below says nothing was made */ }
   }
   if (route === "music" && !hasPlayable(artifacts) && PLAYABLE_CLAIM_RE.test(answer)) {
     answer = "I couldn't make anything playable this time: no song or preview came back from the music tools. Nothing is ready to play.";

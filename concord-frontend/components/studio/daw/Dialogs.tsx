@@ -489,10 +489,14 @@ export function VersionsDialog({ project, saveNow, onRestored, onClose }: { proj
 
 // ─── Ask Producer ──────────────────────────────────────────────────────────
 
-const GENRES = ['lofi', 'pop', 'hiphop', 'edm', 'rock', 'jazz', 'ambient'];
+const GENRES: [id: string, name: string][] = [
+  ['lofi', 'Lofi'], ['boom bap', 'Boom bap'], ['trap', 'Trap'], ['drill', 'Drill'], ['r&b', 'R&B'], ['pop', 'Pop'], ['afrobeats', 'Afrobeats'], ['amapiano', 'Amapiano'], ['reggaeton', 'Reggaeton'], ['reggae', 'Reggae'],
+  ['house', 'House'], ['deep house', 'Deep house'], ['techno', 'Techno'], ['garage', 'Garage'], ['drum and bass', 'Drum and bass'], ['synthwave', 'Synthwave'], ['disco', 'Disco'], ['funk', 'Funk'],
+  ['rock', 'Rock'], ['indie', 'Indie'], ['folk', 'Folk'], ['gospel', 'Gospel'], ['jazz', 'Jazz'], ['bossa nova', 'Bossa nova'], ['orchestral', 'Orchestral'], ['ambient', 'Ambient'],
+];
 
 export function AskProducerDialog({ project, onAddTracks, onClose }: { project: DAWProject; onAddTracks: (tracks: DAWTrack[], presets: DAWProject['synthPresets']) => void; onClose: () => void }) {
-  const [genre, setGenre] = useState(project.genre && GENRES.includes(project.genre) ? project.genre : 'lofi');
+  const [genre, setGenre] = useState(project.genre && GENRES.some(([id]) => id === project.genre) ? project.genre : '');
   const [bars, setBars] = useState(8);
   const [prompt, setPrompt] = useState('');
   const [seed, setSeed] = useState('');
@@ -502,16 +506,16 @@ export function AskProducerDialog({ project, onAddTracks, onClose }: { project: 
     let tmpId: string | null = null;
     try {
       const promptText = prompt.trim();
-      const seedNum = seed.trim() === '' ? undefined : Number(seed);
+      const seedNum = seed.trim() === '' ? Math.floor(Math.random() * 1e9) + 1 : Number(seed);
       const r = await lensRun<{ project: { id: string } }>('studio', 'compose', {
-        genre,
+        ...(genre ? { genre } : {}),
         title: (promptText || `${project.title} idea`).slice(0, 80),
         key: project.key,
         scale: project.scale === 'major' ? 'major' : 'minor',
         bpm: project.bpm,
         bars,
         ...(promptText ? { prompt: promptText } : {}),
-        ...(seedNum !== undefined && Number.isFinite(seedNum) ? { seed: seedNum } : {}),
+        ...(Number.isFinite(seedNum) ? { seed: seedNum } : {}),
       });
       tmpId = r.data.result?.project?.id || null;
       if (!r.data.ok || !tmpId) throw new Error(r.data.error || 'The producer could not write an idea');
@@ -534,12 +538,12 @@ export function AskProducerDialog({ project, onAddTracks, onClose }: { project: 
   };
   return (
     <Modal title="Ask Producer" icon={<Sparkles className="h-4 w-4 text-amber-300" />} onClose={onClose}>
-      <p className="text-xs text-zinc-400">Get a starting idea (chords, bass, melody, drums) in {project.key} {project.scale} at {project.bpm} BPM, added as new tracks you can edit or delete. Describe it in your own words; leave the seed blank for a fresh variation, or pin one to reproduce the same idea.</p>
+      <p className="text-xs text-zinc-400">Get a starting idea (chords, bass, melody, drums) in {project.key} {project.scale} at {project.bpm} BPM, added as new tracks you can edit or delete. Say the mood, the instruments or how the tune should go, in your own words. Leave the seed blank for a fresh idea, or use a number to get the same one again.</p>
       <div className="mt-3 text-xs">
-        <label>Prompt<input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. dark lofi for studying" maxLength={200} className="mt-1 w-full rounded bg-black/40 px-2 py-1" /></label>
+        <label>What should it sound like?<input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. dark, sad piano tune that climbs, no drums" maxLength={200} className="mt-1 w-full rounded bg-black/40 px-2 py-1" /></label>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-        <label>Style<select value={genre} onChange={(e) => setGenre(e.target.value)} className="mt-1 w-full rounded bg-black/40 px-2 py-1">{GENRES.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
+        <label>Style<select value={genre} onChange={(e) => setGenre(e.target.value)} className="mt-1 w-full rounded bg-black/40 px-2 py-1"><option value="">From my words</option>{GENRES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
         <label>Length<select value={bars} onChange={(e) => setBars(Number(e.target.value))} className="mt-1 w-full rounded bg-black/40 px-2 py-1">{[4, 8, 16].map((b) => <option key={b} value={b}>{b} bars</option>)}</select></label>
         <label>Seed<input value={seed} onChange={(e) => setSeed(e.target.value)} placeholder="Random" inputMode="numeric" className="mt-1 w-full rounded bg-black/40 px-2 py-1" /></label>
       </div>

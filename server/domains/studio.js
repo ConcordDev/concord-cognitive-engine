@@ -14,6 +14,8 @@ import * as fsp from "node:fs/promises";
 import path from "node:path";
 import { stemService } from "../lib/studio-stems.js";
 import { MAX_WAITING, browseSounds, findSound, readAddition } from "../lib/studio-sounds.js";
+import { changeBrief, isSongChange, readSongBrief } from "../lib/song-brief.js";
+import { writeSong } from "../lib/song-writer.js";
 
 const ADAPTIVE_REGIONS = new Set([
   "tavern", "archive", "forge", "market", "tower",
@@ -520,7 +522,10 @@ export default function registerStudioActions(registerLensAction) {
     let noteCounter = 0;
     const makeNoteId = () => `note_${(seedSrc || 1).toString(36)}_${(noteCounter++).toString(36)}`;
     const rootSemi = KEY_SEMITONES[key] ?? 0;
-    const progression = COMPOSE_PROGRESSIONS[genre] || COMPOSE_PROGRESSIONS.lofi;
+    // A style's chords are written for one mode; asked for in the other, they
+    // named chords that mode doesn't have, so the chords and bass came out empty.
+    const written = COMPOSE_PROGRESSIONS[genre] || COMPOSE_PROGRESSIONS.lofi;
+    const progression = written.every((d) => degreeToSemitoneIndex(d, scale) != null) ? written : scale === "minor" ? ["i", "VI", "III", "VII"] : ["I", "V", "vi", "IV"];
     const scaleIntervals = scaleSemitones(scale);
 
     // Element-level inputs (generation audit item 1). A kit names a drum
@@ -809,9 +814,21 @@ export default function registerStudioActions(registerLensAction) {
     };
   }
 
+  // Asking for exact steps, sections or synths keeps the older step-by-step writer.
+  const BY_HAND = ["sections", "sounds", "drums", "kit", "presets", "melodyOctave", "melodyRange", "mixer"];
+  const LAST_SONG_MS = 2 * 60 * 60 * 1000;
+  /** The song this person last had written, if it is recent enough for "make it darker" to mean it. */
+  function lastWritten(s, ctx) {
+    const mine = [...(s.projects.get(studioActor(ctx))?.values() || [])].filter((p) => p.daw?.compose?.brief && Date.now() - Date.parse(p.createdAt) < LAST_SONG_MS);
+    return mine.at(-1) || null;
+  }
+
   registerLensAction("studio", "compose", (ctx, _artifact, params = {}) => {
     const s = getStudioState();
     if (!s) return { ok: false, error: "STATE unavailable" };
+    const request = String(params.request || "").trim().slice(0, 1500);
+    // With the person's own words to go on, a model's extra settings don't switch the writer.
+    const byHand = params.sections !== undefined || (!request && BY_HAND.some((k) => params[k] !== undefined));
     const rawGenre = String(params.genre || "").toLowerCase().trim();
     const genre = COMPOSE_GENRE_DEFAULTS[rawGenre] ? rawGenre : "lofi";
     const defaults = COMPOSE_GENRE_DEFAULTS[genre];
@@ -831,6 +848,40 @@ export default function registerStudioActions(registerLensAction) {
     let bars = Number(params.bars) || 8;
     bars = Math.max(4, Math.min(16, bars));
 
+    const keep = (song, daw) => {
+      // Written but not kept: the caller can listen first, then use project-create.
+      if (params.save === false) return { ok: true, result: { song, daw } };
+      const created = studioProjectCreateHandler(ctx, null, {
+        name: song.title,
+        title: song.title,
+        bpm: song.bpm,
+        key: song.key,
+        scale: song.scale,
+        genre: song.genre,
+        timeSignature: [4, 4],
+        daw,
+      });
+      if (!created.ok) return created;
+      const project = created.result.project;
+      return { ok: true, result: { project: { id: project.id, name: project.name, bpm: project.bpm, key: project.key }, song } };
+    };
+
+    if (!byHand) {
+      const last = request && isSongChange(request) ? lastWritten(s, ctx) : null;
+      const was = last?.daw.compose;
+      const brief = was
+        ? changeBrief(was.brief, { ...params, request, genre: undefined, mood: undefined, instruments: undefined, melody: undefined, key: undefined, bpm: undefined, bars: undefined, prompt: undefined })
+        : readSongBrief({ ...params, request, ...(params.key ? { key: modeFromKey ? `${key} ${modeFromKey}` : key } : {}) });
+      // Asked in someone's own words, the same words twice should give two songs, not one.
+      const seed = was ? was.seed : params.seed ?? (request ? crypto.randomInt(1, 2 ** 31) : undefined);
+      const song = writeSong(brief, { title: was ? `${last.name.replace(/ \(take \d+\)$/, "")} (take ${(was.take || 1) + 1})`.slice(0, 80) : title || String(params.prompt || "").trim().slice(0, 80), seed, prompt: String(params.prompt || request || "").trim().slice(0, 200) || null });
+      if (was) song.changedFrom = last.name;
+      const daw = buildDawSnapshot(song);
+      // What "make it darker" starts from next time.
+      daw.compose = { seed: song.seed, take: was ? (was.take || 1) + 1 : 1, brief: { ...brief, notes: [], bpm: song.bpm, bars: song.bars, key: song.key, mode: song.scale, played: { ...was?.brief.played, ...song.sounds } } };
+      return keep(song, daw);
+    }
+
     const want = {
       genre, title, key, scale, bpm, bars, seed: params.seed,
       drums: params.drums, kit: params.kit, presets: params.presets,
@@ -840,29 +891,7 @@ export default function registerStudioActions(registerLensAction) {
     const inParts = params.sections === undefined ? null : composeSections({ ...want, sections: params.sections, sounds: params.sounds });
     if (inParts?.error) return { ok: false, error: inParts.error };
     const song = inParts?.song || composeSong(want);
-    const daw = buildDawSnapshot(song);
-    // Written but not kept: the caller can listen first, then use project-create.
-    if (params.save === false) return { ok: true, result: { song, daw } };
-    const created = studioProjectCreateHandler(ctx, null, {
-      name: song.title,
-      title: song.title,
-      bpm: song.bpm,
-      key: song.key,
-      scale: song.scale,
-      genre: song.genre,
-      timeSignature: [4, 4],
-      daw,
-    });
-    if (!created.ok) return created;
-    const project = created.result.project;
-
-    return {
-      ok: true,
-      result: {
-        project: { id: project.id, name: project.name, bpm: project.bpm, key: project.key },
-        song,
-      },
-    };
+    return keep(song, buildDawSnapshot(song));
   });
 
   registerLensAction("studio", "project-save", (ctx, _artifact, params = {}) => {

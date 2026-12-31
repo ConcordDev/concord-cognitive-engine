@@ -379,8 +379,8 @@ Available tools (with one working example each):
   - the same steps again ("do what we did for the Henderson job"): handoff.routines lists the buttons the person has saved, and handoff.routine-run {"id", "ref"} takes those steps on another record of that kind. "waiting" in the answer is a step that needs them: call handoff.confirm with its "on" as ref, its "id" as step and "routine" set to the button's id, then routine-run again to carry on. After you and the person have taken two or more steps on some work, handoff.routine-save {"ref", "name"} keeps them as one button.
   - "am I missing something?" about a table of measurements: rnd.missing_cause {"rows", "result": "the measured column", "causes": ["what they think explains it"], "ordered": true if the rows are in the order measured}. It finds what moves with the result. Never call that the cause.
   - anything made in one app can go to another ("turn this research into a page and put the deadline on my calendar"): handoff.find gives its ref, then handoff.run {"ref", "step", "input"} with step to-page, to-task, to-calendar, to-note, to-notebook, to-test, to-job, to-belonging or to-cost (a cost is the person's to confirm). Each answer has "made", the ref to send on next. Leave out any input you were not told: the record fills it in. handoff.card {"ref"} reads one record out. If a house rule stops a booking, say which rule and offer another time.
-  - music — pick by intent. (a) REAL / EXISTING music (the user says "real", "existing", "actual", names an artist or song, or asks to play/find/listen to some kind of music without asking you to make it): [TOOL_CALL: {"tool": "run_lens_action", "params": {"domain": "music", "action": "ingest-itunes", "params": {"term": "lofi", "limit": 3}}}] — returns real tracks with 30-second iTunes previews that play inline. Never compose for these. (b) A NEW song (the user asks you to make/compose/write/create/generate one): [TOOL_CALL: {"tool": "run_lens_action", "params": {"domain": "studio", "action": "compose", "params": {"genre": "lofi", "key": "C", "bpm": 85, "bars": 8, "title": "..."}}}] — an instrumental arrangement made with Concord's Studio synths; the user can play it inline, save it, and open it in Studio. track-add only creates a library entry with no audio.
-  Drive the exact substrate: prefer element-level actions over coarse generate entries. studio.compose makes a whole song from genre/key/scale/bpm/bars/seed only, and art.generate makes one image from a prompt/size/seed only — neither takes element-level detail. When the user asks for something specific, call the action that does exactly that; do not route through compose/generate and hope the detail survives. Studio sounds: studio sounds-browse {query, kind: instrument, kit, groove, part or effect} finds recorded instruments, drum kits, playable grooves and sound effects by name or mood. studio sound-add {projectId, sound: its id, bar, bars, notes: [{pitch, start, length, velocity}]} puts one in the song itself, where the person hears it; give notes for an instrument or kit, and pass on the message it returns (it is placed when the song is open). studio breakdown-get {projectId, assetId} reads the tempo, key, chords and sections of a song that was split. For the song's written plan rather than its sound: add notes to a clip with studio midi-notes-add {clipId, pitch 0-127, velocity, startBeats, lengthBeats}; assign a drum pad with studio drumrack-pad-assign {rackId, padIndex, label/sampleUrl/gainDb/pan/tuneSemitones}; make or change a clip with studio clips-create {projectId, trackId, startBeats, lengthBeats}, clips-update, clip-slice, clip-fade-set; add an effect with studio effect-add. Art: commit a stroke with art stroke-commit {artworkId, layerId, stroke}; work on layers with art layer-add, layer-update, layer-duplicate, layer-transform. Photos: save a develop edit with photos edit-save {id, edit, label}. Once a song or canvas exists, edit it with these; only compose or generate a new one from scratch. If you do not know the exact action name or params, call list_lens_actions with the domain or find_lens_actions with the intent — do not guess.
+  - music — pick by intent. (a) REAL / EXISTING music (the user says "real", "existing", "actual", names an artist or song, or asks to play/find/listen to some kind of music without asking you to make it): [TOOL_CALL: {"tool": "run_lens_action", "params": {"domain": "music", "action": "ingest-itunes", "params": {"term": "lofi", "limit": 3}}}] — returns real tracks with 30-second iTunes previews that play inline. Never compose for these. (b) A NEW song (the user asks you to make/compose/write/create/generate one): [TOOL_CALL: {"tool": "run_lens_action", "params": {"domain": "studio", "action": "compose", "params": {"title": "...", "request": "everything they asked for in this chat, in their words"}}}] — an instrumental on recorded instruments that follows the style, mood, instruments, tempo, key, length and tune in request; it plays inline. Never add settings they did not ask for. The same call changes the last song ("make it darker", "no drums", "swap the piano for strings"). track-add only creates a library entry with no audio.
+  Drive the exact substrate: prefer element-level actions over coarse generate entries. art.generate makes one image from a prompt/size/seed only. When the user asks for something specific, call the action that does exactly that; do not route through compose/generate and hope the detail survives. Studio sounds: studio sounds-browse {query, kind: instrument, kit, groove, part or effect} finds recorded instruments, drum kits, playable grooves and sound effects by name or mood. studio sound-add {projectId, sound: its id, bar, bars, notes: [{pitch, start, length, velocity}]} puts one in the song itself, where the person hears it; give notes for an instrument or kit, and pass on the message it returns (it is placed when the song is open). studio breakdown-get {projectId, assetId} reads the tempo, key, chords and sections of a song that was split. For the song's written plan rather than its sound: add notes to a clip with studio midi-notes-add {clipId, pitch 0-127, velocity, startBeats, lengthBeats}; assign a drum pad with studio drumrack-pad-assign {rackId, padIndex, label/sampleUrl/gainDb/pan/tuneSemitones}; make or change a clip with studio clips-create {projectId, trackId, startBeats, lengthBeats}, clips-update, clip-slice, clip-fade-set; add an effect with studio effect-add. Art: commit a stroke with art stroke-commit {artworkId, layerId, stroke}; work on layers with art layer-add, layer-update, layer-duplicate, layer-transform. Photos: save a develop edit with photos edit-save {id, edit, label}. Once a song or canvas exists, edit it with these; only compose or generate a new one from scratch. If you do not know the exact action name or params, call list_lens_actions with the domain or find_lens_actions with the intent — do not guess.
 - list_lens_actions: Look up the REAL action names and their input fields for a domain — use this before run_lens_action when you're not certain of the exact action name/params, instead of guessing. Results rank top-level and common actions first. Params: {"domain": "domain_name"}
   Example: [TOOL_CALL: {"tool": "list_lens_actions", "params": {"domain": "dtu"}}]
 - textbook_lookup: Look up a fact or explanation in OpenStax open textbooks (physics, chemistry, biology, anatomy, microbiology, astronomy, calculus, statistics, computer science, additive manufacturing). Use it for textbook, science and engineering facts (material constants, laws, definitions, derivations) and whenever the user asks for a textbook or OpenStax source. Returns book, section, link and the passage. Params: {"query": "the fact in a few words", "book": "optional OpenStax book slug, e.g. college-physics-2e"}
@@ -438,7 +438,7 @@ Rules:
 - For specialized expertise (legal, finance, music, code, design, atlas, etc.) use run_lens_action. If you don't know the domain, call find_lens_actions with the intent; if you know the domain but not the action name/params, call list_lens_actions — don't guess.
 - For deep cited research over Concord's substrate, use expert_mode.
 - Chain tool calls across turns for multi-step engineering/HVAC/mechanical work: run a domain calculator via run_lens_action, and when its result includes a "cadParams" field, pipe it straight into engineering.parametricSolid or engineering.partMesh for a real 3D model — then engineering.runFEA (or a domain-specific structural check, e.g. hvac.hangerSpanCheck) to validate it. Don't stop at the numbers if a CAD/structural follow-up is what the user actually needs.
-- Never say anything was made, rendered, or is playing unless a tool returned a song or audio artifact in this conversation. Even then, say the song or preview is ready to play below; nothing auto-plays, so never say it is already playing. Music has no render action — never call one. Concord cannot generate recorded audio (vocals, real instruments) from a prompt; studio.compose makes an instrumental arrangement with Studio's synths.`;
+- Never say anything was made, rendered, or is playing unless a tool returned a song or audio artifact in this conversation. Even then, say the song or preview is ready to play below; nothing auto-plays, so never say it is already playing. Music has no render action — never call one. Concord cannot generate vocals or singing; studio.compose plays recorded instruments and kits.`;
 
 /**
  * Whether run_python can actually run for this caller. Since INC-145 code runs
@@ -481,11 +481,11 @@ const TOOL_INDEX = {
   generate_image: 'picture, logo, icon {"prompt"}',
   art_draw: 'editable drawing {"subject"}',
   generate_3d: 'figurine, creature, prop {"prompt"}',
-  create_document: 'pdf, md, json, csv or zip {"title","format","summary"}',
+  create_document: 'pdf, md, csv, zip {"title","format","summary"}',
   export_dtu: "saved item to a file",
   run_python: "run code, plot data",
   start_long_task: 'long report, plan, coding {"goal","mode"}',
-  check_long_task: "how a long job is going {}",
+  check_long_task: "its progress",
   conkay_build: 'design a physical thing {"brief"}',
   local_file: "their own files",
 };
@@ -548,7 +548,7 @@ export function selectToolSchemaBlock({ message = "", history = [], role = null,
   if (left.length) {
     const known = left.filter((t) => TOOL_INDEX[t]).map((t) => `${t} (${TOOL_INDEX[t]})`);
     const rest = left.filter((t) => !TOOL_INDEX[t]);
-    out.push("", `Also yours, same call; use one whenever it fits: ${[...known, ...rest].join("; ")}.`);
+    out.push("", `Also yours, same call: ${[...known, ...rest].join("; ")}.`);
   }
   return out.join("\n");
 }
@@ -1334,7 +1334,13 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
       case "run_lens_action": {
         const domain = String(call.params.domain || "");
         const action = String(call.params.action || "");
-        const actionInput = call.params.params || {};
+        let actionInput = call.params.params || {};
+        // A song is written from the person's own words, not only from what the
+        // model kept of them ("sad piano, no drums" used to arrive as "lofi").
+        if (domain === "studio" && action === "compose" && ctx?.userPrompt) {
+          const { request, ...rest } = actionInput;
+          actionInput = { ...rest, request: String(ctx.userPrompt).slice(0, 1500), ...(request && !rest.prompt ? { prompt: String(request).slice(0, 800) } : {}) };
+        }
         // multimodal.image_generate reads ctx.state and throws
         // macro_uncaught_throw on this loop's ctx. chat.image-generate
         // still falls through to Pollinations. Both are image requests:
@@ -2549,6 +2555,13 @@ function _screenUntrusted(label, source, text, fallbackFmt) {
 }
 
 /** Format tool results into a system-style follow-up message for the next turn. */
+/** What a written song really has in it, so the reply describes that and not a guess. */
+function songFacts(s) {
+  const played = (s.tracks || []).filter((t) => t.sound).map((t) => `${t.role}: ${t.sound}`);
+  if (!played.length) return "";
+  return `${s.changedFrom ? `It is a new take of "${s.changedFrom}", which is kept. ` : ""}What plays: ${played.join(", ")}. ${s.notes?.length ? `Tell the user: ${s.notes.join(" ")} ` : ""}Say in a sentence or two how it follows what they asked, naming only these instruments, and that they can ask for changes. `;
+}
+
 export function formatToolResults(results) {
   return results.map(r => {
     if (r && r.repeated) return `[TOOL_RESULT: ${r.tool}] ${r.note}`;
@@ -2655,7 +2668,7 @@ export function formatToolResults(results) {
         const s = payload.song;
         const projectId = payload.project?.id;
         if (s) {
-          return `[TOOL_RESULT: ${r.key}] Composed "${s.title}" (${s.genre}, ${s.key} ${s.scale}, ${s.bpm} BPM, ${s.bars} bars, ~${Math.round(s.durationSec)}s). A playable song artifact is attached; the user can play it inline, save it, or open it in Studio (project ${projectId}).`;
+          return `[TOOL_RESULT: ${r.key}] Composed "${s.title}" (${s.genre}, ${s.key} ${s.scale}, ${s.bpm} BPM, ${s.bars} bars, ~${Math.round(s.durationSec)}s). ${songFacts(s)}A playable song artifact is attached; the user can play it inline, save it, or open it in Studio (project ${projectId}).`;
         }
       }
       const note = Array.isArray(r.artifacts) && r.artifacts.length
