@@ -1764,7 +1764,7 @@ export default function registerAgricultureActions(registerLensAction) {
     const history = historyRaw.filter((h) => h && agNum(h.yieldPerAcre) !== null && agNum(h.yieldPerAcre) >= 0 && agNum(h.yieldPerAcre) <= historyCap);
     const historyExcluded = historyRaw.length - history.length;
     if (historyRaw.length > 0 && history.length === 0) {
-      return notComputed(["history"], `Every history yield was implausible for ${crop} (over ${historyCap} ${band.unit}/ac, twice the band high) or invalid — none was blended into an estimate.`);
+      return notComputed(["history"], `Every history yield was implausible for ${crop} (over ${historyCap} ${band.unit}, twice the band high) or invalid — none was blended into an estimate.`);
     }
     const historyAvg = history.length > 0
       ? history.reduce((s, h) => s + agNum(h.yieldPerAcre), 0) / history.length
@@ -1786,14 +1786,14 @@ export default function registerAgricultureActions(registerLensAction) {
       historyCount: history.length,
       historyExcluded,
       historyBasis: historyExcluded > 0
-        ? `${historyExcluded} history entr${historyExcluded === 1 ? "y" : "ies"} excluded as implausible for ${crop} (over ${historyCap} ${band.unit}/ac) or invalid; average uses the ${history.length} plausible entr${history.length === 1 ? "y" : "ies"}.`
+        ? `${historyExcluded} history entr${historyExcluded === 1 ? "y" : "ies"} excluded as implausible for ${crop} (over ${historyCap} ${band.unit}) or invalid; average uses the ${history.length} plausible entr${history.length === 1 ? "y" : "ies"}.`
         : history.length ? `Average of ${history.length} recorded history entr${history.length === 1 ? "y" : "ies"}.` : "No recorded history — band midpoint only.",
       band,
       soilMultiplier: soilMult,
       estimatedYieldPerAcre,
       totalYield,
       unit: band.unit,
-      summary: acreage === null ? `${crop} (${soilType}): ${estimatedYieldPerAcre} ${band.unit}/ac; total not computed (acreage not given). Band ${band.low}-${band.high}.` : `${crop} on ${acreage} ac (${soilType}): ${estimatedYieldPerAcre} ${band.unit}/ac = ${totalYield} ${band.unit} total. Band ${band.low}-${band.high}.`,
+      summary: acreage === null ? `${crop} (${soilType}): ${estimatedYieldPerAcre} ${band.unit}; total not computed (acreage not given). Band ${band.low}-${band.high}.` : `${crop} on ${acreage} ac (${soilType}): ${estimatedYieldPerAcre} ${band.unit} = ${totalYield} ${band.unit.replace(/\/ac$/, "")} total. Band ${band.low}-${band.high}.`,
     };
     if (artifact.data) artifact.data.lastYieldPrediction = result;
     return { ok: true, result };

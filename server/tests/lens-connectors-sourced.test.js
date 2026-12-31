@@ -134,4 +134,10 @@ test("agriculture: no assumed 80 °F / 1 ac / 21 °C / 40 ac", () => {
   assert.equal(noSoil.result.status, "NOT_COMPUTED"); assert.deepEqual(noSoil.result.missingInputs, ["soilType"]);
   const py = H.get("agriculture.predict-yield")(ctx, { data: { crop: "corn", soilType: "loam" } }, {});
   assert.equal(py.ok, true); assert.equal(JSON.stringify(py).includes("total not computed"), true);
+  // Per-acre yields read once per acre ("185 bu/ac", never "bu/ac/ac"), and a
+  // total is in bushels.
+  assert.match(py.result.summary, /185 bu\/ac;/);
+  assert.doesNotMatch(py.result.summary, /\/ac\/ac/);
+  const tot = H.get("agriculture.predict-yield")(ctx, { data: { crop: "corn", soilType: "loam", acreage: 10 } }, {});
+  assert.match(tot.result.summary, /= 1850 bu total/);
 });
