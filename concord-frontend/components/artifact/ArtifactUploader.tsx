@@ -96,12 +96,16 @@ export function ArtifactUploader({ lens, onUploadComplete, acceptTypes, multi = 
   }
 
   return (
-    <div
+    // The whole box is the label: a click or tap anywhere opens the picker.
+    <label
       onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      className={`relative rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
-        dragOver ? "border-emerald-500 bg-emerald-500/10" : "border-zinc-700 hover:border-zinc-500"
+      data-testid="artifact-drop"
+      className={`group relative block rounded-lg border-2 border-dashed p-6 text-center transition-colors focus-within:ring-2 focus-within:ring-emerald-500 ${
+        uploading ? "cursor-wait" : "cursor-pointer"
+      } ${
+        dragOver ? "border-emerald-500 bg-emerald-500/10" : "border-zinc-700 hover:border-zinc-500 hover:bg-white/[0.02]"
       }`}
     >
       <input
@@ -109,30 +113,28 @@ export function ArtifactUploader({ lens, onUploadComplete, acceptTypes, multi = 
         type="file"
         accept={acceptTypes || "*/*"}
         multiple={multi}
+        aria-label="Files to upload"
         onChange={(e) => e.target.files?.length && handleUpload(e.target.files)}
         disabled={uploading}
-        className="hidden"
+        className="sr-only"
       />
-      <div className="space-y-2">
-        <p className="text-sm text-zinc-400">
+      <span className="block space-y-2">
+        <span className="block text-sm text-zinc-400">
           {uploading ? "Uploading..." : "Drop files here or"}
-        </p>
+        </span>
         {!uploading && (
-          <button
-            onClick={() => inputRef.current?.click()}
-            className="px-4 py-2 text-sm font-medium rounded-md bg-zinc-800 text-zinc-200 hover:bg-zinc-700 transition-colors"
-          >
+          <span className="inline-block px-4 py-2 text-sm font-medium rounded-md bg-zinc-800 text-zinc-200 group-hover:bg-zinc-700 transition-colors">
             Browse Files
-          </button>
+          </span>
         )}
         {uploading && (
-          <div className="w-full bg-zinc-800 rounded-full h-2">
-            <div className="bg-emerald-500 h-2 rounded-full animate-pulse w-2/3" />
-          </div>
+          <span className="block w-full bg-zinc-800 rounded-full h-2">
+            <span className="block bg-emerald-500 h-2 rounded-full animate-pulse w-2/3" />
+          </span>
         )}
-        {error && <p className="text-xs text-red-400">{error}</p>}
-      </div>
-    </div>
+        {error && <span role="alert" className="block text-xs text-red-400">{error}</span>}
+      </span>
+    </label>
   );
 }
 
