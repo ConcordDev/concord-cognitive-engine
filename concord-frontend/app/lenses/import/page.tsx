@@ -7,7 +7,7 @@
  * show-booleans are gone. Page is a thin shell.
  */
 
-import { useMemo, useState, type ComponentType } from 'react';
+import { useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Upload, Archive, Wrench, Layers, Plus } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
@@ -42,10 +42,10 @@ function RestorePanel() {
   );
 }
 
-function ParityPanel() {
+function ParityPanel({ start }: { start?: 'templates' }) {
   return (
     <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-      <ImportParityWorkbench />
+      <ImportParityWorkbench start={start} />
     </section>
   );
 }
@@ -58,19 +58,14 @@ function ToolsPanel() {
   );
 }
 
-const PANELS: Record<ImportView, ComponentType> = {
-  desk: ImportDeskPanel,
-  restore: RestorePanel,
-  parity: ParityPanel,
-  tools: ToolsPanel,
-};
-
 export default function ImportLensPage() {
   useLensNav('import');
   useLensIdentity('import');
   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('import');
   const reduceMotion = useReducedMotion();
-  const [active, setActive] = useState<ImportView>('desk');
+  const [active, setView] = useState<ImportView>('desk');
+  const [templates, setTemplates] = useState(false);
+  const setActive = (view: ImportView) => { setTemplates(false); setView(view); };
 
   useLensCommand(
     [
@@ -88,7 +83,6 @@ export default function ImportLensPage() {
     { lensId: 'import' },
   );
 
-  const Panel = PANELS[active];
   const motionProps = useMemo(
     () => (reduceMotion
       ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
@@ -130,7 +124,10 @@ export default function ImportLensPage() {
         <main className="min-w-0">
           <AnimatePresence mode="wait">
             <motion.div key={active} {...motionProps}>
-              <Panel />
+              {active === 'desk' && <ImportDeskPanel onOpenTemplates={() => { setActive('parity'); setTemplates(true); }} />}
+              {active === 'restore' && <RestorePanel />}
+              {active === 'parity' && <ParityPanel start={templates ? 'templates' : undefined} />}
+              {active === 'tools' && <ToolsPanel />}
             </motion.div>
           </AnimatePresence>
         </main>
