@@ -93,17 +93,17 @@ describe('Docs Herbarium', () => {
     render(<Herbarium />);
     await screen.findByText(/1 spaces · 1 pages/);
     fireEvent.click(screen.getByRole('button', { name: 'Databases' }));
-    expect(screen.getByText(/blank numbers stay blank, never zero/)).toBeInTheDocument();
+    expect(await screen.findByText(/blank numbers stay blank, never zero/)).toBeInTheDocument();
     expect(screen.getByLabelText('Status (select)')).toHaveClass('min-h-11');
     expect(screen.getByText('Fern')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Captures/ }));
-    expect(screen.getByText(/Captures inbox · 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Captures inbox · 1/)).toBeInTheDocument();
     expect(screen.getByText(/file itself is not uploaded or stored in Docs/)).toBeInTheDocument();
     expect(screen.getByText(/web clip needs its source URL/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Shared' }));
-    expect(screen.getByText(/Loaned pages · 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Loaned pages · 1/)).toBeInTheDocument();
     expect(screen.getByText(/There is no public write path/)).toBeInTheDocument();
     expect(screen.getByText(/invitees are not notified and gain no access/i)).toBeInTheDocument();
   });

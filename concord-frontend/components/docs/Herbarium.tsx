@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './herbarium.css';
 
@@ -427,14 +428,20 @@ export default function Herbarium() {
     <div className="hb relative min-h-full" style={cabinet}>
       <div className="relative mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
         <nav aria-label="Docs rooms" className="flex flex-wrap items-center gap-1.5">
+          <div className="flex max-w-full overflow-x-auto no-scrollbar">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_var(--hb-accent-ink)]' : 'text-[color:var(--hb-muted)] hover:text-[color:var(--hb-ink)]'}`}
-              style={room === r.id ? { color: PETROL } : undefined}>
+              className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap min-h-11 px-3 py-2 font-serif text-base transition-colors ${room === r.id ? 'font-bold text-[color:var(--hb-accent-ink)]' : 'text-[color:var(--hb-muted)] hover:text-[color:var(--hb-ink)]'}`}>
               {r.label}{r.id === 'captures' && agg.capturesInbox > 0 ? ` (${agg.capturesInbox})` : ''}
+              {/* The petrol rule slides under the chosen drawer. */}
+              {room === r.id && (
+                <motion.span layoutId="hb-room-rule" aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-[color:var(--hb-accent-ink)]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
+              )}
             </button>
           ))}
+          </div>
           <span className="ml-auto flex w-full max-w-md items-end gap-2">
             <span className="flex-1">
               <label className={labelCls} htmlFor="herb-search">Search pages, databases, captures</label>
@@ -489,6 +496,9 @@ export default function Herbarium() {
           </section>
         )}
 
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
         {room === 'pages' && (
           <section aria-label="Pages" className="mt-4 grid items-start gap-4 xl:grid-cols-[280px_minmax(0,1fr)_320px]">
             <div className={`space-y-4 ${agg.pages === 0 ? 'order-1' : 'order-2'} xl:order-1`}>{cabinetTree}{pageCreateForm}</div>
@@ -1189,6 +1199,8 @@ export default function Herbarium() {
             </div>
           </section>
         )}
+        </motion.div>
+        </AnimatePresence>
 
         <footer className="mt-8 border-t border-[color:var(--hb-rule)] pt-3 text-xs text-[color:var(--hb-ink-2)]">
           <p>
