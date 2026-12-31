@@ -54,6 +54,7 @@ vi.mock('@/components/lens/LensShell', () => ({
 vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+vi.mock('@/hooks/useRealtimeLens', () => ({ useRealtimeLens: () => ({ latestData: null, isLive: false, lastUpdated: null, alerts: [], insights: [] }) }));
 
 import AgricultureLens from '@/app/lenses/agriculture/page';
 
