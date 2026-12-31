@@ -11,6 +11,7 @@
  * panel agree. Metric units stated.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import './longsection.css';
 import { MshaLookup } from '@/components/mining/MshaLookup';
@@ -256,12 +257,16 @@ export function LongSection() {
     <section aria-label="Mine The Long Section" className="ls-root rounded-[24px] bg-[color:var(--ls-bg)] p-3 text-[color:var(--ls-ink)] sm:p-5"
       style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--ls-grid) 0 1px, transparent 1px 22px), repeating-linear-gradient(90deg, var(--ls-grid) 0 1px, transparent 1px 22px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav aria-label="Long section rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
+        <nav aria-label="Long section rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-              className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: 'var(--ls-ink)', color: 'var(--ls-on-ink)' } : { color: 'var(--ls-ink)', opacity: 0.72 }}>
-              {t}
+              className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold transition-colors ${tab === t ? 'text-[color:var(--ls-on-ink)]' : 'text-[color:var(--ls-ink)] opacity-75 hover:opacity-100'}`}>
+              {/* An ink core tray slides under the chosen room. */}
+              {tab === t && (
+                <motion.span layoutId="ls-room-pill" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--ls-ink)]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }} />
+              )}
+              <span className="relative">{t}</span>
             </button>
           ))}
         </nav>
@@ -278,6 +283,9 @@ export function LongSection() {
       {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--ls-line)_30%,transparent)] bg-[color:var(--ls-card)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
       {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[color:color-mix(in_srgb,var(--ls-line)_50%,transparent)] bg-[color:var(--ls-card)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {tab === 'Sites' && (
         <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className={panel}>
@@ -715,6 +723,9 @@ export function LongSection() {
           </div>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
 
       <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--ls-line)_30%,transparent)] pt-3 text-[12.5px] font-semibold opacity-85">
         <span>Calendar shift plan in Production · Files via section export in Sites · ConKay/Marketplace/Local link-only, not counted</span>

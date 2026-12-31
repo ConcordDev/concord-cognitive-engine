@@ -70,7 +70,7 @@ describe('mine long section', () => {
     });
     render(<LongSection />);
     fireEvent.click(await screen.findByRole('button', { name: 'Sites' }));
-    fireEvent.change(screen.getByLabelText('Site name'), { target: { value: 'X TEST' } });
+    fireEvent.change(await screen.findByLabelText('Site name'), { target: { value: 'X TEST' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record site' }));
     expect(await screen.findByText(/nothing was saved/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/invalid_import/);
