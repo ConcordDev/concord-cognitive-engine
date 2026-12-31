@@ -354,19 +354,19 @@ export function checkVelocity(db, { userId, action, amountCents = 0 } = {}) {
   const limit = ECONOMIC_POLICY.risk.velocity[action];
   if (!limit) return { ok: false, error: "unknown_velocity_action" };
   if (!userId) return { ok: false, error: "user_id_required" };
-  const cutoff = `datetime('now', '-${limit.windowHours} hours')`;
+  const windowStart = `-${limit.windowHours} hours`;
   let count = 0, totalCents = 0;
   if (action === "withdrawal") {
     try {
       const row = db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) AS cents
-        FROM economy_withdrawals WHERE user_id = ? AND created_at >= ${cutoff}
-          AND status IN ('pending','approved','processing','complete')`).get(userId);
+        FROM economy_withdrawals WHERE user_id = ? AND created_at >= datetime('now', ?)
+          AND status IN ('pending','approved','processing','complete')`).get(userId, windowStart);
       count = row?.c || 0; totalCents = row?.cents || 0;
     } catch { /* withdrawals table absent on minimal builds */ }
   } else if (action === "deposit") {
     const row = db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) AS cents
       FROM economy_ledger WHERE type = 'TOKEN_PURCHASE' AND to_user_id = ? AND status = 'complete'
-        AND created_at >= ${cutoff}`).get(userId);
+        AND created_at >= datetime('now', ?)`).get(userId, windowStart);
     count = row?.c || 0; totalCents = row?.cents || 0;
   }
   const exceeded = count >= limit.maxCount || totalCents + amountCents > limit.maxAmountCents;

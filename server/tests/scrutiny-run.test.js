@@ -1499,12 +1499,13 @@ describe("scrutiny cure4 — scan truncation, bounded-read growth, state-save th
     // A rerun that changes nothing must not rewrite the state file.
     const old = new Date(Date.now() - 3600_000);
     await utimes(statePath, old, old);
+    const stamped = (await stat(statePath)).mtimeMs; // the filesystem may round
     const rerun = await runScrutiny({
       seedDir: dir, statePath, maxClaims: 300, maxCost: 300, deps,
     });
     assert.equal(rerun.skippedUnchanged, 200);
     assert.equal(calls, 200, "no solver re-runs on the unchanged rerun");
-    assert.equal((await stat(statePath)).mtimeMs, old.getTime(),
+    assert.equal((await stat(statePath)).mtimeMs, stamped,
       "unchanged state file is left byte- and mtime-identical");
   });
 });
@@ -1736,8 +1737,9 @@ describe("scrutiny cure5 — lock symlink, freshness, heartbeat, release naming"
       pid: process.pid, at: new Date().toISOString(), token: "successor",
     }));
     await utimes(lockPath, old, old);
+    const stamped = (await stat(lockPath)).mtimeMs;
     assert.equal(await touchLockIfOwned(lockPath, held.token, heldIno), false);
-    assert.equal((await stat(lockPath)).mtimeMs, old.getTime(),
+    assert.equal((await stat(lockPath)).mtimeMs, stamped,
       "successor lock not refreshed by the displaced heartbeat");
     const released = await release();
     assert.equal(released.conflict, true, "release reports the displaced successor");

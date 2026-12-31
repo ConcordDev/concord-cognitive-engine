@@ -497,10 +497,10 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  * Download a provider GLB. Never throws: every failure is a named
  * provider failure the caller falls through from.
  *
- * Real path (default fetch): ssrf-guard validates DNS and the pinned
+ * Real path (no injected transport): ssrf-guard validates DNS and the pinned
  * fetch revalidates every redirect hop (https enforced per hop), caps
  * the body while streaming, and pins the validated IP.
- * Injected fetch (tests/embeddings): redirects are followed manually
+ * Injected transport (tests, embeddings): redirects are followed manually
  * with the same https + literal-IP revalidation per hop; no auth header
  * is ever attached to a download.
  */

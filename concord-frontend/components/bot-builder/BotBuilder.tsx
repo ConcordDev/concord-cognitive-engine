@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
+import YourBots, { type SavedBot } from './YourBots';
 
 const DRAFT_KEY_PREFIX = 'bot-builder-draft-v1:';
 const LEGACY_DRAFT_KEY = 'bot-builder-draft-v1'; // unscoped: unknown owner
@@ -38,6 +39,8 @@ export default function BotBuilder() {
   const [botId, setBotId] = useState('');
   const [preview, setPreview] = useState('');
   const [testMsg, setTestMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [savedCount, setSavedCount] = useState(0);
   const loadedOwner = useRef('');
   // Latest owner, readable from async completions: a save/preview/
   // clear-secret that resolves after an account switch must not write
@@ -125,9 +128,25 @@ export default function BotBuilder() {
   const forbidden = (result: { reason?: string } | null) =>
     result?.reason === 'forbidden';
 
+  const openBot = (bot: SavedBot) => {
+    clearTransient();
+    setSecrets(NO_SECRETS);
+    setBotId(bot.id);
+    const next: Draft = {
+      botId: bot.id, name: bot.name, greeting: bot.greeting || '', hoursText: bot.hoursText || '',
+      fallbackText: bot.fallbackText || '', assignees: (bot.assignees || []).join(', '),
+      faqs: (bot.faqs || []).map(({ question, answer }) => ({ question, answer })),
+      telegram: Boolean(bot.channels?.telegram?.enabled), discord: Boolean(bot.channels?.discord?.enabled),
+      sms: Boolean(bot.channels?.sms?.enabled), smsNumber: bot.channels?.sms?.targetId || '',
+    };
+    setDraft(next);
+    persist(next);
+  };
+
   const save = async () => {
     const ownerAtStart = ownerId;
     setStatus('Saving…');
+    setSaving(true);
     const config = {
       name: draft.name, greeting: draft.greeting, hoursText: draft.hoursText,
       fallbackText: draft.fallbackText, faqs: draft.faqs,
@@ -139,7 +158,8 @@ export default function BotBuilder() {
         sms: { enabled: draft.sms, targetId: draft.smsNumber, secret: secrets.sms || undefined },
       },
     };
-    const r = await lensRun('bot_builder', 'save', { id: botId || undefined, config });
+    const r = await lensRun('bot_builder', 'save', { id: botId || undefined, config })
+      .finally(() => setSaving(false));
     if (staleOwner(ownerAtStart)) return; // account switched mid-save
     const result = r.data?.result as { ok?: boolean; reason?: string; bot?: { id: string } } | null;
     if (forbidden(result)) {
@@ -147,7 +167,7 @@ export default function BotBuilder() {
       return;
     }
     setSecrets(NO_SECRETS);
-    if (result?.ok && result.bot) { setBotId(result.bot.id); update({ botId: result.bot.id });
+    if (result?.ok && result.bot) { setBotId(result.bot.id); update({ botId: result.bot.id }); setSavedCount((n) => n + 1);
       setStatus('Bot saved. Secrets are stored encrypted and are not shown again.'); }
     else setStatus(`Not saved: ${result?.reason || r.data?.error || 'server did not confirm'}.`);
   };
@@ -208,6 +228,8 @@ export default function BotBuilder() {
     <main className="mx-auto max-w-3xl p-4 space-y-4">
       <h1 className="text-2xl font-bold">Bot builder</h1>
       <p className="text-sm">Answer common questions on Telegram, Discord, or SMS from your own FAQ and hours.</p>
+      {ownerId && <YourBots key={ownerId} currentId={botId} savedCount={savedCount} onOpen={openBot}
+        onNew={() => clearDraft('')} />}
       {text('Bot name', 'name')}
       {text('Greeting', 'greeting')}
       {text('Opening hours', 'hoursText')}
@@ -231,7 +253,7 @@ export default function BotBuilder() {
             update({ faqs: [...draft.faqs, { question: faq.question.trim(), answer: faq.answer.trim() }] });
             setFaq({ question: '', answer: '' }); }}>Add FAQ</button>
       </fieldset>
-      <button type="button" onClick={save} className="min-h-[44px] rounded-lg bg-blue-600 px-6 text-white">Save bot</button>
+      <button type="button" onClick={save} disabled={saving} className="min-h-[44px] rounded-lg bg-blue-600 px-6 text-white transition-opacity disabled:opacity-60">Save bot</button>
       {status && <p role="status" className="text-sm">{status}</p>}
       <section aria-label="Preview" className="space-y-2">
         <h2 className="font-semibold">Preview an answer</h2>

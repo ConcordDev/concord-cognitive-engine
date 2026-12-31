@@ -95,13 +95,17 @@ describe('TX-F1 — the workbench calculators speak the macros\u2019 contract', 
   });
 });
 
-describe('Cash Out copy — the withdrawal minimum is the spec D8 15 CC', () => {
-  it('the policy copy and the withdraw flow both carry 15, not 10 or 20', () => {
+describe('Cash Out copy matches the policy the server enforces', () => {
+  it('the panel and the withdraw flow carry the server minimum, rate and cap', () => {
+    const policy = readFileSync(resolve(FE, '../server/economy/policy-registry.js'), 'utf8');
+    const cashOut = policy.slice(policy.indexOf('cashOut: freeze({'));
+    const num = (key: string) => Number(cashOut.match(new RegExp(`${key}: ([\\d.]+)`))?.[1]);
+    const [min, percent, cap] = [num('minimum'), num('rate') * 100, num('feeCap')];
     const panel = readFileSync(resolve(FE, 'components/wallet/WalletCashOutPanel.tsx'), 'utf8');
-    expect(panel).toContain('Minimum 15 CC');
-    expect(panel).not.toMatch(/Min(imum)? 10 CC/);
-    expect(panel).not.toMatch(/Min(imum)? 20 CC/);
+    expect(panel).toContain(`Cash-out fee ${percent}% capped at $${cap}. Minimum $${min}.`);
     const flow = readFileSync(resolve(FE, 'components/wallet/WithdrawFlow.tsx'), 'utf8');
-    expect(flow).toMatch(/MIN_WITHDRAWAL = 15/);
+    expect(flow).toContain(`MIN_WITHDRAWAL = ${min};`);
+    expect(flow).toContain(`PLATFORM_FEE_PERCENT = ${percent};`);
+    expect(flow).toContain(`PLATFORM_FEE_CAP = ${cap};`);
   });
 });

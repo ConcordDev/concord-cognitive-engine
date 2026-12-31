@@ -36,7 +36,7 @@ vi.mock('@/components/common/ActivityTimeline', () => ({ ActivityTimeline: () =>
 vi.mock('@/components/common/CrossDomainConnections', () => ({ CrossDomainConnections: () => null }));
 vi.mock('@/components/common/DomainAssistant', () => ({ default: () => null }));
 
-import LensLayout from '@/app/lenses/layout';
+import { LensChrome } from '@/components/lens/LensChrome';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 
 // A working page that, like many lens pages, mounts its own per-page badge.
@@ -56,7 +56,7 @@ describe('data-tier label: only simulated lenses say anything', () => {
   for (const lens of ['lfg', 'sub-worlds', 'suffering', 'finance', 'paper', 'studio']) {
     it(`${lens}: a real-data lens shows no tier chip or bar`, () => {
       state.pathname = `/lenses/${lens}`;
-      render(<LensLayout><PageWithOwnBadge lens={lens} /></LensLayout>);
+      render(<LensChrome><PageWithOwnBadge lens={lens} /></LensChrome>);
       expect(screen.getByTestId('page')).toBeTruthy();
       expect(screen.queryByTestId('depth-tier-banner')).toBeNull();
       expect(screen.queryByLabelText(/^Data tier/)).toBeNull();
@@ -65,7 +65,7 @@ describe('data-tier label: only simulated lenses say anything', () => {
 
   it('careers: a simulated lens always shows the bar, so nobody mistakes it for real data', () => {
     state.pathname = '/lenses/careers';
-    render(<LensLayout><PageWithOwnBadge lens="careers" /></LensLayout>);
+    render(<LensChrome><PageWithOwnBadge lens="careers" /></LensChrome>);
     const banner = screen.getByTestId('depth-tier-banner');
     expect(banner.textContent).toContain('Simulated.');
     expect(banner.textContent).toContain('Not real data.');
@@ -76,14 +76,14 @@ describe('data-tier label: only simulated lenses say anything', () => {
 
   it('an unaudited lens (no tier info) renders no banner', () => {
     state.pathname = '/lenses/not-a-lens';
-    render(<LensLayout><div data-testid="page" /></LensLayout>);
+    render(<LensChrome><div data-testid="page" /></LensChrome>);
     expect(screen.queryByTestId('depth-tier-banner')).toBeNull();
   });
 
   it('diegetic (in-world) layout stays chrome-less: no banner', () => {
     state.pathname = '/lenses/careers';
     state.diegetic = true;
-    render(<LensLayout><div data-testid="page" /></LensLayout>);
+    render(<LensChrome><div data-testid="page" /></LensChrome>);
     expect(screen.queryByTestId('depth-tier-banner')).toBeNull();
   });
 });

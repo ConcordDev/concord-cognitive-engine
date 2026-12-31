@@ -16,6 +16,7 @@ import { buildCalcReceipt, CALC_RECEIPT_SCHEMA, receiptBaseUrl } from "../lib/re
 import { issueStoredReceipt } from "../lib/receipts/store.js";
 import createReceiptRouter from "../routes/receipts.js";
 import createConkayDemoRouter from "../routes/conkay-demo.js";
+import { isTelegramWebhookRequest, isOperatorMcpRequest } from "../middleware/csrf.js";
 import { verifyReceiptOffline } from "../../scripts/verify-receipt.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -150,12 +151,15 @@ describe("public receipt access", () => {
     const grab = (re, what) => { const m = src.match(re); assert.ok(m, `server.js missing ${what}`); return m[0]; };
     const code = [
       grab(/const _BOT_UA_RE = .*;/, "_BOT_UA_RE"),
+      grab(/const _MCP_DOWNLOAD_RE = .*;/, "_MCP_DOWNLOAD_RE"),
+      grab(/const _AGENT_GATEWAY_RE = .*;/, "_AGENT_GATEWAY_RE"),
       grab(/const _RECEIPT_PUBLIC_RE = .*;/, "_RECEIPT_PUBLIC_RE"),
       grab(/function botGuardMiddleware\(req, res, next\) \{[\s\S]*?\n\}\n/, "botGuardMiddleware"),
       "botGuardMiddleware;",
     ].join("\n");
     const guard = vm.runInNewContext(code, {
       _HEALTH_PROBE_RE: /^\/health/, _AP_PUBLIC_RE: /^\/never$/, INGEST_WEBHOOK_RE: /^\/never$/, DEBUG_INGEST_RE: /^\/never$/,
+      isTelegramWebhookRequest, isOperatorMcpRequest,
     });
     const run = (method, p, ua, user) => {
       let status = 200, nexted = false;

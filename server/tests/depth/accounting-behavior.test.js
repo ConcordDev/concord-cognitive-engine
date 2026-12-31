@@ -1213,7 +1213,11 @@ describe("accounting — audit log + payroll ACH + IRS filings (wave 10 top-up)"
     await lensRun("accounting", "bills-pay", { params: { id: b1.result.bill.id, paidAt: "2026-02-01" } }, fc);
     const b2 = await lensRun("accounting", "bills-create", { params: { vendorId: small.result.vendor.id, total: 400, expenseAccountId: "acct_6000", issuedAt: "2026-01-01" } }, fc);
     await lensRun("accounting", "bills-pay", { params: { id: b2.result.bill.id, paidAt: "2026-02-01" } }, fc);
-    const r = await lensRun("accounting", "efile-1099-fire", { params: { year: 2026, payer: { name: "My LLC", tin: "99-9999999" } } }, fc);
+    // Full payee tax ids are not kept, so the filer supplies them for this filing.
+    const noTins = await lensRun("accounting", "efile-1099-fire", { params: { year: 2026, payer: { name: "My LLC", tin: "99-9999999" } } }, fc);
+    assert.equal(noTins.result.ok, false);
+    assert.match(String(noTins.result.error), /tax_id_required/);
+    const r = await lensRun("accounting", "efile-1099-fire", { params: { year: 2026, payer: { name: "My LLC", tin: "99-9999999" }, payeeTins: { [big.result.vendor.id]: "111111111" } } }, fc);
     assert.equal(r.ok, true);
     assert.equal(r.result.form, "1099-NEC");
     assert.equal(r.result.payeeCount, 1);                     // only the $2,000 vendor

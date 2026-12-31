@@ -1075,6 +1075,16 @@ function _collectSource(cand, value) {
 // {"a.kind":...}. A machine object naming no kind carries no
 // marker (machine:{} on bare DTUs); a named non-string kind or
 // a non-string element restricts.
+// The standard machine layer also carries free text: `tags` and
+// `verifier` ("human_curator", "z3") describe the record, they do
+// not name its kind. Reading them as kinds hid public records that
+// had any tag, so only a value that is itself a restrictive marker
+// word counts there.
+const _MACHINE_TEXT_FIELDS = new Set(["tags", "verifier"]);
+const _isMarkerWordValue = (v) => {
+  const folded = foldMarkerToken(v);
+  return _MARKER_VALUE_WORDS.has(folded) || PRIVATE_BY_DEFAULT_KINDS.has(folded);
+};
 function _collectMachine(cand, value) {
   const stack = [{ v: value, depth: 0, collect: true }];
   let count = 0;
@@ -1086,6 +1096,7 @@ function _collectMachine(cand, value) {
     }
     if (typeof v === "string") {
       if (!collect) continue;
+      if (collect === "text" && !_isTruncatedValue(v) && !_isMarkerWordValue(v)) continue;
       if (_isTruncatedValue(v)) { cand._invalid = true; cand.machine_kind.push(_NONSTRING); }
       else cand.machine_kind.push(v.slice(0, 256));
       continue;
@@ -1103,7 +1114,9 @@ function _collectMachine(cand, value) {
     if (typeof v === "object") {
       for (const [k, val] of Object.entries(v)) {
         const folded = _foldMarkerKey(k);
-        if (_isSubkeyFolded(folded,
+        if (_MACHINE_TEXT_FIELDS.has(folded)) {
+          stack.push({ v: val, depth: depth + 1, collect: "text" });
+        } else if (_isSubkeyFolded(folded,
             ["machine", "machinekind", "machine_kind"])) {
           stack.push({ v: val, depth: depth + 1, collect: true });
         } else if (val && typeof val === "object") {
@@ -3518,6 +3531,10 @@ function _parseRawBlob(cand, raw, { proseOk = false, proseType = false, governin
       cand._invalid = true;
       return;
     }
+    // A published field decides over untyped prose too, as it does for
+    // prose-typed content above: "scope: two bathrooms" in the body of
+    // a public note is a sentence, not a marker.
+    if (proseOk && governingPublished) return;
     // Plain prose (data/content homes carry prose writers): no
     // markers unless a restrictive marker pattern is embedded.
     _lexicalScan(cand, raw, { prose: true, deadlineMs, workBudget });

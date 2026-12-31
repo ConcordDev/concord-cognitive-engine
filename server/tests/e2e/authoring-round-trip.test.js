@@ -18,7 +18,7 @@
  * Run: node --test tests/e2e/authoring-round-trip.test.js
  */
 
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it, beforeEach, afterEach, before, after } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
@@ -43,6 +43,17 @@ beforeEach(() => {
 
 afterEach(() => { try { db?.close(); } catch (_) { /* intentional */ } });
 
+// These exercise settlement, which is off unless this is set (economy/money-gate.js).
+before(() => { process.env.CONCORD_MONEY_LIVE = "1"; });
+after(() => { delete process.env.CONCORD_MONEY_LIVE; });
+
+// Royalties come out of what the seller was credited, so sellers start funded.
+beforeEach(() => {
+  const credit = db.prepare(`INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status)
+    VALUES (?, 'TOKEN_PURCHASE', NULL, ?, 5000, 0, 5000, 'complete')`);
+  for (const seller of ["vex", "kai", "current", "solo"]) credit.run(`fund_${seller}`, seller);
+});
+
 // Public DTU stand-in for the citation gate. The recipe is "scope=public,
 // allow_citation=true" by virtue of being listed on the marketplace.
 const PUBLIC = { visibility: "public" };
@@ -58,10 +69,10 @@ function lineageCount() {
 
 describe("Authoring round-trip: create → publish → buy → derive → royalty", () => {
 
-  it("a single derivative pays the original author at gen-1 rate", () => {
+  it("a single derivative pays the directly cited author the generation-0 rate", () => {
     // Author "aria" creates fighting style recipe "stance_cold".
     // Author "vex" buys it, creates a derivative "dome_buckler" by citing it.
-    // When vex sells dome_buckler for 100 CC, aria collects gen-1 royalty.
+    // When vex sells dome_buckler for 100 CC, aria collects the generation-0 royalty.
 
     // Step 1: Vex's derivative cites Aria's stance.
     const cite = registerCitation(db, {
@@ -85,21 +96,21 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
     assert.equal(out.ok, true);
     assert.equal(out.payouts.length, 1);
 
-    // gen-1 rate = 0.21 / 2 = 0.105 → 100 * 0.105 = 10.50 CC.
+    // Net of the 6% fee: 94 * 0.21 = 19.74 CC.
     assert.equal(out.payouts[0].recipientId, "aria");
-    assert.equal(out.payouts[0].generation, 1);
-    assert.equal(out.payouts[0].rate, calculateGenerationalRate(1));
-    assert.equal(out.payouts[0].amount, 10.5);
+    assert.equal(out.payouts[0].generation, 0);
+    assert.equal(out.payouts[0].rate, 0.21);
+    assert.equal(out.payouts[0].amount, 19.74);
 
     // Ledger row exists, type ROYALTY_PAYOUT, status complete.
     const ledger = ledgerRows(`type='ROYALTY_PAYOUT' AND to_user_id='aria'`);
     assert.equal(ledger.length, 1);
-    assert.equal(ledger[0].amount, 10.5);
+    assert.equal(ledger[0].amount, 19.74);
     assert.equal(ledger[0].status, "complete");
   });
 
-  it("a 3-deep chain (gen 1 → gen 2 → gen 3) pays each ancestor at the halving rate", () => {
-    // aria → vex (gen 1) → mira (gen 2) → kai (gen 3 sells)
+  it("a 3-deep chain pays each ancestor at the halving rate, scaled to the 30% cap", () => {
+    // aria → vex → mira → kai (sells)
     registerCitation(db, {
       childId: "vex_style", parentId: "aria_style",
       creatorId: "vex", parentCreatorId: "aria",
@@ -129,23 +140,24 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
 
     // Closest ancestor first.
     const byCreator = Object.fromEntries(out.payouts.map((p) => [p.recipientId, p]));
-    assert.equal(byCreator.mira.generation, 1);
-    assert.equal(byCreator.vex.generation,  2);
-    assert.equal(byCreator.aria.generation, 3);
+    assert.equal(byCreator.mira.generation, 0);
+    assert.equal(byCreator.vex.generation,  1);
+    assert.equal(byCreator.aria.generation, 2);
 
-    // Halving sequence: 1000 * (0.105, 0.0525, 0.02625) = (105, 52.5, 26.25) — under cap.
-    assert.equal(byCreator.mira.amount, 105);
-    assert.equal(byCreator.vex.amount,  52.5);
-    assert.equal(byCreator.aria.amount, 26.25);
+    // Rates 21% + 10.5% + 5.25% = 36.75% of the 940 net exceed the 30% cap,
+    // so the 282 pool splits 4:2:1 = 161.14 / 80.57 / 40.29.
+    assert.equal(byCreator.mira.amount, 161.14);
+    assert.equal(byCreator.vex.amount,  80.57);
+    assert.equal(byCreator.aria.amount, 40.29);
 
     const total = out.payouts.reduce((s, p) => s + p.amount, 0);
-    assert.ok(total < 300 + 0.01, "total under 30% cap");
+    assert.equal(Math.round(total * 100), 28200, "pool is exactly 30% of net");
 
     // All three ledger rows landed.
     const rows = ledgerRows(`type='ROYALTY_PAYOUT'`);
     assert.equal(rows.length, 3);
     const sum = rows.reduce((s, r) => s + r.amount, 0);
-    assert.equal(sum, 105 + 52.5 + 26.25);
+    assert.equal(Math.round(sum * 100), 28200);
   });
 
   it("royalties never reach zero — at gen 50 the floor (0.05%) still pays", () => {
@@ -171,7 +183,7 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
     assert.equal(out.payouts.length, 1);
     assert.equal(out.payouts[0].recipientId, "ancient");
     assert.equal(out.payouts[0].rate, 0.0005);
-    assert.equal(out.payouts[0].amount, 0.5);  // 1000 * 0.0005
+    assert.equal(out.payouts[0].amount, 0.47);  // 940 net * 0.0005
   });
 
   it("a derivative with NO ancestors yields zero royalties (the seller keeps everything)", () => {
@@ -209,14 +221,14 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
 
     assert.equal(r1.ok, true);
     assert.equal(r2.ok, true);
-    assert.equal(r1.payouts[0].amount, 10.5);
-    assert.equal(r2.payouts[0].amount, 10.5);
+    assert.equal(r1.payouts[0].amount, 19.74);
+    assert.equal(r2.payouts[0].amount, 19.74);
 
-    // Aria collects 10.5 + 10.5 = 21 CC across the two sales.
+    // Aria collects 19.74 twice across the two sales.
     const ariaRows = ledgerRows(`type='ROYALTY_PAYOUT' AND to_user_id='aria'`);
     assert.equal(ariaRows.length, 2);
     const ariaTotal = ariaRows.reduce((s, r) => s + r.amount, 0);
-    assert.equal(ariaTotal, 21);
+    assert.equal(Math.round(ariaTotal * 100), 3948);
   });
 
   it("idempotency: replaying the same purchase doesn't double-pay royalties", () => {
@@ -283,8 +295,8 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
     assert.deepEqual(ids, ["aria_style", "vex_style"]);
 
     const aria = chain.find((c) => c.creatorId === "aria");
-    assert.equal(aria.generation, 2);
-    assert.equal(aria.rate, calculateGenerationalRate(2));
+    assert.equal(aria.generation, 1);
+    assert.equal(aria.rate, 0.105);
   });
 
 });

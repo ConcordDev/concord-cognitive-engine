@@ -52,6 +52,7 @@ export const AGENT_EXCLUDED_TAX_MACROS = Object.freeze([
   "billing.tax-center-documents",
   "billing.tax-center-document-deliver",
   "billing.tax-center-document-acknowledge",
+  "billing.tax-center-item-resolve",
   "billing.tax-center-accountant-grants",
   "billing.tax-center-accountant-grant",
   "billing.tax-center-accountant-revoke",

@@ -1162,6 +1162,16 @@ test("godot-ws auth handshake succeeds with a real apiKey (not just a bearer tok
   } finally { ws.close(); }
 });
 
+test("godot-ws refuses a read-only apiKey (the socket can act, not just read)", async () => {
+  const { userId } = await registerUser(`godotit_${TS}_ro`);
+  const ws = await connect(WS_URL);
+  try {
+    sendMsg(ws, "auth", { apiKey: __TEST__.mintApiKeyForTest(userId, ["read"]) });
+    const frame = await nextFrame(ws);
+    assert.equal(frame.evt, "auth:error");
+  } finally { ws.close(); }
+});
+
 test("apiKey auth rejects a bogus key honestly (invalid_api_key, no fabricated session)", async () => {
   const ws = await connect(WS_URL);
   try {

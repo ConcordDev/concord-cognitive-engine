@@ -79,6 +79,7 @@ class MusicPlayerEngine {
   private kMix: GainNode | null = null;
   private karaokeEnabled = false;
   private crossfading = false;
+  private endCrossfade: (() => void) | null = null;
   private _audioSettings = { bassDb: 0, midDb: 0, trebleDb: 0, preampDb: 0 };
   private currentTrack: MusicTrack | null = null;
   private listeners: Map<PlayerEventType, Set<PlayerEventHandler>> = new Map();
@@ -163,8 +164,8 @@ class MusicPlayerEngine {
   private setupDeckEvents(el: HTMLAudioElement) {
     const active = () => el === this.audio;
     el.addEventListener('play', () => { if (active()) this.emit('play'); });
-    el.addEventListener('pause', () => { if (active()) this.emit('pause'); });
-    el.addEventListener('ended', () => { if (active()) this.emit('ended'); });
+    el.addEventListener('pause', () => { if (active()) this.emit('pause'); this.sleepIfIdle(); });
+    el.addEventListener('ended', () => { if (active()) this.emit('ended'); this.sleepIfIdle(); });
     el.addEventListener('canplay', () => { if (active()) this.emit('canplay'); });
     el.addEventListener('waiting', () => { if (active()) this.emit('buffering'); });
     el.addEventListener('error', () => {
@@ -272,6 +273,28 @@ class MusicPlayerEngine {
     }
   }
 
+  /**
+   * Suspend the audio graph once neither deck is playing. Pausing the element
+   * alone leaves the graph running, and WebKit then keeps repeating the last
+   * decoded block: a buzz that lasts until another track starts.
+   */
+  private sleepIfIdle(): void {
+    const ctx = this.audioContext;
+    if (!ctx || ctx.state === 'closed') return;
+    if (!this.deckA?.audio.paused || !this.deckB?.audio.paused) return;
+    void ctx.suspend().catch(() => {});
+  }
+
+  /**
+   * Resume the graph. Not conditional on `state`: a suspend() from a pause a
+   * moment ago may still be pending, and the state would read "running".
+   */
+  private wake(): Promise<void> {
+    const ctx = this.audioContext;
+    if (!ctx || ctx.state === 'closed') return Promise.resolve();
+    return ctx.resume().catch(() => {});
+  }
+
   private activeDeck(): Deck | null { return this.activeId === 'A' ? this.deckA : this.deckB; }
   private idleDeck(): Deck | null { return this.activeId === 'A' ? this.deckB : this.deckA; }
 
@@ -346,7 +369,8 @@ class MusicPlayerEngine {
       await this.play();
       return;
     }
-    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch { /* no-op */ } }
+    this.endCrossfade?.();
+    void this.wake();
     this.crossfading = true;
     this.emit('crossfadestart', { track, seconds });
 
@@ -382,16 +406,22 @@ class MusicPlayerEngine {
     this.updateMediaSession(track);
     this.emit('trackchange', { track });
 
-    window.setTimeout(() => {
+    const finish = () => {
+      window.clearTimeout(timer);
+      this.endCrossfade = null;
       try {
         from.audio.pause();
         from.audio.currentTime = 0;
+        from.gain?.gain.cancelScheduledValues(0);
+        to.gain?.gain.cancelScheduledValues(0);
         if (from.gain) from.gain.gain.value = 0;   // idle deck silent, ready for reuse
         if (to.gain) to.gain.gain.value = 1;
       } catch { /* no-op */ }
       this.crossfading = false;
       this.emit('crossfadeend', { track });
-    }, Math.max(0, seconds * 1000));
+    };
+    const timer = window.setTimeout(finish, Math.max(0, seconds * 1000));
+    this.endCrossfade = finish;
   }
 
   isCrossfading(): boolean { return this.crossfading; }
@@ -461,9 +491,7 @@ class MusicPlayerEngine {
       throw err;
     }
     this.initAudioContext();
-    if (this.audioContext?.state === 'suspended') {
-      void this.audioContext.resume().catch(() => {});
-    }
+    void this.wake();
     try {
       await playPromise;
     } catch (err) {
@@ -483,9 +511,7 @@ class MusicPlayerEngine {
       this.emit('error', { message: (err as Error).message });
       throw err;
     }
-    if (this.audioContext?.state === 'suspended') {
-      void this.audioContext.resume().catch(() => {});
-    }
+    void this.wake();
     try {
       await playPromise;
     } catch (err) {
@@ -495,12 +521,15 @@ class MusicPlayerEngine {
   }
 
   pause(): void {
+    // Mid-crossfade the outgoing track is on the other deck; stop it too.
+    this.endCrossfade?.();
     this.audio?.pause();
+    this.sleepIfIdle();
   }
 
   stop(): void {
     if (!this.audio) return;
-    this.audio.pause();
+    this.pause();
     this.audio.currentTime = 0;
     this.emit('stop');
   }

@@ -538,12 +538,11 @@ export function HvacDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
     return (
       <div
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-        onClick={() => setEditorOpen(false)}
+        onClick={(e) => { if (e.target === e.currentTarget) setEditorOpen(false); }}
         onKeyDown={(e) => { if (e.key === 'Escape') setEditorOpen(false); }}
       >
         <div
           className={cn(ds.panel, 'w-full max-w-lg max-h-[85vh] overflow-y-auto')}
-          onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="true"
           aria-label={`${editingItem ? 'Edit' : 'New'} ${activeArtifactType}`}

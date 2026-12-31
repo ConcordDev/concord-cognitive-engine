@@ -90,6 +90,34 @@ const SQL_INTERP = /db\.(prepare|exec)\(\s*`[^`]*\$\{/g;
 // "?"-count placeholder strings; every VALUE is bound. Per-file tracings sit at their
 // entries below. Inventory total moves 301 -> 360.
 const REVIEWED = {
+  // economy/books-projection.js (2026-12-31, read): literal clause lists; user id and dates are bound.
+  "economy/books-projection.js": 2,
+  // economy/commercial-invoicing.js (2026-12-31, read): addColumn is called only in this file with literal table/column/type names.
+  "economy/commercial-invoicing.js": 2,
+  // economy/fee-split.js (2026-12-31, read): column name and type come from a literal list in the loop.
+  "economy/fee-split.js": 1,
+  // economy/recon-worker.js (2026-12-31, read): module constants (settlement event types, CREDIT_ROW_PREDICATE) and literal period/reversal clauses; every value is bound.
+  "economy/recon-worker.js": 5,
+  // economy/royalty-engine.js (2026-12-31, read): table name comes from a two-entry literal list.
+  "economy/royalty-engine.js": 2,
+  // economy/tax-center.js (2026-12-31, read): SET columns are literal keys passed by this file's own callers; values are bound.
+  "economy/tax-center.js": 3,
+  // economy/tax-summary.js (2026-12-31, read): CREDIT_ROW_PREDICATE module constant; user id and dates are bound.
+  "economy/tax-summary.js": 1,
+  // economy/treasury-ops.js (2026-12-31, read): literal clause lists; entity, account and dates are bound.
+  "economy/treasury-ops.js": 3,
+  // lib/asset-gen/organic/remote-3d.js (2026-12-31, read): table and column names are module constants.
+  "lib/asset-gen/organic/remote-3d.js": 3,
+  // lib/dtu-read-access.js (2026-12-31, read): column names come from PRAGMA table_info matched against a fixed list; ids are `?` runs.
+  "lib/dtu-read-access.js": 4,
+  // lib/expert-mode.js (2026-12-31, read): column names come from a fixed list checked against PRAGMA table_info; terms and domains are bound.
+  "lib/expert-mode.js": 3,
+  // lib/guardian/store.js (2026-12-31, read): SET columns are literal keys passed by this file's own callers; values are bound.
+  "lib/guardian/store.js": 1,
+  // lib/launch-protection.js (2026-12-31, read): two literal clauses (valid sign-up date, not an agent account); dates are bound.
+  "lib/launch-protection.js": 3,
+  // lib/reason-verify.js (2026-12-31, read): title expression is one of two literals.
+  "lib/reason-verify.js": 1,
   // ── Reviewed 2026-12-26 (Database: GROUP BY on a copy).
   // lib/sql-copy-child.js (2) — table and column names are the member's own, so they are not from an
   // allowlist: each is double-quoted with inner quotes doubled, and the database is an empty in-memory
@@ -176,7 +204,8 @@ const REVIEWED = {
   // domains/dreams.js 1 -> 2 (2026-12-03, widened scanner): `placeholders` is "?" repeated over dtuIds; the ids are bound.
   "domains/dreams.js": 2,
   "domains/dtu-surface.js": 1,
-  "domains/event-timeline.js": 4,
+  // domains/event-timeline.js 4 -> 14 (2026-12-31, read): WHERE lists are literal clauses with `?` values; channel/actor lists are `?` runs; world table/owner columns and the public status words are module constants.
+  "domains/event-timeline.js": 14,
   "domains/foundry.js": 1,
   "domains/garage.js": 2,
   "domains/goddess.js": 2,
@@ -217,7 +246,8 @@ const REVIEWED = {
   "economy/purchases.js": 1,
   "economy/routes.js": 1,
   "economy/storage.js": 1,
-  "economy/treasury-reconciliation.js": 1,
+  // economy/treasury-reconciliation.js 1 -> 2 (2026-12-31, read): `extra` is one of two literal clauses passed by this file; the account id is bound.
+  "economy/treasury-reconciliation.js": 2,
   // economy/wallet-clarity.js (1) — loadAccountTestFlag's `fields` is the
   // literal "role" plus the literal "is_test_account" only when PRAGMA
   // table_info reports that column. The user id is bound with `?`.
@@ -251,7 +281,8 @@ const REVIEWED = {
   "lib/agent-self.js": 1,
   "lib/ambient-chat.js": 1,
   "lib/announcements.js": 2,
-  "lib/auctions.js": 1,
+  // lib/auctions.js 1 -> 2 (2026-12-31, read): optional `ABS(amount - ?)` literal and a filter list of literal clauses; every value is bound.
+  "lib/auctions.js": 2,
   "lib/betting-markets.js": 2,
   "lib/causal-edges.js": 1,
   "lib/city-engine.js": 1,
@@ -267,7 +298,8 @@ const REVIEWED = {
   "lib/concord-link-walkers.js": 2,
   // lib/creator-dashboard.js 1 -> 3 (2026-12-03, widened scanner): CREDIT_ROW_PREDICATE (module constant; userId bound) + `-${HOLD_HOURS} hours` inside a datetime() modifier — HOLD_HOURS is a numeric module constant, not data; userId bound.
   "lib/creator-dashboard.js": 3,
-  "lib/cross-lens-discovery.js": 3,
+  // lib/cross-lens-discovery.js 3 -> 6 (2026-12-31, read): column names come from PRAGMA table_info matched against a fixed list; the rest are `?` runs.
+  "lib/cross-lens-discovery.js": 6,
   "lib/detectors/dtu-lineage-detector.js": 4,
   // lib/detectors/predictive-growth-detector.js 1 -> 3 (2026-12-10): countTableRowsChunked interpolates `t`, which is the
   // caller's table name stripped to [a-zA-Z0-9_]; every caller iterates the SAMPLE_TABLES module constant. The rowid
@@ -432,6 +464,8 @@ const REVIEWED = {
   "lib/world-vehicles.js": 3,
   // routes/combat.js (1) — NEW under the widened scanner (2026-12-03): `where` joins fixed literal fragments pushed conditionally; every value is pushed to args and bound in order, limit last.
   "routes/combat.js": 1,
+  // routes/concord-agents.js (2026-12-31, read): action is checked to be exactly `leads` or `escalations` first; the column is a literal per action; business id is bound.
+  "routes/concord-agents.js": 1,
   "routes/evo-asset.js": 3,
   // routes/frontier-part2.js (2) — `where` is `title IN (${placeholders})`
   // over SEEDED_SYSTEM_LISTING_TITLES (a frozen constant; placeholders are
@@ -445,7 +479,8 @@ const REVIEWED = {
   "routes/messaging.js": 2,
   "routes/player-trade.js": 5,
   "routes/training-match.js": 1,
-  "routes/wagers.js": 6,
+  // routes/wagers.js 6 -> 8 (2026-12-31, read): balanceCol is a value of the two-entry BALANCE_COLS map, never request text.
+  "routes/wagers.js": 8,
   // routes/worlds.js 1 -> 2 (2026-12-03, widened scanner): `where` joins fixed literal fragments pushed conditionally; every value is pushed to args and bound in order.
   "routes/worlds.js": 2,
   // ── Reviewed 2026-10-31 (the ratchet was red on clean main: 7 files + 1 site went in unreviewed) ──

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import registerResearch from "../domains/research.js";
-import { arxivIdOf, arxivSearchParams, arxivTextSearchQuery, clearSearchCache, groupWorks, mapCrossrefWork, plainText, searchWorks } from "../lib/research/search.js";
+import { arxivIdOf, arxivSearchParams, arxivTextSearchQuery, clearSearchCache, groupWorks, mapCrossrefWork, plainText, searchWorks, topicOf } from "../lib/research/search.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
 import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
@@ -60,12 +60,12 @@ describe("plain text", () => {
 describe("search", () => {
   it("asks OpenAlex with every filter and maps what comes back", async () => {
     net({ [OA]: oa([LEWIS], 912) });
-    const r = await searchWorks({ query: "  retrieval  augmented generation ", yearFrom: 2019, yearTo: "2021", type: "preprint", openAccess: true, sort: "citations", page: 2 });
+    const r = await searchWorks({ query: "  retrieval  augmented generation ", yearFrom: 2019, yearTo: "2021", type: "preprint", openAccess: true, page: 2 });
     assert.equal(r.ok, true);
     const p = asked[0].searchParams;
     assert.equal(p.get("search"), "retrieval augmented generation");
     assert.equal(p.get("filter"), "from_publication_date:2019-01-01,to_publication_date:2021-12-31,type:preprint,is_oa:true");
-    assert.equal(p.get("sort"), "cited_by_count:desc"); assert.equal(p.get("page"), "2");
+    assert.equal(p.get("sort"), "relevance_score:desc"); assert.equal(p.get("page"), "2");
     const { results: [w], ...rest } = r.result;
     assert.deepEqual(rest, { query: "retrieval augmented generation", source: "openalex", sourceName: "OpenAlex", page: 2, total: 912, ignored: [], note: null, hasMore: true });
     assert.equal(w.abstract, "Large models & facts"); assert.equal(w.citationCount, 31475); assert.equal(w.type, "preprint"); assert.equal(w.doi, "10.48550/arxiv.2005.11401");
@@ -77,6 +77,53 @@ describe("search", () => {
     assert.equal(r.source, "crossref"); assert.equal(r.note, "OpenAlex isn't answering, so these come from Crossref.");
     assert.deepEqual(r.ignored, ["openAccess"]); assert.equal(r.hasMore, false);
     assert.equal(r.results[0].title, "Cats & dogs"); assert.deepEqual(r.results[0].authorList[0], { family: "García Márquez", given: "Gabriel", suffix: undefined });
+  });
+
+  // Walked live: "tortoises", most cited, opened with genetics software, a
+  // review of aging and a star simulator, because each mentions one somewhere.
+  const paper = (n, cites, date) => ({ ...LEWIS, id: `https://openalex.org/W${n}`, display_name: `Paper ${n}`, cited_by_count: cites, publication_date: date, publication_year: Number(date.slice(0, 4)) });
+  it("orders the closest matches, not everything that mentions the word", async () => {
+    net({ [OA]: oa([paper(1, 5, "2001-01-01"), paper(2, 90, "1999-01-01"), paper(3, 40, "2010-01-01")], 83508) });
+    const r = (await searchWorks({ query: "tortoises", sort: "citations" })).result;
+    const p = asked[0].searchParams;
+    assert.equal(p.get("sort"), "relevance_score:desc"); assert.equal(p.get("per-page"), "100"); assert.equal(p.get("page"), "1");
+    assert.deepEqual(r.results.map((w) => w.citationCount), [90, 40, 5]);
+    assert.equal(r.note, "The 3 closest matches, most cited first."); assert.equal(r.total, 3); assert.equal(r.hasMore, false);
+    assert.equal("date" in r.results[0], false);
+  });
+
+  it("pages through those matches without asking again", async () => {
+    net({ [OA]: oa(Array.from({ length: 45 }, (_, i) => paper(i + 1, i, "2001-01-01")), 45) });
+    const pages = []; for (const page of [1, 2, 3]) pages.push((await searchWorks({ query: "tortoises", sort: "citations", page })).result);
+    assert.deepEqual(pages.map((r) => [r.results.length, r.hasMore, r.note]), [[20, true, null], [20, true, null], [5, false, null]]);
+    assert.equal(new Set(pages.flatMap((r) => r.results.map((w) => w.id))).size, 45); assert.equal(asked.length, 1);
+  });
+
+  it("looks at recent years for newest, never at dates still to come, and widens when there is little", async () => {
+    const today = new Date().toISOString().slice(0, 10); const since = new Date().getUTCFullYear() - 2;
+    net({ [OA]: oa(Array.from({ length: 25 }, (_, i) => paper(i + 1, 0, `${since}-01-${String(i + 1).padStart(2, "0")}`)), 900) });
+    const r = (await searchWorks({ query: "tortoises", sort: "newest" })).result;
+    assert.equal(asked[0].searchParams.get("filter"), `from_publication_date:${since}-01-01,to_publication_date:${today}`);
+    assert.equal(r.results[0].title, "Paper 25"); assert.equal(r.note, `The 25 closest matches since ${since}, newest first.`);
+    clearExternalFetchCache(); net({ [OA]: oa([paper(1, 0, "1950-01-01")]) });
+    const old = (await searchWorks({ query: "tortoises", sort: "newest" })).result;
+    assert.equal(asked.length, 2); assert.equal(asked[1].searchParams.get("filter"), `to_publication_date:${today}`); assert.equal(old.results.length, 1);
+  });
+
+  it("searches for the subject of a request, and leaves titles alone", () => {
+    for (const [said, want] of [
+      ["facts about tortoises", "tortoises"], ["stuff about tortoises", "tortoises"], ["find me some papers on sulcata diet?", "sulcata diet"],
+      ["Attention is all you need", "Attention is all you need"], ["Information theory", "Information theory"], ["Research on", "Research on"],
+      ["What the tortoise said to Achilles", "What the tortoise said to Achilles"], ['"facts about tortoises"', '"facts about tortoises"'],
+    ]) assert.equal(topicOf(said), want, said);
+  });
+
+  it("keeps Crossref on the subject when it only shares a question word", async () => {
+    const item = (DOI, title) => ({ DOI, title: [title], type: "journal-article" });
+    net({ [CR]: reply(200, { message: { "total-results": 4_188_139, items: [item("1/a", "How long do neutrinos live?"), item("1/b", "Hippos: how long do they live"), item("1/c", "Do tortoises live longer than people")] } }) });
+    const r = (await searchWorks({ query: "how long do tortoises live" })).result;
+    assert.equal(asked.at(-1).searchParams.get("query.bibliographic"), "tortoises live");
+    assert.deepEqual(r.results.map((w) => w.title), ["Do tortoises live longer than people"]);
   });
 
   it("never swaps source part way down a list", async () => {

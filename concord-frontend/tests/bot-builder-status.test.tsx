@@ -13,6 +13,7 @@ import BotBuilder from '@/components/bot-builder/BotBuilder';
 import StatusPage from '@/components/status/StatusPage';
 
 const lensRunMock = vi.mocked(lensRun);
+const noBots = { data: { ok: true, result: { ok: true, bots: [] } } };
 const okBot = { data: { ok: true, result: { ok: true, bot: { id: 'b1' } } } };
 
 beforeEach(() => {
@@ -145,8 +146,8 @@ describe('bot builder + status', () => {
   });
   it('async save resolving after an account switch touches nothing of the new account', async () => {
     let resolveSave: (v: typeof okBot) => void = () => {};
-    lensRunMock.mockImplementation(() =>
-      new Promise((resolve) => { resolveSave = resolve; }));
+    lensRunMock.mockImplementation((_domain: string, action: string) => action === 'save'
+      ? new Promise((resolve) => { resolveSave = resolve; }) : Promise.resolve(noBots));
     const { rerender } = render(<BotBuilder />);
     fireEvent.change(screen.getByLabelText(/Bot name/), { target: { value: 'Alices Shop' } });
     fireEvent.click(screen.getByText('Save bot'));
@@ -164,8 +165,8 @@ describe('bot builder + status', () => {
     fireEvent.click(screen.getByText('Save bot'));
     expect(await screen.findByText(/Bot saved/)).toBeTruthy();
     let resolvePreview: (v: unknown) => void = () => {};
-    lensRunMock.mockImplementation(() =>
-      new Promise((resolve) => { resolvePreview = resolve; }));
+    lensRunMock.mockImplementation((_domain: string, action: string) => action === 'preview-answer'
+      ? new Promise((resolve) => { resolvePreview = resolve as typeof resolvePreview; }) : Promise.resolve(noBots));
     fireEvent.change(screen.getByLabelText('Test message'), { target: { value: 'when open?' } });
     fireEvent.click(screen.getByText('Preview'));
     auth.userId = 'user-b';
@@ -175,6 +176,30 @@ describe('bot builder + status', () => {
     });
     expect(screen.queryByText('Open 9-5')).toBeNull();
     expect((screen.getByLabelText('Test message') as HTMLInputElement).value).toBe('');
+  });
+  it('lists saved bots and opens one for editing, keeping its answers', async () => {
+    lensRunMock.mockImplementation(async (_domain: string, action: string) => action === 'list'
+      ? { data: { ok: true, result: { ok: true, bots: [{ id: 'b7', name: 'Corner Shop', hoursText: '9-5',
+          faqs: [{ question: 'Parking?', answer: 'Out back', keywords: [] }], assignees: ['Ann', 'Bo'],
+          channels: { telegram: { enabled: true }, sms: { enabled: false, targetId: '' } } }] } } }
+      : okBot);
+    render(<BotBuilder />);
+    fireEvent.click(await screen.findByRole('button', { name: /Corner Shop.*Telegram/ }));
+    expect((screen.getByLabelText(/Bot name/) as HTMLInputElement).value).toBe('Corner Shop');
+    expect((screen.getByLabelText(/Assignees/) as HTMLInputElement).value).toBe('Ann, Bo');
+    expect(screen.getByText('Parking?')).toBeTruthy();
+    fireEvent.click(screen.getByText('Save bot'));
+    expect(await screen.findByText(/Bot saved/)).toBeTruthy();
+    expect(lensRunMock).toHaveBeenCalledWith('bot_builder', 'save', expect.objectContaining({ id: 'b7' }));
+    fireEvent.click(screen.getByText('Start a new bot'));
+    expect((screen.getByLabelText(/Bot name/) as HTMLInputElement).value).toBe('');
+  });
+  it('says when the list cannot be loaded, and retries', async () => {
+    lensRunMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(noBots);
+    render(<BotBuilder />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
+    fireEvent.click(screen.getByText('Try again'));
+    expect(await screen.findByText(/None saved yet/)).toBeTruthy();
   });
   it('status page shows aggregate state', async () => {
     render(<StatusPage />);

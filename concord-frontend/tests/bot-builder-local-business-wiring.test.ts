@@ -22,6 +22,7 @@ describe('bot-builder + local-business wiring', () => {
   it('manifests name the real macro domains and claim no export', () => {
     expect(getLensManifest('bot-builder')?.macros).toEqual({
       list: 'bot_builder.list',
+      get: 'bot_builder.list', // the list already returns each bot in full
       create: 'bot_builder.save',
       delete: 'bot_builder.remove',
       run: 'bot_builder.preview-answer',

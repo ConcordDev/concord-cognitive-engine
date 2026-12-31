@@ -377,12 +377,15 @@ export function airgapBrowserRequestAllowed(url) {
 // refused as airgap_offline rather than dialled unpinned.
 
 const _pinnedAgents = new Map();
+const UNDICI = "undici";
 
 async function pinnedDispatcher(address, family) {
   const key = `${family}:${address}`;
   const cached = _pinnedAgents.get(key);
   if (cached) return cached;
-  const { Agent } = await import("undici");
+  // Named through a constant: this file is also loaded by browser-side tests,
+  // whose bundler resolves literal imports even on paths that never run.
+  const { Agent } = await import(/* @vite-ignore */ UNDICI);
   const dispatcher = new Agent({
     connect: {
       lookup: (_hostname, _opts, cb) => cb(null, [{ address, family }]),
@@ -536,12 +539,13 @@ async function airgapFetch(transport, input, init, { env = process.env, feature 
   }
 }
 
-/** fetch() with the egress guard (redirects + resolve-pin) applied. */
+/** The platform fetch with the egress guard (redirects + resolve-pin) applied. */
 export async function guardedFetch(input, init, opts = {}) {
   const env = opts.env || process.env;
-  if (!isAirgapEnabled(env)) return globalThis.fetch(input, init);
-  if (globalThis.fetch?.__concordAirgapGuard) return globalThis.fetch(input, init);
-  return airgapFetch(globalThis.fetch, input, init, { env, feature: opts.feature || "fetch" });
+  const transport = opts.transport || globalThis.fetch;
+  // Off, or the process-wide guard is already installed on this transport.
+  if (!isAirgapEnabled(env) || transport?.__concordAirgapGuard) return transport(input, init);
+  return airgapFetch(transport, input, init, { env, feature: opts.feature || "fetch" });
 }
 
 let _guardInstalled = false;

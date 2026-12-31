@@ -149,7 +149,7 @@ describe('ForgeCard', () => {
 
     fireEvent.click(screen.getByText('Save & List'));
     expect(screen.getByText(/Saved and listed on marketplace/)).toBeInTheDocument();
-    expect(screen.getByText(/96%/)).toBeInTheDocument();
+    expect(screen.getByText(/keep 94%/)).toBeInTheDocument();
   });
 
   it('renders delete button and returns null after delete', () => {

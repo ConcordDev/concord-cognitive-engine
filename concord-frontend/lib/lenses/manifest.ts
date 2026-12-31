@@ -5672,7 +5672,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // exports stays empty rather than claiming a format nothing produces.
   // dataTier omitted: records live in an in-memory substrate pending a
   // durable-storage migration slot, so no persistence tier is claimed.
-  { domain: 'bot-builder', label: 'Bot Builder', artifacts: ['bot_config'], macros: { list: 'bot_builder.list', create: 'bot_builder.save', delete: 'bot_builder.remove', run: 'bot_builder.preview-answer' }, exports: [], actions: ['save', 'list', 'remove', 'clear-secret', 'preview-answer', 'attribute', 'assign-next'], category: 'system' },
+  { domain: 'bot-builder', label: 'Bot Builder', artifacts: ['bot_config'], macros: { list: 'bot_builder.list', get: 'bot_builder.list', create: 'bot_builder.save', delete: 'bot_builder.remove', run: 'bot_builder.preview-answer' }, exports: [], actions: ['save', 'list', 'remove', 'clear-secret', 'preview-answer', 'attribute', 'assign-next'], category: 'system' },
   { domain: 'local-business', label: 'Local Business', artifacts: ['business_site'], macros: { list: 'local_business.mine', get: 'local_business.get', create: 'local_business.save', delete: 'local_business.remove' }, exports: [], actions: ['save', 'get', 'mine', 'remove'], category: 'services' },
 ];
 

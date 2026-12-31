@@ -35,7 +35,7 @@ vi.mock('@/components/common/ActivityTimeline', () => ({ ActivityTimeline: () =>
 vi.mock('@/components/common/CrossDomainConnections', () => ({ CrossDomainConnections: () => null }));
 vi.mock('@/components/common/DomainAssistant', () => ({ default: () => null }));
 
-import LensLayout from '@/app/lenses/layout';
+import { LensChrome } from '@/components/lens/LensChrome';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { getLensManifest } from '@/lib/lenses/manifest';
 
@@ -63,7 +63,7 @@ describe('Studio full-bleed layout (rendered)', () => {
   for (const path of ['/lenses/studio', '/lenses/studio/some/deep/route']) {
     it(`${path} starts with the page itself: no chip, toolbar or empty row`, () => {
       state.pathname = path;
-      render(<LensLayout><PageWithOwnBadge lens="studio" /></LensLayout>);
+      render(<LensChrome><PageWithOwnBadge lens="studio" /></LensChrome>);
       expect(tierBadges()).toHaveLength(0);
       expect(screen.queryByTestId('toolbar')).toBeNull();
       const wrap = screen.getByTestId('page').parentElement!;
@@ -73,7 +73,7 @@ describe('Studio full-bleed layout (rendered)', () => {
 
   it('an ordinary lens keeps the toolbar', () => {
     state.pathname = '/lenses/finance';
-    render(<LensLayout><PageWithOwnBadge lens="finance" /></LensLayout>);
+    render(<LensChrome><PageWithOwnBadge lens="finance" /></LensChrome>);
     expect(tierBadges()).toHaveLength(0);
     expect(screen.getByTestId('toolbar')).toBeTruthy();
   });

@@ -33,6 +33,7 @@ import {
   revokeMcpDownload, sweepExpiredMcpDownloads, MCP_DOWNLOAD_MAX_BYTES,
 } from "../lib/mcp-result-downloads.js";
 import { verifyAttestation, resetSigningKeyCache } from "../lib/receipts/attest.js";
+import { signStoredFileReceipt } from "../lib/receipts/declarations.js";
 import createMcpDownloadRouter from "../routes/mcp-downloads.js";
 import { up as migrationUp, down as migrationDown } from "../migrations/596_mcp_result_downloads.js";
 import { CONKAY_IR_MINI_EXAMPLE } from "../lib/conkay/compiler/soften-ir.js";
@@ -320,6 +321,13 @@ describe("receipt", () => {
       delete process.env.CONCORD_RECEIPT_SIGNING_KEY;
       resetSigningKeyCache();
     }
+  });
+
+  it("vouches for the stored bytes only: a receipt carrying a result is refused", () => {
+    const file = { schema: "concord-mcp-result/1", payloadSha256: sha256("x"), bytes: 1 };
+    assert.equal(signStoredFileReceipt(file).attests, "stored_file_bytes");
+    assert.throws(() => signStoredFileReceipt({ ...file, outputs: { stressMPa: 12 } }), /cannot carry: outputs/);
+    assert.throws(() => signStoredFileReceipt({ ...file, payloadSha256: "nope" }), /sha256/);
   });
 
   it("without a signing key the receipt is honestly unsigned", () => {

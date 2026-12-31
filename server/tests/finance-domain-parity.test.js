@@ -768,7 +768,7 @@ describe("backlog 5 — cash-flow Sankey + monthly trend", () => {
 describe("backlog 6 — bill reminders + snooze", () => {
   it("bill-reminders surfaces due-soon / overdue bills with notify flags", () => {
     const today = new Date();
-    const soonDay = Math.min(28, today.getDate() + 2);
+    const soonDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2).getDate();
     call("bills-add", ctxA, { name: "Electric", amount: 120, dueDay: soonDay, cadence: "monthly", autopay: false });
     const r = call("bill-reminders", ctxA, { leadDays: 5 });
     assert.equal(r.ok, true);
@@ -777,7 +777,7 @@ describe("backlog 6 — bill reminders + snooze", () => {
   });
   it("autopay bills do not raise an actionable notification", () => {
     const today = new Date();
-    const soonDay = Math.min(28, today.getDate() + 1);
+    const soonDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getDate();
     call("bills-add", ctxA, { name: "Mortgage", amount: 2000, dueDay: soonDay, cadence: "monthly", autopay: true });
     const r = call("bill-reminders", ctxA, { leadDays: 5 });
     const m = r.result.reminders.find(x => x.name === "Mortgage");

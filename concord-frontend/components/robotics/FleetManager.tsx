@@ -219,7 +219,7 @@ export function FleetManager({ onSelect, selectedId, onFleetChange }: { onSelect
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2" onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+              <div className="flex items-center gap-2" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
                 <button type="button" aria-label={`Edit ${robot.name}`}
                   onClick={() => {
                     setEditingId(robot.id);
@@ -242,7 +242,7 @@ export function FleetManager({ onSelect, selectedId, onFleetChange }: { onSelect
               </div>
             </div>
             {editingId === robot.id && (
-              <div className="mt-2 grid grid-cols-2 gap-2" onClick={e => e.stopPropagation()}>
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <input aria-label="Robot name" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })}
                   className="bg-black/30 border border-white/10 rounded px-2 py-1 text-xs" />
                 <select aria-label="Robot type" value={edit.type} onChange={e => setEdit({ ...edit, type: e.target.value })}

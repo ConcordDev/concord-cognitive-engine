@@ -72,6 +72,9 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
    */
   // AUTH: webhook-secret — exact gate exemptions let this route verify
   // TELEGRAM_WEBHOOK_SECRET itself; neighbouring routes stay gated.
+  // Exact gate exemptions let this route verify the webhook secret itself;
+  // neighbouring routes stay gated.
+  // AUTH: webhook-signature
   router.post("/telegram/webhook", asyncHandler(async (req, res) => {
     // Verify webhook secret if configured
     const secretToken = process.env.TELEGRAM_WEBHOOK_SECRET || "";

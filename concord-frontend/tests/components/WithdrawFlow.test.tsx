@@ -162,11 +162,11 @@ describe('WithdrawFlow', () => {
     fireEvent.change(input, { target: { value: '100' } });
 
     await waitFor(() => {
-      // Spec worked example: cash out 100 coin, the 2% coin fee is 2.00,
-      // $98.00 is paid out (docs/COIN_MONEY_SPEC.md).
-      expect(screen.getByText(/platform fee \(2%\)/i)).toBeDefined();
-      expect(screen.getByText(/-2\.00 CC/)).toBeDefined();
-      expect(screen.getByText(/98\.00/)).toBeDefined();
+      // Cash out 100: the 1% cash-out fee is 1.00, so $99.00 is paid out
+      // (server/economy/policy-registry.js).
+      expect(screen.getByText(/platform fee \(1%\)/i)).toBeDefined();
+      expect(screen.getByText(/-1\.00 CC/)).toBeDefined();
+      expect(screen.getByText(/99\.00/)).toBeDefined();
     });
   });
 
@@ -255,11 +255,11 @@ describe('WithdrawFlow', () => {
     });
 
     const input = screen.getByPlaceholderText(/min/i);
-    // 12 coin is below the locked 15-coin minimum (spec D8).
-    fireEvent.change(input, { target: { value: '12' } });
+    // Below the $5 cash-out minimum.
+    fireEvent.change(input, { target: { value: '4' } });
 
     await waitFor(() => {
-      expect(screen.getByText(/minimum withdrawal is 15 cc/i)).toBeDefined();
+      expect(screen.getByText(/minimum withdrawal is 5 cc/i)).toBeDefined();
     });
   });
 

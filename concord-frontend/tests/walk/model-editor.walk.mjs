@@ -1,5 +1,5 @@
 // Reproducible live walk of the 3D model editor against a real backend +
-// frontend (see app/lenses/model-editor-walk fixture page).
+// frontend (see app/dev/model-editor-walk fixture page).
 //
 //   Backend:  DATA_DIR=$(mktemp -d) PORT=5051 CONCORD_RATE_LIMIT_BYPASS=1 \
 //             node server/server.js
@@ -88,7 +88,7 @@ const browser = await chromium.launch({
 });
 
 async function seed(page) {
-  await page.goto(`${BASE}/lenses/model-editor-walk`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.goto(`${BASE}/dev/model-editor-walk`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.waitForTimeout(2300); // registration fill-timing gate
   const username = `walk${Date.now().toString(36)}`;
   // Throwaway account, generated password: no credential literal in repo.
@@ -151,7 +151,7 @@ async function walk(viewport, tag, seeded) {
       JSON.stringify({ models: seeded.ownedModels?.map((m) => m.url), textures: seeded.ownedTextures?.length }));
   } else {
     // Fresh context: sign back in as the seeded user.
-    await page.goto(`${BASE}/lenses/model-editor-walk`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.goto(`${BASE}/dev/model-editor-walk`, { waitUntil: 'domcontentloaded', timeout: 180000 });
     await page.evaluate(async ({ username, password }) => {
       await fetch('/api/auth/login', {
         method: 'POST', credentials: 'include',
@@ -161,7 +161,7 @@ async function walk(viewport, tag, seeded) {
     }, { username: seeded.username, password: seeded.password });
   }
   const parentId = seeded.a.body.dtuId;
-  const url = `/lenses/model-editor-walk?parent=${encodeURIComponent(parentId)}`
+  const url = `/dev/model-editor-walk?parent=${encodeURIComponent(parentId)}`
     + `&url=${encodeURIComponent(`/api/artifact/${parentId}/stream`)}&title=Walk%20A`;
   await page.goto(`${BASE}${url}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.getByRole('dialog', { name: 'Edit model' }).waitFor({ timeout: 60000 });

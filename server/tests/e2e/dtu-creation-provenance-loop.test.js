@@ -53,7 +53,7 @@
  * Run: node --test tests/e2e/dtu-creation-provenance-loop.test.js
  */
 
-import { describe, it, before } from "node:test";
+import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { macroRuntime, depthCtx } from "../depth/_harness.js";
 import { distributeRoyalties, calculateGenerationalRate } from "../../economy/royalty-cascade.js";
@@ -120,7 +120,7 @@ describe("Create artifact → DTU E2E loop — Stage 1: authorship + citation", 
 });
 
 describe("Create artifact → DTU E2E loop — Stage 2: dtu.lineage (EC1) resolves the ancestor", () => {
-  it("royaltyCascade correctly resolves aria as a real gen-1 ancestor with the right rate — via the SAME getAncestorChain the payout path uses", async () => {
+  it("royaltyCascade correctly resolves aria as the directly cited ancestor with the right rate — via the SAME getAncestorChain the payout path uses", async () => {
     const r = await runMacro("dtu", "lineage", { id: childDtu.id }, vexCtx);
     assert.equal(r.ok, true, `dtu.lineage must succeed: ${JSON.stringify(r)}`);
     assert.equal(r.current.id, childDtu.id);
@@ -129,8 +129,8 @@ describe("Create artifact → DTU E2E loop — Stage 2: dtu.lineage (EC1) resolv
     assert.equal(r.royaltyCascade[0].id, parentDtu.id);
     assert.equal(r.royaltyCascade[0].title, parentDtu.title, "resolves the REAL parent title, not a placeholder");
     assert.equal(r.royaltyCascade[0].ownerId, "e2e_author_aria");
-    assert.equal(r.royaltyCascade[0].generation, 1);
-    assert.equal(r.royaltyCascade[0].royaltyRate, calculateGenerationalRate(1));
+    assert.equal(r.royaltyCascade[0].generation, 0);
+    assert.equal(r.royaltyCascade[0].royaltyRate, calculateGenerationalRate(0));
   });
 
   it("GAP CLOSED: the one-hop `parents` array now derives from `input.lineage` alone — dtu.create's split lineage/parents fields no longer silently diverge for the common case", async () => {
@@ -201,7 +201,14 @@ describe("Create artifact → DTU E2E loop — Stage 2: dtu.lineage (EC1) resolv
 });
 
 describe("Create artifact → DTU E2E loop — Stage 3: a real (simulated) purchase pays the real ancestor", () => {
-  it("distributeRoyalties pays aria the exact gen-1 rate on a real sale of vex's derivative, verified via CREDIT_ROW_PREDICATE-honest getBalance", async () => {
+  before(() => {
+    process.env.CONCORD_MONEY_LIVE = "1"; // settlement is off by default
+    STATE.db.prepare(`INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status)
+      VALUES ('e2e_fund_vex', 'TOKEN_PURCHASE', NULL, 'e2e_author_vex', 500, 0, 500, 'complete')`).run();
+  });
+  after(() => { delete process.env.CONCORD_MONEY_LIVE; });
+
+  it("distributeRoyalties pays aria the exact generation-0 rate on a real sale of vex's derivative, verified via CREDIT_ROW_PREDICATE-honest getBalance", async () => {
     const before = {
       aria: getBalance(STATE.db, "e2e_author_aria").balance,
       vex: getBalance(STATE.db, "e2e_author_vex").balance,
@@ -217,8 +224,8 @@ describe("Create artifact → DTU E2E loop — Stage 3: a real (simulated) purch
     assert.equal(out.ok, true, `distributeRoyalties must succeed: ${JSON.stringify(out)}`);
     assert.equal(out.payouts.length, 1);
     assert.equal(out.payouts[0].recipientId, "e2e_author_aria");
-    // gen-1 rate = 0.21/2 = 0.105; 300 * 0.105 = 31.50
-    const expectedRoyalty = 300 * calculateGenerationalRate(1);
+    // 300 less the 6% fee = 282 net; 282 * 0.21 = 59.22.
+    const expectedRoyalty = 59.22;
     assert.equal(out.payouts[0].amount, expectedRoyalty);
 
     const after = {
@@ -227,12 +234,11 @@ describe("Create artifact → DTU E2E loop — Stage 3: a real (simulated) purch
     };
 
     // Aria's real balance, computed the honest way (getBalance applies
-    // CREDIT_ROW_PREDICATE internally) — went up by EXACTLY the royalty net
-    // of the 2% coin fee (spec): 31.50 − 0.63 = 30.87.
-    assert.equal(out.payouts[0].fee, 0.63);
-    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, 30.87);
+    // CREDIT_ROW_PREDICATE internally) — went up by EXACTLY the royalty:
+    // royalty payouts carry no fee.
+    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, expectedRoyalty);
     // The royalty is debited from the seller (vex) per the constitutional
-    // "seller keeps ≥64%" invariant (CLAUDE.md) — distributeRoyalties'
+    // "seller keeps ≥70% of net" rule (economy/policy-registry.js) — distributeRoyalties'
     // ledger row carries from:sellerId — proving this loop's payout isn't a
     // no-cost mint, it's a real transfer out of vex's own proceeds.
     assert.equal(Math.round((after.vex - before.vex) * 100) / 100, -expectedRoyalty);

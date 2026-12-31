@@ -366,6 +366,22 @@ export function applyReceiptDeclaration(args = {}) {
   return out;
 }
 
+const STORED_FILE_FIELDS = Object.freeze(["receiptSchema", "schema", "tool", "payloadSha256", "bytes", "downloadId", "expiresAt"]);
+
+/**
+ * Gate for a stored-file receipt. It signs custody of bytes: this file, by
+ * digest, is the one Concord kept. It says nothing about whether a number
+ * inside the file is right, so the shape is closed: a receipt carrying any
+ * other field (a result, a verdict, an input) is refused rather than signed.
+ * @param {Record<string, unknown>} fields
+ */
+export function signStoredFileReceipt(fields = {}) {
+  const extra = Object.keys(fields).filter((k) => !STORED_FILE_FIELDS.includes(k));
+  if (extra.length) throw new TypeError(`stored-file receipt cannot carry: ${extra.join(", ")}`);
+  if (!/^[a-f0-9]{64}$/.test(String(fields.payloadSha256 || ""))) throw new TypeError("stored-file receipt needs a sha256 payload digest");
+  return attestReceipt({ ...fields, attests: "stored_file_bytes" });
+}
+
 /**
  * Envelope gate for the ConKay solver path (MCP conkay_solve, conkay_design
  * views). `env` is a solver envelope { solver, status, inputs, outputs, ... }.

@@ -208,6 +208,12 @@ export async function login(base, accountFile) {
   return { H, role: lj.user?.role || null };
 }
 
+/** Raw request for pages and form posts, where the caller needs the body text or the redirect itself. */
+export async function httpText(base, path, init = {}) {
+  const r = await fetch(base + path, init);
+  return { status: r.status, ok: r.ok, headers: r.headers, text: await r.text() };
+}
+
 export async function httpJson(base, method, path, H, body, timeoutMs = 20000) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);

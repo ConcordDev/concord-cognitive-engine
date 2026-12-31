@@ -65,10 +65,12 @@ test("math: propositional tautology and contradiction are exact; no model means 
 test("a Lean proof that smuggles in sorry is NOT verified, even if the service were to say ok", async () => {
   const claim = { id: "c1", kind: "math", text: "For all n, n + 0 = n." };
   const brainFn = async () => "```lean\ntheorem t (n : Nat) : n + 0 = n := by sorry\n```";
-  // the real client applies the shared policy before any request, so the default path rejects it
+  // extraction refuses a proof with a hole in it, so it never reaches the checker
   const r = await checkClaim(claim, { brainFn, checkLean: (await import("../lib/verify-gate/lean-client.js")).checkLean });
   assert.equal(r.result, "failed");
-  assert.match(r.detail, /not acceptable.*sorry/);
+  assert.match(r.detail, /could not produce a proof/);
+  const accepting = await checkClaim(claim, { brainFn, checkLean: async () => ({ status: "verified" }) });
+  assert.equal(accepting.result, "failed", "even a checker that says ok cannot verify it");
 });
 
 test("outcome rules", () => {

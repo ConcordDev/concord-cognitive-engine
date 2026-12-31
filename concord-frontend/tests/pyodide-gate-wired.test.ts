@@ -33,11 +33,13 @@ describe('Pyodide gate is wired into the invoked build path', () => {
     expect(typeof cfg.generateBuildId).toBe('function');
   });
 
-  it('generateBuildId runs ensure-pyodide.mjs and keeps Next\'s default build id (null)', async () => {
+  it('generateBuildId runs ensure-pyodide.mjs and returns the same build id for the same source', async () => {
     const spawn = vi.fn(() => ({ status: 0 }));
     cp.spawnSync = spawn;
     const cfg = loadConfig();
-    await expect(cfg.generateBuildId()).resolves.toBeNull();
+    const id = await cfg.generateBuildId();
+    expect(id).toMatch(/^[0-9a-f]{16,}$/);
+    expect(await cfg.generateBuildId()).toBe(id);
     expect(spawn).toHaveBeenCalledTimes(1);
     const args = spawn.mock.calls[0] as unknown as [string, string[]];
     expect(args[1][0]).toMatch(/scripts[\\/]ensure-pyodide\.mjs$/);
@@ -64,7 +66,7 @@ describe('Pyodide gate is wired into the invoked build path', () => {
     cp.spawnSync = spawn;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cfg = loadConfig();
-    await expect(cfg.generateBuildId()).resolves.toBeNull();
+    await expect(cfg.generateBuildId()).resolves.toMatch(/^[0-9a-f]{16,}$/);
     expect(spawn).not.toHaveBeenCalled();
     expect(warn.mock.calls.flat().join(' ')).toMatch(/CONCORD_PYODIDE_VENDOR_SKIP=1/);
   });
