@@ -18,17 +18,19 @@
  * Packages panels are unmounted, records preserved.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import './lively.css';
 
 const TABS = ['Apps', 'Editor', 'Data', 'Workflows', 'Connectors', 'Components', 'Ask', 'Code', 'Preview', 'Publish', 'History'] as const;
 type Tab = (typeof TABS)[number];
-const CORAL = '#FF6B57';
+const CORAL = 'var(--lv-coral)';
 const STARTER_COLORS: Record<string, string> = {
-  inventory: '#FF6B57', booking: '#38BDF8', habit: '#2DD4BF',
+  inventory: 'var(--lv-coral)', booking: '#38BDF8', habit: '#2DD4BF',
   rsvp: '#A78BFA', recipe: '#FACC15', club: '#4ADE80',
 };
 const CAT_COLORS: Record<string, string> = {
-  input: '#FF6B57', display: '#38BDF8', data: '#A78BFA', container: '#FACC15',
+  input: 'var(--lv-coral)', display: '#38BDF8', data: '#A78BFA', container: '#FACC15',
 };
 
 const HUMAN: Record<string, string> = {
@@ -79,6 +81,10 @@ export function LivelyStudio() {
   const [pageId, setPageId] = useState('');
   const [elements, setElements] = useState<any[]>([]);
   const [dirty, setDirty] = useState(false);
+  // One on-page ask for anything that deletes, restores, unpublishes or
+  // discards unsaved work. It replaces the browser's confirm box.
+  const [ask, setAsk] = useState<{ q: string; yes: string; go: () => unknown } | null>(null);
+  const askFirst = (q: string, yes: string, go: () => unknown) => setAsk({ q, yes, go });
   const [selectedEl, setSelectedEl] = useState('');
   const [partSearch, setPartSearch] = useState('');
   const [tableName, setTableName] = useState('');
@@ -134,19 +140,30 @@ export function LivelyStudio() {
     finally { setBusy(false); }
   };
 
-  if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Opening the studio…'}</p>;
+  if (!board) return (
+    <section aria-label="App Maker Lively Studio" className="lv-root rounded-[28px] bg-[color:var(--lv-bg)] p-5 text-[color:var(--lv-ink)]">
+      <p role={loadError ? 'alert' : 'status'} className="text-[17px] font-extrabold">{loadError ? 'The studio could not be opened just now.' : 'Opening the studio…'}</p>
+      {loadError && (
+        <>
+          <p className="mt-1 text-sm opacity-75">{loadError}</p>
+          <button type="button" className="mt-3 min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white" style={{ backgroundColor: CORAL }}
+            onClick={() => { setLoadError(''); void load(); }}>Retry</button>
+        </>
+      )}
+    </section>
+  );
 
-  const card = 'rounded-3xl border-2 border-[#2B2118]/10 bg-white p-4 shadow-[0_2px_0_rgba(43,33,24,0.08)]';
-  const input = 'w-full min-h-11 rounded-2xl border-2 border-[#2B2118]/15 bg-[#FFF8F0] px-3 py-2 text-sm text-[#2B2118] placeholder:text-[#2B2118]/40';
+  const card = 'rounded-3xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-card)] p-4 shadow-[0_2px_0_var(--lv-lift)]';
+  const input = 'w-full min-h-11 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_15%,transparent)] bg-[color:var(--lv-bg)] px-3 py-2 text-sm text-[color:var(--lv-ink)] placeholder:text-[color:color-mix(in_srgb,var(--lv-ink)_40%,transparent)]';
   const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
-  const ghost = 'min-h-11 rounded-full border-2 border-[#2B2118]/20 bg-white px-4 py-2 text-sm font-bold text-[#2B2118] disabled:opacity-50';
+  const ghost = 'min-h-11 rounded-full border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_20%,transparent)] bg-[color:var(--lv-card)] px-4 py-2 text-sm font-bold text-[color:var(--lv-ink)] disabled:opacity-50';
   const shownApps = board.projects.filter((p: any) => p.name.toLowerCase().includes(search.toLowerCase()));
   const stepsBar = (
     <div className={`${card} mt-4`}>
       <p className="text-[17px] font-extrabold">Build it like a kit — snap parts together, ship for real</p>
       <ol className="mt-3 grid gap-2 sm:grid-cols-5">
         {board.steps.map((s: any) => (
-          <li key={s.n} className={`rounded-2xl border-2 p-3 ${s.done ? 'border-[#2B2118]/15 bg-[#FFF1E6]' : 'border-dashed border-[#2B2118]/25 bg-white'}`}>
+          <li key={s.n} className={`rounded-2xl border-2 p-3 ${s.done ? 'border-[color:color-mix(in_srgb,var(--lv-ink)_15%,transparent)] bg-[color:var(--lv-wash)]' : 'border-dashed border-[color:color-mix(in_srgb,var(--lv-ink)_25%,transparent)] bg-[color:var(--lv-card)]'}`}>
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-extrabold text-white"
               style={{ backgroundColor: s.done ? CORAL : '#B8A99A' }}>{s.n}</span>
             <span className="mt-1.5 block text-[14px] font-extrabold">{s.label}{s.done ? ' ✓' : ''}</span>
@@ -166,14 +183,19 @@ export function LivelyStudio() {
   );
 
   return (
-    <section aria-label="App Maker Lively Studio" className="rounded-[28px] bg-[#FFF8F0] p-3 text-[#2B2118] sm:p-5">
+    <section aria-label="App Maker Lively Studio" className="lv-root rounded-[28px] bg-[color:var(--lv-bg)] p-3 text-[color:var(--lv-ink)] sm:p-5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav aria-label="App Maker rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
+        <nav aria-label="App Maker rooms" className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-              className="min-h-11 whitespace-nowrap rounded-full px-3.5 py-2 text-[14.5px] font-bold"
-              style={tab === t ? { backgroundColor: '#2B2118', color: '#FFF8F0' } : { color: '#2B2118', opacity: 0.72 }}>
-              {t}
+              className="relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-2 text-[14.5px] font-bold transition-colors"
+              style={tab === t ? { color: 'var(--lv-bg)' } : { color: 'var(--lv-ink)', opacity: 0.72 }}>
+              {/* A lively blob bounces over to the open room. */}
+              {tab === t && (
+                <motion.span layoutId="lv-room-blob" aria-hidden className="absolute inset-0 rounded-full bg-[color:var(--lv-ink)]"
+                  transition={{ type: 'spring', stiffness: 460, damping: 30 }} />
+              )}
+              <span className="relative">{t}</span>
             </button>
           ))}
         </nav>
@@ -182,9 +204,20 @@ export function LivelyStudio() {
           {sel ? ` · open: ${sel.name} (${sel.state})` : ''}
         </span>
       </div>
-      {notice && !error && <p role="status" className="mt-3 rounded-2xl border-2 border-[#2B2118]/10 bg-white px-4 py-2.5 text-sm font-semibold">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-2xl border-2 border-[#2B2118]/25 bg-white px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-card)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_25%,transparent)] bg-[color:var(--lv-card)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {ask && (
+        <div role="alertdialog" aria-label={ask.q} className="sticky top-2 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[color:var(--lv-coral)] bg-[color:var(--lv-card)] px-4 py-2.5 text-sm font-bold shadow-[0_8px_24px_rgba(43,33,24,0.18)]">
+          <span className="flex-1">{ask.q}</span>
+          <button type="button" autoFocus disabled={busy} className="min-h-11 rounded-full px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: CORAL }}
+            onClick={() => { const go = ask.go; setAsk(null); void go(); }}>{ask.yes}</button>
+          <button type="button" className="min-h-11 rounded-full px-3 py-2 text-sm font-extrabold underline" onClick={() => setAsk(null)}>Keep</button>
+        </div>
+      )}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {tab === 'Apps' && (
         <div className="mt-4">
           <h2 className="text-[26px] font-black tracking-tight">Start something</h2>
@@ -192,10 +225,10 @@ export function LivelyStudio() {
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {board.starters.map((s: any) => (
               <div key={s.id} className={card}>
-                <span className="inline-block rounded-full px-3 py-1 text-[12px] font-extrabold text-[#2B2118]" style={{ backgroundColor: STARTER_COLORS[s.id] || '#FACC15' }}>{s.label}</span>
+                <span className="inline-block rounded-full px-3 py-1 text-[12px] font-extrabold text-[color:var(--lv-ink)]" style={{ backgroundColor: STARTER_COLORS[s.id] || '#FACC15' }}>{s.label}</span>
                 <p className="mt-2 min-h-[40px] text-[14px] opacity-80">{s.blurb}</p>
                 <button type="button" disabled={busy} className={ghost}
-                  onClick={async () => { if (dirty && !window.confirm('Discard unsaved parts in the open app?')) return; const r = await act(() => run('kit-starter', { template: s.id })); if (r) { setDirty(false); setTab('Editor'); } }}>
+                  onClick={() => { const go = async () => { const r = await act(() => run('kit-starter', { template: s.id })); if (r) { setDirty(false); setTab('Editor'); } }; if (dirty) askFirst('Discard unsaved parts in the open app?', 'Discard and start', go); else void go(); }}>
                   Start {s.label}
                 </button>
               </div>
@@ -220,13 +253,13 @@ export function LivelyStudio() {
             {board.total === 0 && <p className="mt-3 text-sm opacity-75">No apps yet. The starters above are real starting points, not samples — pick one and it is yours to change.</p>}
             <ul className="mt-3 space-y-2">
               {shownApps.slice(0, 12).map((p: any) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
+                <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] px-3 py-2.5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-extrabold">{p.name}</span>
                     <span className="block text-[12.5px] opacity-70">{p.state} · {p.pageCount} pages · {p.partCount} saved parts · {p.tableCount} tables · {p.workflowCount} workflows · {p.versionCount} snapshots</span>
                   </span>
                   <button type="button" disabled={busy} className={sel?.id === p.id ? primary : ghost} style={sel?.id === p.id ? { backgroundColor: CORAL } : undefined}
-                    onClick={async () => { if (dirty && sel?.id !== p.id && !window.confirm('Discard unsaved parts in the open app?')) return; setDirty(false); await load(p.id); setTab('Editor'); }}>
+                    onClick={() => { const go = async () => { setDirty(false); await load(p.id); setTab('Editor'); }; if (dirty && sel?.id !== p.id) askFirst('Discard unsaved parts in the open app?', 'Discard and open', go); else void go(); }}>
                     {sel?.id === p.id ? 'Open in Editor' : 'Open'}
                   </button>
                   <button type="button" disabled={busy} className={ghost}
@@ -238,7 +271,7 @@ export function LivelyStudio() {
                     Rename
                   </button>
                   <button type="button" disabled={busy} className={ghost}
-                    onClick={() => { if (window.confirm(`Delete “${p.name}” and its snapshots?`)) void act(async () => { const r = await run('projectDelete', { projectId: p.id }); setDirty(false); return { ...r, note: `Deleted “${p.name}”.` }; }, ''); }}>
+                    onClick={() => askFirst(`Delete “${p.name}” and its snapshots?`, 'Delete app', () => void act(async () => { const r = await run('projectDelete', { projectId: p.id }); setDirty(false); return { ...r, note: `Deleted “${p.name}”.` }; }, ''))}>
                     Delete
                   </button>
                 </li>
@@ -260,7 +293,7 @@ export function LivelyStudio() {
             <div className="mt-3 grid grid-cols-2 gap-2">
               {board.palette.filter((p: any) => p.label.toLowerCase().includes(partSearch.toLowerCase())).map((p: any) => (
                 <button key={p.type} type="button" disabled={busy}
-                  className="min-h-[76px] rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-2 text-left"
+                  className="min-h-[76px] rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] p-2 text-left"
                   onClick={() => {
                     const el = { id: `el_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`, type: p.type, x: 24, y: 24 + elements.length * 76, w: p.w, h: p.h, props: { label: p.label } };
                     setElements([...elements, el]); setSelectedEl(el.id); setDirty(true);
@@ -277,12 +310,12 @@ export function LivelyStudio() {
           <div className={`${card} order-1 xl:order-2`}>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-[18px] font-black">{sel.name}</h3>
-              <span className="rounded-full bg-[#FFF1E6] px-3 py-1 text-[12px] font-extrabold">{sel.state}</span>
-              {dirty && <span className="rounded-full border-2 border-dashed border-[#2B2118]/30 px-3 py-1 text-[12px] font-extrabold">Unsaved changes</span>}
+              <span className="rounded-full bg-[color:var(--lv-wash)] px-3 py-1 text-[12px] font-extrabold">{sel.state}</span>
+              {dirty && <span className="rounded-full border-2 border-dashed border-[color:color-mix(in_srgb,var(--lv-ink)_30%,transparent)] px-3 py-1 text-[12px] font-extrabold">Unsaved changes</span>}
               <span className="ml-auto flex flex-wrap gap-1.5">
                 {sel.pages.map((pg: any) => (
                   <button key={pg.id} type="button" className={ghost} style={pg.id === page.id ? { borderColor: CORAL } : undefined}
-                    onClick={() => { if (dirty && !window.confirm('Discard unsaved parts on this page?')) return; setDirty(false); setPageId(pg.id); setElements(pg.elements || []); }}>
+                    onClick={() => { const go = () => { setDirty(false); setPageId(pg.id); setElements(pg.elements || []); }; if (dirty) askFirst('Discard unsaved parts on this page?', 'Discard and switch', go); else go(); }}>
                     {pg.name}
                   </button>
                 ))}
@@ -292,16 +325,15 @@ export function LivelyStudio() {
                 </button>
                 <button type="button" disabled={busy || sel.pages.length <= 1} className={ghost}
                   title={sel.pages.length <= 1 ? 'An app keeps at least one page' : `Delete page ${page.name}`}
-                  onClick={async () => {
-                    if (!window.confirm(`Delete page “${page.name}” and its saved parts?`)) return;
+                  onClick={() => askFirst(`Delete page “${page.name}” and its saved parts?`, 'Delete page', async () => {
                     const r = await act(async () => { const res = await run('editorDeletePage', { projectId: sel.id, pageId: page.id }); return { ...res, note: `Deleted page “${page.name}”. ${res.pages.length} page${res.pages.length === 1 ? '' : 's'} left.` }; });
                     if (r) { setDirty(false); setPageId(r.pages[0]?.id || ''); setElements(r.pages[0]?.elements || []); setSelectedEl(''); }
-                  }}>
+                  })}>
                   Delete page
                 </button>
               </span>
             </div>
-            <div aria-label={`Editor canvas for ${page.name}`} className="mt-3 min-h-[420px] rounded-3xl border-2 border-dashed border-[#2B2118]/20 bg-[#FFF8F0] p-3"
+            <div aria-label={`Editor canvas for ${page.name}`} className="mt-3 min-h-[420px] rounded-3xl border-2 border-dashed border-[color:color-mix(in_srgb,var(--lv-ink)_20%,transparent)] bg-[color:var(--lv-bg)] p-3"
               style={{ backgroundImage: 'radial-gradient(rgba(43,33,24,0.12) 1px, transparent 1px)', backgroundSize: '22px 22px' }}>
               {elements.length === 0 && <p className="p-6 text-center text-sm opacity-70">This page is empty. Tap a part in Parts to place it, then save the page to snap it in.</p>}
               <ul className="space-y-2">
@@ -311,18 +343,18 @@ export function LivelyStudio() {
                   return (
                     <li key={el.id}>
                       <button type="button" onClick={() => setSelectedEl(el.id)}
-                        className="flex w-full items-center gap-3 rounded-2xl border-2 bg-white px-3 py-3 text-left"
+                        className="flex w-full items-center gap-3 rounded-2xl border-2 bg-[color:var(--lv-card)] px-3 py-3 text-left"
                         style={{ borderColor: selectedEl === el.id ? CORAL : 'rgba(43,33,24,0.12)' }}>
                         <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-white" style={{ backgroundColor: CAT_COLORS[pal?.category] || CORAL }}>{pal?.part ?? '•'}</span>
                         <span className="min-w-0 flex-1">
                           {el.type === 'heading' && <span className="block truncate text-[22px] font-black tracking-tight">{el.props?.label || el.type}</span>}
                           {el.type === 'button' && <span className="inline-block rounded-full px-4 py-1.5 text-[14px] font-extrabold text-white" style={{ backgroundColor: CORAL }}>{el.props?.label || el.type}</span>}
-                          {el.type === 'input' && <span className="block max-w-[320px] truncate rounded-full border-2 border-[#2B2118]/20 bg-[#FFF8F0] px-4 py-1.5 text-[13.5px] opacity-70">{el.props?.label || 'Text input'}…</span>}
+                          {el.type === 'input' && <span className="block max-w-[320px] truncate rounded-full border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_20%,transparent)] bg-[color:var(--lv-bg)] px-4 py-1.5 text-[13.5px] opacity-70">{el.props?.label || 'Text input'}…</span>}
                           {(el.type === 'table' || el.type === 'list') && (
                             <span className="block">
                               <span className="block truncate text-[15px] font-extrabold">{el.props?.label || el.type}</span>
                               <span className="mt-1 flex flex-wrap gap-1">{(sel.tables.find((t: any) => t.id === el.binding?.refId)?.fields || []).map((f: any) => (
-                                <span key={f.id} className="rounded-full bg-[#FFF1E6] px-2 py-0.5 text-[11px] font-bold">{f.name}</span>))}
+                                <span key={f.id} className="rounded-full bg-[color:var(--lv-wash)] px-2 py-0.5 text-[11px] font-bold">{f.name}</span>))}
                                 {!el.binding && <span className="text-[11.5px] opacity-60">not bound to a table yet</span>}</span>
                             </span>)}
                           {el.type === 'chart' && <span className="block text-[15px] font-extrabold">{el.props?.label || 'Chart'} <span className="text-[12px] font-semibold opacity-60">— {el.binding ? `bound to ${el.binding.label}` : 'bind to a table; nothing is plotted from invented data'}</span></span>}
@@ -390,7 +422,7 @@ export function LivelyStudio() {
                 </div>
               );
             })()}
-            <div className="mt-4 border-t-2 border-[#2B2118]/10 pt-3">
+            <div className="mt-4 border-t-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] pt-3">
               <p className="text-sm font-extrabold">Data tables</p>
               {sel.tables.length === 0 && <p className="text-[13px] opacity-70">No tables yet — add one in Data.</p>}
               {sel.tables.map((t: any) => (
@@ -408,16 +440,16 @@ export function LivelyStudio() {
             <h3 className="text-[19px] font-black">Tables</h3>
             <p className="text-[13px] opacity-70">{sel.tables.length} table{sel.tables.length === 1 ? '' : 's'} · schema only — no row counts are invented; preview rows are session TEST data.</p>
             {sel.tables.map((t: any) => (
-              <div key={t.id} className="mt-3 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-3">
+              <div key={t.id} className="mt-3 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] p-3">
                 <p className="flex flex-wrap items-center gap-2"><strong>{t.name}</strong>
                   <span className="text-[12px] opacity-60">{t.fields.length} fields</span>
                   <button type="button" disabled={busy} className={`${ghost} ml-auto`}
-                    onClick={() => { if (window.confirm(`Delete table “${t.name}”? Bindings to it will name it removed.`)) void act(async () => { const r = await run('dataDeleteTable', { projectId: sel.id, tableId: t.id }); return { ...r, note: `Deleted table “${t.name}”.` }; }); }}>
+                    onClick={() => askFirst(`Delete table “${t.name}”? Bindings to it will name it removed.`, 'Delete table', () => void act(async () => { const r = await run('dataDeleteTable', { projectId: sel.id, tableId: t.id }); return { ...r, note: `Deleted table “${t.name}”.` }; }))}>
                     Delete table
                   </button></p>
                 <ul className="mt-2 flex flex-wrap gap-1.5">
                   {t.fields.map((f: any) => (
-                    <li key={f.id} className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold">{f.name} <span className="opacity-55">{f.type}{f.required ? ' · required' : ''}</span></li>
+                    <li key={f.id} className="rounded-full bg-[color:var(--lv-card)] px-3 py-1 text-[12.5px] font-bold">{f.name} <span className="opacity-55">{f.type}{f.required ? ' · required' : ''}</span></li>
                   ))}
                 </ul>
               </div>
@@ -457,7 +489,7 @@ export function LivelyStudio() {
             {sel.relations.length === 0 && <p className="text-[13px] opacity-70">No relations yet. Link two tables when one references the other.</p>}
             {sel.relations.map((r: any) => (
               <p key={r.id} className="mt-1.5 flex items-center gap-2 text-sm"><span className="flex-1">{r.label} <span className="opacity-60">({r.kind})</span></span>
-                <button type="button" disabled={busy} className={ghost} onClick={() => void act(() => run('dataDeleteRelation', { projectId: sel.id, relationId: r.id }))}>Remove</button></p>
+                <button type="button" disabled={busy} className={ghost} onClick={() => askFirst(`Remove the relation ${r.label}?`, 'Remove', () => void act(() => run('dataDeleteRelation', { projectId: sel.id, relationId: r.id })))}>Remove</button></p>
             ))}
             {sel.tables.length >= 2 && (
               <button type="button" disabled={busy} className={`${ghost} mt-3`}
@@ -476,7 +508,7 @@ export function LivelyStudio() {
             <p className="text-[13px] opacity-70">Rules run inside Preview. On/Off is saved state; a workflow never sends email or calls an API from this studio — those actions are recorded rules for the published app definition.</p>
             {sel.workflows.length === 0 && <p className="mt-2 text-sm opacity-75">No workflows yet. Add one on the right.</p>}
             {sel.workflows.map((w: any) => (
-              <div key={w.id} className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-3">
+              <div key={w.id} className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] p-3">
                 <span className="min-w-0 flex-1">
                   <span className="block font-extrabold">{w.name}</span>
                   <span className="block text-[12.5px] opacity-70">When {w.trigger.replace(/_/g, ' ')} → {w.steps.map((s: any) => `${s.action.replace(/_/g, ' ')}${s.target ? ` (${s.target})` : ''}`).join(', ') || 'no steps'}</span>
@@ -486,7 +518,7 @@ export function LivelyStudio() {
                   {w.enabled === false ? 'Off — turn On' : 'On — turn Off'}
                 </button>
                 <button type="button" disabled={busy} className={ghost}
-                  onClick={() => void act(async () => { const r = await run('workflowDelete', { projectId: sel.id, workflowId: w.id }); return { ...r, note: `Deleted workflow “${w.name}”.` }; })}>
+                  onClick={() => askFirst(`Delete the workflow “${w.name}”?`, 'Delete workflow', () => void act(async () => { const r = await run('workflowDelete', { projectId: sel.id, workflowId: w.id }); return { ...r, note: `Deleted workflow “${w.name}”.` }; }))}>
                   Delete
                 </button>
               </div>
@@ -525,7 +557,7 @@ export function LivelyStudio() {
             <p className="text-[13px] opacity-70">Endpoints must be public URLs — private/loopback addresses are refused by the server. Credentials are never stored: only a masked hint server-side, and exports strip even that.</p>
             {sel.connectors.length === 0 && <p className="mt-2 text-sm opacity-75">No connectors yet.</p>}
             {sel.connectors.map((c: any) => (
-              <div key={c.id} className="mt-3 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] p-3">
+              <div key={c.id} className="mt-3 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] p-3">
                 <p className="font-extrabold">{c.name} <span className="text-[12px] font-bold opacity-60">{c.kind} · {c.method} · {c.status}{c.lastTestedAt ? ` · tested ${c.lastTestedAt.slice(0, 10)}` : ''}</span></p>
                 <p className="break-all text-[12.5px] opacity-70">{c.endpoint}</p>
                 <div className="mt-2 flex gap-2">
@@ -537,13 +569,13 @@ export function LivelyStudio() {
                     Test connection
                   </button>
                   <button type="button" disabled={busy} className={ghost}
-                    onClick={() => void act(async () => { const r = await run('connectorDelete', { projectId: sel.id, connectorId: c.id }); return { ...r, note: `Deleted connector “${c.name}”.` }; })}>
+                    onClick={() => askFirst(`Delete the connector “${c.name}”?`, 'Delete connector', () => void act(async () => { const r = await run('connectorDelete', { projectId: sel.id, connectorId: c.id }); return { ...r, note: `Deleted connector “${c.name}”.` }; }))}>
                     Delete
                   </button>
                 </div>
               </div>
             ))}
-            {connTest && <p role="status" className="mt-3 rounded-2xl bg-[#FFF1E6] px-3 py-2 text-sm font-semibold">{connTest}</p>}
+            {connTest && <p role="status" className="mt-3 rounded-2xl bg-[color:var(--lv-wash)] px-3 py-2 text-sm font-semibold">{connTest}</p>}
           </div>
           <form className={card} onSubmit={async (e) => {
             e.preventDefault();
@@ -581,14 +613,14 @@ export function LivelyStudio() {
             <h3 className="text-[19px] font-black">Your components</h3>
             {sel.library.length === 0 && <p className="mt-2 text-sm opacity-75">None saved yet. Select a part in Editor and “Save as component”, or add one here.</p>}
             {sel.library.map((c: any) => (
-              <div key={c.id} className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
+              <div key={c.id} className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] px-3 py-2.5">
                 <span className="min-w-0 flex-1"><strong>{c.name}</strong> <span className="text-[12.5px] opacity-65">from {c.baseType}{c.fromMarketplace ? ' · installed from marketplace' : ''}</span></span>
                 <button type="button" disabled={busy} className={ghost}
                   onClick={() => void act(async () => { const r = await run('marketPublish', { projectId: sel.id, componentId: c.id }); return { ...r, note: `Published “${r.listing.name}” to the component marketplace — free, no price, installs counted from real installs.` }; })}>
                   Publish free
                 </button>
                 <button type="button" disabled={busy} className={ghost}
-                  onClick={() => void act(async () => { const r = await run('libraryDelete', { projectId: sel.id, componentId: c.id }); return { ...r, note: `Removed component “${c.name}” from this app.` }; })}>
+                  onClick={() => askFirst(`Remove the component “${c.name}” from this app?`, 'Remove component', () => void act(async () => { const r = await run('libraryDelete', { projectId: sel.id, componentId: c.id }); return { ...r, note: `Removed component “${c.name}” from this app.` }; }))}>
                   Remove
                 </button>
               </div>
@@ -610,7 +642,7 @@ export function LivelyStudio() {
               Browse marketplace
             </button>
             {market.map((l: any) => (
-              <div key={l.id} className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
+              <div key={l.id} className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] px-3 py-2.5">
                 <span className="min-w-0 flex-1"><strong>{l.name}</strong> <span className="text-[12.5px] opacity-65">{l.category} · {l.baseType} · {l.installs} installs</span>
                   {l.description && <span className="block text-[12.5px] opacity-70">{l.description}</span>}</span>
                 <button type="button" disabled={busy} className={ghost}
@@ -619,11 +651,10 @@ export function LivelyStudio() {
                 </button>
                 {l.mine && (
                   <button type="button" disabled={busy} className={ghost}
-                    onClick={async () => {
-                      if (!window.confirm(`Unpublish “${l.name}” from the marketplace? Copies already installed stay installed.`)) return;
+                    onClick={() => askFirst(`Unpublish “${l.name}” from the marketplace? Copies already installed stay installed.`, 'Unpublish', async () => {
                       const r = await act(async () => { const res = await run('marketUnpublish', { listingId: l.id }); return { ...res, note: `Unpublished “${l.name}” — it no longer appears in the marketplace.` }; }, sel.id);
                       if (r) { const b = await run('marketBrowse', {}).catch(() => null); if (b) setMarket(b.listings); }
-                    }}>
+                    })}>
                     Unpublish
                   </button>
                 )}
@@ -640,8 +671,8 @@ export function LivelyStudio() {
           {(() => {
             const next = board.steps.find((s: any) => !s.done);
             return next
-              ? <p className="mt-3 rounded-2xl bg-[#FFF1E6] px-4 py-3 text-[15px]"><strong>Next: step {next.n} — {next.label}.</strong> <span className="opacity-75">{next.basis}</span></p>
-              : <p className="mt-3 rounded-2xl bg-[#FFF1E6] px-4 py-3 text-[15px]"><strong>All five steps are drawn.</strong> <span className="opacity-75">Your latest snapshot is in History; export the code from Code anytime.</span></p>;
+              ? <p className="mt-3 rounded-2xl bg-[color:var(--lv-wash)] px-4 py-3 text-[15px]"><strong>Next: step {next.n} — {next.label}.</strong> <span className="opacity-75">{next.basis}</span></p>
+              : <p className="mt-3 rounded-2xl bg-[color:var(--lv-wash)] px-4 py-3 text-[15px]"><strong>All five steps are drawn.</strong> <span className="opacity-75">Your latest snapshot is in History; export the code from Code anytime.</span></p>;
           })()}
           <ul className="mt-3 space-y-1.5 text-[14px]">
             <li>{sel.tables.length ? `✓ Data: ${sel.tables.map((t: any) => t.name).join(', ')}` : '○ Data: no tables yet — Data room adds one.'}</li>
@@ -683,7 +714,7 @@ export function LivelyStudio() {
           </div>
           <details className="mt-4">
             <summary className="min-h-11 cursor-pointer py-2 text-sm font-extrabold">App definition (saved state)</summary>
-            <pre className="max-h-[420px] overflow-auto rounded-2xl bg-[#2B2118] p-4 text-[12px] leading-relaxed text-[#FFF1E6]">
+            <pre className="max-h-[420px] overflow-auto rounded-2xl bg-[rgb(43,33,24)] p-4 text-[12px] leading-relaxed text-[rgb(255,241,230)]">
               {JSON.stringify({ name: sel.name, state: sel.state, pages: sel.pages, tables: sel.tables, workflows: sel.workflows }, null, 2)}
             </pre>
           </details>
@@ -704,10 +735,10 @@ export function LivelyStudio() {
                 Render preview
               </button>
             </div>
-            {dirty && <p role="alert" className="mt-2 rounded-2xl border-2 border-dashed border-[#2B2118]/30 px-3 py-2 text-sm font-semibold">You have unsaved parts in Editor — Preview shows the last saved page until you save.</p>}
+            {dirty && <p role="alert" className="mt-2 rounded-2xl border-2 border-dashed border-[color:color-mix(in_srgb,var(--lv-ink)_30%,transparent)] px-3 py-2 text-sm font-semibold">You have unsaved parts in Editor — Preview shows the last saved page until you save.</p>}
             {previewHtml
-              ? <iframe title={`Preview of ${sel.name}`} srcDoc={previewHtml} sandbox="allow-scripts" className="mt-3 h-[560px] w-full rounded-3xl border-2 border-[#2B2118]/15 bg-[#020617]" />
-              : <p className="mt-3 rounded-3xl border-2 border-dashed border-[#2B2118]/20 p-8 text-center text-sm opacity-70">Press Render preview — it builds from your saved pages only, so what you see is what is snapped in.</p>}
+              ? <iframe title={`Preview of ${sel.name}`} srcDoc={previewHtml} sandbox="allow-scripts" className="mt-3 h-[560px] w-full rounded-3xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_15%,transparent)] bg-[#020617]" />
+              : <p className="mt-3 rounded-3xl border-2 border-dashed border-[color:color-mix(in_srgb,var(--lv-ink)_20%,transparent)] p-8 text-center text-sm opacity-70">Press Render preview — it builds from your saved pages only, so what you see is what is snapped in.</p>}
           </div>
           <div className={card}>
             <h3 className="text-[17px] font-black">What preview runs</h3>
@@ -745,7 +776,7 @@ export function LivelyStudio() {
             <button type="button" disabled className={ghost} title="No hosted link exists until hosting is wired">Copy link</button>
           </div>
           <p className="mt-1.5 text-[12.5px] opacity-65">Copy link stays disabled until real hosting exists — a link is never invented. Share the export from Code instead.</p>
-          <div className="mt-5 flex flex-wrap items-end gap-2 border-t-2 border-[#2B2118]/10 pt-4">
+          <div className="mt-5 flex flex-wrap items-end gap-2 border-t-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] pt-4">
             <label className="text-sm font-bold">Calendar reminder to publish
               <input aria-label="Publish reminder date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
             </label>
@@ -768,14 +799,14 @@ export function LivelyStudio() {
           {board.versionsDiff.length === 0 && <p className="mt-2 text-sm opacity-75">No snapshots yet — Publish saves the first one.</p>}
           <ul className="mt-3 space-y-2">
             {board.versionsDiff.map((v: any) => (
-              <li key={v.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#2B2118]/10 bg-[#FFF8F0] px-3 py-2.5">
+              <li key={v.id} className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] bg-[color:var(--lv-bg)] px-3 py-2.5">
                 <span className="min-w-0 flex-1">
                   <span className="block font-extrabold">{v.label}</span>
                   <span className="block text-[12.5px] opacity-70">{String(v.createdAt).slice(0, 10)} · {v.pages} pages · {v.parts} parts · {v.tables} tables · {v.workflows} workflows
                     {v.added !== null ? ` · Last snapshot: +${v.added} parts, −${v.removed} parts vs the one before` : ' · first snapshot'}</span>
                 </span>
                 <button type="button" disabled={busy} className={ghost}
-                  onClick={() => { if (window.confirm(`Restore “${v.label}”? Current state is auto-saved first.`)) void act(async () => { const r = await run('versionRestore', { projectId: sel.id, versionId: v.id }); setDirty(false); return { ...r, note: `Restored “${v.label}”. Your pre-restore state was auto-saved in History.` }; }); }}>
+                  onClick={() => askFirst(`Restore “${v.label}”? Current state is auto-saved first.`, 'Restore', () => void act(async () => { const r = await run('versionRestore', { projectId: sel.id, versionId: v.id }); setDirty(false); return { ...r, note: `Restored “${v.label}”. Your pre-restore state was auto-saved in History.` }; }))}>
                   Restore
                 </button>
               </li>
@@ -788,8 +819,10 @@ export function LivelyStudio() {
           {stepsBar}
         </div>
       )}
+      </motion.div>
+      </AnimatePresence>
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t-2 border-[#2B2118]/10 pt-3 text-[12.5px] font-semibold opacity-75">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t-2 border-[color:color-mix(in_srgb,var(--lv-ink)_10%,transparent)] pt-3 text-[12.5px] font-semibold opacity-75">
         <span>Database tables live in Data · Agents workflows are the rules in Workflows · Files on your computer via Code export · Messages team link held — no hosted link exists yet</span>
         <span>{board.note}</span>
       </footer>

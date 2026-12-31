@@ -3,7 +3,7 @@
 // Rooms once, draft wording, copy link disabled, part numbers unique,
 // no invented URL/saved claim. Mock = kit-board shape.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 
 const lensRun = vi.fn();
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
@@ -109,7 +109,7 @@ describe('app maker audit-15 pass2 frontend', () => {
       ] } } };
       return { data: { ok: true, result: { note: 'Done.' } } };
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, 'confirm');
     render(<LivelyStudio />);
     fireEvent.click(await screen.findByRole('button', { name: 'Editor' }));
     await screen.findByText('Parts');
@@ -121,7 +121,14 @@ describe('app maker audit-15 pass2 frontend', () => {
     expect(await screen.findByText(/Mine TEST/)).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Unpublish' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
+    // Asks on the page first; Keep sends nothing, the second Unpublish sends one.
+    expect(await screen.findByRole('alertdialog', { name: /Unpublish .* from the marketplace\? Copies already installed stay installed\./ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(lensRun.mock.calls.some((c: any[]) => c[0]?.action === 'marketUnpublish')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Unpublish' }));
     await vi.waitFor(() => expect(lensRun).toHaveBeenCalledWith(
       expect.objectContaining({ domain: 'app-maker', action: 'marketUnpublish', input: { listingId: 'l1' }, inlineError: true })));
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 });
