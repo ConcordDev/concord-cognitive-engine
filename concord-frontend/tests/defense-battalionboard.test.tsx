@@ -124,6 +124,20 @@ describe('Battalion Board', () => {
     expect(screen.queryByText(/2ND BATTALION|JRTC|MGRS|All systems normal/)).toBeNull();
   });
 
+  it('form hints are examples, never TEST data', async () => {
+    let seen = 0;
+    for (const room of ['units', 'personnel', 'equipment', 'training', 'orders', 'logistics', 'intelligence'] as const) {
+      const { unmount } = render(<BattalionBoard room={room} onRoomChange={() => {}} />);
+      await screen.findByRole('navigation', { name: 'Defense rooms' });
+      seen += (await screen.findAllByPlaceholderText(/^e\.g\. /)).length;
+      for (const el of Array.from(document.querySelectorAll('[placeholder]'))) {
+        expect(el.getAttribute('placeholder')).not.toMatch(/^TEST\b/);
+      }
+      unmount();
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
+
   it('empty board is honest: no battalion, no percentage, pillars not rated', async () => {
     mocks.lensRun.mockImplementation(async () => ({ data: { ok: true, result: emptyBoard(), error: null } }));
     render(<BattalionBoard room="dashboard" onRoomChange={() => {}} />);

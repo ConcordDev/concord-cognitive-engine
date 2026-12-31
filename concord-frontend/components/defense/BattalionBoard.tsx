@@ -572,15 +572,15 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             </Section>
             <Section title={unitForm.id ? 'Edit unit record' : 'Add a unit'} sub="Authorized strength blank = not recorded; fill is never derived from a guessed authorization">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Lbl label="Unit name"><input aria-label="Unit name" className={inputCls} placeholder="TEST Alpha Company" value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} /></Lbl>
+                <Lbl label="Unit name"><input aria-label="Unit name" className={inputCls} placeholder="e.g. Alpha Company" value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} /></Lbl>
                 <Lbl label="Unit kind">
                   <select aria-label="Unit kind" className={inputCls} value={unitForm.kind} onChange={(e) => setUnitForm({ ...unitForm, kind: e.target.value })}>
                     {['headquarters', 'company', 'platoon', 'detachment', 'other'].map((k) => <option key={k} value={k}>{words(k)}</option>)}
                   </select>
                 </Lbl>
-                <Lbl label="Parent unit"><input aria-label="Parent unit" className={inputCls} placeholder="TEST Battalion HQ" value={unitForm.parentName} onChange={(e) => setUnitForm({ ...unitForm, parentName: e.target.value })} /></Lbl>
-                <Lbl label="Commander"><input aria-label="Commander" className={inputCls} placeholder="TEST CPT Example" value={unitForm.commander} onChange={(e) => setUnitForm({ ...unitForm, commander: e.target.value })} /></Lbl>
-                <Lbl label="First Sergeant"><input aria-label="First Sergeant" className={inputCls} placeholder="TEST 1SG Example" value={unitForm.firstSergeant} onChange={(e) => setUnitForm({ ...unitForm, firstSergeant: e.target.value })} /></Lbl>
+                <Lbl label="Parent unit"><input aria-label="Parent unit" className={inputCls} placeholder="e.g. Battalion HQ" value={unitForm.parentName} onChange={(e) => setUnitForm({ ...unitForm, parentName: e.target.value })} /></Lbl>
+                <Lbl label="Commander"><input aria-label="Commander" className={inputCls} placeholder="e.g. CPT Example" value={unitForm.commander} onChange={(e) => setUnitForm({ ...unitForm, commander: e.target.value })} /></Lbl>
+                <Lbl label="First Sergeant"><input aria-label="First Sergeant" className={inputCls} placeholder="e.g. 1SG Example" value={unitForm.firstSergeant} onChange={(e) => setUnitForm({ ...unitForm, firstSergeant: e.target.value })} /></Lbl>
                 <Lbl label="Authorized strength (blank if unknown)"><input aria-label="Authorized strength" type="number" min="0" className={inputCls} value={unitForm.authorized} onChange={(e) => setUnitForm({ ...unitForm, authorized: e.target.value })} /></Lbl>
                 <Lbl label="Phase">
                   <select aria-label="Unit phase" className={inputCls} value={unitForm.phase} onChange={(e) => setUnitForm({ ...unitForm, phase: e.target.value })}>
@@ -629,8 +629,8 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             </Section>
             <Section title={personForm.id ? 'Edit personnel record' : 'Add personnel'} sub="Availability words drive the personnel pillar: available ÷ all personnel records">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Lbl label="Name"><input aria-label="Personnel name" className={inputCls} placeholder="TEST Soldier One" value={personForm.name} onChange={(e) => setPersonForm({ ...personForm, name: e.target.value })} /></Lbl>
-                <Lbl label="Rank"><input aria-label="Personnel rank" className={inputCls} placeholder="TEST SGT" value={personForm.rank} onChange={(e) => setPersonForm({ ...personForm, rank: e.target.value })} /></Lbl>
+                <Lbl label="Name"><input aria-label="Personnel name" className={inputCls} placeholder="e.g. Soldier One" value={personForm.name} onChange={(e) => setPersonForm({ ...personForm, name: e.target.value })} /></Lbl>
+                <Lbl label="Rank"><input aria-label="Personnel rank" className={inputCls} placeholder="e.g. SGT" value={personForm.rank} onChange={(e) => setPersonForm({ ...personForm, rank: e.target.value })} /></Lbl>
                 <Lbl label="Role / MOS"><input aria-label="Personnel role" className={inputCls} placeholder="11B Infantry" value={personForm.role} onChange={(e) => setPersonForm({ ...personForm, role: e.target.value })} /></Lbl>
                 <Lbl label="Unit">
                   <select aria-label="Personnel unit" className={inputCls} value={personForm.unit} onChange={(e) => setPersonForm({ ...personForm, unit: e.target.value })}>
@@ -639,7 +639,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     {personForm.unit && !unitOptions.includes(personForm.unit) ? <option value={personForm.unit}>{personForm.unit} (no unit record)</option> : null}
                   </select>
                 </Lbl>
-                <Lbl label="Assignment"><input aria-label="Personnel assignment" className={inputCls} placeholder="TEST 1st Platoon" value={personForm.assignment} onChange={(e) => setPersonForm({ ...personForm, assignment: e.target.value })} /></Lbl>
+                <Lbl label="Assignment"><input aria-label="Personnel assignment" className={inputCls} placeholder="e.g. 1st Platoon" value={personForm.assignment} onChange={(e) => setPersonForm({ ...personForm, assignment: e.target.value })} /></Lbl>
                 <Lbl label="Availability">
                   <select aria-label="Personnel availability" className={inputCls} value={personForm.availability} onChange={(e) => setPersonForm({ ...personForm, availability: e.target.value })}>
                     {['available', 'deployed', 'transit', 'leave', 'unavailable'].map((k) => <option key={k} value={k}>{words(k)}</option>)}
@@ -685,7 +685,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             </Section>
             <Section title={assetForm.id ? 'Edit equipment record' : 'Add equipment'} sub="Status drives availability; readiness % is operator-recorded and optional — blank readiness or coordinates clear the recorded value">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Lbl label="Designation"><input aria-label="Equipment designation" className={inputCls} placeholder="TEST Vehicle 1" value={assetForm.designation} onChange={(e) => setAssetForm({ ...assetForm, designation: e.target.value })} /></Lbl>
+                <Lbl label="Designation"><input aria-label="Equipment designation" className={inputCls} placeholder="e.g. Vehicle 1" value={assetForm.designation} onChange={(e) => setAssetForm({ ...assetForm, designation: e.target.value })} /></Lbl>
                 <Lbl label="Type">
                   <select aria-label="Equipment type" className={inputCls} value={assetForm.type} onChange={(e) => setAssetForm({ ...assetForm, type: e.target.value })}>
                     {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -760,7 +760,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             </Section>
             <Section title={trainingForm.id ? 'Edit training record' : 'Add training'} sub="Date optional — undated records list but never send to Calendar or place on a timeline by guess">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Lbl label="Title"><input aria-label="Training title" className={inputCls} placeholder="TEST Squad live-fire" value={trainingForm.title} onChange={(e) => setTrainingForm({ ...trainingForm, title: e.target.value })} /></Lbl>
+                <Lbl label="Title"><input aria-label="Training title" className={inputCls} placeholder="e.g. Squad live-fire" value={trainingForm.title} onChange={(e) => setTrainingForm({ ...trainingForm, title: e.target.value })} /></Lbl>
                 <Lbl label="Unit">
                   <select aria-label="Training unit" className={inputCls} value={trainingForm.unit} onChange={(e) => setTrainingForm({ ...trainingForm, unit: e.target.value })}>
                     <option value="">No unit recorded</option>
@@ -778,7 +778,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     {['scheduled', 'complete', 'cancelled'].map((k) => <option key={k} value={k}>{k}</option>)}
                   </select>
                 </Lbl>
-                <Lbl label="Note"><input aria-label="Training note" className={inputCls} placeholder="TEST note" value={trainingForm.note} onChange={(e) => setTrainingForm({ ...trainingForm, note: e.target.value })} /></Lbl>
+                <Lbl label="Note"><input aria-label="Training note" className={inputCls} placeholder="e.g. note" value={trainingForm.note} onChange={(e) => setTrainingForm({ ...trainingForm, note: e.target.value })} /></Lbl>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className={btnCls} disabled={busy || !trainingForm.title.trim()} onClick={async () => {
@@ -823,14 +823,14 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
               </Section>
               <Section title={orderForm.id ? 'Edit order record' : 'Record an order'} sub="Unclassified planning text only — do not enter classified information; editing preserves issue time and acknowledgement">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Lbl label="Order title"><input aria-label="Order title" className={inputCls} placeholder="TEST FRAGO 01 — training area change" value={orderForm.title} onChange={(e) => setOrderForm({ ...orderForm, title: e.target.value })} /></Lbl>
+                  <Lbl label="Order title"><input aria-label="Order title" className={inputCls} placeholder="e.g. FRAGO 01 — training area change" value={orderForm.title} onChange={(e) => setOrderForm({ ...orderForm, title: e.target.value })} /></Lbl>
                   <Lbl label="Kind">
                     <select aria-label="Order kind" className={inputCls} value={orderForm.kind} onChange={(e) => setOrderForm({ ...orderForm, kind: e.target.value })}>
                       {['OPORD', 'FRAGO', 'WARNO', 'other'].map((k) => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </Lbl>
-                  <Lbl label="Issued by"><input aria-label="Order issued by" className={inputCls} placeholder="TEST S-3" value={orderForm.issuedBy} onChange={(e) => setOrderForm({ ...orderForm, issuedBy: e.target.value })} /></Lbl>
-                  <Lbl label="Body"><input aria-label="Order body" className={inputCls} placeholder="TEST unclassified planning note" value={orderForm.body} onChange={(e) => setOrderForm({ ...orderForm, body: e.target.value })} /></Lbl>
+                  <Lbl label="Issued by"><input aria-label="Order issued by" className={inputCls} placeholder="e.g. S-3" value={orderForm.issuedBy} onChange={(e) => setOrderForm({ ...orderForm, issuedBy: e.target.value })} /></Lbl>
+                  <Lbl label="Body"><input aria-label="Order body" className={inputCls} placeholder="e.g. unclassified planning note" value={orderForm.body} onChange={(e) => setOrderForm({ ...orderForm, body: e.target.value })} /></Lbl>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className={btnCls} disabled={busy || !orderForm.title.trim()} onClick={async () => {
@@ -864,14 +864,14 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                   </ul>
                 ) : <Empty>No comms posts. Post log entries here; they are records, not transmissions.</Empty>}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Lbl label="Channel"><input aria-label="Comms channel" className={inputCls} placeholder="TEST BN Net" value={commsForm.channel} onChange={(e) => setCommsForm({ ...commsForm, channel: e.target.value })} /></Lbl>
-                  <Lbl label="Sender"><input aria-label="Comms sender" className={inputCls} placeholder="TEST S-3" value={commsForm.sender} onChange={(e) => setCommsForm({ ...commsForm, sender: e.target.value })} /></Lbl>
+                  <Lbl label="Channel"><input aria-label="Comms channel" className={inputCls} placeholder="e.g. BN Net" value={commsForm.channel} onChange={(e) => setCommsForm({ ...commsForm, channel: e.target.value })} /></Lbl>
+                  <Lbl label="Sender"><input aria-label="Comms sender" className={inputCls} placeholder="e.g. S-3" value={commsForm.sender} onChange={(e) => setCommsForm({ ...commsForm, sender: e.target.value })} /></Lbl>
                   <Lbl label="Precedence">
                     <select aria-label="Comms precedence" className={inputCls} value={commsForm.precedence} onChange={(e) => setCommsForm({ ...commsForm, precedence: e.target.value })}>
                       {['routine', 'priority', 'immediate', 'flash'].map((k) => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </Lbl>
-                  <Lbl label="Message"><input aria-label="Comms message" className={inputCls} placeholder="TEST check-in complete" value={commsForm.body} onChange={(e) => setCommsForm({ ...commsForm, body: e.target.value })} /></Lbl>
+                  <Lbl label="Message"><input aria-label="Comms message" className={inputCls} placeholder="e.g. check-in complete" value={commsForm.body} onChange={(e) => setCommsForm({ ...commsForm, body: e.target.value })} /></Lbl>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className={btnCls} disabled={busy || !commsForm.channel.trim() || !commsForm.body.trim()} onClick={async () => {
@@ -915,13 +915,13 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                   </ul>
                 ) : <Empty>No mission tasks. Add phased tasks with dependencies; blocked state derives from incomplete dependencies.</Empty>}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Lbl label="Task name"><input aria-label="Task name" className={inputCls} placeholder="TEST Prepare range" value={taskForm.name} onChange={(e) => setTaskForm({ ...taskForm, name: e.target.value })} /></Lbl>
+                  <Lbl label="Task name"><input aria-label="Task name" className={inputCls} placeholder="e.g. Prepare range" value={taskForm.name} onChange={(e) => setTaskForm({ ...taskForm, name: e.target.value })} /></Lbl>
                   <Lbl label="Phase">
                     <select aria-label="Task phase" className={inputCls} value={taskForm.phase} onChange={(e) => setTaskForm({ ...taskForm, phase: e.target.value })}>
                       {['shaping', 'decisive', 'sustainment', 'transition'].map((k) => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </Lbl>
-                  <Lbl label="Owner"><input aria-label="Task owner" className={inputCls} placeholder="TEST Alpha Company" value={taskForm.owner} onChange={(e) => setTaskForm({ ...taskForm, owner: e.target.value })} /></Lbl>
+                  <Lbl label="Owner"><input aria-label="Task owner" className={inputCls} placeholder="e.g. Alpha Company" value={taskForm.owner} onChange={(e) => setTaskForm({ ...taskForm, owner: e.target.value })} /></Lbl>
                   <Lbl label="Duration hours"><input aria-label="Task duration hours" type="number" min="1" className={inputCls} value={taskForm.durationHours} onChange={(e) => setTaskForm({ ...taskForm, durationHours: e.target.value })} /></Lbl>
                   <Lbl label="Start offset hours"><input aria-label="Task start offset hours" type="number" min="0" className={inputCls} value={taskForm.startOffset} onChange={(e) => setTaskForm({ ...taskForm, startOffset: e.target.value })} /></Lbl>
                   <Lbl label="Depends on">
@@ -985,7 +985,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             </Section>
             <Section title={supplyForm.id ? 'Edit supply request' : 'New supply request'} sub="Status advances only on confirmed updates: requested → approved → in transit → delivered; editing preserves status and history">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Lbl label="Item"><input aria-label="Supply item" className={inputCls} placeholder="TEST MRE cases" value={supplyForm.item} onChange={(e) => setSupplyForm({ ...supplyForm, item: e.target.value })} /></Lbl>
+                <Lbl label="Item"><input aria-label="Supply item" className={inputCls} placeholder="e.g. MRE cases" value={supplyForm.item} onChange={(e) => setSupplyForm({ ...supplyForm, item: e.target.value })} /></Lbl>
                 <Lbl label="Quantity"><input aria-label="Supply quantity" type="number" min="1" className={inputCls} value={supplyForm.quantity} onChange={(e) => setSupplyForm({ ...supplyForm, quantity: e.target.value })} /></Lbl>
                 <Lbl label="Category">
                   <select aria-label="Supply category" className={inputCls} value={supplyForm.category} onChange={(e) => setSupplyForm({ ...supplyForm, category: e.target.value })}>
@@ -997,8 +997,8 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                     {['routine', 'priority', 'urgent', 'flash'].map((k) => <option key={k} value={k}>{k}</option>)}
                   </select>
                 </Lbl>
-                <Lbl label="Destination"><input aria-label="Supply destination" className={inputCls} placeholder="TEST Alpha Company" value={supplyForm.destination} onChange={(e) => setSupplyForm({ ...supplyForm, destination: e.target.value })} /></Lbl>
-                <Lbl label="Requested by"><input aria-label="Supply requested by" className={inputCls} placeholder="TEST S-4" value={supplyForm.requestedBy} onChange={(e) => setSupplyForm({ ...supplyForm, requestedBy: e.target.value })} /></Lbl>
+                <Lbl label="Destination"><input aria-label="Supply destination" className={inputCls} placeholder="e.g. Alpha Company" value={supplyForm.destination} onChange={(e) => setSupplyForm({ ...supplyForm, destination: e.target.value })} /></Lbl>
+                <Lbl label="Requested by"><input aria-label="Supply requested by" className={inputCls} placeholder="e.g. S-4" value={supplyForm.requestedBy} onChange={(e) => setSupplyForm({ ...supplyForm, requestedBy: e.target.value })} /></Lbl>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className={btnCls} disabled={busy || !supplyForm.item.trim() || !supplyForm.quantity} onClick={async () => {
@@ -1061,16 +1061,16 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
               </Section>
               <Section title={threatForm.id ? 'Edit watchlist item' : 'Add watchlist item'} sub="Unclassified planning records only — source and date travel with severity; blank coordinates clear the plotted position">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Lbl label="Name"><input aria-label="Watchlist name" className={inputCls} placeholder="TEST Route clearance concern" value={threatForm.name} onChange={(e) => setThreatForm({ ...threatForm, name: e.target.value })} /></Lbl>
+                  <Lbl label="Name"><input aria-label="Watchlist name" className={inputCls} placeholder="e.g. Route clearance concern" value={threatForm.name} onChange={(e) => setThreatForm({ ...threatForm, name: e.target.value })} /></Lbl>
                   <Lbl label="Category"><input aria-label="Watchlist category" className={inputCls} placeholder="general" value={threatForm.category} onChange={(e) => setThreatForm({ ...threatForm, category: e.target.value })} /></Lbl>
                   <Lbl label="Severity">
                     <select aria-label="Watchlist severity" className={inputCls} value={threatForm.severity} onChange={(e) => setThreatForm({ ...threatForm, severity: e.target.value })}>
                       {['low', 'medium', 'high', 'critical'].map((k) => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </Lbl>
-                  <Lbl label="Region"><input aria-label="Watchlist region" className={inputCls} placeholder="TEST Training area" value={threatForm.region} onChange={(e) => setThreatForm({ ...threatForm, region: e.target.value })} /></Lbl>
-                  <Lbl label="Source"><input aria-label="Watchlist source" className={inputCls} placeholder="TEST S-2 report, date" value={threatForm.source} onChange={(e) => setThreatForm({ ...threatForm, source: e.target.value })} /></Lbl>
-                  <Lbl label="Note"><input aria-label="Watchlist note" className={inputCls} placeholder="TEST note" value={threatForm.note} onChange={(e) => setThreatForm({ ...threatForm, note: e.target.value })} /></Lbl>
+                  <Lbl label="Region"><input aria-label="Watchlist region" className={inputCls} placeholder="e.g. Training area" value={threatForm.region} onChange={(e) => setThreatForm({ ...threatForm, region: e.target.value })} /></Lbl>
+                  <Lbl label="Source"><input aria-label="Watchlist source" className={inputCls} placeholder="e.g. S-2 report, date" value={threatForm.source} onChange={(e) => setThreatForm({ ...threatForm, source: e.target.value })} /></Lbl>
+                  <Lbl label="Note"><input aria-label="Watchlist note" className={inputCls} placeholder="e.g. note" value={threatForm.note} onChange={(e) => setThreatForm({ ...threatForm, note: e.target.value })} /></Lbl>
                   <Lbl label="Latitude (optional)"><input aria-label="Watchlist latitude" type="number" step="any" className={inputCls} value={threatForm.lat} onChange={(e) => setThreatForm({ ...threatForm, lat: e.target.value })} /></Lbl>
                   <Lbl label="Longitude (optional)"><input aria-label="Watchlist longitude" type="number" step="any" className={inputCls} value={threatForm.lon} onChange={(e) => setThreatForm({ ...threatForm, lon: e.target.value })} /></Lbl>
                 </div>
@@ -1115,7 +1115,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                   </ul>
                 ) : <Empty>No explicit markers. Markers move only when their recorded coordinates are edited — there is no live tracking.</Empty>}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Lbl label="Marker label"><input aria-label="Marker label" className={inputCls} placeholder="TEST Assembly area" value={markerForm.label} onChange={(e) => setMarkerForm({ ...markerForm, label: e.target.value })} /></Lbl>
+                  <Lbl label="Marker label"><input aria-label="Marker label" className={inputCls} placeholder="e.g. Assembly area" value={markerForm.label} onChange={(e) => setMarkerForm({ ...markerForm, label: e.target.value })} /></Lbl>
                   <Lbl label="Kind">
                     <select aria-label="Marker kind" className={inputCls} value={markerForm.kind} onChange={(e) => setMarkerForm({ ...markerForm, kind: e.target.value })}>
                       {['operation', 'asset', 'threat'].map((k) => <option key={k} value={k}>{k}</option>)}
@@ -1128,7 +1128,7 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
                   </Lbl>
                   <Lbl label="Latitude"><input aria-label="Marker latitude" type="number" step="any" className={inputCls} value={markerForm.lat} onChange={(e) => setMarkerForm({ ...markerForm, lat: e.target.value })} /></Lbl>
                   <Lbl label="Longitude"><input aria-label="Marker longitude" type="number" step="any" className={inputCls} value={markerForm.lon} onChange={(e) => setMarkerForm({ ...markerForm, lon: e.target.value })} /></Lbl>
-                  <Lbl label="Note"><input aria-label="Marker note" className={inputCls} placeholder="TEST note" value={markerForm.note} onChange={(e) => setMarkerForm({ ...markerForm, note: e.target.value })} /></Lbl>
+                  <Lbl label="Note"><input aria-label="Marker note" className={inputCls} placeholder="e.g. note" value={markerForm.note} onChange={(e) => setMarkerForm({ ...markerForm, note: e.target.value })} /></Lbl>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className={btnCls} disabled={busy || !markerForm.label.trim() || !markerForm.lat || !markerForm.lon} onClick={async () => {
