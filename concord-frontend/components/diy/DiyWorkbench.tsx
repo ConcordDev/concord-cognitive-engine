@@ -504,7 +504,7 @@ export function DiyWorkbench() {
                     <label className={labelCls} htmlFor="meas-label">Measurement name</label>
                     <input id="meas-label" required className={inputCls} value={measureForm.label}
                       onChange={(e) => setMeasureForm({ ...measureForm, label: e.target.value })} placeholder="e.g. Gate width" />
-                    <span className="grid grid-cols-3 gap-2">
+                    <span className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       <span>
                         <label className={labelCls} htmlFor="meas-value">Value</label>
                         <input id="meas-value" required type="number" step="any" className={inputCls} value={measureForm.value}
@@ -515,7 +515,7 @@ export function DiyWorkbench() {
                         <input id="meas-unit" required className={inputCls} value={measureForm.unit}
                           onChange={(e) => setMeasureForm({ ...measureForm, unit: e.target.value })} placeholder="cm" />
                       </span>
-                      <span>
+                      <span className="col-span-2 sm:col-span-1">
                         <label className={labelCls} htmlFor="meas-source">How measured</label>
                         <input id="meas-source" className={inputCls} value={measureForm.source}
                           onChange={(e) => setMeasureForm({ ...measureForm, source: e.target.value })} placeholder="tape measure" />
