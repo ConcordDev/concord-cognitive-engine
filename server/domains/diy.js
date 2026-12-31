@@ -466,7 +466,7 @@ export default function registerDIYActions(registerLensAction) {
     const createErr = diyFirstError(fName, fCat, fDesc, fHours, fTags, fDiff);
     if (createErr) return { ok: false, error: createErr };
     if (fDiff.value && !DIFFICULTIES.includes(fDiff.value.toLowerCase()))
-      return { ok: false, error: `Difficulty must be one of ${DIFFICULTIES.join(", ")} — nothing was changed.` };
+      {return { ok: false, error: `Difficulty must be one of ${DIFFICULTIES.join(", ")} — nothing was changed.` };}
     const name = fName.value || "";
     if (!name) return { ok: false, error: "project name required" };
     const project = {
@@ -537,7 +537,7 @@ export default function registerDIYActions(registerLensAction) {
       if (cErr) return { ok: false, error: cErr };
       if (cLen.value === undefined || cLen.value <= 0) return { ok: false, error: `Cut ${i + 1} needs a length more than 0 — nothing was changed.` };
       if (cQty.value !== undefined && (!Number.isInteger(cQty.value) || cQty.value < 1 || cQty.value > 999))
-        return { ok: false, error: `Cut ${i + 1} quantity must be a whole number 1-999 — nothing was changed.` };
+        {return { ok: false, error: `Cut ${i + 1} quantity must be a whole number 1-999 — nothing was changed.` };}
       cuts.push({ label: cLabel.value || `Cut ${i + 1}`, length: cLen.value, quantity: cQty.value === undefined ? 1 : cQty.value });
     }
     p.cutList = {
@@ -562,7 +562,7 @@ export default function registerDIYActions(registerLensAction) {
     if (pub && pub.owner === diyActor(ctx)) s.published.delete(params.projectId);
     if (s.drawerReceipts instanceof Map) {
       for (const k of [...s.drawerReceipts.keys()])
-        if (k.includes(`:${params.projectId}`) || k.includes(`:${params.projectId}:`)) s.drawerReceipts.delete(k);
+        {if (k.includes(`:${params.projectId}`) || k.includes(`:${params.projectId}:`)) s.drawerReceipts.delete(k);}
     }
     saveDIY();
     return { ok: true, result: { deleted: params.projectId } };
@@ -640,7 +640,7 @@ export default function registerDIYActions(registerLensAction) {
     const from = (p.steps || []).findIndex((st) => st.id === params.stepId);
     if (from < 0) return { ok: false, error: "step not found" };
     if (typeof params.toIndex !== "number" || !Number.isInteger(params.toIndex) || params.toIndex < 0 || params.toIndex >= p.steps.length)
-      return { ok: false, error: "New position must be a whole step position in this project — nothing was changed." };
+      {return { ok: false, error: "New position must be a whole step position in this project — nothing was changed." };}
     const to = params.toIndex;
     const [moved] = p.steps.splice(from, 1);
     p.steps.splice(to, 0, moved);
@@ -803,13 +803,13 @@ export default function registerDIYActions(registerLensAction) {
     const required = fReq.value || [];
     if (required.length === 0) return { ok: false, error: "list requiredTools to gate the project" };
     if (params.inventory !== undefined && !Array.isArray(params.inventory))
-      return { ok: false, error: "Inventory must be a list — nothing was changed." };
+      {return { ok: false, error: "Inventory must be a list — nothing was changed." };}
     const inventory = params.inventory || [];
     const owned = [];
     for (const t of inventory) {
       if (typeof t === "string") { owned.push({ name: t.toLowerCase(), condition: "good" }); continue; }
       if (!t || typeof t !== "object" || typeof t.name !== "string" || (t.condition !== undefined && typeof t.condition !== "string"))
-        return { ok: false, error: "Inventory entries must be tool names or {name, condition} text — nothing was changed." };
+        {return { ok: false, error: "Inventory entries must be tool names or {name, condition} text — nothing was changed." };}
       owned.push({ name: t.name.toLowerCase(), condition: (t.condition || "good").toLowerCase() });
     }
     const checks = required.map((tool) => {
@@ -1058,11 +1058,11 @@ export default function registerDIYActions(registerLensAction) {
     if (!p) return { ok: false, error: "project not found" };
     if (params.deleteId !== undefined) {
       if (typeof params.deleteId !== "string" || !params.deleteId)
-        return { ok: false, error: "Measurement id must be text — nothing was removed." };
+        {return { ok: false, error: "Measurement id must be text — nothing was removed." };}
       const before = (p.measurements || []).length;
       p.measurements = (p.measurements || []).filter((m) => m.id !== params.deleteId);
       if (p.measurements.length === before)
-        return { ok: false, error: "That measurement is not on this project — nothing was removed." };
+        {return { ok: false, error: "That measurement is not on this project — nothing was removed." };}
       saveDIY();
       return { ok: true, result: { project: drawerProjectView(p) }, note: "Measurement removed." };
     }
@@ -1131,7 +1131,7 @@ export default function registerDIYActions(registerLensAction) {
       const err = diyFirstError(fCat, fDesc, fDiff, fHours, fTags);
       if (err) return { error: err };
       if (fDiff.value && !DIFFICULTIES.includes(fDiff.value.toLowerCase()))
-        return { error: `Difficulty must be one of ${DIFFICULTIES.join(", ")}` };
+        {return { error: `Difficulty must be one of ${DIFFICULTIES.join(", ")}` };}
       const stepsIn = row.steps === undefined ? [] : row.steps;
       if (!Array.isArray(stepsIn) || stepsIn.length > 200) return { error: "Steps must be a list of at most 200" };
       const steps = [];
@@ -1193,7 +1193,7 @@ export default function registerDIYActions(registerLensAction) {
         const mErr = diyFirstError(mLabel, mUnit, mSource, mValue);
         if (mErr) return { error: mErr };
         if (!mLabel.value || !mUnit.value || mValue.value === undefined)
-          return { error: `measurement ${i + 1} needs label, value and unit` };
+          {return { error: `measurement ${i + 1} needs label, value and unit` };}
         measurements.push({ id: diyId("meas"), label: mLabel.value, value: mValue.value, unit: mUnit.value,
           source: mSource.value || "recorded by you", recordedAt: new Date().toISOString() });
       }
