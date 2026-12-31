@@ -2597,6 +2597,8 @@ import {
   calculateFee,
   FEES,
   ECONOMIC_POLICY,
+  PUBLIC_ECONOMIC_POLICY,
+  moneyLive,
   POLICY_VERSION,
   PLATFORM_ACCOUNT_ID,
   recordTransactionBatch,
@@ -50397,7 +50399,7 @@ const COUNCIL_GATES = Object.freeze({
   },
 });
 
-// ── Royalty policy (ruled 2026-12-26, policy-registry via engine) ──────────
+// ── Royalty policy (policy-registry via engine) ──────────
 // Citation-type rates (derivative/adaptation/reference/extension) are
 // retired: generation alone prices the cascade in royalty-engine.js.
 const ROYALTY_RATES = Object.freeze({
@@ -51084,7 +51086,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     return { ok: true, purchasedDtuId: clone.id, price: 0, royalties: [], grantedScopes: clone.license.scopes };
   }
 
-  // Ruled 2026-12-26: 6% marketplace fee, royalties through THE
+  // 6% marketplace fee, royalties through THE
   // royalty engine on net (gen 0 = 21% of net, pool cap 30% of net,
   // seller floor 70% of net). Quote amounts are settlement amounts.
   const sellerIdPaid = dtu.marketplace.seller || dtu.meta?.createdBy || dtu.ownerId;
@@ -51164,7 +51166,9 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
         recipient: leg.target,
         originalRecipient: leg.target !== payout.recipientId ? payout.recipientId : undefined,
         amount: leg.amountCents / 100,
-        type: "royalty",
+        type: leg.kind === "payout_fee" ? "platform_fee" : "royalty",
+        // Only money credited to the creator counts as their earnings.
+        role: leg.kind === "credited" ? "royalty" : undefined,
         sourceDtuId: payout.contentId,
         depth: payout.generation,
         generation: payout.generation,
@@ -72173,13 +72177,13 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
 });
 
 // GET /api/economy/fees — return the public fee schedule.
-// owner ruling 2026-12-26: this endpoint serves the ONE ruled model from
+// This endpoint serves the one public model from
 // server/economy/policy-registry.js — 6% flat marketplace total, cash-out
-// 1% capped $25 ($5 minimum), royalty payout 0%, allocation staged on
+// 1% capped $25 ($5 minimum), royalty payout at the coin fee, allocation staged on
 // distributable fee profit only. server/economy/routes.js serves the
 // identical payload for the same path.
 app.get("/api/economy/fees", (req, res) => {
-  res.json({ ok: true, fees: FEES, policy: ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID });
+  res.json({ ok: true, fees: FEES, policy: PUBLIC_ECONOMIC_POLICY, policyVersion: POLICY_VERSION, platformAccount: PLATFORM_ACCOUNT_ID });
 });
 
 // GET /api/economy/transactions — list the current user's transactions.
@@ -90920,25 +90924,13 @@ const STRIPE_ENABLED = _economyStripeSecretKey() !== '';
 // ---- Economic Constants ----
 const ECONOMIC_CONFIG = Object.freeze({
   // Derived from the policy registry via fees.js — never restated here.
-  // TOKEN_PURCHASE is the legacy 1.46% deposit rate (unruled; the ruled
-  // deposit figure is still an unapproved candidate, never settled at).
   TOKEN_PURCHASE_FEE: FEES.TOKEN_PURCHASE,
-  MARKETPLACE_FEE: FEES.MARKETPLACE_PURCHASE, // ruled 6% flat total
+  MARKETPLACE_FEE: FEES.MARKETPLACE_PURCHASE, // 6% flat total
 
-  // GB-1630 (founder ruling, 2026-12-02): the Pro $12/mo and Teams
-  // $29/seat subscription tiers are RETIRED — the platform has no
-  // subscriptions and no ads; the only tier is free. The old 70/20/10
-  // seller split and the royalty decay wheel are retired with them:
-  // marketplace sales charge the one public model (server/economy/fees.js,
+  // The platform has no subscriptions and no ads; the only tier is
+  // free. Marketplace sales charge the one public model (server/economy/fees.js,
   // 6% flat total at transaction) and royalties run through
   // server/economy/royalty-cascade.js, the schedule of record.
-
-  // Token packages (CT = Concord Tokens)
-  TOKEN_PACKAGES: [
-    { id: 'pack_500', tokens: 500, price: 500, bonus: 0 },      // $5.00
-    { id: 'pack_2000', tokens: 2200, price: 1800, bonus: 0.10 }, // $18.00, 10% bonus
-    { id: 'pack_10000', tokens: 12000, price: 8000, bonus: 0.20 }, // $80.00, 20% bonus
-  ],
 
   // The only tier. Kept as a table because wallet records carry a tier
   // field and checkIngestLimit reads it (with a free fallback).
@@ -91128,26 +91120,27 @@ function logTransaction(tx) {
   }
 }
 
-// ---- Token Purchase System (legacy 1.46% deposit rate, unruled) ----
+// ---- Token Purchase System ----
 
 // GET /api/economic/config — return the plan and fee model for the billing page.
 // GB-1630 (2026-12-02): no subscription tiers exist to return. The payload
-// carries the token packages and the public fee model from
+// carries the public fee model from
 // server/economy/fees.js; the only plan is free.
 app.get('/api/economic/config', (req, res) => {
   res.json({
     ok: true,
     plan: 'free',
-    tokenPackages: ECONOMIC_CONFIG.TOKEN_PACKAGES,
     fees: {
       tokenPurchase: FEES.TOKEN_PURCHASE,
       marketplace: FEES.MARKETPLACE_PURCHASE,
       marketplaceTotal: FEES.MARKETPLACE_PURCHASE,
       withdrawal: FEES.WITHDRAWAL,
     },
-    policy: ECONOMIC_POLICY,
+    policy: PUBLIC_ECONOMIC_POLICY,
     policyVersion: POLICY_VERSION,
     stripeEnabled: STRIPE_ENABLED,
+    // Coins can be bought only when both are on; checkout refuses otherwise.
+    purchasesOpen: STRIPE_ENABLED && moneyLive(),
   });
 });
 
@@ -91318,7 +91311,7 @@ app.patch('/api/economic/marketplace/listing/:listingId', (req, res) => {
   }
 });
 
-// Buy any asset: RETIRED (docs/COIN_MONEY_SPEC.md R7, P0). This legacy path
+// Buy any asset: RETIRED. This legacy path
 // debited whichever wallet body.odId named and paid the seller through the
 // in-memory wallet as a TRANSFER, so the sale never counted as earned coin.
 // No client calls it. Purchases go through the authenticated

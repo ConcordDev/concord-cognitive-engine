@@ -1,7 +1,7 @@
 /**
  * Pinning test for stripe.js's transfer.reversed atomicity
  * (verification-audit campaign, money-txn-hygiene finding; contract updated
- * for docs/COIN_MONEY_SPEC.md P0).
+ * for P0).
  *
  * `_reverseConnectTransfer` reverses the withdrawal's own ledger rows, marks
  * the withdrawal 'cancelled' and re-mints the returned cash, all in one

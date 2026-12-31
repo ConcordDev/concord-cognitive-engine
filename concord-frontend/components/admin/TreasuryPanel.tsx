@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { apiHelpers } from '@/lib/api/client';
 import { DollarSign, PieChart, BarChart3, TrendingUp } from 'lucide-react';
 import { ds } from '@/lib/design-system';
-import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -78,7 +77,7 @@ export function TreasuryPanel() {
   const reservePct = totalSplit > 0 ? (data.treasury / totalSplit) * 100 : 0;
   const operatingPct = totalSplit > 0 ? (data.operating / totalSplit) * 100 : 0;
   const payrollPct = totalSplit > 0 ? (data.payroll / totalSplit) * 100 : 0;
-  const stages = data.allocation?.stages ?? ECONOMIC_POLICY_MIRROR.allocationStages;
+  const stages = data.allocation?.stages ?? [];
   const stageLabel = stages
     .map((st) => `${st.id} ${Math.round(st.treasury * 100)}/${Math.round(st.operating * 1000) / 10}/${Math.round(st.payroll * 1000) / 10}`)
     .join(' · ');

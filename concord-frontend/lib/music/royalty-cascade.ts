@@ -1,8 +1,8 @@
 // ============================================================================
 // Royalty Cascade — System Invariant
 //
-// Ruled 2026-12-26 (server economy/royalty-engine.js is the source of
-// truth; this is its display mirror so quote = settlement): 6%
+// Display mirror of server economy/royalty-engine.js, the source of
+// truth, so quote = settlement: 6%
 // marketplace fee, generation n = max(21%/2^n, 0.05%) of NET, pool
 // cap 30% of net, seller floor 70% of net, cap binds pro-rata.
 //
@@ -23,7 +23,7 @@ const HALVING_FACTOR = 0.5;
 /** Royalty floor rate; generations run to depth 50. */
 const ROYALTY_FLOOR = 0.0005; // 0.05% of net
 
-/** Ruled marketplace fee. */
+/** Marketplace fee. */
 const PLATFORM_FEE_RATE = 0.06; // 6% flat total
 
 /** Royalty pool cap / seller floor, of net. */

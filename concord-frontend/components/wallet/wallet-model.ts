@@ -106,12 +106,12 @@ export function formatTxType(type: string): string {
 }
 
 /**
- * Display mirror of the ruled policy registry (server
+ * Display mirror of the policy registry (server
  * economy/policy-registry.js via lib/economic-policy.ts) — server
  * stays source of truth. The ledger-summary endpoint returns the same
  * rates; these constants are the fallback before it loads and are
- * pinned by tests. Ruled: marketplace 6% flat total, typed transfer
- * 0% (plain P2P disabled), royalty payout 0%, cash-out 1% capped $25,
+ * pinned by tests: marketplace 6% flat total, typed transfer
+ * 0% (plain P2P disabled), royalty payout at the coin fee, cash-out 1% capped $25,
  * $5 minimum, 48h earned hold.
  */
 export const LEDGER_FEES = {

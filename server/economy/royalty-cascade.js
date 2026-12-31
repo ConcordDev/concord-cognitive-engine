@@ -36,8 +36,8 @@ function nowISO() {
 }
 
 // Derived from the policy registry — never restated literals.
-// Concord has NO royalty keep (ruled 2026-12-26): emergent pool is
-// 100% to cited humans, Concord takes only the 6% marketplace fee.
+// Concord has no royalty keep: emergent pool is
+// 100% to cited humans, the coin fee applies when a royalty is credited.
 const CONCORD_ROYALTY_RATE = 0;
 const CONCORD_PASSTHROUGH_RATE = ECONOMIC_POLICY.royalty.emergentPoolToCitedHumansRate;
 const ROYALTY_FLOOR = ECONOMIC_POLICY.royalty.floorRate;
@@ -479,8 +479,8 @@ export function distributeRoyalties(db, { contentId, transactionAmount, sourceTx
       generation: p.generation,
       rate: p.rate,
       amount: p.amount,
-      fee: 0,
-      net: p.amount,
+      fee: p.fee,
+      net: p.net,
       status: p.status,
       creditedCents: p.creditedCents,
       accruedCents: p.accruedCents,

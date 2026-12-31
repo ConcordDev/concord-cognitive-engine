@@ -18,7 +18,7 @@ const serverJs = read("server/server.js");
 
 describe("GB-1630 — fee path serves the one public model", () => {
   it("/api/economy/fees serves FEES + the ruled policy registry", () => {
-    assert.match(serverJs, /fees: FEES, policy: ECONOMIC_POLICY, policyVersion: POLICY_VERSION/);
+    assert.match(serverJs, /fees: FEES, policy: PUBLIC_ECONOMIC_POLICY, policyVersion: POLICY_VERSION/);
   });
   // The legacy /api/economic/marketplace/buy body was retired (#3165); the
   // live sale path is /api/economy/marketplace-purchase → executeMarketplacePurchase.

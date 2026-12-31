@@ -52,7 +52,7 @@ export function FeeTable({ fees = LEDGER_FEES }: { fees?: typeof LEDGER_FEES | R
   const f = { ...LEDGER_FEES, ...fees };
   const rows: [string, string][] = [
     ['Marketplace sale', `${pct(f.marketplaceTotalRate)} total — creator keeps the rest before royalties`],
-    ['Royalties', 'No payout fee — cited creators are paid from the sale net'],
+    ['Royalties', `${pct(f.royaltyRate)} coin fee when paid — cited creators are paid from the sale net`],
     ['Tips & typed circulation', 'No fee. Direct person-to-person transfers are not available at launch'],
     ['Cash out', `${pct(f.withdrawalRate)} of earned funds, capped at $25 · minimum ${f.minWithdrawCoins} CC`],
     ['Earned hold', `${f.holdHours} hours before earned CC can cash out`],

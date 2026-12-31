@@ -1,15 +1,13 @@
 'use client';
 
 import { useState, useMemo, useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiHelpers } from '@/lib/api/client';
 import { calendarDateKey } from '@/lib/calendar-date';
 import { useUIStore } from '@/store/ui';
 import { motion } from 'framer-motion';
-import { Icon as SvgIcon } from '@/components/icons/Icon';
 import {
-  Coins, Check, Zap, Crown,
-  ArrowRight, Sparkles, ShieldCheck, TrendingUp,
+  Coins, Zap, Crown, ShieldCheck, TrendingUp,
   Download, BarChart3, Receipt, DollarSign,
   CreditCard, Wallet,
   Loader2, XCircle, AlertTriangle,
@@ -20,12 +18,12 @@ import { EconomyDashboard } from '@/components/billing/EconomyDashboard';
 import { SubscriptionBillingSuite } from '@/components/billing/SubscriptionBillingSuite';
 import { CommercialBillingPanel } from '@/components/billing/CommercialBillingPanel';
 import { TaxCenterPanel } from '@/components/billing/TaxCenterPanel';
+import { PurchaseFlow } from '@/components/wallet/PurchaseFlow';
 import { ErrorState } from '@/components/common/EmptyState';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
-import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 
 export type BillingView = 'overview' | 'transactions' | 'subscriptions' | 'billing' | 'economy' | 'commercial' | 'tax';
@@ -33,13 +31,6 @@ export type BillingView = 'overview' | 'transactions' | 'subscriptions' | 'billi
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-interface TokenPackage {
-  id: string;
-  tokens: number;
-  price: number;
-  bonus: number;
-}
 
 interface Transaction {
   id: string;
@@ -59,7 +50,6 @@ interface Transaction {
 export function BillingWorkbench({ tab }: { tab: BillingView }) {
   const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('billing');
   const queryClient = useQueryClient();
-  const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
   const [txFilter, setTxFilter] = useState<'all' | 'purchase' | 'usage' | 'credit'>('all');
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
   const [isRunning, setIsRunning] = useState<string | null>(null);
@@ -80,27 +70,6 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
   };
 
   // ---- API Queries ----
-
-  // Economy config
-  const {
-    data: config,
-    isError: configError,
-    error: configErrorObj,
-    refetch: refetchConfig,
-  } = useQuery({
-    queryKey: ['economy-config'],
-    queryFn: async () => {
-      try {
-        const r = await apiHelpers.economy.config();
-        return r.data;
-      } catch (err) {
-        console.error('economy.config failed:', err);
-        throw err;
-      }
-    },
-    retry: 2,
-    staleTime: 60000,
-  });
 
   // Wallet balance
   const {
@@ -144,27 +113,6 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
     staleTime: 15000,
   });
 
-  // Purchase tokens
-  const purchaseMutation = useMutation({
-    mutationFn: async (packageId: string) => {
-      const tokens = Number(packageId) || 100;
-      const res = await apiHelpers.economy.createCheckout(tokens);
-      return res.data;
-    },
-    onSuccess: (data) => {
-      if (data?.url) {
-        window.location.href = data.url;
-      } else {
-        queryClient.invalidateQueries({ queryKey: ['wallet'] });
-        queryClient.invalidateQueries({ queryKey: ['economy-history'] });
-      }
-    },
-    onError: (err) => {
-      console.error('Purchase failed:', err instanceof Error ? err.message : err);
-    },
-  });
-
-  const tokenPackages: TokenPackage[] = config?.tokenPackages || [];
   const transactions: Transaction[] = useMemo(() => historyData?.transactions || [], [historyData]);
 
   // Usage data for the last 7 days (derived from transactions)
@@ -223,12 +171,12 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
   }, [transactions]);
 
   // Error
-  if (configError || walletError) {
+  if (walletError) {
     return (
       <div className="flex items-center justify-center h-full p-8">
         <ErrorState
-          error={configErrorObj?.message || walletErrorObj?.message}
-          onRetry={() => { refetchConfig(); refetchWallet(); }}
+          error={walletErrorObj?.message}
+          onRetry={() => { refetchWallet(); }}
         />
       </div>
     );
@@ -518,63 +466,9 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
             </div>
           </div>
 
-          {/* Token Packages */}
-          <div>
-            <h2 className="text-xl font-semibold text-white mb-2">Buy Tokens</h2>
-            <p className="text-gray-400 text-sm mb-4">
-              Concord Tokens (CT) are used for marketplace purchases.
-              Token purchases currently carry the legacy 1.46% deposit rate
-              (unruled — a replacement deposit price has not been approved).
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {tokenPackages.map((pkg: TokenPackage) => (
-                <div
-                  key={pkg.id}
-                  className={`relative bg-lattice-surface border rounded-xl p-6 cursor-pointer transition-all ${
-                    selectedPackage === pkg.id
-                      ? 'border-neon-cyan shadow-lg shadow-neon-cyan/20'
-                      : 'border-lattice-border hover:border-gray-600'
-                  }`}
-                  onClick={() => setSelectedPackage(pkg.id)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                  {pkg.bonus > 0 && (
-                    <div className="absolute -top-2 -right-2 px-2 py-1 bg-neon-green text-white text-xs font-bold rounded-full">
-                      +{Math.round(pkg.bonus * 100)}%
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-3 mb-4">
-                    <SvgIcon name="coin" size={32} className="text-neon-cyan" />
-                    <div>
-                      <p className="text-2xl font-bold text-white">{pkg.tokens.toLocaleString()}</p>
-                      <p className="text-sm text-gray-400">tokens</p>
-                    </div>
-                  </div>
-
-                  <p className="text-3xl font-bold text-white mb-4">
-                    ${(pkg.price / 100).toFixed(2)}
-                  </p>
-
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      purchaseMutation.mutate(pkg.id);
-                    }}
-                    disabled={purchaseMutation.isPending || !config?.stripeEnabled}
-                    className="w-full py-2 bg-neon-cyan/20 border border-neon-cyan/50 rounded-lg text-neon-cyan font-medium hover:bg-neon-cyan/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {purchaseMutation.isPending ? 'Processing...' : 'Buy Now'}
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {!config?.stripeEnabled && (
-              <p className="text-yellow-500 text-sm mt-4">
-                Payment system is not configured. Contact support to enable purchases.
-              </p>
-            )}
-          </div>
+          {/* The one buy form, shared with Wallet: it prices at 1 CC = $1 and
+              stays closed until the server says purchases are open. */}
+          <PurchaseFlow mode="inline" onSuccess={() => { refetchWallet(); queryClient.invalidateQueries({ queryKey: ['economy-history'] }); }} />
 
           {/* Economic Info */}
           <div className="bg-lattice-surface border border-lattice-border rounded-xl p-6">
@@ -588,10 +482,6 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
                 <h3 className="font-semibold text-white mb-2">Marketplace Fees</h3>
                 <ul className="space-y-1 text-gray-400">
                   <li>* {Math.round(ECONOMIC_POLICY_MIRROR.marketplaceRate * 100)}% marketplace fee on sales — creators keep {Math.round(ECONOMIC_POLICY_MIRROR.creatorShareRate * 100)}% before citation royalties</li>
-                  <li>* Distributable fee profit (after processor costs, refunds and fraud reserve) is allocated by reserve stage:</li>
-                  {ECONOMIC_POLICY_MIRROR.allocationStages.map((s) => (
-                    <li key={s.id}>* {s.id}: {Math.round(s.treasury * 100)}% treasury / {s.operating * 100}% operating / {s.payroll * 100}% payroll</li>
-                  ))}
                 </ul>
               </div>
 
@@ -601,7 +491,7 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
                   <li>* Directly cited creators share {Math.round(ECONOMIC_POLICY_MIRROR.royalty.initialRate * 100)}% of net proceeds</li>
                   <li>* Each deeper generation halves, down to a {ECONOMIC_POLICY_MIRROR.royalty.floorRate * 100}% floor</li>
                   <li>* The royalty pool is capped at {Math.round(ECONOMIC_POLICY_MIRROR.royalty.poolCapRate * 100)}% of net; the seller keeps at least {Math.round(ECONOMIC_POLICY_MIRROR.royalty.sellerFloorRate * 100)}% of net</li>
-                  <li>* Royalty payouts themselves are fee-free</li>
+                  <li>* A {Math.round(ECONOMIC_POLICY_MIRROR.royaltyRate * 100)}% coin fee applies when a royalty is paid out</li>
                 </ul>
               </div>
             </div>
@@ -732,6 +622,11 @@ export function BillingWorkbench({ tab }: { tab: BillingView }) {
                 <XCircle className="w-4 h-4" />
               </button>
             </div>
+
+            {/* A refused action carries only a message, none of the shapes below. */}
+            {typeof actionResult.message === 'string' && actionResult.currency === undefined && actionResult.recognitionDate === undefined && actionResult.churnThreshold === undefined && (
+              <p role="alert" className="text-sm text-gray-300">{actionResult.message}</p>
+            )}
 
             {/* ---- Invoice Calculation ---- */}
             {actionResult.currency !== undefined && (

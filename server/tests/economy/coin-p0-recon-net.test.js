@@ -1,5 +1,5 @@
 /**
- * P0 (docs/COIN_MONEY_SPEC.md §4.3, §5.6, test 14): reconciliation counts a
+ * P0: reconciliation counts a
  * payout at the NET Connect transfer. A cash-out of 100 earned coin with a
  * 2.00 fee sends $98 and burns 98 coin; the 2.00 fee coin stays circulating
  * and backed in __PLATFORM__. Counting the gross 100 reported a false treasury

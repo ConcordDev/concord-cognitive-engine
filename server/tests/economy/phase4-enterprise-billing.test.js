@@ -101,7 +101,7 @@ describe("phase4-2 enterprise billing shapes", () => {
     assert.equal(DIRECT_CHARGES_INVESTIGATION.fundsControl, "business");
     assert.equal(DIRECT_CHARGES_INVESTIGATION.stripeRelationshipOwner, "business");
     assert.equal(DIRECT_CHARGES_INVESTIGATION.concordApplicationFee, "none_business_os_mode");
-    assert.equal(DIRECT_CHARGES_INVESTIGATION.status, "investigation_shape_counsel_pending");
+    assert.equal(DIRECT_CHARGES_INVESTIGATION.status, "shape_only");
     assert.ok(DIRECT_CHARGES_INVESTIGATION.openQuestions.length >= 3);
   });
 

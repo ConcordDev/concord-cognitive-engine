@@ -56,19 +56,19 @@ export function calculateFeeMicro(amountMicro, rateBps) {
 }
 
 // Fee rates in basis points
-// Derived from the ruled policy registry (2026-12-26): marketplace 6%
+// Derived from the policy registry: marketplace 6%
 // flat, cash-out 1% (the $25 cap is applied in fees.js calculateFee —
 // this bps table alone cannot express the cap, so WITHDRAWAL pricing
-// must go through calculateFee), royalty/emergent/typed-transfer 0%.
-// TOKEN_PURCHASE keeps the legacy 1.46% deposit rate until the deposit
-// candidate is ruled on (policy-registry depositCandidate).
+// must go through calculateFee), royalty payouts at the coin fee,
+// emergent/typed-transfer 0%.
+// TOKEN_PURCHASE keeps the legacy 1.46% deposit rate.
 export const FEE_RATES_BPS = {
-  TOKEN_PURCHASE: 146,        // legacy 1.46% deposit rate (unruled)
+  TOKEN_PURCHASE: 146,        // legacy 1.46% deposit rate
   TRANSFER: 0,
   WITHDRAWAL: 100,            // 1%, capped $25 in fees.js
   MARKETPLACE_PURCHASE: 600,  // 6% flat total
   EMERGENT_TRANSFER: 0,
-  ROYALTY_PAYOUT: 0,
+  ROYALTY_PAYOUT: 200,        // coin fee on payout
   musicDistribution: 600,
   artDistribution: 600,
 };
@@ -90,7 +90,7 @@ export function calculateFeeForType(type, amountMicro) {
   const rateBps = FEE_RATES_BPS[type];
   let { fee, net } = calculateFeeMicro(amountMicro, rateBps);
   if (type === "WITHDRAWAL") {
-    // Ruled cash-out cap: $25 = 25 CC (policy-registry cashOut.feeCap).
+    // Cash-out cap: $25 = 25 CC (policy-registry cashOut.feeCap).
     const capMicro = 25 * MICRO;
     if (fee > capMicro) { fee = capMicro; net = amountMicro - fee; }
   }

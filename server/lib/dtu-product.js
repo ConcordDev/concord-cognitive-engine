@@ -161,7 +161,7 @@ export function settleMusic(db, offer, copyId, dtuId, buyer, payments, platform)
       ...payments.filter(p => p.amount > 0).map((p, i) => ({
         type: { sale: "MARKETPLACE_PURCHASE", royalty: "ROYALTY_PAYOUT", platform_fee: "FEE" }[p.type],
         to: p.type === "platform_fee" ? platform : p.recipient, amount: p.amount, net: p.amount, fee: 0,
-        refId: `purchase:${copyId}:${i}`, metadata: { ...metadata, sourceDtuId: p.sourceDtuId },
+        refId: `purchase:${copyId}:${i}`, metadata: { ...metadata, sourceDtuId: p.sourceDtuId, ...(p.role ? { role: p.role } : {}) },
       })),
     ]);
   }).immediate();

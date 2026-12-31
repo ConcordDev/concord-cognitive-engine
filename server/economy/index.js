@@ -20,7 +20,7 @@ export function registerEconomyEndpoints(app, db, opts = {}) {
 // Re-export core modules for direct use by other server modules
 export { getBalance, getBalancePreferSidecar, hasSufficientBalance, getSystemBalanceSummary } from "./balances.js";
 export { calculateFee, FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
-export { ECONOMIC_POLICY, POLICY_VERSION, allocationStageForReserveMonths } from "./policy-registry.js";
+export { ECONOMIC_POLICY, PUBLIC_ECONOMIC_POLICY, POLICY_VERSION, allocationStageForReserveMonths } from "./policy-registry.js";
 export { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
 export { moneyLive, assertPaidPurchaseAllowed, FEE_RAIL_BRIEF } from "./money-gate.js";
 export { recordTransaction, recordTransactionBatch, getTransactions, generateTxId, checkRefIdProcessed } from "./ledger.js";

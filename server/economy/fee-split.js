@@ -1,7 +1,6 @@
 // economy/fee-split.js
-// Allocation of DISTRIBUTABLE FEE PROFIT (owner ruling 2026-12-26, doc 16
-// §3): fee revenue minus processor costs, Concord-borne refunds/
-// chargebacks and the fraud-reserve contribution — never gross fees,
+// Allocation of DISTRIBUTABLE FEE PROFIT (fee revenue minus processor costs, Concord-borne refunds/
+// chargebacks and the fraud-reserve contribution): never gross fees,
 // never creator funds. Staged by reserve position (policy-registry):
 //   bootstrap 50/25/25 (treasury/operating/payroll)
 //   growth    35/32.5/32.5 at 6 reserve-months
@@ -10,7 +9,7 @@
 // module a gross feeAmount without declaring the distributable-profit
 // basis is refused, so no sale path can allocate money Concord has not
 // yet earned net of costs. Sale paths therefore do NOT call this at
-// settlement; fees accrue in the platform account until the Phase 3
+// settlement; fees accrue in the platform account until the
 // treasury reconciliation declares distributable profit and allocates it
 // with the policy version recorded on every row.
 

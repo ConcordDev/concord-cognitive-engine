@@ -1,5 +1,5 @@
 // economy/transaction-engine.js
-// Canonical transaction engine (Phase 2b-1, strangler over the ledger).
+// Canonical transaction engine (strangler over the ledger).
 //
 // ONE settle entry for every Concord Coin movement type:
 //   marketplace · service · tip · bounty · commission · refund ·
@@ -22,9 +22,8 @@
 //    (lib/ai-residents.js), distributeRoyalties, processWithdrawal
 //    ledger legs.
 //  - Fenced with named reasons, NOT settled here:
-//    · token purchase / deposit (executePurchase): deposit fee is a
-//      candidate, not approved (policy-registry depositCandidate);
-//      legacy 1.46% labelled, new checkouts money-gated.
+//    · token purchase / deposit (executePurchase): legacy rate,
+//      new checkouts money-gated.
 //    · music external legs (settleMusic): payment targets are written
 //      by the music settler against a reviewed offer; priced by the
 //      same royalty quote, atomic with engine state (Audit 1 A1).
@@ -35,10 +34,8 @@
 //      carve-out contracts; corrections stay compensating entries.
 //    · inventory auctions: gameplay Sparks only, CC refused
 //      (lib/auctions.js) — Sparks never enter this engine.
-//  - Emergent seller floor: destination is the explicit named policy
-//    slot ECONOMIC_POLICY.emergentSellerFloor, status pending_ruling
-//    (the owner). Current behaviour (credit the emergent seller account)
-//    is pinned unchanged until he rules.
+//  - Emergent seller share: destination is the named policy slot
+//    ECONOMIC_POLICY.emergentSellerFloor.
 //
 // Money stays OFF (money-gate.js). Rollback = compensating entries;
 // settled rows are never deleted or rewritten.
@@ -48,7 +45,7 @@ import { PLATFORM_ACCOUNT_ID, isReservedDebitAccount } from "./fees.js";
 import { assertMoneyMovementAllowed, moneyLive } from "./money-gate.js";
 import {
   ECONOMIC_POLICY, POLICY_VERSION, marketplaceFeeCents, cashOutFeeCents,
-  royaltyRateForGeneration,
+  royaltyRateForGeneration, royaltyPayoutFeeCents,
 } from "./policy-registry.js";
 import { quoteRoyalties, settleRoyaltyAllocations } from "./royalty-engine.js";
 import { validateBalance } from "./validators.js";
@@ -95,7 +92,8 @@ function requireParty(id, error) {
  * Price a canonical transaction. Pure — no DB, no writes.
  * Returns integer-cent legs; settleTransaction writes exactly these
  * amounts (royalty micro-accrual/escrow may reroute a leg's TARGET
- * account at settle, never its amount).
+ * account at settle, never its amount; a royalty leg's fee is taken
+ * when it is credited, on everything credited together).
  */
 export function quoteTransaction(spec = {}) {
   const type = spec.type;
@@ -158,7 +156,8 @@ export function quoteTransaction(spec = {}) {
           legs.push({
             role: "royalty", from: null, to: a.recipientId,
             ledgerType: "ROYALTY_PAYOUT", amountCents: a.amountCents,
-            feeCents: 0, netCents: a.amountCents, allocation: a,
+            feeCents: royaltyPayoutFeeCents(a.amountCents),
+            netCents: a.amountCents - royaltyPayoutFeeCents(a.amountCents), allocation: a,
           });
         }
       }
@@ -261,8 +260,9 @@ export function quoteTransaction(spec = {}) {
     for (const a of normalized) {
       legs.push({
         role: "royalty", from: payerId, to: a.recipientId,
-        ledgerType, amountCents: a.amountCents, feeCents: 0,
-        netCents: a.amountCents, allocation: a,
+        ledgerType, amountCents: a.amountCents,
+        feeCents: royaltyPayoutFeeCents(a.amountCents),
+        netCents: a.amountCents - royaltyPayoutFeeCents(a.amountCents), allocation: a,
       });
     }
     royalty = { poolCents: grossCents, allocations: normalized };
@@ -305,10 +305,6 @@ export function quoteTransaction(spec = {}) {
     quote.emergentSellerFloor = {
       amountCents: sellerCents,
       destination: ECONOMIC_POLICY.emergentSellerFloor.destination,
-      status: ECONOMIC_POLICY.emergentSellerFloor.status,
-      options: ECONOMIC_POLICY.emergentSellerFloor.options,
-      decisionOwedFrom: ECONOMIC_POLICY.emergentSellerFloor.decisionOwedFrom,
-      label: "pending-ruling: emergent seller floor credits the seller account (current behaviour)",
     };
   }
   // Conservation invariant, checked at quote time so a malformed spec
@@ -377,7 +373,6 @@ export function settleTransaction(db, spec = {}) {
     ...(spec.authorizedBy ? { authorizedBy: spec.authorizedBy } : {}),
     ...(quote.emergentSellerFloor
       ? { emergentSellerFloor: {
-            status: quote.emergentSellerFloor.status,
             destination: quote.emergentSellerFloor.destination } }
       : {}),
   };

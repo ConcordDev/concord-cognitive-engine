@@ -100,8 +100,7 @@ export function createEmergentAccount(db, { emergentId, displayName, seedAmount 
 
 /**
  * Transfer funds from operating wallet → reserve account.
- * Fee-free under the ruled policy (Concord's only take is the 6%
- * marketplace fee; emergent pool is 100% cited humans).
+ * Fee-free: nothing leaves the emergent's own accounts.
  * This is the ONLY way to move funds within an emergent's accounts.
  */
 export function transferToReserve(db, { emergentId, amount, refId, requestId, ip }) {

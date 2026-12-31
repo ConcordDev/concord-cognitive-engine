@@ -36,7 +36,7 @@ export function stripeEnabled() {
 export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 
 /**
- * 1 Concord Coin = $1, backed 1:1 (docs/COIN_MONEY_SPEC.md R2, locked).
+ * 1 Concord Coin = $1, backed 1:1 (locked).
  * Not configurable: an env override could silently re-price every coin.
  */
 export const CENTS_PER_COIN = 100;

@@ -129,7 +129,7 @@ export function TaxCenterPanel() {
                     <span>{d.item}</span><span>{d.taxYear}-{d.monthDay}</span>
                   </li>))}
               </ul>
-              <p className="mt-2 text-xs text-lattice-muted">General information, not advice; obligations counsel-pending.</p>
+              <p className="mt-2 text-xs text-lattice-muted">General information, not advice; your obligations may differ.</p>
             </div>
           </div>
 

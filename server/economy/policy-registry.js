@@ -1,12 +1,9 @@
 // economy/policy-registry.js
-// Versioned economic policy registry — the SINGLE source for every ruled
-// fee / royalty / allocation / withdrawal / deposit / no-P2P / routing
-// parameter (owner rulings 2026-12-26; governing doc
-// economics-distribution-week-20261226/16-FINAL-ECONOMIC-DOCUMENT.md §3 +
-// amendments A–K, parameters 15-PARAMETER-SPEC.md).
+// Versioned economic policy registry: the single source for every fee,
+// royalty, allocation and withdrawal parameter.
 //
 // Rules of this module:
-//  - No other module restates a ruled figure as a literal; import from here
+//  - No other module restates one of these figures as a literal; import from here
 //    (fees.js re-exports the fee schedule derived from this registry).
 //  - POLICY_VERSION is recorded on transactions/allocations wherever the
 //    writer allows (ledger metadata.policyVersion), so any historical row
@@ -14,10 +11,9 @@
 //  - A parameter change is a NEW version here, never an in-place edit of a
 //    version that has settled transactions.
 //  - Money stays OFF (money-gate.js); this registry prices, it does not
-//    enable. The deposit figure is a CANDIDATE slot only — not approved,
-//    never settled at (counsel classification + modeling still owed).
+//    enable. The deposit slot is never settled at.
 
-export const POLICY_VERSION = "economy-policy-2026-12-26-v1";
+export const POLICY_VERSION = "economy-policy-2026-12-31-v2";
 
 const freeze = (o) => Object.freeze(o);
 
@@ -43,8 +39,6 @@ export const ALLOCATION_STAGES = freeze([
 
 export const ECONOMIC_POLICY = freeze({
   version: POLICY_VERSION,
-  ruledAt: "2026-12-26",
-  governing: "16-FINAL-ECONOMIC-DOCUMENT.md §3 + amendments A-K; 15-PARAMETER-SPEC.md",
 
   // Marketplace: 6% flat total, same act = same charge on every rail.
   marketplace: freeze({ rate: 0.06 }),
@@ -67,34 +61,18 @@ export const ECONOMIC_POLICY = freeze({
     poolCapRate: 0.30,          // pool <= 30% of net; cap binds pro-rata
     sellerFloorRate: 0.70,      // seller retains >= 70% of net
     citationWeightSharing: true, // equal default, recorded immutable
-    emergentPoolToCitedHumansRate: 1.0, // Concord keeps only the 6%
+    emergentPoolToCitedHumansRate: 1.0,
     microAccrualThreshold: 1,   // >= $1 credits balance; never expires
-    payoutFeeRate: 0,
+    payoutFeeRate: 0.02,        // charged when a royalty reaches a balance
     rounding: "integer_cents_largest_remainder_to_seller",
     refundReversal: "accrued_first_then_future_earnings",
     invalidRecipient: "escrow_pending_claim_never_concord_revenue",
   }),
 
-  // Emergent seller floor — EXPLICIT POLICY SLOT, PENDING RULING
-  // (Phase 2b). On an emergent/Concord-produced sale the royalty pool
-  // is 100% cited humans and Concord keeps only the 6% marketplace
-  // fee; the seller floor (70% of net when the pool cap binds, more
-  // when it does not) currently credits the emergent seller account
-  // (ent_*/__* creator). Whether that floor is Concord revenue, a
-  // commons account, or expands the cited-human pool is the owner's
-  // ruling, still owed. Behaviour is UNCHANGED until he rules: the
-  // canonical engine stamps this slot on emergent quotes/settlements
-  // so the destination is named, never implicit.
+  // On an emergent sale the seller share credits the emergent seller
+  // account. Named here so the destination is explicit on every quote.
   emergentSellerFloor: freeze({
-    status: "pending_ruling",
-    destination: "seller_account_current_behaviour",
-    options: freeze([
-      "concord_revenue",
-      "commons_account",
-      "expand_cited_human_pool",
-      "seller_account_current_behaviour",
-    ]),
-    decisionOwedFrom: "owner",
+    destination: "seller_account",
   }),
 
   // Allocation applies ONLY to distributable fee profit (fee revenue −
@@ -105,12 +83,10 @@ export const ECONOMIC_POLICY = freeze({
     stages: ALLOCATION_STAGES,
   }),
 
-  // Deposit fee: CANDIDATE ONLY. Not an approved parameter; no settlement
-  // path may price at it. The legacy 1.46% token-purchase rate stays in
-  // fees.js labelled legacy until counsel classification + card/debit/ACH/
-  // refund/chargeback modeling lands and the owner rules.
+  // Deposit slot: no settlement path may price at it. fees.js carries the
+  // legacy token-purchase rate.
   depositCandidate: freeze({
-    status: "candidate_not_approved",
+    status: "not_active",
     rate: 0.035,
     fixedFee: 0.30,
     settleAtCandidate: false,
@@ -129,16 +105,14 @@ export const ECONOMIC_POLICY = freeze({
     ]),
   }),
 
-  // Treasury operations (Phase 3-1). Reserve = Concord-owned segregated
-  // cash only; burn = trailing-3-month reconciled actuals. The $700/mo
-  // figure is a STALE placeholder, labelled as such wherever used, until
-  // reconciled actuals replace it. Disbursement above the approval
-  // threshold requires a receipt reference; every disbursement is
-  // two-person (requester != approver, both admin).
+  // Treasury operations. Reserve is Concord-owned segregated cash only;
+  // burn is reconciled actuals over the window, or a labelled placeholder
+  // until they exist. Disbursement above the threshold needs a receipt
+  // reference, and requester != approver, both admin.
   treasury: freeze({
     burnWindowMonths: 3,
     staleBurnMonthlyCents: 70000,
-    staleBurnLabel: "stale_placeholder_700_until_reconciled_actuals",
+    staleBurnLabel: "stale_placeholder_until_reconciled_actuals",
     disbursementReceiptThresholdCents: 100000,
     twoPersonRule: true,
     reserveBasis: "concord_owned_segregated_cash_only",
@@ -148,11 +122,9 @@ export const ECONOMIC_POLICY = freeze({
     ]),
   }),
 
-  // Risk controls (Phase 3-2). Velocity limits are operational defaults
-  // (not founder-ruled economics): they refuse movement for review, they
-  // never price anything. Deposit stays the candidate slot above.
+  // Risk controls. Velocity limits refuse movement for review; they never
+  // price anything.
   risk: freeze({
-    status: "operational_defaults_not_ruled_economics",
     velocity: freeze({
       withdrawal: freeze({ windowHours: 24, maxCount: 5, maxAmountCents: 500000 }),
       deposit: freeze({ windowHours: 24, maxCount: 10, maxAmountCents: 1000000 }),
@@ -160,7 +132,7 @@ export const ECONOMIC_POLICY = freeze({
     fraudReserveBasis: "contribution_from_distributable_fee_profit_only",
   }),
 
-  // Compute/API routing (Phase 4 build; policy slot recorded now):
+  // Compute/API routing:
   // org/agent routing 5%, BYOK 0%, individuals never charged for compute.
   routing: freeze({
     orgAgentRate: 0.05,
@@ -169,7 +141,7 @@ export const ECONOMIC_POLICY = freeze({
     phase: 4,
   }),
 
-  // Commercial (Phase 4, doc 16 §2.2/§I): Box contract cash, customer
+  // Commercial: Box contract cash, customer
   // owns hardware + data. No Concord subscription for individuals or
   // the business OS — maintenance is an optional scoped service
   // agreement, custom development quoted separately.
@@ -199,15 +171,30 @@ export const ECONOMIC_POLICY = freeze({
 });
 
 /**
+ * The part of the policy a customer needs to see. Unauthenticated
+ * endpoints serve this and never the registry itself, whose other slots
+ * are for the server only. Add a field here deliberately.
+ */
+export const PUBLIC_ECONOMIC_POLICY = freeze({
+  version: POLICY_VERSION,
+  marketplace: ECONOMIC_POLICY.marketplace,
+  cashOut: ECONOMIC_POLICY.cashOut,
+  royalty: freeze(Object.fromEntries([
+    "initialRate", "halvingDivisor", "floorRate", "maxDepth", "poolCapRate",
+    "sellerFloorRate", "microAccrualThreshold", "payoutFeeRate",
+  ].map((key) => [key, ECONOMIC_POLICY.royalty[key]]))),
+});
+
+/**
  * Allocation stage for a reserve position, with hysteresis.
  * Promotion: bootstrap -> growth at 6 reserve-months, growth -> mature at
  * 12. Revert: mature drops one stage below 9 months (not at 12 — the
- * 9-month floor is the ruled revert trigger); growth drops below its
+ * 9-month floor is the revert trigger); growth drops below its
  * 6-month entry. Without a current stage, the entry thresholds decide.
  * Reserve = Concord-owned segregated cash only (creator liabilities /
  * Connect balances / coin liability / unsettled funds are NOT reserves);
  * burn = trailing-3-month reconciled actuals. This function prices the
- * stage; Phase 3 computes the reserve position itself.
+ * stage; treasury-ops.js computes the reserve position.
  */
 export function allocationStageForReserveMonths(reserveMonths, currentStageId = null) {
   const months = Number(reserveMonths);
@@ -241,6 +228,13 @@ export function cashOutFeeCents(amountCents) {
   if (!Number.isFinite(cents) || cents < 0) throw new Error(`invalid_amount:${amountCents}`);
   const capCents = Math.round(ECONOMIC_POLICY.cashOut.feeCap * 100);
   return Math.min(capCents, Math.round(cents * ECONOMIC_POLICY.cashOut.rate));
+}
+
+/** Royalty payout fee in integer cents, on the amount being credited. */
+export function royaltyPayoutFeeCents(amountCents) {
+  const cents = Math.round(Number(amountCents));
+  if (!Number.isFinite(cents) || cents < 0) throw new Error(`invalid_amount:${amountCents}`);
+  return Math.round(cents * ECONOMIC_POLICY.royalty.payoutFeeRate);
 }
 
 /** Marketplace fee in integer cents: 6% flat total. */

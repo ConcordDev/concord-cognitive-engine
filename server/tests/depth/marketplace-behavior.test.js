@@ -1308,7 +1308,7 @@ describe("marketplace — purchaseWithRoyalties money path (register family)", (
     // net = 200 * 0.94 = 188; directly cited ancestor is generation 0
     // at 21% of net → 188 * 0.21 = 39.48
     assert.equal(r.breakdown.royaltiesPaid.length, 1);
-    assert.equal(r.breakdown.royaltiesPaid[0].amount, 39.48);
+    assert.equal(r.breakdown.royaltiesPaid[0].amount, 38.69); // less the 0.79 coin fee
     assert.equal(r.breakdown.royaltiesPaid[0].recipient, "creator-anc");
     assert.equal(r.breakdown.royaltiesPaid[0].generation, 0);
     // seller gets the remainder of net: 188 - 39.48 = 148.52
@@ -1317,7 +1317,7 @@ describe("marketplace — purchaseWithRoyalties money path (register family)", (
     assert.equal(r.breakdown.totalRoyaltyPercent, 21);  // gen-0 rate, of net
     assert.equal(r.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     // wallets actually credited
-    assert.equal(bal("creator-anc") - ancBefore, 39.48);
+    assert.equal(Math.round((bal("creator-anc") - ancBefore) * 100) / 100, 38.69); // 39.48 less the coin fee
     assert.equal(bal("seller-deriv") - sellerBefore, 148.52);
   });
 
@@ -1335,7 +1335,7 @@ describe("marketplace — purchaseWithRoyalties money path (register family)", (
     const r = await runMacro("marketplace", "purchaseWithRoyalties", { dtuId: "rk-known-deriv" }, ctx);
     assert.equal(r.ok, true);
     assert.equal(r.breakdown.royaltiesPaid[0].recipient, "creator-known");
-    assert.equal(bal("creator-known") - before, 39.48);
+    assert.equal(Math.round((bal("creator-known") - before) * 100) / 100, 38.69);
   });
 
   it("an unlisted DTU is rejected", async () => {

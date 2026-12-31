@@ -1,5 +1,5 @@
 /**
- * P0 (docs/COIN_MONEY_SPEC.md): mint and burn are atomic with the Stripe
+ * P0: mint and burn are atomic with the Stripe
  * event. Coin never sits in a wallet without treasury backing, and a failed
  * mint or burn is never marked processed, so Stripe re-delivers it.
  *

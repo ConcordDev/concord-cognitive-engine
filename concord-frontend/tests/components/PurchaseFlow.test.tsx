@@ -52,6 +52,7 @@ vi.mock('@/lib/design-system', () => ({
 
 import { PurchaseFlow } from '@/components/wallet/PurchaseFlow';
 import { api } from '@/lib/api/client';
+import { useSearchParams } from 'next/navigation';
 
 const mockedApi = api as unknown as {
   post: ReturnType<typeof vi.fn>;
@@ -66,7 +67,7 @@ describe('PurchaseFlow', () => {
     });
     // FIX-sponsorship-006: the flow now gates on the server config —
     // the purchase-flow tests run with purchases OPEN.
-    mockedApi.get.mockResolvedValue({ data: { ok: true, stripeEnabled: true } });
+    mockedApi.get.mockResolvedValue({ data: { ok: true, stripeEnabled: true, purchasesOpen: true, fees: { tokenPurchase: 0.0146 } } });
     // Prevent actual location change
     Object.defineProperty(window, 'location', {
       writable: true,
@@ -234,6 +235,37 @@ describe('PurchaseFlow', () => {
     expect(await screen.findByText(/checking purchase availability/i)).toBeDefined();
     expect(screen.queryByText(/buy cc tokens/i)).toBeNull();
     expect(screen.queryByText(/1 CC = \$1\.00/)).toBeNull();
+  });
+
+  it('stays closed when Stripe is set up but purchases are off, or no fee rate arrives', async () => {
+    for (const config of [{ stripeEnabled: true, purchasesOpen: false, fees: { tokenPurchase: 0.0146 } }, { stripeEnabled: true, purchasesOpen: true }]) {
+      mockedApi.get.mockResolvedValue({ data: { ok: true, ...config } });
+      const { unmount } = render(<PurchaseFlow />);
+      expect(await screen.findByText(/purchases aren't open yet/i)).toBeDefined();
+      unmount();
+    }
+  });
+
+  it('shows the deposit fee and what actually arrives before paying', async () => {
+    render(<PurchaseFlow initialAmount={100} />);
+    expect(await screen.findByText('Deposit fee (1.46%)')).toBeDefined();
+    expect(screen.getByText('-1.46 CC')).toBeDefined();
+    expect(screen.getByText('98.54 CC')).toBeDefined();
+  });
+
+  it('a caller that re-renders on success is told once', async () => {
+    const params = { get: (k: string) => ({ success: 'true', tokens: '20' } as Record<string, string>)[k] ?? null };
+    vi.mocked(useSearchParams).mockReturnValue(params as unknown as ReturnType<typeof useSearchParams>);
+    const told = vi.fn();
+    function Caller() {
+      const [n, setN] = React.useState(0);
+      return <PurchaseFlow onSuccess={(t) => { told(t); if (n < 5) setN(n + 1); }} />;
+    }
+    render(<Caller />);
+    expect(await screen.findByText('Payment sent')).toBeDefined();
+    expect(screen.getByText(/once Stripe confirms it/)).toBeDefined();
+    expect(told.mock.calls).toEqual([[20]]);
+    vi.mocked(useSearchParams).mockReturnValue({ get: () => null } as unknown as ReturnType<typeof useSearchParams>);
   });
 
   it('fails closed when the config check errors (FIX-sponsorship-006)', async () => {

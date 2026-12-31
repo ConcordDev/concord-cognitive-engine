@@ -1,29 +1,23 @@
 // economy/fees.js
 // Fee schedule, derived from the versioned policy registry
-// (economy/policy-registry.js — owner rulings 2026-12-26, doc 16 §3).
-// This module restates NO ruled figure as a literal; it maps ledger
+// (economy/policy-registry.js).
+// This module restates no figure as a literal; it maps ledger
 // transaction types onto registry policy.
 //
-// Ruled schedule:
+// Schedule:
 //   - Marketplace sale: 6% flat total (one schedule, every rail).
 //   - Cash-out (WITHDRAWAL): 1% capped $25; $5 minimum, 48h hold,
 //     earned-only (withdrawals.js).
-//   - Royalty payout: 0% — Concord's only take is the 6% marketplace fee.
+//   - Royalty payout: the coin fee, taken when the royalty is credited.
 //   - Emergent internal transfer: 0% — emergent pool is 100% cited humans.
 //   - Typed TRANSFER circulation (tips-for-work / commission escrow):
 //     0% — plain P2P is disabled outright (noP2P policy, transfer.js);
 //     a commission release settles as MARKETPLACE_PURCHASE at 6% once.
 //   - music/art distribution types: no production writer; priced at the
-//     ruled marketplace 6% so the same act can never charge less by
+//     marketplace 6% so the same act can never charge less by
 //     choosing a different type label.
 //
-// Legacy (clearly labelled, NOT active policy): the pre-ruling 2% coin
-// fee / 4%+2% split / 15-coin minimum / 80-10-10 split are retired.
-// TOKEN_PURCHASE keeps the legacy 1.46% deposit rate ONLY because the
-// ruled deposit figure is still a candidate (3.5% + $0.30, not approved,
-// never settled at — policy-registry depositCandidate); new checkouts
-// stay money-gated and the rate is replaced when the owner rules on deposit
-// pricing after counsel classification.
+// TOKEN_PURCHASE keeps the legacy rate; new checkouts are money-gated.
 
 import { ECONOMIC_POLICY, cashOutFeeCents } from "./policy-registry.js";
 
@@ -31,8 +25,8 @@ export const MARKETPLACE_FEE_RATE = ECONOMIC_POLICY.marketplace.rate; // 0.06 fl
 export const CASH_OUT_FEE_RATE = ECONOMIC_POLICY.cashOut.rate;        // 0.01
 export const CASH_OUT_FEE_CAP = ECONOMIC_POLICY.cashOut.feeCap;       // 25
 
-// Minimum external cash-out: $5 (ruled). Config may raise the floor
-// (MIN_WITHDRAW_TOKENS) but never lower it below the ruled minimum.
+// Minimum external cash-out: $5. Config may raise the floor
+// (MIN_WITHDRAW_TOKENS) but never lower it below that.
 // The $1 royalty micro-accrual threshold is separate (policy-registry):
 // it credits creator balance and never expires; $5 gates only the
 // external withdrawal.
@@ -41,7 +35,7 @@ export function minWithdrawCoins() {
   return Math.max(MIN_WITHDRAW_COINS, Number(process.env.MIN_WITHDRAW_TOKENS) || 0);
 }
 
-// Legacy deposit rate — see header. Not a ruled parameter.
+// Legacy deposit rate — see header. Not a registry parameter.
 export const LEGACY_TOKEN_PURCHASE_RATE = 0.0146;
 
 export const FEES = {
@@ -50,7 +44,7 @@ export const FEES = {
   WITHDRAWAL: CASH_OUT_FEE_RATE,
   MARKETPLACE_PURCHASE: MARKETPLACE_FEE_RATE,
   EMERGENT_TRANSFER: 0,
-  ROYALTY_PAYOUT: ECONOMIC_POLICY.royalty.payoutFeeRate, // 0
+  ROYALTY_PAYOUT: ECONOMIC_POLICY.royalty.payoutFeeRate,
   musicDistribution: MARKETPLACE_FEE_RATE,
   artDistribution: MARKETPLACE_FEE_RATE,
 };
@@ -60,7 +54,7 @@ export const PLATFORM_ACCOUNT_ID = "__PLATFORM__";
 export const TREASURY_ACCOUNT_ID = "__TREASURY__";
 export const OPERATING_ACCOUNT_ID = "__OPERATING__";
 export const PAYROLL_ACCOUNT_ID = "__PAYROLL__";
-// Fraud reserve (Phase 3-2): Concord-owned segregated allocation account,
+// Fraud reserve: Concord-owned segregated allocation account,
 // funded only from distributable fee profit contributions — never from
 // creator funds, and never counted as creator liability or reserve cash
 // beyond its own named balance.
@@ -98,7 +92,7 @@ export function isReservedDebitAccount(accountId) {
   return RESERVED_DEBIT_ACCOUNTS.has(accountId);
 }
 
-// Explicit fee-exempt ledger types (0% by ruling/design, never by
+// Explicit fee-exempt ledger types (0% by design, never by
 // fallthrough): bounty escrow/claim move held funds, refunds/reversals
 // return money, FEE rows are the fee itself.
 export const FEE_EXEMPT_TYPES = new Set([
@@ -115,7 +109,7 @@ export const FEE_EXEMPT_TYPES = new Set([
  * @returns {{ fee: number, net: number, rate: number }}
  */
 export function calculateFee(type, amount) {
-  // Fail-closed (Phase 1 slice 8): an unknown type refuses — it must
+  // Fail-closed: an unknown type refuses — it must
   // never silently price at 0%.
   // Object.hasOwn, not `in`: prototype keys (toString, constructor,
   // __proto__) must not pass as known types and price at NaN (Audit 1 D7).
