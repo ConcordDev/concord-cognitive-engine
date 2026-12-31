@@ -1,0 +1,87 @@
+/*
+ * Whiteboard — the Glass Wall's own palette, as --gw-* tokens. By day
+ * (html.light) it is frosted glass in morning light; in the dark theme
+ * it is smoked glass, with the teal kept as the one primary colour and
+ * the pen inks lifted so strokes stay visible. Stickies keep their paper
+ * colours and dark ink in both themes, the way real paper would.
+ */
+.gw {
+  --gw-base: #e9f1f2;
+  --gw-sheen: linear-gradient(115deg, rgba(255,255,255,0.75) 0%, rgba(214,232,235,0.55) 34%, rgba(240,247,247,0.8) 58%, rgba(203,226,231,0.6) 100%);
+  --gw-glass: rgba(255, 255, 255, 0.75);
+  --gw-glass-strong: rgba(255, 255, 255, 0.85);
+  --gw-glass-soft: rgba(255, 255, 255, 0.35);
+  --gw-glass-edge: rgba(255, 255, 255, 0.75);
+  --gw-card: #ffffff;
+  --gw-el: rgba(255, 255, 255, 0.92);
+  --gw-ink: #17323a;
+  --gw-ink-2: #33565f;
+  --gw-muted: #52707a;
+  --gw-faint: #6f878e;
+  --gw-rule: #b9cdd1;
+  --gw-track: #d7e4e7;
+  --gw-boundary: #7fa6b3;
+  --gw-teal: #0e7c66;
+  --gw-teal-ink: #0e7c66;
+  --gw-teal-deep: #0b4f42;
+  --gw-teal-soft: #cfe8e2;
+  --gw-on-teal: #ffffff;
+  --gw-warn: #8c5a00;
+  --gw-warn-soft: #fdf3d7;
+  --gw-danger: #8c2f24;
+  --gw-danger-ink: #6e2118;
+  --gw-danger-soft: #fbeae7;
+  --gw-mini-sticky: #e8c85a;
+  --gw-ink-graphite: #2f3b40;
+  --gw-ink-teal: #0e7c66;
+  --gw-ink-coral: #d0573f;
+  --gw-ink-blue: #2f6fb3;
+  --gw-shadow: 0 4px 18px rgba(40, 80, 90, 0.1);
+  --gw-el-shadow: 0 3px 10px rgba(40, 80, 90, 0.14);
+
+  color: var(--gw-ink);
+  color-scheme: light;
+}
+
+html:not(.light) .gw {
+  --gw-base: #0f1719;
+  --gw-sheen: linear-gradient(115deg, rgba(40,62,68,0.55) 0%, rgba(18,30,33,0.6) 34%, rgba(34,52,57,0.5) 58%, rgba(14,24,27,0.65) 100%);
+  --gw-glass: rgba(24, 38, 42, 0.72);
+  --gw-glass-strong: rgba(28, 44, 48, 0.88);
+  --gw-glass-soft: rgba(20, 34, 38, 0.45);
+  --gw-glass-edge: rgba(150, 190, 198, 0.18);
+  --gw-card: #1b2a2e;
+  --gw-el: rgba(30, 46, 51, 0.94);
+  --gw-ink: #e3eef0;
+  --gw-ink-2: #c3d6da;
+  --gw-muted: #9fb7bd;
+  --gw-faint: #7f979d;
+  --gw-rule: #36505a;
+  --gw-track: #24373c;
+  --gw-boundary: #5d8794;
+  --gw-teal: #129c80;
+  --gw-teal-ink: #5ed3b6;
+  --gw-teal-deep: #8ee4cd;
+  --gw-teal-soft: #173a34;
+  --gw-on-teal: #ffffff;
+  --gw-warn: #e9b65a;
+  --gw-warn-soft: #33290f;
+  --gw-danger: #f0a596;
+  --gw-danger-ink: #f5b8ab;
+  --gw-danger-soft: #3a1e1a;
+  --gw-mini-sticky: #c9a73f;
+  --gw-ink-graphite: #dfe8ea;
+  --gw-ink-teal: #4fd1b0;
+  --gw-ink-coral: #f08a72;
+  --gw-ink-blue: #79aef0;
+  --gw-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  --gw-el-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+.gw ::placeholder { color: var(--gw-faint); }
+.gw :focus-visible { outline: 2px solid var(--gw-teal-ink); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gw *, .gw *::before, .gw *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './glasswall.css';
 
 type Room = 'boards' | 'canvas' | 'workshop' | 'shared' | 'templates';
 const ROOMS: { id: Room; label: string }[] = [
@@ -22,10 +23,13 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'workshop', label: 'Workshop' }, { id: 'shared', label: 'Shared' },
   { id: 'templates', label: 'Templates' },
 ];
-const TEAL = '#0e7c66';
+// Teal, the one primary colour, from the Glass Wall tokens (glasswall.css).
+const TEAL = 'var(--gw-teal)';
 const KINDS = ['sticky', 'shape', 'rectangle', 'ellipse', 'diamond', 'text', 'frame'];
 // Pen ink colours (names match the server's GLASS_INK_COLORS).
-const INK: Record<string, string> = { graphite: '#2f3b40', teal: '#0e7c66', coral: '#d0573f', blue: '#2f6fb3' };
+const INK: Record<string, string> = { graphite: 'var(--gw-ink-graphite)', teal: 'var(--gw-ink-teal)', coral: 'var(--gw-ink-coral)', blue: 'var(--gw-ink-blue)' };
+// Swatch colours for the pen buttons (the same inks, as daylight hex for the swatch fill).
+const INK_SWATCH: Record<string, string> = { graphite: '#2f3b40', teal: '#0e7c66', coral: '#d0573f', blue: '#2f6fb3' };
 type Pt = [number, number];
 /** A smooth path through the points (quadratic curves between midpoints). */
 function inkPath(points: Pt[]): string {
@@ -68,16 +72,16 @@ async function run(name: string, params: Record<string, unknown> = {}) {
 }
 
 const glass: React.CSSProperties = {
-  backgroundColor: '#e9f1f2',
-  backgroundImage: 'linear-gradient(115deg, rgba(255,255,255,0.75) 0%, rgba(214,232,235,0.55) 34%, rgba(240,247,247,0.8) 58%, rgba(203,226,231,0.6) 100%)',
+  backgroundColor: 'var(--gw-base)',
+  backgroundImage: 'var(--gw-sheen)',
 };
-const panel = 'rounded-xl border border-white/70 bg-white/75 shadow-[0_4px_18px_rgba(40,80,90,0.10)] backdrop-blur';
-const inputCls = 'w-full rounded-lg border border-[#b9cdd1] bg-white px-2.5 py-2 text-sm text-[#17323a] placeholder:text-[#7d9299] focus:outline-none focus:ring-2 focus:ring-[#0e7c66]/35';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#52707a]';
-const btnMain = 'min-h-11 rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-const btnQuiet = 'min-h-10 rounded-lg border border-[#52707a] bg-white/80 px-3 py-1.5 text-sm font-medium text-[#17323a] hover:bg-white disabled:opacity-50';
-const btnLink = 'inline-flex min-h-10 items-center px-1 text-xs font-medium text-[#52707a] underline-offset-2 hover:underline disabled:opacity-50';
-const chip = 'rounded-full border border-[#b9cdd1] bg-white/80 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#52707a]';
+const panel = 'rounded-xl border border-[color:var(--gw-glass-edge)] bg-[color:var(--gw-glass)] shadow-[var(--gw-shadow)] backdrop-blur';
+const inputCls = 'w-full rounded-lg border border-[color:var(--gw-rule)] bg-[color:var(--gw-card)] px-2.5 py-2 text-sm text-[color:var(--gw-ink)] placeholder:text-[color:var(--gw-faint)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--gw-teal)_35%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--gw-muted)]';
+const btnMain = 'min-h-11 rounded-lg px-4 py-2 text-sm font-bold text-[color:var(--gw-on-teal)] disabled:opacity-50';
+const btnQuiet = 'min-h-10 rounded-lg border border-[color:var(--gw-muted)] bg-[color:var(--gw-glass-strong)] px-3 py-1.5 text-sm font-medium text-[color:var(--gw-ink)] hover:bg-[color:var(--gw-card)] disabled:opacity-50';
+const btnLink = 'inline-flex min-h-10 items-center px-1 text-xs font-medium text-[color:var(--gw-muted)] underline-offset-2 hover:underline disabled:opacity-50';
+const chip = 'rounded-full border border-[color:var(--gw-rule)] bg-[color:var(--gw-glass-strong)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[color:var(--gw-muted)]';
 
 export default function GlassWall() {
   const [room, setRoom] = useState<Room>('canvas');
@@ -187,9 +191,9 @@ export default function GlassWall() {
   const tally = detail?.tally;
   const winnerId = tally?.winner?.elementId || '';
 
-  if (loading) return <div className="min-h-full p-6 text-sm" style={glass} role="status">Wiping the glass wall…</div>;
+  if (loading) return <div className="gw min-h-full p-6 text-sm" style={glass} role="status">Wiping the glass wall…</div>;
   if (!board) return (
-    <div className="min-h-full p-6 text-sm" style={glass}>
+    <div className="gw min-h-full p-6 text-sm" style={glass}>
       <p role="alert">{error || 'The glass wall could not load.'}</p>
       <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: TEAL }}
         onClick={() => { setLoading(true); load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false)); }}>
@@ -250,23 +254,23 @@ export default function GlassWall() {
 
   const tallyPanel = (big = false) => (
     <div className={`${panel} p-4`}>
-      <h3 className="text-lg font-extrabold text-[#17323a]">Workshop vote</h3>
+      <h3 className="text-lg font-extrabold text-[color:var(--gw-ink)]">Workshop vote</h3>
       {!tally || tally.options.length === 0 ? (
-        <p className="mt-2 text-sm text-[#52707a]">No stickies to vote on yet. Dots appear only when a vote is recorded.</p>
+        <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No stickies to vote on yet. Dots appear only when a vote is recorded.</p>
       ) : (
         <>
-          <p className="mt-1 text-sm text-[#52707a]">{tally.totalVotes} voted of {Math.max(tally.participantCount, tally.totalVotes)} who can open this board</p>
+          <p className="mt-1 text-sm text-[color:var(--gw-muted)]">{tally.totalVotes} voted of {Math.max(tally.participantCount, tally.totalVotes)} who can open this board</p>
           <div className="mt-3 space-y-3">
             {tally.options.map((o: any) => (
               <div key={o.elementId} className={o.elementId === winnerId ? 'rounded-lg border-2 p-2' : 'p-2'} style={o.elementId === winnerId ? { borderColor: TEAL, backgroundColor: 'rgba(14,124,102,0.08)' } : undefined}>
                 <p className="flex items-baseline gap-2 text-sm">
                   <strong className="flex-1">{o.text}</strong>
                   <span className="font-mono font-bold">{o.votes}</span>
-                  {o.elementId === winnerId && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: TEAL }}>Winner</span>}
+                  {o.elementId === winnerId && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[color:var(--gw-on-teal)]" style={{ backgroundColor: TEAL }}>Winner</span>}
                   {detail.myVote === o.elementId && <span className={chip}>your dot</span>}
                 </p>
-                <div className="mt-1 h-2.5 rounded-full bg-[#d7e4e7]" role="img" aria-label={`${o.text}: ${o.votes} votes`}>
-                  <div className="h-2.5 rounded-full" style={{ width: tally.totalVotes ? `${(o.votes / tally.totalVotes) * 100}%` : '0%', backgroundColor: o.elementId === winnerId ? TEAL : '#7fa6b3' }} />
+                <div className="mt-1 h-2.5 rounded-full bg-[color:var(--gw-track)]" role="img" aria-label={`${o.text}: ${o.votes} votes`}>
+                  <div className="h-2.5 rounded-full" style={{ width: tally.totalVotes ? `${(o.votes / tally.totalVotes) * 100}%` : '0%', backgroundColor: o.elementId === winnerId ? TEAL : 'var(--gw-boundary)' }} />
                 </div>
                 {big && (
                   <button type="button" disabled={busy || viewOnly} className={`${btnQuiet} mt-2`}
@@ -277,8 +281,8 @@ export default function GlassWall() {
               </div>
             ))}
           </div>
-          <p className="mt-3 text-xs text-[#52707a]">{tally.basis}</p>
-          {tally.tied?.length > 1 && <p className="mt-1 text-sm font-semibold text-[#8c5a00]">Tied — no winner is claimed until the tally breaks.</p>}
+          <p className="mt-3 text-xs text-[color:var(--gw-muted)]">{tally.basis}</p>
+          {tally.tied?.length > 1 && <p className="mt-1 text-sm font-semibold text-[color:var(--gw-warn)]">Tied — no winner is claimed until the tally breaks.</p>}
         </>
       )}
     </div>
@@ -286,19 +290,19 @@ export default function GlassWall() {
 
   const versionsPanel = (
     <div className={`${panel} p-4`}>
-      <h3 className="text-lg font-extrabold text-[#17323a]">Versions</h3>
+      <h3 className="text-lg font-extrabold text-[color:var(--gw-ink)]">Versions</h3>
       {detail && (
         <>
           <p className="mt-2 flex items-center gap-2 text-sm"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: TEAL }} /> Now — current canvas{dirty ? ' (unsaved edits)' : ''}</p>
-          {detail.versions.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No saved versions yet. The current canvas is not a version until you save one.</p>}
+          {detail.versions.length === 0 && <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No saved versions yet. The current canvas is not a version until you save one.</p>}
           {detail.versions.map((v: any) => (
             <p key={v.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={chip}>{v.version}</span> <strong>{v.label}</strong>
-              <span className="text-xs text-[#52707a]">{String(v.createdAt).slice(0, 10)} · {v.elementCount} elements</span>
+              <span className="text-xs text-[color:var(--gw-muted)]">{String(v.createdAt).slice(0, 10)} · {v.elementCount} elements</span>
               {askRestore === v.id ? (
-                <span role="group" aria-label={`Restore ${v.version}?`} className="ml-auto inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-white/85 px-2 py-1 text-xs">
+                <span role="group" aria-label={`Restore ${v.version}?`} className="ml-auto inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-[color:var(--gw-glass-strong)] px-2 py-1 text-xs">
                   <span>Restore {v.version}? The current canvas is kept as Before restore.</span>
-                  <button type="button" disabled={busy} className="min-h-9 rounded-md px-2.5 font-semibold text-white" style={{ backgroundColor: TEAL }}
+                  <button type="button" disabled={busy} className="min-h-9 rounded-md px-2.5 font-semibold text-[color:var(--gw-on-teal)]" style={{ backgroundColor: TEAL }}
                     onClick={() => { setAskRestore(null); act('glass-version-restore', { id: selectedId, versionId: v.id }, selectedId); }}>Restore</button>
                   <button type="button" autoFocus className="min-h-9 rounded-md px-2.5 font-medium" onClick={() => setAskRestore(null)}>Cancel</button>
                 </span>
@@ -309,7 +313,7 @@ export default function GlassWall() {
               )}
             </p>
           ))}
-          {dirty && <p className="mt-1 text-xs text-[#8c5a00]">Restore is held while edits are unsaved — save the board first so nothing on the glass is lost.</p>}
+          {dirty && <p className="mt-1 text-xs text-[color:var(--gw-warn)]">Restore is held while edits are unsaved — save the board first so nothing on the glass is lost.</p>}
           <form className="mt-3" onSubmit={(e) => {
             e.preventDefault();
             act('glass-version-save', { id: selectedId, label: versionLabel || undefined }, selectedId)
@@ -318,7 +322,7 @@ export default function GlassWall() {
             <label className={labelCls} htmlFor="version-label">Version label</label>
             <input id="version-label" className={inputCls} disabled={viewOnly} value={versionLabel} onChange={(e) => setVersionLabel(e.target.value)} placeholder="e.g. Before vote" />
             <button type="submit" disabled={busy || dirty || viewOnly} className={`${btnQuiet} mt-2`}>Save version</button>
-            {dirty && <p className="mt-1 text-xs text-[#8c5a00]">Save the board first — a version keeps the saved canvas, not unsaved edits.</p>}
+            {dirty && <p className="mt-1 text-xs text-[color:var(--gw-warn)]">Save the board first — a version keeps the saved canvas, not unsaved edits.</p>}
           </form>
         </>
       )}
@@ -327,12 +331,12 @@ export default function GlassWall() {
 
   const commentsPanel = (
     <div className={`${panel} p-4`}>
-      <h3 className="text-lg font-extrabold text-[#17323a]">Comments <span className={chip}>{detail?.openComments ?? 0} open</span> <span className={chip}>{detail?.resolvedComments ?? 0} resolved</span></h3>
-      {detail?.comments.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No comments yet.</p>}
+      <h3 className="text-lg font-extrabold text-[color:var(--gw-ink)]">Comments <span className={chip}>{detail?.openComments ?? 0} open</span> <span className={chip}>{detail?.resolvedComments ?? 0} resolved</span></h3>
+      {detail?.comments.length === 0 && <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No comments yet.</p>}
       {detail?.comments.map((c: any) => (
-        <div key={c.id} className="mt-2 border-b border-[#d7e4e7] pb-2 text-sm">
-          <p className={c.resolved ? 'text-[#7d9299] line-through' : ''}>{c.body}</p>
-          <p className="mt-0.5 flex items-center gap-2 text-xs text-[#52707a]">
+        <div key={c.id} className="mt-2 border-b border-[color:var(--gw-track)] pb-2 text-sm">
+          <p className={c.resolved ? 'text-[color:var(--gw-faint)] line-through' : ''}>{c.body}</p>
+          <p className="mt-0.5 flex items-center gap-2 text-xs text-[color:var(--gw-muted)]">
             {String(c.createdAt).slice(0, 10)}{c.elementId ? ` · on ${draftEls.find((e) => e.id === c.elementId)?.text || 'an element'}` : ' · whole board'}
             <button type="button" disabled={busy || viewOnly} className={`${btnLink} ml-auto`}
               onClick={() => act('glass-comment-resolve', { id: selectedId, commentId: c.id, resolved: !c.resolved }, selectedId)}>
@@ -360,7 +364,7 @@ export default function GlassWall() {
           </select>
         </span>
         <button type="submit" disabled={busy || viewOnly || !selectedId} className={btnQuiet}>Add comment</button>
-        <p className="text-xs text-[#52707a]">Comments notify nobody from here.</p>
+        <p className="text-xs text-[color:var(--gw-muted)]">Comments notify nobody from here.</p>
       </form>
     </div>
   );
@@ -380,13 +384,13 @@ export default function GlassWall() {
   );
 
   return (
-    <div className="relative min-h-full text-[#17323a]" style={glass}>
+    <div className="gw relative min-h-full" style={glass}>
       <div className="relative mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
         <nav aria-label="Whiteboard rooms" className="flex flex-wrap items-center gap-1.5">
           {allBoards.length > 0 && (
             <span className="mr-2">
               <label className="sr-only" htmlFor="board-picker">Board</label>
-              <select id="board-picker" aria-label="Board" className="min-h-11 max-w-[240px] rounded-lg border border-[#b9cdd1] bg-white/85 px-2 py-1.5 text-base font-bold"
+              <select id="board-picker" aria-label="Board" className="min-h-11 max-w-[240px] rounded-lg border border-[color:var(--gw-rule)] bg-[color:var(--gw-glass-strong)] px-2 py-1.5 text-base font-bold"
                 value={selectedId} onChange={(e) => selectBoard(e.target.value, room === 'boards' ? 'canvas' : room)}>
                 {allBoards.map((b: any) => <option key={b.id} value={b.id}>{b.title}</option>)}
               </select>
@@ -395,72 +399,72 @@ export default function GlassWall() {
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 rounded-full px-4 py-2 text-base ${room === r.id ? 'bg-[#cfe8e2] font-bold text-[#0b4f42]' : 'text-[#52707a] hover:text-[#17323a]'}`}>
+              className={`min-h-11 rounded-full px-4 py-2 text-base ${room === r.id ? 'bg-[color:var(--gw-teal-soft)] font-bold text-[color:var(--gw-teal-deep)]' : 'text-[color:var(--gw-muted)] hover:text-[color:var(--gw-ink)]'}`}>
               {r.label}
             </button>
           ))}
-          <span className="ml-auto flex items-center gap-3 text-sm text-[#52707a]">
+          <span className="ml-auto flex items-center gap-3 text-sm text-[color:var(--gw-muted)]">
             <span>{detail ? `${detail.presentCount} here` : '0 here'}</span>
             <button type="button" disabled={busy || !selectedId} className={btnQuiet}
               onClick={() => act('glass-presence', { id: selectedId }, selectedId)}>Ping presence</button>
           </span>
         </nav>
 
-        {error && <p role="alert" className="mt-3 rounded-lg border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
+        {error && <p role="alert" className="mt-3 rounded-lg border border-[color:var(--gw-danger)] bg-[color:var(--gw-danger-soft)] px-3 py-2 text-sm font-medium text-[color:var(--gw-danger-ink)]">{error}</p>}
         {pendingSwitch && (
           <div role="alertdialog" aria-label="Unsaved edits" aria-describedby="glass-switch-text"
-            className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#8c5a00]/40 bg-[#fdf3d7] px-3 py-2 text-sm">
+            className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--gw-warn)_40%,transparent)] bg-[color:var(--gw-warn-soft)] px-3 py-2 text-sm">
             <span id="glass-switch-text" className="min-w-[220px] flex-1">This board has unsaved edits on the glass. Switching boards would discard them.</span>
-            <button type="button" autoFocus className="min-h-10 rounded-lg border border-[#33565f] bg-white/85 px-3 font-medium"
+            <button type="button" autoFocus className="min-h-10 rounded-lg border border-[color:var(--gw-ink-2)] bg-[color:var(--gw-glass-strong)] px-3 font-medium"
               onClick={() => { setPendingSwitch(null); setNotice('Kept your unsaved edits. Save board to store them.'); }}>Keep editing</button>
-            <button type="button" className="min-h-10 rounded-lg px-3 font-semibold text-[#8c2f24] underline-offset-2 hover:underline"
+            <button type="button" className="min-h-10 rounded-lg px-3 font-semibold text-[color:var(--gw-danger)] underline-offset-2 hover:underline"
               onClick={() => { const next = pendingSwitch; void selectBoard(next.id, next.goRoom, true); }}>Discard edits</button>
           </div>
         )}
-        {notice && !error && <p role="status" className="mt-3 rounded-lg border border-[#0e7c66]/50 bg-white/85 px-3 py-2 text-sm font-medium text-[#0b4f42]">{notice}</p>}
-        <p className="mt-3 text-sm font-medium text-[#33565f]">{board.note}</p>
+        {notice && !error && <p role="status" className="mt-3 rounded-lg border border-[color:color-mix(in_srgb,var(--gw-teal)_50%,transparent)] bg-[color:var(--gw-glass-strong)] px-3 py-2 text-sm font-medium text-[color:var(--gw-teal-deep)]">{notice}</p>}
+        <p className="mt-3 text-sm font-medium text-[color:var(--gw-ink-2)]">{board.note}</p>
         <p className="mt-1 text-sm font-semibold">
           {agg.boards} boards · {agg.elements} elements · {agg.stickies} stickies · {agg.openComments} open comments · {agg.votes} recorded votes · {agg.sharedBoards} shared · {agg.trash} in trash
         </p>
-        <p className="mt-0.5 text-xs text-[#52707a]">
+        <p className="mt-0.5 text-xs text-[color:var(--gw-muted)]">
           {agg.basis} Shared: {agg.sharedElements ?? 0} elements · {agg.sharedVotes ?? 0} votes. Shared with you: {agg.sharedWithMeElements ?? 0} elements · {agg.sharedWithMeVotes ?? 0} votes.
         </p>
-        {viewOnly && <p className="mt-2 rounded-lg border border-[#8c5a00] bg-[#fdf3d7] px-3 py-2 text-sm font-medium">This board is shared with you view-only — editing, voting and commenting need an edit grant from the owner.</p>}
+        {viewOnly && <p className="mt-2 rounded-lg border border-[color:var(--gw-warn)] bg-[color:var(--gw-warn-soft)] px-3 py-2 text-sm font-medium">This board is shared with you view-only — editing, voting and commenting need an edit grant from the owner.</p>}
 
         {room === 'canvas' && (
           <section aria-label="Canvas" className="mt-4">
             {!detail ? (
               <div className={`${panel} p-6`}>
                 <h2 className="text-2xl font-extrabold">A clean glass wall</h2>
-                <p className="mt-2 max-w-xl text-sm text-[#52707a]">No boards yet — nothing is pre-written for you. Create a board, put stickies on the sketch side, convert the keepers to clean flow, then let the workshop vote. Dots appear only when a vote is recorded.</p>
+                <p className="mt-2 max-w-xl text-sm text-[color:var(--gw-muted)]">No boards yet — nothing is pre-written for you. Create a board, put stickies on the sketch side, convert the keepers to clean flow, then let the workshop vote. Dots appear only when a vote is recorded.</p>
                 <button type="button" className={`${btnMain} mt-4`} style={{ backgroundColor: TEAL }} onClick={() => setRoom('boards')}>Create your first board</button>
               </div>
             ) : (
               <div className="grid min-w-0 gap-4 xl:grid-cols-[64px_minmax(0,1fr)_340px]">
                 <div className={`${panel} order-2 flex min-w-0 flex-row flex-wrap items-start gap-1 p-2 xl:order-none xl:flex-col`} aria-label="Canvas tools">
                   {([['sticky', 'Sticky'], ['shape', 'Shape'], ['text', 'Text'], ['frame', 'Frame']] as const).map(([kind, label]) => (
-                    <button key={kind} type="button" disabled={viewOnly} className="min-h-11 min-w-[64px] flex-1 rounded-lg px-1 py-2 text-xs font-semibold text-[#33565f] hover:bg-[#cfe8e2] disabled:opacity-50 xl:w-full xl:flex-none"
+                    <button key={kind} type="button" disabled={viewOnly} className="min-h-11 min-w-[64px] flex-1 rounded-lg px-1 py-2 text-xs font-semibold text-[color:var(--gw-ink-2)] hover:bg-[color:var(--gw-teal-soft)] disabled:opacity-50 xl:w-full xl:flex-none"
                       onClick={() => addElement(kind)}>
                       {label}
                     </button>
                   ))}
                   <button type="button" disabled={viewOnly} aria-pressed={penOn}
-                    className={`min-h-11 min-w-[64px] flex-1 rounded-lg px-1 py-2 text-xs font-semibold disabled:opacity-50 xl:w-full xl:flex-none ${penOn ? 'bg-[#0e7c66] text-white' : 'text-[#33565f] hover:bg-[#cfe8e2]'}`}
+                    className={`min-h-11 min-w-[64px] flex-1 rounded-lg px-1 py-2 text-xs font-semibold disabled:opacity-50 xl:w-full xl:flex-none ${penOn ? 'bg-[color:var(--gw-teal)] text-[color:var(--gw-on-teal)]' : 'text-[color:var(--gw-ink-2)] hover:bg-[color:var(--gw-teal-soft)]'}`}
                     onClick={() => { setPenOn((v) => !v); setSelectedElId(''); }}>
                     Pen
                   </button>
                   {penOn && (
                     <span role="group" aria-label="Ink colour" className="flex flex-wrap justify-center gap-1 px-1 xl:w-full">
-                      {Object.entries(INK).map(([name, hex]) => (
+                      {Object.entries(INK_SWATCH).map(([name, hex]) => (
                         <button key={name} type="button" aria-label={`${name} ink`} aria-pressed={inkColor === name} onClick={() => setInkColor(name)}
-                          className={`h-7 w-7 rounded-full border-2 ${inkColor === name ? 'border-[#33565f] ring-2 ring-white' : 'border-white/70'}`}
+                          className={`h-7 w-7 rounded-full border-2 ${inkColor === name ? 'border-[color:var(--gw-ink-2)] ring-2 ring-white' : 'border-[color:var(--gw-glass-edge)]'}`}
                           style={{ backgroundColor: hex }} />
                       ))}
                     </span>
                   )}
                   <span className="min-w-[84px] flex-1 px-1 pt-2 xl:w-full xl:flex-none">
                     <label className={labelCls} htmlFor="zoom">Zoom</label>
-                    <select id="zoom" aria-label="Canvas zoom" className="min-h-11 w-full rounded-lg border border-[#b9cdd1] bg-white px-0.5 py-1.5 text-xs"
+                    <select id="zoom" aria-label="Canvas zoom" className="min-h-11 w-full rounded-lg border border-[color:var(--gw-rule)] bg-[color:var(--gw-card)] px-0.5 py-1.5 text-xs"
                       value={String(zoom)} onChange={(e) => setZoom(Number(e.target.value))}>
                       <option value="0.5">50%</option><option value="0.75">75%</option>
                       <option value="1">100%</option><option value="1.25">125%</option>
@@ -483,11 +487,11 @@ export default function GlassWall() {
                   </div>
                   <p className="mt-2 text-sm">
                     {dirty
-                      ? <span className="font-bold text-[#8c5a00]">Unsaved edits on the glass — not stored yet. No autosave is claimed.</span>
-                      : <span className="text-[#52707a]">Saved state matches the server record. Drag elements to move them, then Save board.</span>}
+                      ? <span className="font-bold text-[color:var(--gw-warn)]">Unsaved edits on the glass — not stored yet. No autosave is claimed.</span>
+                      : <span className="text-[color:var(--gw-muted)]">Saved state matches the server record. Drag elements to move them, then Save board.</span>}
                   </p>
 
-                  <div className="mt-3 overflow-auto rounded-2xl border border-white/80 bg-white/35 shadow-inner" style={{ height: 640 * zoom + 24 }}>
+                  <div className="mt-3 overflow-auto rounded-2xl border border-[color:var(--gw-glass-edge)] bg-[color:var(--gw-glass-soft)] shadow-inner" style={{ height: 640 * zoom + 24 }}>
                     <div className="relative" aria-label={penOn ? 'Glass canvas — pen is on, draw with a finger, pen or mouse' : 'Glass canvas'}
                       style={{ width: 1200, height: 640, transform: `scale(${zoom})`, transformOrigin: 'top left', touchAction: penOn ? 'none' : undefined, cursor: penOn ? 'crosshair' : undefined }}
                       onPointerDown={(e) => {
@@ -526,12 +530,12 @@ export default function GlassWall() {
                         setDraftEls((els) => [...els, el]);
                         setNotice('Pen stroke on the glass as an unsaved edit — Save board puts it on the server.');
                       }}>
-                      <div className="absolute bottom-0 top-0 border-l-2 border-dashed border-[#7fa6b3]" style={{ left: 600 }} aria-hidden="true" />
-                      <span className="absolute top-3 rounded-full border border-[#b9cdd1] bg-white/85 px-3 py-1 text-xs font-semibold text-[#52707a]" style={{ left: 500 }}>Sketch → clean flow</span>
-                      <span className="absolute left-4 top-2 font-serif text-lg italic text-[#33565f]">Sketch</span>
-                      <span className="absolute font-serif text-lg italic text-[#33565f]" style={{ left: 640, top: 8 }}>Clean flow</span>
+                      <div className="absolute bottom-0 top-0 border-l-2 border-dashed border-[color:var(--gw-boundary)]" style={{ left: 600 }} aria-hidden="true" />
+                      <span className="absolute top-3 rounded-full border border-[color:var(--gw-rule)] bg-[color:var(--gw-glass-strong)] px-3 py-1 text-xs font-semibold text-[color:var(--gw-muted)]" style={{ left: 500 }}>Sketch → clean flow</span>
+                      <span className="absolute left-4 top-2 font-serif text-lg italic text-[color:var(--gw-ink-2)]">Sketch</span>
+                      <span className="absolute font-serif text-lg italic text-[color:var(--gw-ink-2)]" style={{ left: 640, top: 8 }}>Clean flow</span>
                       {draftEls.length === 0 && (
-                        <p className="absolute left-6 top-24 max-w-sm text-sm text-[#52707a]">Empty glass. Write words above, tap Sticky for the sketch side or Shape for clean flow. Nothing is pre-written for you.</p>
+                        <p className="absolute left-6 top-24 max-w-sm text-sm text-[color:var(--gw-muted)]">Empty glass. Write words above, tap Sticky for the sketch side or Shape for clean flow. Nothing is pre-written for you.</p>
                       )}
                       {liveStroke && liveStroke.length > 1 && (
                         <svg className="pointer-events-none absolute inset-0" width="1200" height="640" aria-hidden="true">
@@ -552,7 +556,7 @@ export default function GlassWall() {
                                 setSelectedElId(el.id);
                                 dragRef.current = { id: el.id, clientX: e.clientX, clientY: e.clientY, startX: el.x, startY: el.y };
                               }}>
-                              {selected && <rect x={0} y={0} width={el.w} height={el.h} rx={6} fill="none" stroke="#33565f" strokeDasharray="4 3" />}
+                              {selected && <rect x={0} y={0} width={el.w} height={el.h} rx={6} fill="none" stroke="var(--gw-ink-2)" strokeDasharray="4 3" />}
                               <path d={inkPath(el.points || [])} fill="none" stroke="transparent" strokeWidth={14} strokeLinecap="round" />
                               <path d={inkPath(el.points || [])} fill="none" stroke={INK[el.color] || INK.graphite} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
@@ -566,11 +570,13 @@ export default function GlassWall() {
                             className="absolute cursor-grab select-none p-3 text-sm active:cursor-grabbing"
                             style={{
                               left: el.x, top: el.y, width: el.w, minHeight: el.h,
-                              backgroundColor: el.kind === 'sticky' ? COLORS[el.color] || COLORS.yellow : 'rgba(255,255,255,0.92)',
-                              border: isWinner ? `3px solid ${TEAL}` : isSelected ? '2px solid #33565f' : el.lane === 'sketch' ? '1.5px dashed #52707a' : '1px solid #b9cdd1',
+                              backgroundColor: el.kind === 'sticky' ? COLORS[el.color] || COLORS.yellow : 'var(--gw-el)',
+                              // Stickies are paper: dark ink on them in both themes.
+                              color: el.kind === 'sticky' ? '#17323a' : undefined,
+                              border: isWinner ? `3px solid ${TEAL}` : isSelected ? '2px solid var(--gw-ink-2)' : el.lane === 'sketch' ? '1.5px dashed var(--gw-muted)' : '1px solid var(--gw-rule)',
                               borderRadius: el.kind === 'ellipse' ? '50%' : el.kind === 'sticky' ? 4 : 12,
                               transform: el.lane === 'sketch' && el.kind === 'sticky' ? 'rotate(-1.2deg)' : undefined,
-                              boxShadow: '0 3px 10px rgba(40,80,90,0.14)',
+                              boxShadow: 'var(--gw-el-shadow)',
                               fontFamily: el.lane === 'sketch' ? 'Georgia, serif' : undefined,
                               fontStyle: el.lane === 'sketch' ? 'italic' : undefined,
                             }}
@@ -584,7 +590,7 @@ export default function GlassWall() {
                             <span className="block font-semibold leading-snug">{el.text || (el.legacy ? `Legacy ${el.legacyKind || el.kind}` : '')}</span>
                             <span className="mt-1 flex flex-wrap gap-1">
                               {el.legacy && <span className={chip}>kept as-is from old canvas</span>}
-                              {isWinner && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: TEAL }}>Winner · {tally.winner.votes}</span>}
+                              {isWinner && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[color:var(--gw-on-teal)]" style={{ backgroundColor: TEAL }}>Winner · {tally.winner.votes}</span>}
                               {openPins > 0 && <span className={chip}>{openPins} open pin{openPins === 1 ? '' : 's'}</span>}
                             </span>
                           </div>
@@ -593,21 +599,21 @@ export default function GlassWall() {
                     </div>
                   </div>
                   <div className="mt-2 flex items-center gap-3">
-                    <svg width="180" height="96" viewBox="0 0 1200 640" role="img" aria-label={`Minimap of ${draftEls.length} elements`} className="rounded-md border border-[#b9cdd1] bg-white/70">
-                      <line x1="600" y1="0" x2="600" y2="640" stroke="#7fa6b3" strokeDasharray="12 10" strokeWidth="4" />
+                    <svg width="180" height="96" viewBox="0 0 1200 640" role="img" aria-label={`Minimap of ${draftEls.length} elements`} className="rounded-md border border-[color:var(--gw-rule)] bg-[color:var(--gw-glass)]">
+                      <line x1="600" y1="0" x2="600" y2="640" stroke="var(--gw-boundary)" strokeDasharray="12 10" strokeWidth="4" />
                       {draftEls.map((el) => (
                         <rect key={el.id} x={Math.max(0, Math.min(1160, el.x))} y={Math.max(0, Math.min(600, el.y))}
                           width={Math.max(24, el.w)} height={Math.max(18, el.h)} rx="10"
-                          fill={el.id === winnerId ? TEAL : el.legacy ? '#b9cdd1' : el.lane === 'clean' ? '#7fa6b3' : '#e8c85a'} opacity="0.85" />
+                          fill={el.id === winnerId ? TEAL : el.legacy ? 'var(--gw-rule)' : el.lane === 'clean' ? 'var(--gw-boundary)' : 'var(--gw-mini-sticky)'} opacity="0.85" />
                       ))}
                     </svg>
-                    <p className="text-xs text-[#52707a]">Minimap: {draftEls.length} elements on a 1200×640 glass at {Math.round(zoom * 100)}% — positions are the saved coordinates, scaled for display only.</p>
+                    <p className="text-xs text-[color:var(--gw-muted)]">Minimap: {draftEls.length} elements on a 1200×640 glass at {Math.round(zoom * 100)}% — positions are the saved coordinates, scaled for display only.</p>
                   </div>
 
                   {selectedEl && selectedEl.legacy && (
                     <div className={`${panel} mt-3 p-4`} aria-label="Element editor">
                       <h3 className="font-extrabold">Legacy element — kept as-is</h3>
-                      <p className="mt-1 text-sm text-[#52707a]">
+                      <p className="mt-1 text-sm text-[color:var(--gw-muted)]">
                         This {selectedEl.legacyKind || selectedEl.kind} came from the old canvas{selectedEl.text ? `: "${selectedEl.text}"` : ' with no words'}.
                         The Glass Wall cannot edit it without losing its original geometry, so it is preserved untouched through every save, version and export. Rename and save the board freely around it.
                       </p>
@@ -626,7 +632,7 @@ export default function GlassWall() {
                       <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
                         setDraftEls((els) => els.filter((e) => e.id !== selectedEl.id)); setSelectedElId('');
                       }}>Delete stroke</button>
-                      <span className="self-center text-xs text-[#52707a]">Drag the stroke to move it. Edits join the board only when you Save board.</span>
+                      <span className="self-center text-xs text-[color:var(--gw-muted)]">Drag the stroke to move it. Edits join the board only when you Save board.</span>
                     </div>
                   )}
                   {selectedEl && !selectedEl.legacy && selectedEl.kind !== 'ink' && (
@@ -672,7 +678,7 @@ export default function GlassWall() {
                         <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
                           setDraftEls((els) => els.filter((e) => e.id !== selectedEl.id)); setSelectedElId('');
                         }}>Delete element</button>
-                        <span className="self-center text-xs text-[#52707a]">Edits join the board only when you Save board.</span>
+                        <span className="self-center text-xs text-[color:var(--gw-muted)]">Edits join the board only when you Save board.</span>
                       </div>
                     </div>
                   )}
@@ -724,10 +730,10 @@ export default function GlassWall() {
                     <p key={i} className="mt-2 text-sm">
                       <span className={chip}>{r.kind}</span>{' '}
                       <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => selectBoard(r.boardId)}>{r.text}</button>
-                      <span className="text-[#52707a]"> · {r.boardTitle} · matched in {r.matchedIn}</span>
+                      <span className="text-[color:var(--gw-muted)]"> · {r.boardTitle} · matched in {r.matchedIn}</span>
                     </p>
                   ))}
-                  {searchResults.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No matches on your boards, shared boards, or boards shared with you.</p>}
+                  {searchResults.length === 0 && <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No matches on your boards, shared boards, or boards shared with you.</p>}
                 </div>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
@@ -741,21 +747,21 @@ export default function GlassWall() {
                       <span className={chip}>{b.totalVotes} votes</span>
                       <span className={chip}>{b.openComments} open</span>
                     </p>
-                    <p className="mt-2 text-xs text-[#52707a]">Edited {String(b.updatedAt || '').slice(0, 10)} · sketch {b.sketchCount} · clean {b.cleanCount} · {b.versionCount} versions · {b.participantCount} can open</p>
+                    <p className="mt-2 text-xs text-[color:var(--gw-muted)]">Edited {String(b.updatedAt || '').slice(0, 10)} · sketch {b.sketchCount} · clean {b.cleanCount} · {b.versionCount} versions · {b.participantCount} can open</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" className={btnQuiet} onClick={() => selectBoard(b.id)}>Open board</button>
                       {b.scope === 'own' && <button type="button" disabled={busy} className={btnQuiet} onClick={() => act('glass-duplicate', { id: b.id }, selectedId)}>Duplicate</button>}
                     </div>
                   </article>
                 ))}
-                {allBoards.length === 0 && <p className={`${panel} p-4 text-sm text-[#52707a]`}>No boards yet — create the first one. Nothing is pre-written for you.</p>}
+                {allBoards.length === 0 && <p className={`${panel} p-4 text-sm text-[color:var(--gw-muted)]`}>No boards yet — create the first one. Nothing is pre-written for you.</p>}
               </div>
               {board.trash.length > 0 && (
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Trash · {board.trash.length}</h3>
                   {board.trash.map((b: any) => (
                     <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                      <strong>{b.title}</strong> <span className="text-xs text-[#52707a]">{b.elementCount} elements · trashed {String(b.deletedAt || '').slice(0, 10)}</span>
+                      <strong>{b.title}</strong> <span className="text-xs text-[color:var(--gw-muted)]">{b.elementCount} elements · trashed {String(b.deletedAt || '').slice(0, 10)}</span>
                       <button type="button" disabled={busy} className={`${btnQuiet} ml-auto`} onClick={() => act('glass-restore', { id: b.id }, selectedId)}>Restore board</button>
                     </p>
                   ))}
@@ -779,17 +785,17 @@ export default function GlassWall() {
                   {board.templates.map((t: any) => <option key={t.id} value={t.id}>{t.name} ({t.elementCount} scaffold frames)</option>)}
                 </select>
                 <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: TEAL }}>Create board</button>
-                <p className="mt-2 text-xs text-[#52707a]">Templates are scaffold labels only — no ideas are written for you.</p>
+                <p className="mt-2 text-xs text-[color:var(--gw-muted)]">Templates are scaffold labels only — no ideas are written for you.</p>
               </form>
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Export / import</h3>
                 <button type="button" disabled={busy || !selectedId} className={`${btnQuiet} mt-2`} onClick={download}>Download board export</button>
-                <p className="mt-2 text-xs text-[#52707a]">Provenance included; participant and voter identities excluded, votes as aggregates.</p>
+                <p className="mt-2 text-xs text-[color:var(--gw-muted)]">Provenance included; participant and voter identities excluded, votes as aggregates.</p>
                 <label className={`${labelCls} mt-3`} htmlFor="glass-import">Import board JSON</label>
                 <textarea id="glass-import" className={inputCls} rows={5} value={importText} onChange={(e) => setImportText(e.target.value)}
                   placeholder='[{"title":"Imported board","elements":[{"kind":"sticky","text":"Hello glass","x":0,"y":0,"w":180,"h":110}]}]' />
                 <button type="button" disabled={busy || !importText.trim()} className={`${btnQuiet} mt-2`} onClick={doImport}>Import boards</button>
-                <p className="mt-2 text-xs text-[#52707a]">Duplicate titles dedupe; rejected rows are named. Imported boards carry no votes, comments or versions.</p>
+                <p className="mt-2 text-xs text-[color:var(--gw-muted)]">Duplicate titles dedupe; rejected rows are named. Imported boards carry no votes, comments or versions.</p>
               </div>
               {detail?.board?.scope === 'own' && (
                 <form className={`${panel} p-4`} onSubmit={(e) => {
@@ -797,7 +803,7 @@ export default function GlassWall() {
                   act('glass-delete', { id: selectedId, confirmTitle: deleteConfirm }).then((r) => r && setDeleteConfirm(''));
                 }}>
                   <h3 className="text-lg font-extrabold">Move board to trash</h3>
-                  <p className="mt-1 text-sm text-[#52707a]">Soft delete: elements, votes and versions restore whole. Shared copies are separate.</p>
+                  <p className="mt-1 text-sm text-[color:var(--gw-muted)]">Soft delete: elements, votes and versions restore whole. Shared copies are separate.</p>
                   <label className={`${labelCls} mt-3`} htmlFor="delete-confirm">Type exact board title</label>
                   <input id="delete-confirm" className={inputCls} value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={detail.board.title} />
                   <button type="submit" disabled={busy || deleteConfirm !== detail.board.title} className={`${btnQuiet} mt-2`}>Move to trash</button>
@@ -815,7 +821,7 @@ export default function GlassWall() {
                 <div className="space-y-4">
                   <div className={`${panel} p-4`}>
                     <h3 className="text-lg font-extrabold">Winner into Projects cards</h3>
-                    <p className="mt-1 text-sm text-[#52707a]">
+                    <p className="mt-1 text-sm text-[color:var(--gw-muted)]">
                       {tally?.winner ? `"${tally.winner.text}" leads with ${tally.winner.votes} of ${tally.totalVotes} recorded votes. Making cards creates the named project if needed and one task with board provenance; sending again dedupes.`
                         : 'Cards follow a unique winner. Tie or no votes means no card and no invented winner.'}
                     </p>
@@ -831,7 +837,7 @@ export default function GlassWall() {
                     <h3 className="text-lg font-extrabold">Workshop timer</h3>
                     {detail.timer ? (
                       <p className="mt-2 text-sm"><strong>{detail.timer.label}</strong> — {timerRemaining !== null ? `${Math.floor(timerRemaining / 60)}:${String(timerRemaining % 60).padStart(2, '0')}` : ''} left, derived from the server end time {String(detail.timer.endsAt).slice(11, 16)} UTC.</p>
-                    ) : <p className="mt-2 text-sm text-[#52707a]">No timer running.</p>}
+                    ) : <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No timer running.</p>}
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       <span>
                         <label className={labelCls} htmlFor="timer-minutes">Minutes</label>
@@ -852,7 +858,7 @@ export default function GlassWall() {
                   </form>
                   <div className={`${panel} p-4`}>
                     <h3 className="text-lg font-extrabold">Group stickies</h3>
-                    <p className="mt-1 text-sm text-[#52707a]">Deterministic shared-word grouping on this server — not AI, and nothing moves until you edit and save. Summary is a draft quoting your stickies and recorded votes.</p>
+                    <p className="mt-1 text-sm text-[color:var(--gw-muted)]">Deterministic shared-word grouping on this server — not AI, and nothing moves until you edit and save. Summary is a draft quoting your stickies and recorded votes.</p>
                     <button type="button" disabled={busy} className={`${btnQuiet} mt-2`} onClick={async () => {
                       setBusy(true); setError('');
                       try { const r = await run('glass-cluster', { id: selectedId }); setCluster(r); setNotice(r.note); }
@@ -863,7 +869,7 @@ export default function GlassWall() {
                         {cluster.groups.map((g: any, i: number) => (
                           <p key={i}><span className={chip}>{g.sharedWords.join(' · ') || 'no shared words'}</span> {g.members.map((m: any) => `"${m.text}"`).join(', ')}</p>
                         ))}
-                        <p className="rounded-lg border border-[#b9cdd1] bg-white/85 p-3"><strong>Summary — draft, check before using:</strong> {cluster.summaryDraft}</p>
+                        <p className="rounded-lg border border-[color:var(--gw-rule)] bg-[color:var(--gw-glass-strong)] p-3"><strong>Summary — draft, check before using:</strong> {cluster.summaryDraft}</p>
                         <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
                           if (cluster.summaryDraft.length > 500) { setError('That summary draft is over 500 characters — it was not truncated or placed. Shorten the board stickies first.'); return; }
                           const el = { id: `el_${Date.now().toString(36)}_summary`, kind: 'text', lane: 'clean', text: cluster.summaryDraft, x: 660, y: 420, w: 300, h: 140, color: 'white' };
@@ -896,11 +902,11 @@ export default function GlassWall() {
                       </span>
                     </div>
                     <button type="submit" disabled={busy || viewOnly} className={`${btnQuiet} mt-3`}>Add session to Calendar</button>
-                    <p className="mt-2 text-xs text-[#52707a]">Server-confirmed at your local time and deduped by date + time + title. No push reminder is claimed.</p>
+                    <p className="mt-2 text-xs text-[color:var(--gw-muted)]">Server-confirmed at your local time and deduped by date + time + title. No push reminder is claimed.</p>
                   </form>
                 </div>
               </>
-            ) : <p className={`${panel} p-4 text-sm text-[#52707a]`}>Create or open a board first — the workshop votes on its stickies.</p>}
+            ) : <p className={`${panel} p-4 text-sm text-[color:var(--gw-muted)]`}>Create or open a board first — the workshop votes on its stickies.</p>}
           </section>
         )}
 
@@ -912,10 +918,10 @@ export default function GlassWall() {
                 {detail ? (
                   <>
                     <p className="mt-2 text-sm"><strong>{detail.board.participantCount}</strong> people can open {detail.board.scope === 'own' ? 'the shared copy once promoted; the private original is yours alone until then' : 'this board'}, including the owner. <strong>{detail.presentCount} here</strong> by real pings in the last 30 seconds.</p>
-                    <p className="mt-1 text-xs text-[#52707a]">Aggregates only — no per-person wall. Presence cursors are not drawn from invented positions.</p>
+                    <p className="mt-1 text-xs text-[color:var(--gw-muted)]">Aggregates only — no per-person wall. Presence cursors are not drawn from invented positions.</p>
                     <button type="button" disabled={busy} className={`${btnQuiet} mt-3`} onClick={() => act('glass-presence', { id: selectedId }, selectedId)}>Ping presence</button>
                   </>
-                ) : <p className="mt-2 text-sm text-[#52707a]">Open a board first.</p>}
+                ) : <p className="mt-2 text-sm text-[color:var(--gw-muted)]">Open a board first.</p>}
               </div>
               <form className={`${panel} p-4`} onSubmit={(e) => {
                 e.preventDefault();
@@ -923,16 +929,16 @@ export default function GlassWall() {
                 act('glass-share', { id: selectedId, userIds }, selectedId).then((r) => r && setShareIds(''));
               }}>
                 <h3 className="text-lg font-extrabold">Share a copy for editing</h3>
-                <p className="mt-1 text-sm text-[#52707a]">Named participants must be real accounts (user id or username) — invented names are refused with nobody added. Real participants are added immediately and can open and edit the shared copy — a real grant, not a link. Nobody is notified from here. Your private original stays yours; re-sharing adds people only and never overwrites shared edits.</p>
+                <p className="mt-1 text-sm text-[color:var(--gw-muted)]">Named participants must be real accounts (user id or username) — invented names are refused with nobody added. Real participants are added immediately and can open and edit the shared copy — a real grant, not a link. Nobody is notified from here. Your private original stays yours; re-sharing adds people only and never overwrites shared edits.</p>
                 <label className={`${labelCls} mt-3`} htmlFor="share-ids">Participant user ids or usernames, one per line</label>
                 <textarea id="share-ids" className={inputCls} rows={3} value={shareIds} onChange={(e) => setShareIds(e.target.value)} placeholder="teammate-username" />
                 <button type="submit" disabled={busy || !selectedId || detail?.board?.scope !== 'own'} className={`${btnMain} mt-3`} style={{ backgroundColor: TEAL }}>Share board</button>
-                {detail && detail.board.scope !== 'own' && <p className="mt-2 text-xs text-[#52707a]">Only the owner promotes a private board. This board is {detail.board.scope}.</p>}
+                {detail && detail.board.scope !== 'own' && <p className="mt-2 text-xs text-[color:var(--gw-muted)]">Only the owner promotes a private board. This board is {detail.board.scope}.</p>}
               </form>
               {detail?.grants && (
                 <div className={`${panel} p-4`}>
                   <h3 className="text-lg font-extrabold">Named grants on the private board</h3>
-                  {detail.grants.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No named grants. View grants are read-only and refused at every write; edit grants can save.</p>}
+                  {detail.grants.length === 0 && <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No named grants. View grants are read-only and refused at every write; edit grants can save.</p>}
                   {detail.grants.map((g: any) => (
                     <p key={g.granteeId} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                       <strong>{g.username || g.granteeId}</strong> <span className={chip}>{g.level}</span>
@@ -966,22 +972,22 @@ export default function GlassWall() {
                 {board.sharedBoards.map((b: any) => (
                   <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                     <strong>{b.title}</strong> <span className={chip}>{b.scope}</span>
-                    <span className="text-xs text-[#52707a]">{b.participantCount} can open · {b.elementCount} elements · {b.totalVotes} votes</span>
+                    <span className="text-xs text-[color:var(--gw-muted)]">{b.participantCount} can open · {b.elementCount} elements · {b.totalVotes} votes</span>
                     <button type="button" className={`${btnQuiet} ml-auto`} onClick={() => selectBoard(b.id)}>Open</button>
                   </p>
                 ))}
-                {board.sharedBoards.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No shared copies yet.</p>}
+                {board.sharedBoards.length === 0 && <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No shared copies yet.</p>}
               </div>
               <div className={`${panel} p-4`}>
                 <h3 className="text-lg font-extrabold">Shared with me · {board.sharedWithMe.length}</h3>
                 {board.sharedWithMe.map((b: any) => (
                   <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                     <strong>{b.title}</strong> <span className={chip}>{b.level}</span>
-                    <span className="text-xs text-[#52707a]">{b.elementCount} elements</span>
+                    <span className="text-xs text-[color:var(--gw-muted)]">{b.elementCount} elements</span>
                     <button type="button" className={`${btnQuiet} ml-auto`} onClick={() => selectBoard(b.id)}>Open</button>
                   </p>
                 ))}
-                {board.sharedWithMe.length === 0 && <p className="mt-2 text-sm text-[#52707a]">No named grants to you. Knowing a board id is not membership.</p>}
+                {board.sharedWithMe.length === 0 && <p className="mt-2 text-sm text-[color:var(--gw-muted)]">No named grants to you. Knowing a board id is not membership.</p>}
               </div>
               {commentsPanel}
             </div>
@@ -995,16 +1001,16 @@ export default function GlassWall() {
                 <label className={labelCls} htmlFor="template-board-title">New board title</label>
                 <input id="template-board-title" className={inputCls} value={templateTitle} onChange={(e) => setTemplateTitle(e.target.value)} placeholder="e.g. Sprint retro — week 12" />
               </span>
-              <p className="text-sm text-[#52707a]">Templates are scaffold frames with labels only — no ideas, votes or counts are written for you.</p>
+              <p className="text-sm text-[color:var(--gw-muted)]">Templates are scaffold frames with labels only — no ideas, votes or counts are written for you.</p>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {board.templates.map((t: any) => (
                 <article key={t.id} className={`${panel} p-4`}>
                   <h3 className="text-lg font-extrabold">{t.name}</h3>
-                  <p className="mt-1 text-sm text-[#52707a]">{t.elementCount} scaffold frames: {t.labels.join(' · ')}</p>
+                  <p className="mt-1 text-sm text-[color:var(--gw-muted)]">{t.elementCount} scaffold frames: {t.labels.join(' · ')}</p>
                   <div className="mt-3 flex min-h-[72px] flex-wrap gap-1.5" aria-hidden="true">
                     {t.labels.map((label: string) => (
-                      <span key={label} className="rounded-md border border-dashed border-[#7fa6b3] bg-white/70 px-2 py-3 text-xs font-semibold text-[#52707a]">{label}</span>
+                      <span key={label} className="rounded-md border border-dashed border-[color:var(--gw-boundary)] bg-[color:var(--gw-glass)] px-2 py-3 text-xs font-semibold text-[color:var(--gw-muted)]">{label}</span>
                     ))}
                   </div>
                   <button type="button" disabled={busy || !templateTitle.trim()} className={`${btnQuiet} mt-3`} onClick={() => {
@@ -1017,7 +1023,7 @@ export default function GlassWall() {
           </section>
         )}
 
-        <footer className="mt-8 border-t border-[#b9cdd1] pt-3 text-xs text-[#33565f]">
+        <footer className="mt-8 border-t border-[color:var(--gw-rule)] pt-3 text-xs text-[color:var(--gw-ink-2)]">
           <p>
             Elsewhere: <Link className="underline" href="/lenses/projects">Cards in Projects</Link> (winner transfer in Workshop, deduped) ·{' '}
             <Link className="underline" href="/lenses/docs">Write-up in Docs</Link> (link only — nothing is copied automatically) ·{' '}
