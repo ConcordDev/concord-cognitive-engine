@@ -333,11 +333,14 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.checkout.link",
-    description: "Create a hosted checkout link for a plan and optional add-ons.",
+    description: "Create a hosted checkout link. Give a service with the agreed one-time setup_amount_usd, and hosting true to add monthly hosting. Or give a configured plan with optional add_ons.",
     domain: "ops", macro: "checkout.link", opsTool: true, requiresAuth: true,
     inputSchema: {
-      business_id: z.string(), plan: z.string(),
+      business_id: z.string(), plan: z.string().optional(),
       add_ons: z.array(z.string()).optional(),
+      service: z.string().optional(),
+      setup_amount_usd: z.number().optional(),
+      hosting: z.boolean().optional(),
     },
   },
   {

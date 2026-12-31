@@ -22,6 +22,7 @@ import { earnedCoversWithdrawal } from "./withdrawals.js";
 import { moneyLive } from "./money-gate.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { evaluateDepositControl, riskHoldFor } from "./recon-worker.js";
+import { handleOperatorSaleEvent, settleForUser } from "./operator-sales.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -140,6 +141,14 @@ export function applyConnectAccountState(db, accountId, account, source) {
   return { userId: row.user_id, ready };
 }
 
+/** An operator whose payouts just became ready gets the shares that waited. */
+async function settleOperatorShares(db, stripeClient, userId) {
+  try { await settleForUser(db, stripeClient, userId); } catch (err) {
+    // Still recorded as waiting; the next sale or the admin command retries.
+    console.error("[economy] operator_share_settle_failed:", err.message);
+  }
+}
+
 /**
  * Ask Stripe whether a creator's connected account is ready, and record it.
  *
@@ -161,6 +170,7 @@ export async function refreshConnectStatus(db, userId) {
   try {
     const remote = await stripeClient.accounts.retrieve(account.stripe_account_id);
     const applied = applyConnectAccountState(db, account.stripe_account_id, remote, "account_retrieve");
+    if (applied?.ready) await settleOperatorShares(db, stripeClient, userId);
     return { connected: true, onboardingComplete: Boolean(applied?.ready), refreshed: true };
   } catch (err) {
     console.error("[economy] connect_status_refresh_failed:", err.message);
@@ -470,6 +480,18 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
   }
 
   try {
+    const operatorSale = await handleOperatorSaleEvent(db, stripeClient, event, {
+      refreshBusiness: async (businessId) => {
+        const { refreshBusinessPayment } = await import("../lib/ops-provisioning.js");
+        return refreshBusinessPayment(db, businessId, { stripe: stripeClient });
+      },
+    });
+    if (operatorSale) {
+      if (!operatorSale.ok) return { ok: false, error: operatorSale.error };
+      markEventProcessed(db, event.id, event.type);
+      return { ok: true, eventId: event.id, eventType: event.type };
+    }
+
     switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
@@ -693,7 +715,8 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
       // for a creator who only receives transfers. A later restriction
       // (payouts disabled) flips it back off.
       const account = event.data.object;
-      applyConnectAccountState(db, event.account || account.id, account, "webhook");
+      const applied = applyConnectAccountState(db, event.account || account.id, account, "webhook");
+      if (applied?.ready) await settleOperatorShares(db, stripeClient, applied.userId);
       break;
     }
 
