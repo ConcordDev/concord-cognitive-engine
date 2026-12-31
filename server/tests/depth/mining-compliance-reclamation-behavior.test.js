@@ -14,7 +14,7 @@
 // fabricated siteId rejection, live isOverdue/daysUntilExpiry derivation
 // (past/future/no-expiry), the violationCount/overdueCount/byCategory
 // aggregate, partial-update regression; reclamation-update create-then-
-// update round-trip, the acresReclaimed-clamped-to-acresDisturbed
+// update round-trip, the acresReclaimed-may-not-exceed-acresDisturbed
 // behavior, reclamationPercent derivation (incl. divide-by-zero guard),
 // phase/bondStatus hard rejection, and a site flagged status:'reclamation'
 // surfacing in reclamation-list before any reclamation-update call; plus
@@ -401,30 +401,34 @@ describe("mining.reclamation-update/list — create-then-update round-trip", () 
   });
 });
 
-describe("mining.reclamation-update — acresReclaimed clamped to acresDisturbed", () => {
+describe("mining.reclamation-update — acresReclaimed may not exceed acresDisturbed", () => {
   let ctx, siteId;
   before(async () => {
     ctx = await depthCtx("mining-recl-clamp-" + randomUUID());
     siteId = await addSite(ctx, "Clamp Pit");
   });
 
-  it("clamps (not rejects) acresReclaimed greater than acresDisturbed set in the SAME call", async () => {
+  it("refuses acresReclaimed greater than acresDisturbed set in the SAME call, saving nothing", async () => {
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId, acresDisturbed: 20, acresReclaimed: 999 },
     }, ctx);
-    assert.equal(r.ok, true);
-    assert.equal(r.result.reclamation.acresDisturbed, 20);
-    assert.equal(r.result.reclamation.acresReclaimed, 20, "clamped down to acresDisturbed, not rejected");
+    assert.equal(r.result.ok, false);
+    assert.match(r.result.error, /Acres reclaimed cannot exceed acres disturbed/);
+    const list = await lensRun("mining", "reclamation-list", {}, ctx);
+    assert.ok(!list.result.sites.some((x) => x.siteId === siteId && x.acresReclaimed > 0), "nothing saved on refusal");
   });
 
-  it("clamps acresReclaimed against the EXISTING acresDisturbed when only acresReclaimed is supplied", async () => {
+  it("refuses acresReclaimed above the EXISTING acresDisturbed when only acresReclaimed is supplied", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Two");
     await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresDisturbed: 10 } }, ctx);
     const r = await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresReclaimed: 500 } }, ctx);
-    assert.equal(r.result.reclamation.acresReclaimed, 10);
+    assert.equal(r.result.ok, false);
+    assert.match(r.result.error, /Acres reclaimed cannot exceed acres disturbed/);
+    const ok = await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresReclaimed: 10 } }, ctx);
+    assert.equal(ok.result.reclamation.acresReclaimed, 10, "equal to acresDisturbed is accepted");
   });
 
-  it("a value below acresDisturbed is accepted verbatim, not clamped down further", async () => {
+  it("a value below acresDisturbed is accepted verbatim", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Three");
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId: fresh, acresDisturbed: 100, acresReclaimed: 30 },
@@ -432,13 +436,15 @@ describe("mining.reclamation-update — acresReclaimed clamped to acresDisturbed
     assert.equal(r.result.reclamation.acresReclaimed, 30);
   });
 
-  it("negative inputs are floored at 0 (existing Math.max clamp convention)", async () => {
+  it("refuses negative acreage instead of flooring it", async () => {
     const fresh = await addSite(ctx, "Clamp Pit Four");
     const r = await lensRun("mining", "reclamation-update", {
       params: { siteId: fresh, acresDisturbed: -5, acresReclaimed: -1 },
     }, ctx);
-    assert.equal(r.result.reclamation.acresDisturbed, 0);
-    assert.equal(r.result.reclamation.acresReclaimed, 0);
+    assert.equal(r.result.ok, false);
+    assert.match(r.result.error, /Acres disturbed must be a number between 0/);
+    const list = await lensRun("mining", "reclamation-list", {}, ctx);
+    assert.ok(!list.result.sites.some((x) => x.siteId === fresh), "no reclamation record created on refusal");
   });
 });
 
