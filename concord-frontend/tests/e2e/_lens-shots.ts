@@ -34,7 +34,8 @@ const THEMES = ['light', 'dark'] as const;
 async function realSession(request: APIRequestContext) {
   const uniq = `lensshots_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const email = `${uniq}@concord-smoke.test`;
-  const password = 'PlaywrightShots!7731';
+  // A fresh throwaway password per run, made from the run's unique id.
+  const password = `Shots-${uniq}-9!`;
   await request.post(`${BACKEND}/api/auth/register`, {
     data: { username: uniq, email, password, dateOfBirth: '1990-01-01', _t: Date.now() - 3_500 },
     headers: { 'content-type': 'application/json' },

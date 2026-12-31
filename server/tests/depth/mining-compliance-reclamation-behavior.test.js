@@ -428,6 +428,8 @@ describe("mining.reclamation-update — impossible acreage is refused and nothin
     const kept = await saved(fresh);
     assert.equal(kept.acresDisturbed, 10);
     assert.equal(kept.acresReclaimed, 0);
+    const equal = await lensRun("mining", "reclamation-update", { params: { siteId: fresh, acresReclaimed: 10 } }, ctx);
+    assert.equal(equal.result.reclamation.acresReclaimed, 10, "equal to acresDisturbed is accepted");
   });
 
   it("a value below acresDisturbed is accepted verbatim", async () => {
@@ -444,6 +446,7 @@ describe("mining.reclamation-update — impossible acreage is refused and nothin
       params: { siteId: fresh, acresDisturbed: -5, acresReclaimed: -1 },
     }, ctx);
     assert.equal(r.result.ok, false);
+    assert.match(r.result.error, /Acres disturbed must be a number between 0/);
     assert.equal(await saved(fresh), undefined);
   });
 });
