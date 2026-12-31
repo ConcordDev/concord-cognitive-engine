@@ -10,7 +10,7 @@
   store: connections by name only, typed datasets with real rows,
   a SQL interpreter, CSV import, foreign keys, measured indexes,
   designer schemas with DDL export, and query history slips.
-- **Palette (identity colours, tokens `--cn-database-c1…c6`):** `#6B4A2B`, `#FBF6E3`, `#F3ECD4`, `#D8CCA6`, `#1E3A5F`, `#C9A227`
+- **Palette (identity colours):** `#6B4A2B`, `#FBF6E3`, `#F3ECD4`, `#D8CCA6`, `#1E3A5F`, `#C9A227`
   Oak catalogue drawers with brass label holders, cream card
   paper; ink-navy is the sole action colour; state in words, no
   green status dots.

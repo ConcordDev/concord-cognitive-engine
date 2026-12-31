@@ -48,8 +48,6 @@ entries), journal rename/delete, delete-everything, Day One zip import
 Manifest/shared files untouched in this local build per Claude scope:
 manifest label/tier and depth-badge caption still describe the older
 Today/Studio/Inspiration surface and are owed in the Home/PR pass.
-Concept picture to include in the PR when it opens (snapshot transport
-is text-only; reference the approved-looks package / Mac zip).
 
 ## 8. Redesign record
 Five-Year Diary built local-only 2026-12-23 (Tier 1 #1, PR held until

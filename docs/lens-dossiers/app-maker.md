@@ -119,4 +119,4 @@ Starter MCP limit, not retried.
 requires Figma section 15 landing, split PR in cadence,
 merge/deploy by maintainer, and an independent live second walk
 desktop + fresh-load 390px. Proof in
-`~/workspace/lens-figma-refine/app-maker/HANDOFF.md`.
+the local work folder.

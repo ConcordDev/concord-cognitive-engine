@@ -10,7 +10,7 @@
   badge events, event correlation and alert rules, and evidence
   chain of custody. It records and derives; it does not scan
   networks, tap live logs, probe cameras, or notify anyone.
-- **Palette (identity colours, tokens `--cn-security-c1…c6`):** `#141A24`, `#F5ECD7`, `#232F42`, `#B08A3C`, `#D9A441`, `#3A465C`
+- **Palette (identity colours):** `#141A24`, `#F5ECD7`, `#232F42`, `#B08A3C`, `#D9A441`, `#3A465C`
   Deep blue-charcoal desk, parchment log page, brass spine; amber is
   the sole primary action colour; severity and status in words,
   never a coloured dot alone.

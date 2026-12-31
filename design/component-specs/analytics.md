@@ -5,7 +5,7 @@
 - **Purpose:** Run named statistical procedures on your own tables and
   print a sheet — n, excluded rows, method, seed, input hash — that a
   re-run either reproduces exactly or diffs field by field.
-- **Palette (identity colours, tokens `--cn-analytics-c1…c6`):** `#2E3A1E`, `#EEF3E0`, `#E2EBCB`, `#B9C9A3`, `#5C7A1F`, `#FBFCF6`
+- **Palette (identity colours):** `#2E3A1E`, `#EEF3E0`, `#E2EBCB`, `#B9C9A3`, `#5C7A1F`, `#FBFCF6`
   Pale green fanfold bars and dot-matrix graphite; olive is the sole
   action colour.
 - **Rooms (once):** Tables · Procedures · Results · Reports · Reproduce.

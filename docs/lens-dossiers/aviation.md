@@ -313,5 +313,4 @@ maps pdf_name to the plate file name, never the chart cycle
 anonymous watch/track/calendar/feed
 writes refuse at the domain. Design packet in Git
 (`design/component-specs/aviation.md`,
-`design/concept-boards/aviation.svg`, `--cn-aviation-c1…c6`);
-external design tools mirror/backfill, never gate.
+`design/concept-boards/aviation.svg`).

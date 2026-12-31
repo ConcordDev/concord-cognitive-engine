@@ -3,7 +3,7 @@
 - **Archetype:** Task Workspace
 - **Component:** `concord-frontend/components/productivity/TicklerFile.tsx`
 - **Purpose:** Tasks filed by the day they come due; today's folder first, nothing silently overdue.
-- **Palette (identity colours, tokens `--cn-productivity-c1…c6`):** `#2B3BDB`, `#D8C69A`, `#7A6248`, `#97805F`, `#E3D3AE`, `#E7DBC3`
+- **Palette (identity colours):** `#2B3BDB`, `#D8C69A`, `#7A6248`, `#97805F`, `#E3D3AE`, `#E7DBC3`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

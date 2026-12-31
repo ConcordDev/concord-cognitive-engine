@@ -196,8 +196,7 @@ depth-band blues, harbour red sole action.
 - **Not ready:** push choice after Home/stack, maintainer
   merge/deploy, independent live second walk desktop +
   fresh-load 390px. Local proof in
-  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
-  `~/workspace/ocean-build/`.
+  the local work folder.
 
 ## 9. Figma-50 refinement — Staff Gauge & Slack-Water Record (lens 20/50, 2026-12-28)
 

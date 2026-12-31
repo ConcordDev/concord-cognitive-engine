@@ -3,7 +3,7 @@
 - **Archetype:** Greybox Mat & Score-Track Record
 - **Component:** `concord-frontend/components/game-design/PrototypeBox.tsx`
 - **Purpose:** Greybox prototypes and playtest score tracks; scores only from recorded playtests.
-- **Palette (identity colours, tokens `--cn-game-design-c1…c6`):** `#E8E6F0`, `#1B1F27`, `#2E3440`, `#23272F`, `#241B3A`, `#C4B5FD`
+- **Palette (identity colours):** `#E8E6F0`, `#1B1F27`, `#2E3440`, `#23272F`, `#241B3A`, `#C4B5FD`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

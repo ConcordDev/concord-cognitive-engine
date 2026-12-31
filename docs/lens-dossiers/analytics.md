@@ -77,7 +77,7 @@ event rows (name, distinctId, properties, timestamp) and dashboards
 
 ## 5. Check specs
 
-In `~/workspace/cb1451/w2-results.jsonl` (B9's CB-1451 record), one spec
+In the local work folder (B9's CB-1451 record), one spec
 per FAILING ticket in WALK_CHECKS.md form: CS-analytics-fix-analytics-004
 (delete a tracked event type), CS-analytics-fix-analytics-009 (sort the
 events list), CS-analytics-nt-analytics-export_nothing-069 (empty-state
@@ -93,7 +93,7 @@ chat-context fix.
   chat ask/context premise family (feed-009, hypothesis-006); the
   scoping fix belongs to the chat-context owner with office visibility
   before stacking. B9's premise is filed in
-  `~/workspace/cb1451/PREMISE-W2-ANALYTICS-FIXES.md`.
+  the local work folder.
 - **FIX-analytics-010 — 390px half unmeasured** at this seat (no
   viewport control); rides the office mobile route. Desktop: all 8 view
   tabs in one row, nothing clipped, no fixed bottom bar.
@@ -158,8 +158,7 @@ dot-matrix graphite, olive sole action; existing font stacks
 - **Not ready:** push choice after Home/stack, maintainer
   merge/deploy, independent live second walk desktop +
   fresh-load 390px. Local proof in
-  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
-  `~/workspace/analytics-build/`.
+  the local work folder.
 
 ## 9. Figma-refine pass — lens 22/50 (2026-12-28)
 

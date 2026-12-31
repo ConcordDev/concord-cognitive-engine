@@ -5,7 +5,7 @@
 Forecast B (Weather House) was picked 2026-12-22 11:32 ET, then both
 house concepts were rejected as overbearing; identity switched to
 A — The Barograph, no house, no figures. Final line in
-`~/workspace/lens-redesign/forecast/APPROVED-LOOK.md`:
+the local work folder:
 **"Barograph approved look 2026-12-22 11:37 ET."** Concept:
 `concept-barograph.webp` (held outside repo; include in later PR).
 Cream drum paper, brass ends, ink-violet sole primary, solid trace,
@@ -119,7 +119,7 @@ page-contract suites (fab overlay, mobile strip, world-id error)
 rewritten to the Barograph contract with intent preserved; panel
 suites stay green unmounted. Exact-final populated TEST walk,
 fresh-load true-390 every room, export content check, concept
-side-by-side + critique in `~/workspace/forecast-build/`. Exact
+side-by-side + critique in the local work folder. Exact
 counts in the overnight queue log entry for this lens.
 
 Checkpoint-10 Figma refinement (2026-12-28): archetype NEW

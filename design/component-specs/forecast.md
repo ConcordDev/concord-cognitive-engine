@@ -3,7 +3,7 @@
 - **Archetype:** Instrument & Uncertainty
 - **Component:** `concord-frontend/components/forecast/Barograph.tsx`
 - **Purpose:** Weather as an instrument reading with its uncertainty shown, never a single invented number.
-- **Palette (identity colours, tokens `--cn-forecast-c1…c6`):** `#7A6A48`, `#5C4F36`, `#EEE3C8`, `#5B21B6`, `#DDD2B8`, `#FFFDF6`
+- **Palette (identity colours):** `#7A6A48`, `#5C4F36`, `#EEE3C8`, `#5B21B6`, `#DDD2B8`, `#FFFDF6`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

@@ -3,7 +3,7 @@
 ## 1. Identity and approved look
 
 Picked A — The Workbench Drawer, maintainer 2026-12-22 12:22 ET; final
-line in `~/workspace/lens-redesign/diy/APPROVED-LOOK.md`:
+line in the local work folder:
 **"Workbench Drawer approved look 2026-12-22 12:33 ET."** Concept:
 `concept-workbenchdrawer.webp` (held outside repo; include in
 later PR). DIY is a room inside Home: `/lenses/diy` redirects to
@@ -118,14 +118,14 @@ archetype NEW "Make & Mend Workshop" (Task Workspace date-filing
 and Creative Production authoring distort making); Figma section
 08 gated on Starter MCP limit (refused 2026-12-28 checkpoint-10,
 no retry) — saved one-shot script
-`~/workspace/lens-figma-refine/diy/figma-call1-diy.js`. Proof on
+the local work folder. Proof on
 exact final code: server diy suites 30/30, frontend related
 14/14, live TEST walk 22/22 in the Household Workshop room
 (Trades JOB confirmed+deduped, Calendar confirmed+deduped with
 events-search count=1 total=1, generic export own project once,
 export/import verified, fresh-load true-390 every room overflow
 0, zero page errors), screenshots + walk log in
-`~/workspace/lens-figma-refine/diy/`. Full tsc CI-owed.
+the local work folder. Full tsc CI-owed.
 Audit 7-10 pass 2 (2026-12-28): deleting a published project
 withdraws it from catalog/fork in the same act (stale entries
 pruned/refused); import nested rows strict whole-row rejection

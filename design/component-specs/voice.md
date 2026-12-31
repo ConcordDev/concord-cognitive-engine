@@ -3,7 +3,7 @@
 - **Archetype:** Capture Transcript & Consent
 - **Component:** `concord-frontend/components/voice/Spectrograph.tsx`
 - **Purpose:** Voice capture with transcript and consent state always visible before anything is shared.
-- **Palette (identity colours, tokens `--cn-voice-c1…c6`):** `#57523E`, `#7A7358`, `#26241C`, `#D8D2BD`, `#E8E3D5`, `#84CC16`
+- **Palette (identity colours):** `#57523E`, `#7A7358`, `#26241C`, `#D8D2BD`, `#E8E3D5`, `#84CC16`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

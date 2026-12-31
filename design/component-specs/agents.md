@@ -3,7 +3,7 @@
 - **Archetype:** Warp-Thread Approval Loom & Bobbin Record
 - **Component:** `concord-frontend/components/agents/Loom.tsx`
 - **Purpose:** Agent work woven thread by thread; approvals are explicit and every run leaves a record.
-- **Palette (identity colours, tokens `--cn-agents-c1…c6`):** `#3A3428`, `#2B2620`, `#FBF7EC`, `#6B4A2F`, `#EFE7D3`, `#F4EFE3`
+- **Palette (identity colours):** `#3A3428`, `#2B2620`, `#FBF7EC`, `#6B4A2F`, `#EFE7D3`, `#F4EFE3`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

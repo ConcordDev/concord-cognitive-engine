@@ -1,7 +1,7 @@
 # Automotive lens dossier — The Glovebox
 
 Approved look: Glovebox, maintainer 2026-12-22 17:43 ET
-(`~/workspace/lens-redesign/automotive/APPROVED-LOOK.md`,
+(the local work folder,
 `concept-glovebox.webp`). Dove-grey dashboard plastic, chrome latch,
 clear vinyl sleeve, owner's-manual booklet, clipped thermal receipts,
 windshield service sticker. Washer-fluid blue is the sole action
@@ -145,5 +145,4 @@ requires: maintainer push choice after the Home/stack clears, merge and
 deploy by maintainer, then an independent live second walk on desktop and
 fresh-load 390px. Local proof (exact-final walk, fresh-390, server
 and frontend test counts, concept critique) is recorded in
-`~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
-`~/workspace/automotive-build/`.
+the local work folder.

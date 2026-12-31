@@ -3,7 +3,7 @@
 - **Archetype:** Creative Production
 - **Component:** `concord-frontend/components/docs/Herbarium.tsx`
 - **Purpose:** Documents pressed and labelled like specimens; drafts, versions and exports keep their provenance.
-- **Palette (identity colours, tokens `--cn-docs-c1…c6`):** `#6B655A`, `#D8D2C4`, `#F4F1EA`, `#0F766E`, `#FFFDF8`, `#22201C`
+- **Palette (identity colours):** `#6B655A`, `#D8D2C4`, `#F4F1EA`, `#0F766E`, `#FFFDF8`, `#22201C`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

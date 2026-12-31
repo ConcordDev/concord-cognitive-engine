@@ -3,7 +3,7 @@
 - **Archetype:** Vehicle Paperwork & Service Record
 - **Component:** `concord-frontend/components/automotive/Glovebox.tsx`
 - **Purpose:** Vehicle paperwork and service history in the glovebox; due dates computed from recorded dates.
-- **Palette (identity colours, tokens `--cn-automotive-c1…c6`):** `#6E7681`, `#EEF0F3`, `#D4D8DE`, `#F2F4F7`, `#0F6CBD`, `#454C57`
+- **Palette (identity colours):** `#6E7681`, `#EEF0F3`, `#D4D8DE`, `#F2F4F7`, `#0F6CBD`, `#454C57`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

@@ -168,7 +168,7 @@ panel suites remain green for the unmounted panels. On 390px the open
 page leads and the cabinet tree follows (empty cabinet keeps the
 create form first).
 
-Live proof is recorded in `~/workspace/lens-figma-refine/docs/HANDOFF.md`
+Live proof is recorded in the local work folder
 with exact walk/test counts, screenshot paths, base/head and held items.
 Readiness remains **Not ready** until a later push choice after Home/stack
 clears, maintainer merges/deploys, and an independent live second walk passes on

@@ -342,9 +342,7 @@ editing title/date/unit clears the claim. Reload failure keeps
 the last board under a may-be-stale banner with retry; an open
 edit guards room switches. Design packet:
 `design/component-specs/defense.md`,
-`design/concept-boards/defense.svg` (illustrative), tokens
-`--cn-defense-c1…c6`; external design tools mirror/backfill,
-never gate.
+`design/concept-boards/defense.svg` (illustrative).
 
 Named contract changes from the archive build: supply-advance no
 longer skips steps; mission-task dependencies no longer silently

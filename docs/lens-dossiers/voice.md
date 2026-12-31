@@ -3,7 +3,7 @@
 ## 1. Identity and approved look
 
 Picked A — The Sound Spectrograph, maintainer 2026-12-22 17:34 ET;
-final line in `~/workspace/lens-redesign/voice/APPROVED-LOOK.md`:
+final line in the local work folder:
 **"Spectrograph approved look 2026-12-22 17:35 ET."** Concept:
 `concept-spectrograph.webp` (held outside repo; include in the
 later PR). Putty enamel instrument panel, black header band, pale
@@ -128,7 +128,7 @@ Start recording), voice-full-build green unmounted.
 Figma-refine pass (10/50): archetype NEW "Capture Transcript &
 Consent"; Figma section 10 gated on Starter MCP limit (refused
 2026-12-28 checkpoint-10, no retry) — saved one-shot
-`~/workspace/lens-figma-refine/voice/figma-call1-voice.js`.
+the local work folder.
 Archive dd621c52e applied 3-way; main deltas (responsive header,
 booth floating-record hide) were in the replaced shell, intent
 preserved. Proof exact final: server voice suites 71/71,
@@ -138,7 +138,7 @@ no-strip word share, stored-audio peaks + click-seek, live
 finalize 84/16, meeting + Calendar events-search 1/1, export/
 import verified, generic export strips once no vectors,
 fresh-load true-390 every room overflow 0, zero page errors),
-screenshots + walk log in `~/workspace/lens-figma-refine/voice/`.
+screenshots + walk log in the local work folder.
 Mic/voiceprint-sample/captions not walked headless (no mic;
 gates pinned, upload/typed paths walked). Full tsc CI-owed.
 

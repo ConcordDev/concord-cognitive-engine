@@ -11,7 +11,7 @@
   editions), logbook, currency records, track logs, traffic watchlist
   and filing rehearsals. It records and briefs; it books nothing,
   charges nothing and files nothing with ATC.
-- **Palette (identity colours, tokens `--cn-aviation-c1…c6`):** `#F7F1DC`, `#3D3212`, `#8A7A4A`, `#E2D9C3`, `#C2187A`, `#5B4A1F`
+- **Palette (identity colours):** `#F7F1DC`, `#3D3212`, `#8A7A4A`, `#E2D9C3`, `#C2187A`, `#5B4A1F`
   Chart-paper ground, sepia ink and olive rules; magenta is the sole
   primary action colour ("Save flight plan") and the saved-route
   line; status in words, never coloured dots.

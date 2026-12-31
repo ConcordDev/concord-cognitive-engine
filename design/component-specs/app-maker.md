@@ -3,7 +3,7 @@
 - **Archetype:** Snap-Together Studio & Snapshot Record
 - **Component:** `concord-frontend/components/app-maker/LivelyStudio.tsx`
 - **Purpose:** Snap-together app building with snapshots; preview shows exactly what was built.
-- **Palette (identity colours, tokens `--cn-app-maker-c1…c6`):** `#2B2118`, `#FFF8F0`, `#FFF1E6`, `#FF6B57`, `#FACC15`, `#38BDF8`
+- **Palette (identity colours):** `#2B2118`, `#FFF8F0`, `#FFF1E6`, `#FF6B57`, `#FACC15`, `#38BDF8`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

@@ -2,7 +2,7 @@
 
 Approved looks: Reading Room (shipped identity, kept) and The
 Register v2, maintainer 2026-12-22 08:27 ET
-(`~/workspace/lens-redesign/education/APPROVED-LOOK.md`,
+(the local work folder,
 `concept-register-v2.webp`). Register is the teacher room inside the
 Reading Room: ivory paper, deep ink-green sole primary, brass
 accents, ruled register rows, serif headings, mono numbers. No
@@ -141,5 +141,4 @@ requires: maintainer push choice after the Home/stack clears, merge
 and deploy by maintainer, then an independent live second walk on
 desktop and fresh-load 390px. Local proof (exact-final walk,
 fresh-390, server/frontend test counts, concept critique) is in
-`~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
-`~/workspace/education-build/`.
+the local work folder.

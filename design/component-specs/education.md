@@ -3,7 +3,7 @@
 - **Archetype:** Class Register & Return
 - **Component:** `concord-frontend/components/education/reading/Register.tsx`
 - **Purpose:** A class register: attendance, reading and returns recorded plainly, learner by learner.
-- **Palette (identity colours, tokens `--cn-education-c1…c6`):** `#514A3C`, `#6B6250`, `#E4D9BD`, `#D8CBA9`, `#F5EEDB`, `#221F19`
+- **Palette (identity colours):** `#514A3C`, `#6B6250`, `#E4D9BD`, `#D8CBA9`, `#F5EEDB`, `#221F19`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

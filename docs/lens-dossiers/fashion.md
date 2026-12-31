@@ -1,7 +1,7 @@
 # Lens dossier — Fashion (The Cleaner's Rail)
 
 Approved look: Cleaner's Rail, maintainer 2026-12-22 17:28 ET
-(`~/workspace/lens-redesign/fashion/APPROVED-LOOK.md`,
+(the local work folder,
 `concept-cleanersrail.webp` — concept binary held outside repo).
 Archive build 2026-12-24 (`80bc0f74e4`, base `1cabdedf5a`) applied
 3-way onto stack10 (main `7e00a5dc0`, Voice `ac29bdb5c`) as lens

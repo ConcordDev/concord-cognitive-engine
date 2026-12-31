@@ -11,7 +11,7 @@
   crop/livestock/water/harvest-lot/certification records on a
   separate stated basis. It records work and quantities; it sells
   nothing and moves no money.
-- **Palette (identity colours, tokens `--cn-agriculture-c1…c6`):** `#F4F1E8`, `#2E6B46`, `#5DA244`, `#8A7A5C`, `#E8590C`, `#D9C84A`
+- **Palette (identity colours):** `#F4F1E8`, `#2E6B46`, `#5DA244`, `#8A7A5C`, `#E8590C`, `#D9C84A`
   Soil-paper ground, crop greens, dry-earth tan; tractor orange is
   the sole primary action colour; status in words.
 - **Rooms (once):** Fields · Crops · Livestock · Equipment · Water ·

@@ -124,8 +124,8 @@ sections whole; inlineError on every UI call with humanised
 refusals; dirty-form guard.
 
 ## 8. Redesign proof and Product Standard
-Local proof in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
-and `~/workspace/database-build/` (concept-vs-build side-by-side,
+Local proof in the local work folder
+and the local work folder (concept-vs-build side-by-side,
 critique, exact-final walk, fresh-load 390px). Classification:
 stand-alone database workbench for someone who never heard of
 Concord — real store, real SQL, honest refusals. Not ready until

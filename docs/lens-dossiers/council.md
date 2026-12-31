@@ -263,8 +263,7 @@ district field, stated in the room.
 - **Not ready:** push choice after Home/stack, maintainer
   merge/deploy, independent live second walk desktop +
   fresh-load 390px. Local proof in
-  `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md` and
-  `~/workspace/council-build/`.
+  the local work folder.
 
 ## 11. Refinement pass — standing hardening (lens 21)
 
@@ -272,8 +271,7 @@ Concept board first (local, illustrative labelled); archive patch
 applied 3-way onto current main, the one conflict resolved keeping
 main's stronger audit scrub (legacy vote rows reduced to "a ballot
 was cast"). Design record: `design/component-specs/council.md`,
-`design/concept-boards/council.svg`, council tokens in
-`design/design-tokens/`.
+`design/concept-boards/council.svg`.
 
 Hardening over the archive build:
 

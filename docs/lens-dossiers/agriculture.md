@@ -151,10 +151,9 @@ Hardening + named contract changes in this pass:
 - Deletes cascade or clear references: legacy `field-delete`
   cascades every child bucket like `fieldrows-delete-field`;
   equipment deletion clears work-order/pass equipment references.
-- Design packet in Git (external design tools mirror/backfill, never a gate):
+- Design packet in Git:
   `design/component-specs/agriculture.md`,
-  `design/concept-boards/agriculture.svg`, tokens
-  `--cn-agriculture-c1…c6`.
+  `design/concept-boards/agriculture.svg`.
 
 AUDIT-27 cure (builder, on the send-back): import is now a true
 per-bucket allowlist projection — records rebuilt from named fields

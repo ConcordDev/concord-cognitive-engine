@@ -16,7 +16,7 @@
   commands nobody, transmits nothing, assesses no intelligence,
   tracks no live position and holds no classified information —
   that boundary stands above every room.
-- **Palette (identity colours, tokens `--cn-defense-c1…c6`):** `#171A12`, `#ECE5D3`, `#22261A`, `#A8A37E`, `#D99A26`, `#991B1B`
+- **Palette (identity colours):** `#171A12`, `#ECE5D3`, `#22261A`, `#A8A37E`, `#D99A26`, `#991B1B`
   Charcoal-olive ground, sand ink, staff-board cards, muted olive
   rules/bars; signal amber is the sole primary action colour
   ("Confirm update"); red only for delete consequences; status in

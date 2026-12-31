@@ -195,7 +195,7 @@ Workshop/Shared/Templates honesty copy, aggregate basis/minimap/footer
 links, view-only disabled inputs, and legacy kept-as-is rendering;
 existing whiteboard panel suites remain for the unmounted panels.
 
-Live proof is recorded in `~/workspace/lens-redesign/OVERNIGHT-QUEUE-LOG.md`
+Live proof is recorded in the local work folder
 with exact walk/test counts, screenshot paths, base/head and held items.
 Readiness remains **Not ready** until a later push choice after Home/stack
 clears, maintainer merges/deploys, and an independent live second walk passes on

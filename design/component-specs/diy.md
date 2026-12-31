@@ -3,7 +3,7 @@
 - **Archetype:** Make & Mend Workshop
 - **Component:** `concord-frontend/components/diy/DiyWorkbench.tsx`
 - **Purpose:** Projects, materials and repairs on one bench; measurements and costs come from entered values.
-- **Palette (identity colours, tokens `--cn-diy-c1…c6`):** `#7A6A45`, `#5C5138`, `#5F7161`, `#2E2A1E`, `#F0E6CC`, `#FFFDF4`
+- **Palette (identity colours):** `#7A6A45`, `#5C5138`, `#5F7161`, `#2E2A1E`, `#F0E6CC`, `#FFFDF4`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

@@ -3,7 +3,7 @@
 - **Archetype:** Facilitated Canvas
 - **Component:** `concord-frontend/components/whiteboard/GlassWall.tsx`
 - **Purpose:** A facilitated canvas where boards, notes and decisions stay visible to the people in the room.
-- **Palette (identity colours, tokens `--cn-whiteboard-c1…c6`):** `#52707A`, `#B9CDD1`, `#17323A`, `#33565F`, `#7FA6B3`, `#8C5A00`
+- **Palette (identity colours):** `#52707A`, `#B9CDD1`, `#17323A`, `#33565F`, `#7FA6B3`, `#8C5A00`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

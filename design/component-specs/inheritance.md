@@ -3,7 +3,7 @@
 - **Archetype:** Records & Readiness
 - **Component:** `concord-frontend/components/inheritance/EstateBox.tsx`
 - **Purpose:** Keep estate records, wishes and readiness in one ordered box; show what is recorded, what is missing, and who it is for.
-- **Palette (identity colours, tokens `--cn-inheritance-c1…c6`):** `#5B4A2F`, `#1D2F4A`, `#2F6F6A`, `#D8C9A8`, `#B08D3E`, `#265C58`
+- **Palette (identity colours):** `#5B4A2F`, `#1D2F4A`, `#2F6F6A`, `#D8C9A8`, `#B08D3E`, `#265C58`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

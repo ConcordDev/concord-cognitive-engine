@@ -3,7 +3,7 @@
 - **Archetype:** Staff Gauge & Slack-Water Record
 - **Component:** `concord-frontend/components/ocean/TideStaff.tsx`
 - **Purpose:** A tide staff gauge: observed water first, prediction labelled, slack water from real readings.
-- **Palette (identity colours, tokens `--cn-ocean-c1…c6`):** `#B9CBD8`, `#FDFCF8`, `#17344A`, `#123A5C`, `#5D4028`, `#EEF4F8`
+- **Palette (identity colours):** `#B9CBD8`, `#FDFCF8`, `#17344A`, `#123A5C`, `#5D4028`, `#EEF4F8`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

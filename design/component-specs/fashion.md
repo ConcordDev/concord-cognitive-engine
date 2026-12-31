@@ -3,7 +3,7 @@
 - **Archetype:** Closet Rail & Wear Record
 - **Component:** `concord-frontend/components/fashion/CleanersRail.tsx`
 - **Purpose:** A closet rail with a wear record; garments, outfits and care from the owner's own entries.
-- **Palette (identity colours, tokens `--cn-fashion-c1…c6`):** `#7C7FA3`, `#23233A`, `#EEF0FA`, `#5B5BD6`, `#DFE1EE`, `#C9CCE0`
+- **Palette (identity colours):** `#7C7FA3`, `#23233A`, `#EEF0FA`, `#5B5BD6`, `#DFE1EE`, `#C9CCE0`
 - **Layout:** rooms live once inside the component; desktop fills the
   product area beside slim shell bars, detail beside list where the
   work needs it; 390 px single column, no horizontal scroll, tap

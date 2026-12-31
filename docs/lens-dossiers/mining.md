@@ -107,4 +107,4 @@ Section & Drill Record. Figma is guide not gate (maintainer
 script backfill pending. Ready requires split PR, merge/deploy
 by maintainer, and an independent live second walk desktop +
 fresh-load 390px. Proof in
-`~/workspace/lens-figma-refine/mine/` (HANDOFF, walk, logs).
+the local work folder (HANDOFF, walk, logs).

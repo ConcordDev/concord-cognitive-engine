@@ -227,9 +227,7 @@ depth ranges, USGS-only event URLs, invalid rows counted); feed
 ingest skips and counts rows it cannot state honestly instead of
 ingesting "Mnull". Design packet in Git
 (`design/component-specs/public-safety.md`,
-`design/concept-boards/public-safety.svg`,
-`--cn-public-safety-c1…c6`); external design tools mirror/backfill,
-never gate. No shared menu/top bar/Home/manifest files; record only.
+`design/concept-boards/public-safety.svg`). No shared menu/top bar/Home/manifest files; record only.
 Cure1 (audit pass1): one coherent scope projection drives every
 surface — effective assignment (own + mutual-aid coverage) in board,
 triage-queue, active-alerts, incident-list and map-state, so a forged

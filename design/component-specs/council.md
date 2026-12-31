@@ -6,7 +6,7 @@
   with a quorum, votes by its bylaws, and keeps minutes and a record
   nobody can rewrite. Aggregates only — presence and turnout as
   counts, never a seat per voter.
-- **Palette (identity colours, tokens `--cn-council-c1…c6`):** `#33231A`, `#F7EFE3`, `#D8C3A5`, `#C4A87E`, `#6B4A2F`, `#FDFBF5`
+- **Palette (identity colours):** `#33231A`, `#F7EFE3`, `#D8C3A5`, `#C4A87E`, `#6B4A2F`, `#FDFBF5`
   Honey pine and ballot-paper white; curtain plum is the sole action
   colour.
 - **Rooms (once):** Proposals · Polls · Minutes · Members · Bylaws.
