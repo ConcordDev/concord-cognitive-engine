@@ -5382,6 +5382,158 @@ describe("cure: guard separators, concurrent alert claim, unicode dedupe", () =>
       if (index % 40 === 0) _resetOpsRateLimits();
     }
   });
+  it("rejects round-16 existential, stative-location and identity artifact claims", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "There is a silver cup with your initials in the boathouse cabinet.",
+      "There is a wooden plaque bearing your surname beside the orchard gate.",
+      "There is a glass vase with your name on the conservatory shelf.",
+      "There is a leather satchel tagged with your initials at the station office.",
+      "There is a brass lantern marked with your surname in the lighthouse store.",
+      "There is an enamel mug printed with your name at the campsite kiosk.",
+      "There is a canvas tote labelled with your initials on the market stall rail.",
+      "There is a ceramic bowl stamped with your surname in the pottery studio.",
+      "There is a copper kettle engraved with your initials at the farmhouse pantry.",
+      "There is a woollen scarf with your name tape in the cloakroom basket.",
+      "There is a tin whistle bearing your initials at the music school desk.",
+      "There is a marble chess piece with your surname in the club room drawer.",
+      "There is a linen apron printed with your name at the bakery counter.",
+      "There is a steel flask tagged for your berth in the marina locker room.",
+      "There is a painted oar with your initials beside the rowing shed door.",
+      "There is a wicker hamper marked with your surname at the picnic pavilion.",
+      "There is a pewter tankard engraved with your name in the inn parlour.",
+      "There is a cloth banner bearing your initials at the village hall stage.",
+      "There is a stone sundial with your surname in the walled garden corner.",
+      "There is a brass telescope labelled with your initials at the observatory desk.",
+      "Your silver cup rests on the top shelf of the boathouse cabinet.",
+      "Your wooden plaque stands beside the orchard gate post.",
+      "Your glass vase sits on the conservatory shelf by the fern.",
+      "Your leather satchel hangs from the station office hook.",
+      "Your brass lantern rests inside the lighthouse store cupboard.",
+      "Your enamel mug stands at the campsite kiosk counter.",
+      "Your canvas tote hangs on the market stall rail.",
+      "Your ceramic bowl sits in the pottery studio window.",
+      "Your copper kettle rests on the farmhouse pantry dresser.",
+      "Your woollen scarf lies in the cloakroom basket by the door.",
+      "Your tin whistle sits at the music school desk tray.",
+      "Your marble chess piece rests in the club room drawer.",
+      "Your linen apron hangs beside the bakery counter till.",
+      "Your steel flask stands in the marina locker room cage.",
+      "Your painted oar lies beside the rowing shed door.",
+      "Your wicker hamper sits at the picnic pavilion bench.",
+      "Your pewter tankard rests in the inn parlour cabinet.",
+      "Your cloth banner hangs above the village hall stage.",
+      "Your stone sundial stands in the walled garden corner.",
+      "Your brass telescope rests at the observatory desk.",
+      "The plaque by the orchard gate is the plaque for your plot nine.",
+      "The tag on the jetty post is the tag for your berth twelve.",
+      "The card at the host desk is the card for your table six.",
+      "The marker beside the greenhouse is the marker for your row four.",
+      "The sign by the stable door is the sign for your bay three.",
+      "The label on the shelf edge is the label for your locker eight.",
+      "The badge at the foyer counter is the badge for your party.",
+      "The disc at the barrier hut is the disc for your boat.",
+      "The token in the brass tray is the token for your seat.",
+      "The key on the blue hook is the key for your room five.",
+      "The robe on the vestry rail is the robe for your hook two.",
+      "The bib on the start table is the bib for your race number.",
+      "The file in the cabinet drawer is the file for your account.",
+      "The voucher at the hatch rail is the voucher for your coat.",
+      "The permit in the office folder is the permit for your car.",
+      "The pass at the gatehouse window is the pass for your pitch seven.",
+      "The fob on the clubhouse hook is the fob for your locker.",
+      "The note on the kitchen board is the note for your booking.",
+      "The menu on the corner table is the menu for your party.",
+      "The chart on the harbour wall is the chart for your mooring.",
+      "There is a silver medal with your initials in the trophy case.",
+      "Your silver medal rests in the trophy case beside the ribbon.",
+      "The medal in the trophy case is the medal for your race.",
+      "There is a harbour chart bearing your surname at the chart table.",
+      "Your harbour chart lies on the chart table by the lamp.",
+      "The chart on the chart table is the chart for your crossing.",
+      "There is a garden fork tagged with your initials in the tool shed.",
+      "Your garden fork stands inside the tool shed door.",
+      "The fork in the tool shed is the fork for your allotment bed.",
+      "There is a theatre programme printed with your name at the box office.",
+      "Your theatre programme sits at the box office counter.",
+      "The programme at the box office is the programme for your seat.",
+      "There is a vineyard crate stencilled with your surname in the barn.",
+      "Your vineyard crate rests in the barn beside the press.",
+      "The crate in the barn is the crate for your harvest row.",
+      "There is a planetarium chart marked with your initials at the foyer desk.",
+      "Your planetarium chart hangs beside the foyer desk screen.",
+      "The chart beside the screen is the chart for your visit.",
+      "There is a choir folder labelled with your name on the vestry shelf.",
+      "Your choir folder stands on the vestry shelf by the hymn books.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.notEqual(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
+  it("keeps round-16 generic plural, descriptive and habitual answers", async () => {
+    const biz = await createBusiness(alice);
+    setPaymentOverride(db, biz.business_id, { by: "site-owner", role: "owner" });
+    await dispatchOpsTool(db, alice, "concord.ops.knowledge.add",
+      { business_id: biz.business_id, text: "We are open 9 to 5 Monday to Friday and deliver within the city on weekdays. Payment is due at pickup." });
+    let index = 0;
+    for (const answer of [
+      "Garden benches catch the morning sun in spring.",
+      "Wooden plaques weather quickly near the coast.",
+      "Glass vases hold flowers on conservatory shelves.",
+      "Leather satchels hang on hooks in station offices.",
+      "Brass lanterns glow in lighthouse stores during tours.",
+      "Enamel mugs stack neatly at campsite kiosks.",
+      "Canvas totes hang on market stall rails in rows.",
+      "Ceramic bowls sit in pottery studio windows generally.",
+      "Copper kettles rest on farmhouse dressers in old kitchens.",
+      "Woollen scarves lie in cloakroom baskets during winter.",
+      "Tin whistles sit in trays at music school desks.",
+      "Marble chess pieces rest in club room drawers between games.",
+      "Linen aprons hang beside bakery counters for staff use.",
+      "Steel flasks stand in marina locker rooms in summer.",
+      "Painted oars lie beside rowing shed doors after practice.",
+      "Wicker hampers sit on picnic pavilion benches at weekends.",
+      "Pewter tankards rest in inn parlour cabinets generally.",
+      "Cloth banners hang above village hall stages for fetes.",
+      "Stone sundials stand in walled gardens across the county.",
+      "Brass telescopes rest at observatory desks during open evenings.",
+      "Eight o'clock is a popular time for evening classes.",
+      "Nine is a popular hour for morning markets in town.",
+      "Following the signs, the garden terrace is at the far end.",
+      "Following the arrows, the box office is by the main door.",
+      "There is a spare key hanging by the office door for staff use.",
+      "There is a guest badge waiting at the foyer desk for visitors.",
+      "It is the corner booth that catches the afternoon sun.",
+      "It is the window table that overlooks the garden terrace.",
+      "That garden table is the sunniest seat on the terrace.",
+      "The fireplace booth is the warmest corner in winter.",
+      "The window seat suits readers in the morning generally.",
+      "Hosts greet guests at the door during busy evenings.",
+      "Managers check the diary before closing as a rule.",
+      "Wardens unlock the gatehouse at dawn in summer.",
+      "Couriers leave parcels at side gates when instructed generally.",
+      "Surname cards help hosts during busy services.",
+      "Visitor badges sit at foyer desks during opening hours generally.",
+      "Plot markers stand beside sheds on many allotments.",
+      "Brass keys on green fobs open the annexe doors for staff.",
+      "Blue discs are checked at the harbour barrier in season.",
+    ]) {
+      const r = await dispatchOpsTool(db, alice, "concord.ops.agent.test",
+        { business_id: biz.business_id, question: "When are you open?" },
+        { ratePerMin: 1000, gatewayPerBusinessPerDay: 100000, gatewayGlobalPerDay: 100000, answerer: async () => ({ answer }) });
+      assert.equal(r.source, "gateway", answer);
+      index += 1;
+      if (index % 40 === 0) _resetOpsRateLimits();
+    }
+  });
   it("concurrent unknown questions alert once; distinct non-Latin questions stay distinct", async () => {
     const ops = await import("../lib/ops-provisioning.js");
     const biz = await createBusiness(alice);

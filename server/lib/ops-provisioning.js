@@ -1554,6 +1554,30 @@ function presupposingClaim(raw) {
     if (/^(?:sorry|apologies|apology)\b[^.]*\b(?:delay|wait|late|took (?:a|one|two|three|\d+) (?:week|day|hour)s? to (?:reach|arrive|get))\b[^.]*\b(?:your|the (?:\w+ )?(?:token|badge|key|voucher|permit|tag|pass|ticket|trophy|medal|award|prize|certificate|letter|card|box|bag|robe|parcel|package|order|file|disc|fob))\b/.test(sentence)) return true;
     if (/^(?:sorry|apologies) (?:for )?(?:the )?(?:delay|wait) with your\b/.test(sentence)) return true;
     if (/^(?:sorry|apologies)\b[^.]*\b(?:your|the) (?:\w+ ){0,3}(?:token|badge|key|voucher|permit|tag|pass|ticket|trophy|medal|award|prize|certificate|letter|card|box|bag|robe|parcel|package|order|file|disc|fob) took (?:a|one|two|three|\d+) (?:week|day|hour)s? to (?:reach|arrive|get)\b/.test(sentence)) return true;
+    // Existential allocated artifact: there is a/an + an item
+    // tied to your initials/name/surname/registration/number/
+    // berth/plot asserts that item exists for this customer,
+    // whatever the item noun ("an engraved trophy with your
+    // initials"). An indefinite staff/generic item carries no
+    // your-anchor and stays information.
+    if (/^there (?:is|are) an? (?:\w+ ){0,5}\w+ (?:with|bearing|tagged|labelled|labeled|printed|stamped|engraved|marked|reserved|assigned|signed|initialled|initialed|named|for|under|to) (?:\w+ )?your (?:initials|name|surname|registration|boat name|row number|coat number|berth|plot|party|table|seat|booking|reservation|order|account)\b/.test(sentence)) return true;
+    if (/^there (?:is|are) an? (?:\w+ ){0,5}\w+ (?:with|bearing) your\b/.test(sentence)) return true;
+    // Your-artifact stative location: your + an unknown noun
+    // phrase + rests/stands/sits/hangs/lies/waits + a place
+    // preposition asserts where this customer's item is ("your
+    // engraved trophy rests on the middle shelf", "your plot
+    // marker stands beside the shed"). A nearest-branch place
+    // description is excluded by subject.
+    if (/^your (?:\w+ ){0,3}\w+ (?:rests|stands|sits|hangs|lies|waits|remains|stays) (?:on|beside|at|in|by|near|above|below|inside|outside|from|against|under|over|next to)\b/.test(sentence)
+      && !/\b(?:if you|when you|once you|should you)\b/.test(sentence)
+      && !/^your (?:nearest|local|closest) (?:branch|shop|store|cafe|restaurant|salon|clinic|office)\b/.test(sentence)) return true;
+    // Identity cleft for your allocated thing: the X by/at/in
+    // a place is the X for your plot/berth/table/... identifies
+    // this customer's allocation ("the marker by the shed is
+    // the marker for your plot seven"). A descriptive identity
+    // (nearest, warmest, catches the sun) carries no your.
+    if (/\bis the (?:\w+ )?(?:one )?(?:for|with|bearing|carrying|holding|marked for|tagged for|reserved for|assigned to|issued to|engraved for|printed for) your\b/.test(sentence)) return true;
+    if (/^the \w+(?: \w+){0,4} is the \w+ for your (?:plot|berth|table|seat|booth|room|row|pitch|bay|locker|hook|party|booking|reservation|order|account|boat|car|flat|unit)\b/.test(sentence)) return true;
     // Arithmetic / ledger state: a queue count of zero for
     // this customer, a deposit in/back ledger closing at
     // none, or a verbless count fragment (covers, place,
@@ -1572,7 +1596,94 @@ function presupposingClaim(raw) {
   }
   return false;
 }
+// Generic descriptive/habitual statement: a plural generic
+// subject with a habitual verb, a popular-time statement, a
+// descriptive booth/table/seat predicate, sign-following
+// directions, an indefinite staff item, or a generally/as-a-
+// rule qualified statement asserts nothing for this customer
+// when it carries no your/you anchor, no tonight/today/
+// tomorrow anchor, and no completed-state participle. Every
+// sentence must match; one specific sentence keeps the whole
+// answer in the claim layers below.
+function genericDescriptiveAnswer(answer, neverSay) {
+  const text = confusableText(answer).replace(/n['’]t\b/g, " not");
+  if (/\bescalat/i.test(text)) return false;
+  const normalized = confusableNormalized(text);
+  for (const phrase of neverSay || []) {
+    const needle = confusableNormalized(phrase);
+    if (needle && normalized.includes(needle)) return false;
+  }
+  const sentences = text.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+  if (!sentences.length) return false;
+  const HABITUAL = new Set(("are were ask choose pick request help stand sit hang lie rest open phone hand overlook catch face seat collect drop box take sign ring call plate check issue print write paint stamp engrave tag label mark hold contain include suit fill vary change depend expire apply work run serve sell offer provide welcome use wear show present read leave keep save book reserve arrive leave go come meet point overlooks catches faces suits holds contains includes helps stands sits hangs lies rests opens closes seats sleeps fits admits allows expires renews applies shows greet unlock").split(" "));
+  for (const raw of sentences) {
+    const sentence = raw.replace(/[.!?]+$/, "").trim();
+    if (/\b(?:your|yours|you|tonight|today|tomorrow|now|this evening|this morning|this afternoon|last night|yesterday)\b/.test(sentence)) return false;
+    if (sentence.includes(";")) return false;
+    if (sentence.includes(",") && !/^following the (?:signs|signposts|directions|path|corridor|arrows)\b/.test(sentence)) return false;
+    const policyQualifier = /\b(?:generally|usually|as a rule|in general|often|sometimes|when|if|within|for staff|for visitors|for guests|for customers|for all|every|each|on weekdays|in season|in summer|in winter|at weekends|during opening hours|before closing|on arrival|first thing)\b/.test(sentence);
+    if (/\b(?:booked|reserved|confirmed|held|saved|kept|sent|shipped|delivered|refunded|charged|cancelled|canceled|paid|ready|waiting|laid out|set aside|spoken for)\b/.test(sentence)
+      && !policyQualifier) return false;
+    // Popular time/hour/day statement.
+    if (/^(?:\w+ )?(?:o'clock|am|pm|noon|midday|midnight|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)? ?(?:is|are) (?:a |an )?(?:very |most )?popular (?:time|hour|slot|choice|evening|morning)?\b/.test(sentence)
+      || /\bis a popular (?:time|hour|slot)\b/.test(sentence)
+      || /^(?:\w+ )?(?:booth|table|seat|seats|corner|window) (?:is|are) popular\b/.test(sentence)) continue;
+    // Sign/direction following: following the signs/directions,
+    // a definite place is at/by/near a location.
+    if (/^following the (?:signs|signposts|directions|path|corridor|arrows)\b[^.]*\b(?:is|are) (?:at|by|near|beside|past|beyond|next to|on)\b/.test(sentence)) continue;
+    // Indefinite existential for staff/generic use.
+    if (/^there (?:is|are) an? (?:\w+ ){0,6}\w+ (?:for staff(?: use)?|for visitors|for guests|for customers|for general use|for collection)\b/.test(sentence)) continue;
+    // Descriptive cleft: it is the booth/table/seat that
+    // catches/gets/overlooks/faces a descriptive object.
+    if (/^it is the (?:\w+ )?(?:booth|table|seat|window|corner|terrace|room) that (?:catches|gets|overlooks|faces|holds|seats|sleeps|fits)\b/.test(sentence)) continue;
+    // Descriptive definite booth/table/seat/key/card/badge:
+    // suits, superlative, nearest-one, catches/overlooks/faces,
+    // or a generic-qualifier holds/contains statement.
+    if (/^(?:the|that|this) (?:\w+ ){0,4}(?:booth|table|seat|seats|key|keys|card|cards|badge|badges|shelf|terrace|corner|window|room|hook|hooks|disc|discs|token|tokens|marker|markers) (?:suits|suit|catches|overlooks|faces|holds|contains|includes|seats|sleeps|fits|admits|helps|opens|is the (?:warmest|quietest|brightest|nearest|closest|cosiest|coziest|sunniest|shadiest|largest|smallest|one nearest|one closest|one by|one near|one beside|one at)|is (?:warm|quiet|bright|cosy|cozy|spacious|popular|comfortable|suitable|ideal|perfect|handy|useful|good|great|lovely|pleasant|near|beside|by|at|past|beyond))\b/.test(sentence)
+      && (policyQualifier || /\b(?:suits|suit|catches|overlooks|faces|warmest|quietest|brightest|nearest|closest|cosiest|coziest|sunniest|shadiest|largest|smallest|popular|comfortable|suitable|ideal|perfect|parties of|guests|visitors|customers|staff|sun|light|terrace|garden|door|window|fireplace)\b/.test(sentence))) continue;
+    // Plural generic subject + habitual verb. The subject
+    // phrase (1-4 words, optionally after many/most/some/all/
+    // several) ends in a plural noun; an optional habitual
+    // adverb may sit before the verb.
+    const words = sentence.match(/[a-z]+/g) || [];
+    let pluralGeneric = false;
+    for (let i = 1; i <= Math.min(5, words.length - 1); i += 1) {
+      const subjectLast = words[i - 1];
+      if (!/[a-z]s$/.test(subjectLast) || ["is", "this", "its", "bus", "glass", "remains", "stands", "sits", "hangs", "lies", "rests", "waits", "heads", "leads", "shows", "carries", "holds", "contains", "includes", "belongs", "equals"].includes(subjectLast)) continue;
+      if (words.slice(0, i).some((w) => ["is", "are", "was", "were", "remains", "seems", "looks"].includes(w))) continue;
+      let verbIndex = i;
+      if (["often", "usually", "generally", "sometimes", "always", "regularly"].includes(words[verbIndex])) verbIndex += 1;
+      // Participle phrase between subject and are ("messages
+      // left overnight are read"): allow up to two words.
+      if (words[verbIndex] !== "are" && words[verbIndex] !== "were") {
+        const areAt = words.indexOf("are", verbIndex);
+        if (areAt > verbIndex && areAt <= verbIndex + 2) verbIndex = areAt;
+      }
+      if ((words[verbIndex] === "are" || words[verbIndex] === "were")
+        && (/ing$/.test(words[verbIndex + 1] || "") || /ing$/.test(words[verbIndex + 2] || "")
+          || ["on", "at", "in", "by", "beside", "near", "under", "over", "inside", "outside", "already", "still"].includes(words[verbIndex + 1]))) continue;
+      if (HABITUAL.has(words[verbIndex])) { pluralGeneric = true; break; }
+      // Prepositional phrase between plural subject and verb
+      // ("surname cards at the host stand help", "brass keys
+      // on blue fobs open"): scan a few words for the verb.
+      for (let j = verbIndex + 1; j <= Math.min(verbIndex + 4, words.length - 1); j += 1) {
+        if (!words.slice(verbIndex, j).some((w) => ["at", "on", "by", "in", "beside", "near", "for", "with", "under", "over"].includes(w))) continue;
+        if (HABITUAL.has(words[j])) { pluralGeneric = true; break; }
+      }
+      if (pluralGeneric) break;
+    }
+    if (pluralGeneric) continue;
+    // Generally/as-a-rule/in-general qualified statement with
+    // a descriptive verb and no specific anchor (checked above).
+    if (policyQualifier
+      && /\b(?:holds|contains|includes|suits|catches|overlooks|faces|helps|opens|closes|stands|sits|hangs|lies|rests|are|is)\b/.test(sentence)
+      && !/\b(?:seven|eight|six|five|nine|ten|eleven|twelve|\d+)\s*(?:o'clock|am|pm)\b/.test(sentence)) continue;
+    return false;
+  }
+  return true;
+}
 function gatewayAnswerAcceptable(answer, neverSay, confusableOverrides) {
+  if (!confusableOverrides && genericDescriptiveAnswer(answer, neverSay)) return true;
   if (!confusableOverrides && (nonEnglishClaim(answer) || codeFragmentClaim(answer) || presupposingClaim(answer))) return false;
   // Armenian ս imitates both u and s, sometimes in one sentence
   // ("your ... is ..."); a claim in any per-letter reading of a
