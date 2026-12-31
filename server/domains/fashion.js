@@ -116,7 +116,7 @@ export default function registerFashionActions(registerLensAction) {
   const fsStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
     if (v === undefined || v === null) return { value: undefined };
     if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
-      return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };
+      {return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };}
     return { value: v };
   };
   const fsStrictBool = (v, field) => {
@@ -155,7 +155,7 @@ export default function registerFashionActions(registerLensAction) {
   const fsValidTime = (v) => {
     if (v === undefined || v === null || v === "") return { value: "09:00" };
     if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
-      return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };
+      {return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };}
     return { value: v.trim() };
   };
   const fsTodayOrErr = (v) => {
@@ -345,9 +345,9 @@ export default function registerFashionActions(registerLensAction) {
     if (!date) return { ok: false, error: "Give a real wear date (YYYY-MM-DD) — nothing was changed." };
     if (date > fsDay(fsNow())) return { ok: false, error: "Wear cannot be recorded in the future — log it when it happens." };
     if (item.laundryStatus === "at_cleaner" || item.laundryStatus === "lent_out")
-      return { ok: false, error: `${item.name} is ${item.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"} — mark it back before wearing.` };
+      {return { ok: false, error: `${item.name} is ${item.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"} — mark it back before wearing.` };}
     if ((s.wearLog.get(userId) || []).some((w) => w.itemId === item.id && w.date === date))
-      return { ok: true, result: { deduped: true, item: itemView(item), note: `${item.name} already logged worn on ${date} — counts unchanged.` } };
+      {return { ok: true, result: { deduped: true, item: itemView(item), note: `${item.name} already logged worn on ${date} — counts unchanged.` } };}
     item.timesWorn += 1;
     item.lastWorn = date;
     fsListB(s.wearLog, userId).push({ id: fsId("wl"), itemId: item.id, outfitId: null, date, at: fsNow() });
@@ -461,7 +461,7 @@ export default function registerFashionActions(registerLensAction) {
     const blocked = fsBlockedWear(pieces);
     if (blocked.length) return { ok: false, error: `Cannot wear ${outfit.name}: ${blocked.map((i) => `${i.name} is ${i.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"}`).join(", ")}. Mark it back first.` };
     if ((s.wearLog.get(userId) || []).some((w) => w.outfitId === outfit.id && w.date === date))
-      return { ok: true, result: { deduped: true, outfit, note: `${outfit.name} already logged worn on ${date} — counts unchanged.` } };
+      {return { ok: true, result: { deduped: true, outfit, note: `${outfit.name} already logged worn on ${date} — counts unchanged.` } };}
     outfit.timesWorn += 1;
     outfit.lastWorn = [outfit.lastWorn, date].filter(Boolean).sort().pop();
     for (const item of pieces) { item.timesWorn += 1; item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop(); }
@@ -553,7 +553,7 @@ export default function registerFashionActions(registerLensAction) {
       const blocked = fsBlockedWear(pieces);
       if (blocked.length) return { ok: false, error: `Cannot wear ${outfit.name}: ${blocked.map((i) => `${i.name} is ${i.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"}`).join(", ")}. Mark it back first.` };
       if ((s.wearLog.get(userId) || []).some((w) => w.outfitId === outfit.id && w.date === date))
-        return { ok: true, result: { deduped: true, note: `${outfit.name} already logged worn on ${date} — counts unchanged.` } };
+        {return { ok: true, result: { deduped: true, note: `${outfit.name} already logged worn on ${date} — counts unchanged.` } };}
       outfit.timesWorn += 1; outfit.lastWorn = [outfit.lastWorn, date].filter(Boolean).sort().pop();
       for (const item of pieces) { item.timesWorn += 1; item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop(); }
       entry = { id: fsId("wl"), itemId: null, outfitId: outfit.id, date, at: fsNow() };
@@ -561,9 +561,9 @@ export default function registerFashionActions(registerLensAction) {
       const item = findItem(s, userId, params.itemId);
       if (!item) return { ok: false, error: "item not found" };
       if (fsBlockedWear([item]).length)
-        return { ok: false, error: `${item.name} is ${item.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"} — mark it back before wearing.` };
+        {return { ok: false, error: `${item.name} is ${item.laundryStatus === "at_cleaner" ? "at the cleaner" : "lent out"} — mark it back before wearing.` };}
       if ((s.wearLog.get(userId) || []).some((w) => w.itemId === item.id && w.date === date))
-        return { ok: true, result: { deduped: true, note: `${item.name} already logged worn on ${date} — counts unchanged.` } };
+        {return { ok: true, result: { deduped: true, note: `${item.name} already logged worn on ${date} — counts unchanged.` } };}
       item.timesWorn += 1; item.lastWorn = [item.lastWorn, date].filter(Boolean).sort().pop();
       entry = { id: fsId("wl"), itemId: item.id, outfitId: null, date, at: fsNow() };
     } else {
@@ -620,13 +620,13 @@ export default function registerFashionActions(registerLensAction) {
     if (!entry) return { ok: false, error: "wear log entry not found" };
     if (log.some((w) => w !== entry && w.date === date
       && ((entry.itemId && w.itemId === entry.itemId) || (entry.outfitId && w.outfitId === entry.outfitId))))
-      return { ok: false, error: "That wear is already logged on that date — nothing was changed." };
+      {return { ok: false, error: "That wear is already logged on that date — nothing was changed." };}
     entry.date = date;
     const lastWornOf = (pred) => log.filter(pred).map((w) => w.date).sort().pop() || null;
     if (entry.itemId) {
       const item = findItem(s, userId, entry.itemId);
-      if (item) item.lastWorn = lastWornOf((w) => w.itemId === entry.itemId
-        || (w.outfitId && (findOutfit(s, userId, w.outfitId)?.itemIds || []).includes(entry.itemId)));
+      if (item) {item.lastWorn = lastWornOf((w) => w.itemId === entry.itemId
+        || (w.outfitId && (findOutfit(s, userId, w.outfitId)?.itemIds || []).includes(entry.itemId)));}
     }
     if (entry.outfitId) {
       const outfit = findOutfit(s, userId, entry.outfitId);
@@ -634,8 +634,8 @@ export default function registerFashionActions(registerLensAction) {
         outfit.lastWorn = lastWornOf((w) => w.outfitId === entry.outfitId);
         for (const id of outfit.itemIds) {
           const item = findItem(s, userId, id);
-          if (item) item.lastWorn = lastWornOf((w) => w.itemId === id
-            || (w.outfitId && (findOutfit(s, userId, w.outfitId)?.itemIds || []).includes(id)));
+          if (item) {item.lastWorn = lastWornOf((w) => w.itemId === id
+            || (w.outfitId && (findOutfit(s, userId, w.outfitId)?.itemIds || []).includes(id)));}
         }
       }
     }
@@ -2078,8 +2078,8 @@ export default function registerFashionActions(registerLensAction) {
     if (!name || !from) return { ok: false, error: "Borrowed piece needs a name and who it came from." };
     const existingBorrow = (s.railBorrowed.get(fsAid(ctx)) || []).find((b) => !b.returnedAt
       && b.name.toLowerCase() === name.toLowerCase() && b.from.toLowerCase() === from.toLowerCase());
-    if (existingBorrow) return { ok: true, result: { borrowed: existingBorrow, deduped: true,
-      note: `${name} from ${from} is already recorded as borrowed — no duplicate made.` } };
+    if (existingBorrow) {return { ok: true, result: { borrowed: existingBorrow, deduped: true,
+      note: `${name} from ${from} is already recorded as borrowed — no duplicate made.` } };}
     const returnDate = params.returnDate ? railValidDay(params.returnDate) : null;
     if (params.returnDate && !returnDate) return { ok: false, error: "Return date must be a real date (YYYY-MM-DD)." };
     const borrowed = { id: fsId("bor"), name, from, returnDate, borrowedAt: fsDay(fsNow()), returnedAt: null };
@@ -2421,6 +2421,7 @@ export default function registerFashionActions(registerLensAction) {
       return { ok: true, result: { confirmed: false, recordOnly: true,
         note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
     }
+    let calEventId = null;
     try {
       const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
         title,
@@ -2430,7 +2431,7 @@ export default function registerFashionActions(registerLensAction) {
         description: `Cleaner's Rail outfit reminder. Check the rail state before you rely on a piece — at-cleaner and lent pieces are not wearable. [${marker}]`,
       });
       if (res?.ok === false) throw new Error(res.error || "calendar refused");
-      var calEventId = res?.result?.event?.id || res?.event?.id || null;
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
     } catch (_e) {
       return { ok: true, result: { confirmed: false, recordOnly: true,
         note: "Calendar did not confirm — record-only here. No reminder was created." } };
