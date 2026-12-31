@@ -1272,9 +1272,16 @@ describe("cure2: MCP session cap/TTL + SDK validation audit", () => {
       assert.match(r1.text, /error/i);
       const missing = {
         jsonrpc: "2.0", id: 3, method: "tools/call",
-        params: { name: "concord.ops.checkout.link", arguments: { business_id: "biz_x" } },
+        params: { name: "concord.ops.checkout.link", arguments: { plan: "growth" } },
       };
       await post(missing, key.key, opened.sid);
+      // A plan is optional now that a named service can be sold instead, so
+      // leaving both out is refused by the tool itself, and still recorded.
+      await post({ ...missing, id: 4, params: { ...missing.params, arguments: { business_id: "biz_x" } } }, key.key, opened.sid);
+      const refused = db.prepare(
+        "SELECT error FROM ops_audit WHERE operator_id = 'op_sdk_audit' AND tool = 'concord.ops.checkout.link' AND error != 'invalid_arguments'",
+      ).all();
+      assert.deepEqual(refused.map((r) => r.error), ["business_not_found"]);
       const rows = db.prepare(
         "SELECT tool, error FROM ops_audit WHERE operator_id = 'op_sdk_audit' AND error = 'invalid_arguments' ORDER BY rowid",
       ).all();

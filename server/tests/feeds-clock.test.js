@@ -55,9 +55,18 @@ test("an off that nobody is on record for: the clock fetches news and the News s
   assert.equal(STATE.settings.heartbeatEnabled, false, "the heartbeat itself is left as it was");
 });
 
-test("paused for memory: the clock runs them", () => {
+/** Wait for a started run to finish, so its fetches are not counted against the next test. */
+const quiet = async () => {
+  for (let still = 0, seen = calls.length; still < 20; still = calls.length === seen ? still + 1 : 0, seen = calls.length) {
+    await new Promise((r) => { setTimeout(r, 10); });
+  }
+};
+
+test("paused for memory: the clock runs them", async () => {
   _pauseBackgroundWork(STATE);
   assert.deepEqual(clock(), { ran: true, reason: "memory_pause" });
+  await settle(() => calls.length > 0);
+  await quiet();
 });
 
 test("heartbeat on: the clock leaves the work to it", async () => {
