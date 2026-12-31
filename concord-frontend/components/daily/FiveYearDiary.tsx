@@ -144,9 +144,6 @@ export default function FiveYearDiary() {
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const photoRef = useRef<HTMLInputElement | null>(null);
-  const audioRef = useRef<HTMLInputElement | null>(null);
-  const importRef = useRef<HTMLInputElement | null>(null);
 
   // browse / year / settings
   const [search, setSearch] = useState('');
@@ -543,12 +540,15 @@ export default function FiveYearDiary() {
               <section aria-label="Add to today" className="rounded-xl bg-[color:var(--dy-paper)] p-4 shadow-sm">
                 <h2 className="mb-3 text-base font-semibold" style={SERIF}>Add to {date === todayKey ? 'today' : 'this day'}</h2>
                 <div className="space-y-2">
-                  <input ref={photoRef} type="file" accept="image/*" className="hidden"
-                    onChange={(e) => { void addPhotoFile(e.target.files?.[0]); e.target.value = ''; }} />
-                  <button type="button" disabled={uploading} onClick={() => photoRef.current?.click()}
-                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-[color:var(--dy-rule)] bg-[color:var(--dy-card)] px-3 py-2 text-sm hover:bg-[color:var(--dy-hover)] disabled:opacity-50">
-                    <ImagePlus className="h-4 w-4 text-[color:var(--dy-link)]" /> Add a photo <span className="ml-auto text-xs text-[color:var(--dy-faint)]">uploads</span>
-                  </button>
+                  {/* A label, not a button + hidden input: the whole control opens the
+                      picker, iPhone Safari honours it, and Tab reaches the input. */}
+                  <label aria-disabled={uploading || undefined}
+                    className={cn('flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-[color:var(--dy-rule)] bg-[color:var(--dy-card)] px-3 py-2 text-sm transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-[color:var(--dy-focus)]',
+                      uploading ? 'cursor-wait opacity-50' : 'cursor-pointer hover:bg-[color:var(--dy-hover)]')}>
+                    <ImagePlus className="h-4 w-4 text-[color:var(--dy-link)]" aria-hidden /> Add a photo <span className="ml-auto text-xs text-[color:var(--dy-faint)]">uploads</span>
+                    <input type="file" accept="image/*" className="sr-only" aria-label="Photo to add" disabled={uploading}
+                      onChange={(e) => { void addPhotoFile(e.target.files?.[0]); e.target.value = ''; }} />
+                  </label>
                   <div className="flex gap-1.5">
                     <input value={photoLink} onChange={(e) => setPhotoLink(e.target.value)} placeholder="…or paste a photo link (https://)"
                       aria-label="Photo link"
@@ -558,8 +558,6 @@ export default function FiveYearDiary() {
                       className="rounded-lg border border-[color:var(--dy-rule)] bg-[color:var(--dy-card)] px-3 text-sm disabled:opacity-40">Link</button>
                   </div>
                   <p className="-mt-1 text-[11px] text-[color:var(--dy-faint)]">A linked photo is a recorded link — Concord does not verify its contents.</p>
-                  <input ref={audioRef} type="file" accept="audio/*" className="hidden"
-                    onChange={(e) => { const f = e.target.files?.[0]; void addAudioFile(f, f?.name || 'voice-note'); e.target.value = ''; }} />
                   <div className="flex gap-1.5">
                     <button type="button" onClick={() => void toggleRecord()} disabled={uploading}
                       className={cn('flex min-h-[44px] flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50',
@@ -567,8 +565,13 @@ export default function FiveYearDiary() {
                       {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[color:var(--dy-link)]" />}
                       {recording ? 'Stop recording' : 'Voice note'}
                     </button>
-                    <button type="button" disabled={uploading} onClick={() => audioRef.current?.click()}
-                      className="rounded-lg border border-[color:var(--dy-rule)] bg-[color:var(--dy-card)] px-3 text-sm disabled:opacity-50">Audio file</button>
+                    <label aria-disabled={uploading || undefined}
+                      className={cn('flex items-center rounded-lg border border-[color:var(--dy-rule)] bg-[color:var(--dy-card)] px-3 text-sm transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-[color:var(--dy-focus)]',
+                        uploading ? 'cursor-wait opacity-50' : 'cursor-pointer hover:bg-[color:var(--dy-hover)]')}>
+                      Audio file
+                      <input type="file" accept="audio/*" className="sr-only" aria-label="Audio file to add" disabled={uploading}
+                        onChange={(e) => { const f = e.target.files?.[0]; void addAudioFile(f, f?.name || 'voice-note'); e.target.value = ''; }} />
+                    </label>
                   </div>
                   {!placeOpen && !place ? (
                     <button type="button" onClick={() => setPlaceOpen(true)}
@@ -664,11 +667,11 @@ export default function FiveYearDiary() {
                   <button type="button" onClick={() => void doExport('markdown')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[color:var(--dy-sky-rule)] bg-[color:var(--dy-card)] px-3 py-2 text-sm font-medium hover:bg-[color:var(--dy-sky-hover)]">
                     <Download className="h-4 w-4" /> Export Markdown
                   </button>
-                  <input ref={importRef} type="file" accept="application/json,.json" className="hidden"
-                    onChange={(e) => { void doImport(e.target.files?.[0]); e.target.value = ''; }} />
-                  <button type="button" onClick={() => importRef.current?.click()} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--dy-link)] underline underline-offset-2">
-                    <Upload className="h-4 w-4" /> Import diary JSON
-                  </button>
+                  <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-[color:var(--dy-link)] underline underline-offset-2 focus-within:outline focus-within:outline-2 focus-within:outline-[color:var(--dy-focus)]">
+                    <Upload className="h-4 w-4" aria-hidden /> Import diary JSON
+                    <input type="file" accept="application/json,.json" className="sr-only" aria-label="Diary JSON to import"
+                      onChange={(e) => { void doImport(e.target.files?.[0]); e.target.value = ''; }} />
+                  </label>
                 </div>
                 {importReport && <p aria-live="polite" className="mt-2 text-xs text-[color:var(--dy-go-ink)]">{importReport}</p>}
               </section>

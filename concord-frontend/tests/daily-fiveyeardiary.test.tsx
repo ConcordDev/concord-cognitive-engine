@@ -119,6 +119,23 @@ describe('Five-Year Diary', () => {
     expect(await findByText(/Imported 1/)).toBeTruthy();
   });
 
+  it('photo, audio and import pickers are labels around a focusable input, so the whole control opens them', async () => {
+    setup();
+    const { findByText, getByLabelText } = render(<FiveYearDiary />);
+    await findByText('TEST last year line');
+    for (const name of ['Photo to add', 'Audio file to add', 'Diary JSON to import']) {
+      const input = getByLabelText(name) as HTMLInputElement;
+      const label = input.closest('label');
+      expect(label, name).toBeTruthy();
+      expect(input.className.split(/\s+/)).toContain('sr-only');
+      expect(input.className.split(/\s+/)).not.toContain('hidden');
+      const opened = vi.fn();
+      input.addEventListener('click', opened);
+      fireEvent.click(label!);
+      expect(opened, name).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('settings states hide-on-device is not encryption', async () => {
     setup();
     const { findByText, getByRole, getByText, getAllByText } = render(<FiveYearDiary />);
