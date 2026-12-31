@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { planBuild } from "../lib/conkay/build/planner.js";
 import { buildFromBrief } from "../lib/conkay/build/index.js";
 import { sanitizeAgentHistory, trustedNote } from "../lib/chat/agent-history-sanitize.js";
-import { TOOL_SCHEMA_BLOCK, selectToolSchemaBlock } from "../lib/chat-agent.js";
+import { TOOL_SCHEMA_BLOCK, AGENT_TOOL_NAMES, selectToolSchemaBlock } from "../lib/chat-agent.js";
 
 const planJson = (lookups = []) => JSON.stringify({
   summary: "box", lookups,
@@ -75,6 +75,20 @@ describe("prompt slimming measured", () => {
     ["generate an image of a cat", ["generate_image"]],
     ["run the accounting aging report", ["list_lens_actions", "run_lens_action"]],
   ];
+  it("names every tool for any request, so no wording hides one", () => {
+    for (const q of ["make me a logo for my bakery", "sketch a dragon", "turn that into a pdf",
+      "summarize https://example.com", "is it going to rain tomorrow", "make a figurine of my cat", "hi"]) {
+      for (const surface of ["chat", "conkay"]) {
+        const slim = selectToolSchemaBlock({ message: q, surface, role: "founder", env: { CONCORD_POD_JOBS: "1" } });
+        const missing = AGENT_TOOL_NAMES.filter((t) => !new RegExp(`\\b${t}\\b`).test(slim));
+        assert.deepEqual(missing, [], `${surface}: ${q}`);
+      }
+    }
+  });
+  it("doesn't offer run_python as available when the account can't run it", () => {
+    const slim = selectToolSchemaBlock({ message: "plot this", role: "member", env: {} });
+    assert.doesNotMatch(slim, /run_python \(/);
+  });
   it("relevant tools retained, block much smaller than full", () => {
     for (const [q, must] of questions) {
       const slim = selectToolSchemaBlock({ message: q });

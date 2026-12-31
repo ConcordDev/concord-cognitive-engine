@@ -144,7 +144,7 @@ export const TOOL_REQUIRED_PARAMS = {
   create_dtu:        ["title"],
   create_document:   ["title"],
   export_dtu:        ["dtuId", "format"],
-  read_zip:          ["dtuId"],
+
   expert_mode:       ["query"],
   generate_image:    ["prompt"],
   // art_draw never blocks on params: an empty call draws from the user's words.
@@ -468,10 +468,27 @@ export function toolSchemaBlockFor({ role = null, env = process.env } = {}) {
 /**
  * Prompt slimming: only the tools relevant to this ask ride in the
  * system prompt (core discovery/answer tools always; domain tools by
- * message/history/surface signals). The full registry still exists —
- * list/find lens actions stay core so nothing becomes unreachable,
- * and an unknown-tool retry names every real tool.
+ * message/history/surface signals). Every other tool is still named in a
+ * one-line index with its params, because a keyword list can't foresee how
+ * people ask: "make me a logo" and "turn that into a pdf" matched nothing,
+ * so the model never knew it could do either.
  */
+/** What each tool is for, in a few words, for the index of tools whose full entry is left out. */
+const TOOL_INDEX = {
+  browse_url: 'read a page {"url"}',
+  browser_act: "click or fill in pages",
+  get_live_data: 'weather, prices, news {"kind"}',
+  generate_image: 'picture, logo, icon {"prompt"}',
+  art_draw: 'editable drawing {"subject"}',
+  generate_3d: 'figurine, creature, prop {"prompt"}',
+  create_document: 'pdf, md, json, csv or zip {"title","format","summary"}',
+  export_dtu: "saved item to a file",
+  run_python: "run code, plot data",
+  start_long_task: 'long report, plan, coding {"goal","mode"}',
+  check_long_task: "how a long job is going {}",
+  conkay_build: 'design a physical thing {"brief"}',
+  local_file: "their own files",
+};
 const CORE_TOOLS = ["web_search", "run_compute", "dtu_search", "list_lens_actions",
   "find_lens_actions", "run_lens_action", "create_dtu", "textbook_lookup"];
 const TOOL_SIGNALS = [
@@ -517,15 +534,21 @@ export function selectToolSchemaBlock({ message = "", history = [], role = null,
   if (scopedDomain) keep.add("run_lens_action");
   const lines = full.split("\n");
   const out = [];
+  const left = [];
   let current = null;
   for (const line of lines) {
     const m = /^- ([a-z0-9_]+):/.exec(line);
-    if (m) current = m[1];
+    if (m) { current = m[1]; if (!keep.has(current)) left.push(current); }
     if (current && !keep.has(current)) {
       if (/^\s+Example:/.test(line) || m) continue;
       current = null; // trailing prose after the tool list stays
     }
     out.push(line);
+  }
+  if (left.length) {
+    const known = left.filter((t) => TOOL_INDEX[t]).map((t) => `${t} (${TOOL_INDEX[t]})`);
+    const rest = left.filter((t) => !TOOL_INDEX[t]);
+    out.push("", `Also yours, same call; use one whenever it fits: ${[...known, ...rest].join("; ")}.`);
   }
   return out.join("\n");
 }
