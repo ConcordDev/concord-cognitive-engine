@@ -1416,8 +1416,8 @@ export default function registerMiningActions(registerLensAction) {
     const site = mnSites(s, mnActor(ctx)).find((x) => isObj(x) && x.id === idR.value);
     if (!site) return { ok: false, error: "site not found" };
     if (params.lat == null || params.lat === "" || params.lng == null || params.lng === "") return { ok: false, error: "lat and lng are required" };
-    const latR = sNum(params.lat, "Latitude", -90, 90); if (latR.error) return sErr("lat and lng must be numbers in range");
-    const lngR = sNum(params.lng, "Longitude", -180, 180); if (lngR.error) return sErr("lat and lng must be numbers in range");
+    const latR = sNum(params.lat, "Latitude", -90, 90); if (latR.error) return sErr("invalid lat/lng: latitude must be -90 to 90 and longitude -180 to 180");
+    const lngR = sNum(params.lng, "Longitude", -180, 180); if (lngR.error) return sErr("invalid lat/lng: latitude must be -90 to 90 and longitude -180 to 180");
     site.lat = latR.value; site.lng = lngR.value; saveMining();
     return { ok: true, result: { site: cleanSite(site, []) || site } };
   });
