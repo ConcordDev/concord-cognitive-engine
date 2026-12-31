@@ -12,11 +12,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import './longsection.css';
 import { MshaLookup } from '@/components/mining/MshaLookup';
 
 const TABS = ['Sites', 'Sections', 'Drilling', 'Production', 'Safety/Permits'] as const;
 type Tab = (typeof TABS)[number];
-const MALACHITE = '#0E7A5F';
+const MALACHITE = 'var(--ls-malachite)';
 const STRATA = ['#E9E2D0', '#DFD3B8', '#D3C2A3', '#C4AE8C', '#B39A76', '#A18664'];
 const gradeColor = (g: number) => (g >= 3 ? '#8A3B12' : g >= 1.5 ? '#B4622A' : g >= 0.5 ? '#C99A4A' : '#9AA3A8');
 
@@ -73,34 +74,34 @@ function SectionSvg({ board, onSelectHole }: { board: any; onSelectHole: (id: st
       aria-label={`Long section: ${board.holes.length} drill traces, depth ruler ${minDepth} to ${maxDepth} metres below datum RL ${datumZ}m${board.estimate ? ', hatched estimate blocks' : ''}`}>
       <defs>
         <pattern id="estimate-hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-          <rect width="7" height="7" fill="rgba(138,59,18,0.10)" />
-          <line x1="0" y1="0" x2="0" y2="7" stroke="#8A3B12" strokeWidth="1.6" />
+          <rect width="7" height="7" fill="var(--ls-hatch)" />
+          <line x1="0" y1="0" x2="0" y2="7" stroke="var(--ls-rust)" strokeWidth="1.6" />
         </pattern>
         <clipPath id="section-plot"><rect x={L} y={T} width={W - L - R} height={H - T - B} /></clipPath>
       </defs>
-      <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="#F2EDDD" stroke="#6B5B43" />
+      <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="var(--ls-chart-bg)" stroke="var(--ls-line)" />
       <g clipPath="url(#section-plot)">
       {STRATA.map((c, i) => {
         const y0 = T + (i * (H - T - B)) / STRATA.length;
         const y1 = T + ((i + 1) * (H - T - B)) / STRATA.length;
         const dipPx = 26;
         return <polygon key={c} points={`${L},${y0} ${W - R},${y0 + dipPx} ${W - R},${y1 + dipPx} ${L},${y1}`}
-          fill={c} opacity={0.55} stroke="rgba(107,91,67,0.35)" strokeWidth="0.7" />;
+          fill={c} opacity={0.55} stroke="var(--ls-strata-edge)" strokeWidth="0.7" />;
       })}
       {/* pit benches */}
       <path d={`M ${L + 30} ${Y(0)} h 90 l 26 26 h 70 l 26 26 h ${W - L - R - 330} l 26 -26 h 70 l 26 -26 h 40`}
-        fill="none" stroke="#4A4234" strokeWidth="2.5" />
+        fill="none" stroke="var(--ls-ink-2)" strokeWidth="2.5" />
       </g>
-      <text x={L + 34} y={T - 26} fontSize="13" fontWeight="800" fill="#3E362A">
+      <text x={L + 34} y={T - 26} fontSize="13" fontWeight="800" fill="var(--ls-chart-ink)">
         {board.selectedSite ? `${board.selectedSite.name} — long section` : 'No site selected'}
       </text>
-      <text x={W - R} y={T - 26} fontSize="12" textAnchor="end" fill="#3E362A">east–west section · metres · datum RL {datumZ}m (highest collar)</text>
+      <text x={W - R} y={T - 26} fontSize="12" textAnchor="end" fill="var(--ls-chart-ink)">east–west section · metres · datum RL {datumZ}m (highest collar)</text>
       {/* depth ruler, monotonic ticks from server */}
       {board.ruler.ticks.map((d: number) => (
         <g key={d}>
-          <line x1={L - 8} y1={Y(d)} x2={L} y2={Y(d)} stroke="#4A4234" strokeWidth="1.5" />
-          <line x1={L} y1={Y(d)} x2={W - R} y2={Y(d)} stroke="rgba(74,66,52,0.18)" strokeDasharray="3 5" />
-          <text x={L - 12} y={Y(d) + 4} fontSize="11.5" textAnchor="end" fontFamily="monospace" fill="#3E362A">{d}m</text>
+          <line x1={L - 8} y1={Y(d)} x2={L} y2={Y(d)} stroke="var(--ls-ink-2)" strokeWidth="1.5" />
+          <line x1={L} y1={Y(d)} x2={W - R} y2={Y(d)} stroke="var(--ls-depth-rule)" strokeDasharray="3 5" />
+          <text x={L - 12} y={Y(d) + 4} fontSize="11.5" textAnchor="end" fontFamily="monospace" fill="var(--ls-chart-ink)">{d}m</text>
         </g>
       ))}
       <g clipPath="url(#section-plot)">
@@ -112,10 +113,10 @@ function SectionSvg({ board, onSelectHole }: { board: any; onSelectHole: (id: st
         const x = Math.min(Math.max(X(b.cx) - bw / 2, L), W - R - bw);
         const y = Math.min(Math.max(Y(depth) - bh / 2, T), H - B - bh);
         return <rect key={i} x={x} y={y} width={bw} height={bh}
-          fill="url(#estimate-hatch)" fillOpacity={0.5} stroke="#8A3B12" strokeOpacity={0.55} strokeDasharray="4 3" />;
+          fill="url(#estimate-hatch)" fillOpacity={0.5} stroke="var(--ls-rust)" strokeOpacity={0.55} strokeDasharray="4 3" />;
       })}
       {board.estimate && (
-        <text x={W - R - 6} y={H - B - 8} fontSize="12.5" fontWeight="800" textAnchor="end" fill="#8A3B12">
+        <text x={W - R - 6} y={H - B - 8} fontSize="12.5" fontWeight="800" textAnchor="end" fill="var(--ls-rust)">
           Estimate — hatched, not drilled
         </text>
       )}
@@ -126,15 +127,15 @@ function SectionSvg({ board, onSelectHole }: { board: any; onSelectHole: (id: st
         const [tx, ty] = pt(h, h.totalDepth || h.loggedDepth);
         return (
           <g key={h.id}>
-            <line x1={cx} y1={cy} x2={tx} y2={ty} stroke="#8B93A0" strokeWidth={selected ? 2 : 1.2} strokeDasharray="2 5" />
+            <line x1={cx} y1={cy} x2={tx} y2={ty} stroke="var(--ls-steel)" strokeWidth={selected ? 2 : 1.2} strokeDasharray="2 5" />
             {h.intervals.map((iv: any) => {
               const [x1, y1] = pt(h, iv.from); const [x2, y2] = pt(h, iv.to);
               return <line key={iv.id} x1={x1} y1={y1} x2={x2} y2={y2}
                 stroke={gradeColor(iv.assayGrade)} strokeWidth={selected ? 9 : 6} strokeLinecap="round" opacity={0.92} />;
             })}
-            <circle cx={cx} cy={cy} r={selected ? 6 : 4} fill={selected ? MALACHITE : '#4A4234'} />
+            <circle cx={cx} cy={cy} r={selected ? 6 : 4} fill={selected ? MALACHITE : 'var(--ls-ink-2)'} />
             <text x={cx + 8} y={cy - 8} fontSize="12.5" fontWeight={selected ? '900' : '700'}
-              fill={selected ? MALACHITE : '#3E362A'} stroke="#F7F2E2" strokeWidth="3.5" paintOrder="stroke"
+              fill={selected ? MALACHITE : 'var(--ls-chart-ink)'} stroke="var(--ls-chart-bg)" strokeWidth="3.5" paintOrder="stroke"
               style={{ cursor: 'pointer' }}
               onClick={() => onSelectHole(h.id)}>
               {h.name}{selected ? ' ● selected' : ''}
@@ -144,7 +145,7 @@ function SectionSvg({ board, onSelectHole }: { board: any; onSelectHole: (id: st
       })}
       </g>
       {board.holes.length === 0 && (
-        <text x={W / 2} y={H / 2} fontSize="15" fontWeight="700" textAnchor="middle" fill="#3E362A">
+        <text x={W / 2} y={H / 2} fontSize="15" fontWeight="700" textAnchor="middle" fill="var(--ls-chart-ink)">
           No drill traces yet — log a saved interval in Drilling and the trace extends by that interval.
         </text>
       )}
@@ -234,31 +235,31 @@ export function LongSection() {
 
   if (!board) return <p role={loadError ? 'alert' : 'status'} className="p-4 text-sm">{loadError || 'Drafting the long section…'}</p>;
 
-  const panel = 'rounded-2xl border border-[#6B5B43]/30 bg-[#FBF8EF] p-4 shadow-[0_2px_0_rgba(107,91,67,0.18)]';
-  const input = 'w-full min-h-11 rounded-xl border border-[#6B5B43]/40 bg-white px-3 py-2 text-sm text-[#33291B] placeholder:text-[#33291B]/40';
-  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-white disabled:opacity-50';
-  const ghost = 'min-h-11 rounded-full border-2 border-[#6B5B43]/45 bg-transparent px-4 py-2 text-sm font-extrabold text-[#33291B] disabled:opacity-50';
+  const panel = 'rounded-2xl border border-[color:color-mix(in_srgb,var(--ls-line)_30%,transparent)] bg-[color:var(--ls-card)] p-4 shadow-[var(--ls-shadow)]';
+  const input = 'w-full min-h-11 rounded-xl border border-[color:color-mix(in_srgb,var(--ls-line)_40%,transparent)] bg-[color:var(--ls-field)] px-3 py-2 text-sm text-[color:var(--ls-ink)] placeholder:text-[color:color-mix(in_srgb,var(--ls-ink)_40%,transparent)]';
+  const primary = 'min-h-11 rounded-full px-5 py-2.5 text-[15px] font-extrabold text-[color:var(--ls-on-malachite)] disabled:opacity-50';
+  const ghost = 'min-h-11 rounded-full border-2 border-[color:color-mix(in_srgb,var(--ls-line)_45%,transparent)] bg-transparent px-4 py-2 text-sm font-extrabold text-[color:var(--ls-ink)] disabled:opacity-50';
   const hero = (
-    <div className="overflow-hidden rounded-2xl border border-[#6B5B43]/35 bg-[#F7F2E2]">
+    <div className="overflow-hidden rounded-2xl border border-[color:color-mix(in_srgb,var(--ls-line)_35%,transparent)] bg-[color:var(--ls-on-ink)]">
       <SectionSvg board={board} onSelectHole={(id) => void load(site?.id, id)} />
-      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-[#6B5B43]/25 px-4 py-2.5 text-[12.5px] font-semibold">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-[color:color-mix(in_srgb,var(--ls-line)_25%,transparent)] px-4 py-2.5 text-[12.5px] font-semibold">
         <span>━ saved interval, banded by recorded grade</span>
         <span>┄ unlogged tail to total depth</span>
-        <span style={{ color: '#8A3B12' }}>▨ Estimate — hatched, not drilled</span>
+        <span style={{ color: 'var(--ls-rust)' }}>▨ Estimate — hatched, not drilled</span>
         <span className="ml-auto">{board.ruler.unit} · ruler {board.ruler.minDepth ?? 0}–{board.ruler.maxDepth}m · traces projected by azimuth onto east–west plane</span>
       </div>
     </div>
   );
 
   return (
-    <section aria-label="Mine The Long Section" className="rounded-[24px] bg-[#E8EDF2] p-3 text-[#33291B] sm:p-5"
-      style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(80,100,130,0.07) 0 1px, transparent 1px 22px), repeating-linear-gradient(90deg, rgba(80,100,130,0.07) 0 1px, transparent 1px 22px)' }}>
+    <section aria-label="Mine The Long Section" className="ls-root rounded-[24px] bg-[color:var(--ls-bg)] p-3 text-[color:var(--ls-ink)] sm:p-5"
+      style={{ backgroundImage: 'repeating-linear-gradient(0deg, var(--ls-grid) 0 1px, transparent 1px 22px), repeating-linear-gradient(90deg, var(--ls-grid) 0 1px, transparent 1px 22px)' }}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <nav aria-label="Long section rooms" className="flex flex-nowrap gap-1 overflow-x-auto pb-1">
           {TABS.map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
               className="min-h-11 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-extrabold"
-              style={tab === t ? { backgroundColor: '#33291B', color: '#F7F2E2' } : { color: '#33291B', opacity: 0.72 }}>
+              style={tab === t ? { backgroundColor: 'var(--ls-ink)', color: 'var(--ls-on-ink)' } : { color: 'var(--ls-ink)', opacity: 0.72 }}>
               {t}
             </button>
           ))}
@@ -269,12 +270,12 @@ export function LongSection() {
         </span>
       </div>
       {board.legacyIssues?.length > 0 && (
-        <p role="status" className="mt-3 rounded-xl border border-[#6B5B43]/30 bg-[#FBF8EF] px-4 py-2.5 text-sm font-semibold">
+        <p role="status" className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--ls-line)_30%,transparent)] bg-[color:var(--ls-card)] px-4 py-2.5 text-sm font-semibold">
           Some older records could not be read and are not shown: {board.legacyIssues.join('; ')}. They are preserved, not deleted.
         </p>
       )}
-      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[#6B5B43]/30 bg-[#FBF8EF] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[#6B5B43]/50 bg-[#FBF8EF] px-4 py-2.5 text-sm font-semibold">{error}</p>}
+      {notice && !error && <p role="status" className="mt-3 rounded-xl border border-[color:color-mix(in_srgb,var(--ls-line)_30%,transparent)] bg-[color:var(--ls-card)] px-4 py-2.5 text-sm font-semibold">{notice}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl border-2 border-[color:color-mix(in_srgb,var(--ls-line)_50%,transparent)] bg-[color:var(--ls-card)] px-4 py-2.5 text-sm font-semibold">{error}</p>}
 
       {tab === 'Sites' && (
         <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -284,14 +285,14 @@ export function LongSection() {
             {board.totalSites === 0 && <p className="mt-3 text-sm opacity-75">No sites yet. Record one on the right — no site is invented for the section.</p>}
             <ul className="mt-3 space-y-2">
               {board.sites.map((x: any) => (
-                <li key={x.id} className="rounded-xl border border-[#6B5B43]/25 bg-white/70 px-3 py-2.5">
+                <li key={x.id} className="rounded-xl border border-[color:color-mix(in_srgb,var(--ls-line)_25%,transparent)] bg-[color:var(--ls-row)] px-3 py-2.5">
                   <p className="flex flex-wrap items-center gap-2">
                     <strong className="text-[15.5px]">{x.name}</strong>
-                    <span className="rounded-full bg-[#EFE7D3] px-2.5 py-0.5 text-[11.5px] font-extrabold capitalize">{x.kind} · {x.commodity} · {x.status}</span>
+                    <span className="rounded-full bg-[color:var(--ls-chip)] px-2.5 py-0.5 text-[11.5px] font-extrabold capitalize">{x.kind} · {x.commodity} · {x.status}</span>
                     <span className="text-[12.5px] opacity-70">{x.holeCount} holes · {x.incidentCount} incidents · {x.productionTonnes} t recorded</span>
                     <span className="ml-auto flex gap-1.5">
                       <button type="button" disabled={busy} className={ghost}
-                        style={site?.id === x.id ? { backgroundColor: '#33291B', color: '#F7F2E2' } : undefined}
+                        style={site?.id === x.id ? { backgroundColor: 'var(--ls-ink)', color: 'var(--ls-on-ink)' } : undefined}
                         onClick={async () => { await load(x.id); setTab('Sections'); }}>
                         {site?.id === x.id ? 'Open section' : 'Open'}
                       </button>
@@ -304,7 +305,7 @@ export function LongSection() {
                 </li>
               ))}
             </ul>
-            <div className="mt-5 border-t border-[#6B5B43]/20 pt-4">
+            <div className="mt-5 border-t border-[color:color-mix(in_srgb,var(--ls-line)_20%,transparent)] pt-4">
               <h3 className="text-[16px] font-black">Export / import the section</h3>
               <p className="text-[12.5px] opacity-70">Sites, drill traces from saved intervals, schedules, equipment. Estimates recompute hatched — they never travel as drilled.</p>
               <p className="mt-2 flex gap-2">
@@ -369,10 +370,10 @@ export function LongSection() {
                   {hole.weightedGrade != null ? ` · ${hole.weightedGrade}% weighted grade` : ''}
                 </p>
                 <p className="text-[12px] opacity-65">{hole.gradeBasis}. Grade unit as recorded on intervals.</p>
-                {hole.warnings.map((w: string) => <p key={w} className="mt-1 text-[12.5px] font-bold" style={{ color: '#8A3B12' }}>⚠ {w}</p>)}
+                {hole.warnings.map((w: string) => <p key={w} className="mt-1 text-[12.5px] font-bold" style={{ color: 'var(--ls-rust)' }}>⚠ {w}</p>)}
                 <ul className="mt-3 space-y-1.5">
                   {hole.intervals.map((iv: any) => (
-                    <li key={iv.id} className="flex items-center gap-2 rounded-lg bg-white/70 px-2.5 py-1.5 font-mono text-[12.5px]">
+                    <li key={iv.id} className="flex items-center gap-2 rounded-lg bg-[color:var(--ls-row)] px-2.5 py-1.5 font-mono text-[12.5px]">
                       <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ backgroundColor: gradeColor(iv.assayGrade) }} />
                       {iv.from}–{iv.to}m · {iv.lithology.replace(/_/g, ' ')} · {iv.assayGrade}% · recovery {iv.recovery}%
                     </li>
@@ -381,8 +382,8 @@ export function LongSection() {
                 {hole.intervals.length === 0 && <p className="mt-2 text-sm opacity-75">No saved intervals — the dashed line is planned depth only, nothing drilled is drawn.</p>}
               </>
             ) : <p className="mt-2 text-sm opacity-75">Record a site, then add a drill hole in Drilling.</p>}
-            <div className="mt-4 border-t border-[#6B5B43]/20 pt-3">
-              <p className="text-sm font-extrabold" style={{ color: '#8A3B12' }}>Estimate — hatched, not drilled</p>
+            <div className="mt-4 border-t border-[color:color-mix(in_srgb,var(--ls-line)_20%,transparent)] pt-3">
+              <p className="text-sm font-extrabold" style={{ color: 'var(--ls-rust)' }}>Estimate — hatched, not drilled</p>
               {board.estimate ? (
                 <p className="mt-1 text-[13px] opacity-80">
                   {board.estimate.method}. {board.estimate.oreBlocks} of {board.estimate.totalBlocks} blocks at/above {board.estimate.cutoffGrade}% cutoff,
@@ -395,7 +396,7 @@ export function LongSection() {
               <p className="mt-4 flex flex-wrap gap-1.5">
                 {board.holes.map((h: any) => (
                   <button key={h.id} type="button" disabled={busy} className={ghost}
-                    style={hole?.id === h.id ? { backgroundColor: '#33291B', color: '#F7F2E2' } : undefined}
+                    style={hole?.id === h.id ? { backgroundColor: 'var(--ls-ink)', color: 'var(--ls-on-ink)' } : undefined}
                     onClick={() => void load(site?.id, h.id)}>
                     {h.name}
                   </button>
@@ -489,36 +490,36 @@ export function LongSection() {
             <h4 className="mt-4 text-[15px] font-extrabold">Schedules ({board.production.schedules.length})</h4>
             {board.production.schedules.length === 0 && <p className="text-sm opacity-75">No production schedule saved yet. Capacity below is arithmetic on your entered trucks/cycle/efficiency — a plan, not moved tonnes.</p>}
             {board.production.schedules.map((sc: any) => (
-              <p key={sc.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
+              <p key={sc.id} className="mt-2 rounded-xl bg-[color:var(--ls-row)] px-3 py-2 text-[13.5px]">
                 <strong>{sc.name}</strong> · target {sc.targetTonnage}t · capacity {sc.dailyCapacity}t/day · plan {sc.dailyTarget}t/day ·
                 {' '}{sc.daysToTarget} days to target · {sc.feasible ? 'feasible in window' : 'not feasible in window'}
               </p>
             ))}
             <h4 className="mt-4 text-[15px] font-extrabold">Equipment ({board.production.equipment.length} · {board.production.equipmentOperating} operating · {board.production.serviceDueCount} service due)</h4>
             {board.production.equipment.map((u: any) => (
-              <p key={u.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
+              <p key={u.id} className="mt-2 rounded-xl bg-[color:var(--ls-row)] px-3 py-2 text-[13.5px]">
                 <strong>{u.name}</strong> · {u.kind.replace(/_/g, ' ')} · {u.status} · {u.engineHours}h · utilization {u.utilization}%
                 {u.serviceDue ? ' · ⚠ service due' : ` · ${u.hoursToService}h to service`}
               </p>
             ))}
             {((board.production.unassignedSchedules?.length || 0) > 0
               || (board.production.unassignedEquipment?.length || 0) > 0) && (
-              <div className="mt-4 rounded-xl border border-dashed border-[#6B5B43]/45 px-3 py-2.5">
+              <div className="mt-4 rounded-xl border border-dashed border-[color:color-mix(in_srgb,var(--ls-line)_45%,transparent)] px-3 py-2.5">
                 <h4 className="text-[15px] font-extrabold">Unassigned — not attributed to {site ? site.name : 'any site'}</h4>
                 <p className="text-[12.5px] opacity-70">These records have no site (for example after a site delete). They are not counted in the production above.</p>
                 {(board.production.unassignedSchedules || []).map((sc: any) => (
-                  <p key={sc.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
+                  <p key={sc.id} className="mt-2 rounded-xl bg-[color:var(--ls-row)] px-3 py-2 text-[13.5px]">
                     <strong>{sc.name}</strong> · unassigned schedule · target {sc.targetTonnage}t · capacity {sc.dailyCapacity}t/day
                   </p>
                 ))}
                 {(board.production.unassignedEquipment || []).map((u: any) => (
-                  <p key={u.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
+                  <p key={u.id} className="mt-2 rounded-xl bg-[color:var(--ls-row)] px-3 py-2 text-[13.5px]">
                     <strong>{u.name}</strong> · unassigned equipment · {u.kind.replace(/_/g, ' ')} · {u.status} · {u.engineHours}h
                   </p>
                 ))}
               </div>
             )}
-            <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[#6B5B43]/20 pt-4">
+            <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-[color:color-mix(in_srgb,var(--ls-line)_20%,transparent)] pt-4">
               <label className="text-sm font-extrabold">Calendar shift plan
                 <input aria-label="Shift plan date" type="date" className={`${input} mt-1`} value={calDate} onChange={(e) => setCalDate(e.target.value)} />
               </label>
@@ -591,11 +592,11 @@ export function LongSection() {
               <p className="text-[13.5px]">{board.safety.incidentCount} incidents recorded · {board.safety.seriousCount} serious/fatal · {board.safety.violationCount} permit violations · {board.safety.overdueCount} permits overdue</p>
               <p className="text-[12.5px] opacity-70">Counts from your records only — no safety rating is computed without hours worked and a sourced benchmark.</p>
               {board.safety.incidents.map((i: any) => (
-                <p key={i.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
+                <p key={i.id} className="mt-2 rounded-xl bg-[color:var(--ls-row)] px-3 py-2 text-[13.5px]">
                   <strong className="capitalize">{i.severity.replace(/_/g, ' ')}</strong> · {i.date} · {i.description}
                 </p>
               ))}
-              <form className="mt-4 border-t border-[#6B5B43]/20 pt-3" onSubmit={async (e) => {
+              <form className="mt-4 border-t border-[color:color-mix(in_srgb,var(--ls-line)_20%,transparent)] pt-3" onSubmit={async (e) => {
                 e.preventDefault();
                 if (!site) { setError('Record a site first.'); return; }
                 const r = await act(async () => {
@@ -613,7 +614,7 @@ export function LongSection() {
                 </div>
                 <button type="submit" disabled={busy || !site} className={`${primary} mt-3`} style={{ backgroundColor: MALACHITE }}>Record incident</button>
               </form>
-              <div className="mt-5 border-t border-[#6B5B43]/20 pt-3">
+              <div className="mt-5 border-t border-[color:color-mix(in_srgb,var(--ls-line)_20%,transparent)] pt-3">
                 <h4 className="text-[15px] font-extrabold">Reclamation</h4>
                 {site?.reclamation ? (
                   <p className="mt-1 text-[13.5px]">
@@ -653,13 +654,13 @@ export function LongSection() {
               <p className="text-[12.5px] opacity-70">Your permit records with expiry counted from today. A record here is not a permit — the issuing agency's document governs.</p>
               {board.safety.compliance.length === 0 && <p className="mt-2 text-sm opacity-75">No compliance records for this site yet.</p>}
               {board.safety.compliance.map((r: any) => (
-                <p key={r.id} className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[13.5px]">
+                <p key={r.id} className="mt-2 rounded-xl bg-[color:var(--ls-row)] px-3 py-2 text-[13.5px]">
                   <strong>{r.category.replace(/_/g, ' ')}</strong> · {r.status.replace(/_/g, ' ')}
                   {r.permitNumber ? ` · ${r.permitNumber}` : ''}
                   {r.expiryDate ? ` · expires ${r.expiryDate}${r.isOverdue ? ` · ⚠ overdue ${Math.abs(r.daysUntilExpiry)}d` : ` · ${r.daysUntilExpiry}d left`}` : ' · no expiry recorded'}
                 </p>
               ))}
-              <form className="mt-4 border-t border-[#6B5B43]/20 pt-3" onSubmit={async (e) => {
+              <form className="mt-4 border-t border-[color:color-mix(in_srgb,var(--ls-line)_20%,transparent)] pt-3" onSubmit={async (e) => {
                 e.preventDefault();
                 if (!site) { setError('Record a site first.'); return; }
                 const r = await act(async () => {
@@ -685,7 +686,7 @@ export function LongSection() {
               </form>
             </div>
           </div>
-          <div className="rounded-2xl border border-[#6B5B43]/30 bg-[#FBF8EF] p-4">
+          <div className="rounded-2xl border border-[color:color-mix(in_srgb,var(--ls-line)_30%,transparent)] bg-[color:var(--ls-card)] p-4">
             <h3 className="text-[17px] font-black">MSHA registry lookup (external source)</h3>
             <p className="mb-3 text-[12.5px] opacity-70">Real US Mine Safety and Health Administration open data by Mine ID — sourced externally, shown as returned, unavailable plainly if the registry cannot be reached.</p>
             <MshaLookup />
@@ -693,7 +694,7 @@ export function LongSection() {
         </div>
       )}
 
-      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[#6B5B43]/30 pt-3 text-[12.5px] font-semibold opacity-85">
+      <footer className="mt-4 flex flex-wrap justify-between gap-2 border-t border-[color:color-mix(in_srgb,var(--ls-line)_30%,transparent)] pt-3 text-[12.5px] font-semibold opacity-85">
         <span>Calendar shift plan in Production · Files via section export in Sites · ConKay/Marketplace/Local link-only, not counted</span>
         <span>{board.note}</span>
       </footer>
