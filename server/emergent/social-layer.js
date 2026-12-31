@@ -9,6 +9,7 @@ import { lookupUserIdentity } from "../lib/user-identity.js";
 import { ensureSocialHydrated, loadPersistedProfile, scheduleSocialFlush } from "../lib/social-persist.js";
 import { assertSocialRate, duplicatePost, linkHeavyNewAccount } from "../lib/social-safety.js";
 import { isFixturePost, isTestAccount } from "../lib/social-fixtures.js";
+import { tooLateToSend } from "../lib/overdue.js";
 
 
 // ── Realtime emit hookup (Phase 11, Item 4) ─────────────────────────────
@@ -2233,7 +2234,9 @@ export function processScheduledPosts(STATE) {
   const published = [];
 
   for (const [id, sp] of social.scheduledPosts) {
+    if (sp.missed) continue;
     if (new Date(sp.scheduledAt).getTime() <= now) {
+      if (tooLateToSend(sp.scheduledAt, now)) { sp.missed = true; continue; }
       const result = createPost(STATE, { userId: sp.userId, ...sp.postData });
       if (result.ok) published.push(result.post.id);
       social.scheduledPosts.delete(id);
@@ -2255,8 +2258,10 @@ export function processScheduledPosts(STATE) {
 // groups router's own INSERT shape — and flip to 'published'; a row whose
 // publish is refused (e.g. the duplicate-post guard) flips to 'failed',
 // terminal, instead of retrying every tick forever. The table itself
-// stays the record: GET /social/scheduled lists 'pending' only, so a
-// flipped row leaves the queue view without being deleted.
+// stays the record: GET /social/scheduled lists 'pending' and 'missed', so a
+// published row leaves the queue view without being deleted. A row more than a
+// day late flips to 'missed' instead of publishing (lib/overdue.js); its author
+// decides whether it still goes out.
 export function processScheduledSqlPosts(db, STATE) {
   if (!db || typeof db.prepare !== "function") return { ok: false, reason: "no_db", published: [], failed: [], count: 0 };
   let hasTable = null;
@@ -2278,9 +2283,12 @@ export function processScheduledSqlPosts(db, STATE) {
 
   const published = [];
   const failed = [];
+  const missed = [];
+  const markMissed = db.prepare("UPDATE social_scheduled_posts SET status = 'missed' WHERE id = ?");
   const markPublished = db.prepare("UPDATE social_scheduled_posts SET status = 'published' WHERE id = ?");
   const markFailed = db.prepare("UPDATE social_scheduled_posts SET status = 'failed' WHERE id = ?");
   for (const row of rows) {
+    if (tooLateToSend(row.scheduled_at)) { markMissed.run(row.id); missed.push(row.id); continue; }
     let ok = false;
     try {
       if (row.group_id) {
@@ -2297,7 +2305,7 @@ export function processScheduledSqlPosts(db, STATE) {
     if (ok) { markPublished.run(row.id); published.push(row.id); }
     else { markFailed.run(row.id); failed.push(row.id); }
   }
-  return { ok: true, published, failed, count: published.length };
+  return { ok: true, published, failed, missed, count: published.length };
 }
 
 // ── Trending Engine (velocity-based) ────────────────────────────────────

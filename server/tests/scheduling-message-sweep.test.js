@@ -113,4 +113,25 @@ describe("message-scheduled-sweep — the heartbeat fires due scheduled sends", 
     assert.ok(a.call("messages-list", { channelId: chA }).result.messages.some((m) => m.scheduledFrom === idA));
     assert.ok(callB("messages-list", { channelId: chB }).result.messages.some((m) => m.scheduledFrom === idB));
   });
+
+  it("a send more than a day late is NOT sent by the sweep; its author can still send it", async () => {
+    const { call, ctx, userId } = setup();
+    const { channelId, id } = await makeDue(call, ctx, userId, "two months late");
+    const item = globalThis._concordSTATE.messageLens.scheduled.get(userId).find((x) => x.id === id);
+    item.sendAt = new Date(Date.now() - 60 * 24 * 3600_000).toISOString();
+    const fresh = await makeDue(call, ctx, userId, "an hour late is fine");
+    globalThis._concordSTATE.messageLens.scheduled.get(userId).find((x) => x.id === fresh.id).sendAt = new Date(Date.now() - 3600_000).toISOString();
+
+    await tickAllRegistered({ state: globalThis._concordSTATE, db: null, tickCount: 2 });
+    await tickAllRegistered({ state: globalThis._concordSTATE, db: null, tickCount: 4 });
+
+    assert.ok(!call("messages-list", { channelId }).result.messages.some((m) => m.scheduledFrom === id));
+    assert.ok(call("messages-list", { channelId: fresh.channelId }).result.messages.some((m) => m.scheduledFrom === fresh.id));
+    const listed = call("schedule-list").result.scheduled.find((x) => x.id === id);
+    assert.equal(listed.missed, true, "still in the author's list, marked");
+
+    assert.equal(call("schedule-flush-due", { id: "someone-elses" }).result.sentCount, 0);
+    assert.equal(call("schedule-flush-due", { id }).result.sentCount, 1, "the author sends it");
+    assert.equal(call("messages-list", { channelId }).result.messages.filter((m) => m.scheduledFrom === id).length, 1);
+  });
 });

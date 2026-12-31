@@ -228,7 +228,8 @@ import { fileURLToPath as __serverFileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
-import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
+import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue, spreadHeartbeats, heartbeatClockSummary } from "./emergent/heartbeat-registry.js";
+import { heartbeatGroupOn } from "./lib/heartbeat-groups.js";
 import * as presenceIdle from "./lib/presence-idle.js";
 import { checkSystemDuplicate, isEmptyShell, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate, evaluateGeneratedCandidate } from "./lib/dtu-write-guard.js";
 import { isHiddenSystemDtu as _isHiddenSystemDtuShared, SYSTEM_DTU_SOURCES as _SHARED_SYSTEM_SOURCES } from "./lib/system-dtu-visibility.js";
@@ -289,6 +290,7 @@ registerHeartbeat("social-npc-bridge", {
 // research in dialogue.
 registerHeartbeat("npc-knowledge-bridge", {
   frequency: 10,
+  sameTickAs: "social-npc-bridge",
   handler: runNpcKnowledgeBridge,
   // Phase A: depends on social-NPC bridge having published shadow DTUs;
   // runs after the parallel batch.
@@ -928,6 +930,7 @@ registerHeartbeat("lattice-drift-scan", {
 });
 registerHeartbeat("lattice-breakthrough-pass", {
   frequency: 240,
+  sameTickAs: "lattice-drift-scan",
   handler: runBreakthroughResearchPass,
   serial: true,
   scope: "global",
@@ -42822,7 +42825,7 @@ function startHeartbeat() {
   // without this, slow ticks piled up on each other.
   let localTickRunning = false;
   heartbeatTimer = setInterval(() => {
-    if (!STATE.settings.heartbeatEnabled || localTickRunning) return;
+    if (!STATE.settings.heartbeatEnabled || localTickRunning || !heartbeatGroupOn(STATE.settings, "thinking")) return;
     localTickRunning = true;
     localScopeTick().catch((e) => observe(e, "local_scope_tick")).finally(() => { localTickRunning = false; });
   }, ms);
@@ -42839,7 +42842,7 @@ function startHeartbeat() {
   // Stagger: exploration starts 45s after heartbeat so brain has time to process
   _unrefInTest(setTimeout(() => {
   explorationTimer = setInterval(async () => {
-    if (!STATE.settings.heartbeatEnabled) return;
+    if (!STATE.settings.heartbeatEnabled || !heartbeatGroupOn(STATE.settings, "thinking")) return;
     if (STATE.settings.explorationEnabled === false) return;
 
     // Removed :50-:59 second gate — with 4-min interval spacing is already sufficient
@@ -43748,10 +43751,13 @@ if (db) {
     } catch (e) { console.warn("[starter-content]", e.message); }
     // Start an NPC simulator for each seeded world
     const worldRows = db.prepare("SELECT id FROM worlds WHERE status = 'active'").all();
+    // The worlds take turns across the minute instead of all ticking in the same instant.
+    let simNumber = 0;
     for (const { id } of worldRows) {
+      const startAfter = Math.round((simNumber++ / worldRows.length) * 60_000);
       const sim = new NPCSimulator(id, db, _selectBrainForNpc);
       // A secondary copy loads the simulator (reads) but never runs it: one sim per world.
-      sim.initialize().then(() => { if (!skipOnSecondary("npc_simulators", structuredLog)) sim.start(); }).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
+      sim.initialize().then(() => { if (!skipOnSecondary("npc_simulators", structuredLog)) sim.start(startAfter); }).catch(e => console.warn(`[npc-sim] ${id}:`, e.message));
       npcSimulators.set(id, sim);
     }
     if (!skipOnSecondary("world_cycles", structuredLog)) {
@@ -46517,7 +46523,8 @@ async function _governorTickBody(reason) {
     const lowMemoryPause = shouldPauseHeavyBackground();
     // The cognitive worker already does these phases, so don't do them here as well: a tick waits for
     // each one's model, and every timed job after it waits too.
-    const thinkHere = !lowMemoryPause && !cognitiveHost.owns();
+    const thinkingOn = heartbeatGroupOn(s, "thinking");
+    const thinkHere = thinkingOn && !lowMemoryPause && !cognitiveHost.owns();
 
     // 1) Deterministic + bounded growth engines
     if (thinkHere && s.autogenEnabled)  { try { await runMacro("system","autogen",{ override:true, reason }, ctx); } catch (e) { observe(e, "governor_autogen_heartbeat"); } }
@@ -46538,7 +46545,9 @@ async function _governorTickBody(reason) {
       synthEnabled: thinkHere && !!s.synthEnabled,
       include: ["jobs", "queue", "system"],
     });
-    if (lowMemoryPause) {
+    // The rest of the tick is agents, research, sleep and culture. With the thinking group off
+    // it takes the same short path: user jobs, consolidation and the timed jobs only.
+    if (lowMemoryPause || !thinkingOn) {
       // The real __bgTickCounter increment lives in kernelTick — which this
       // path returns before reaching. Bump it at the top of the branch so a
       // low-memory tick counts from the moment it runs, not after the
@@ -46560,13 +46569,13 @@ async function _governorTickBody(reason) {
           _remoteOrchSkips[registry] = (_remoteOrchSkips[registry] || 0) + 1;
         } else {
           await _dispatchHeartbeatRegistry(reason, {
-            skipCosts: ["cpu"],
+            skipCosts: lowMemoryPause ? ["cpu"] : [],
             skipIds: (process.env.CONCORD_REMOTE_ORCH_SKIP || "").split(",").map((s) => s.trim()).filter(Boolean),
           });
           registry = "ran";
         }
       }
-      return { ok: true, skipped: "low_memory_host", registry };
+      return { ok: true, skipped: lowMemoryPause ? "low_memory_host" : "thinking_off", registry };
     }
     await tickGovernorOptionalMacros({
       macros: MACROS,
@@ -47866,6 +47875,8 @@ function _startGovernorHeartbeat() {
       return { ok:false, reason:"heartbeat_disabled", offReason };
     }
     logAbsentGovernorMacrosOnce(MACROS, structuredLog);
+    // Every job gets its own place on the clock, so they stop landing on the same tick.
+    if (!heartbeatClockSummary().spread) structuredLog("info", "job_clocks_spread", spreadHeartbeats());
     __governorTimer = _unrefInTest(setInterval(() => { governorTick("interval").catch(()=>{}); }, ms));
     __governorIntervalMs = ms;
     structuredLog("info", "governor_heartbeat_active", { intervalSec: (ms/1000).toFixed(2) });
@@ -67456,7 +67467,7 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 // Admin-tier heartbeat switch (owner|admin|founder; only heartbeatEnabled) — see lib/admin-heartbeat.js.
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
   startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
-  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), remote: () => heartbeatWorkerStatus() });
+  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), clocks: () => heartbeatClockSummary(), remote: () => heartbeatWorkerStatus() });
 
 // Count, put to sleep, or bring back the extra copies of the starter citizens.
 mountAdminCitizenRoutes(app, { requireRole, getDb: () => db, getEmergents: () => STATE.__emergent?.emergents || new Map(), scheduler: minorAgentScheduler, log: structuredLog });

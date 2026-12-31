@@ -6,6 +6,7 @@
 import { EmergentMinorAgent, flushLastActive } from "./minor-agent.js";
 import { trackFeedJob } from "./feed.js";
 import { backgroundAiOpen } from "../lib/background-ai.js";
+import { heartbeatGroupOn } from "../lib/heartbeat-groups.js";
 
 export class MinorAgentScheduler {
   /**
@@ -60,7 +61,7 @@ export class MinorAgentScheduler {
   /** Tick all agents in batches to avoid GPU/CPU pile-up. */
   async tickAll() {
     // No demand (lib/background-ai.js): claim no tasks, write nothing.
-    if (!backgroundAiOpen()) { this.flushLastActive(); return; }
+    if (!backgroundAiOpen() || !heartbeatGroupOn(globalThis._concordSTATE?.settings, "thinking")) { this.flushLastActive(); return; }
     // One round at a time: a round with many citizens can take longer than the interval.
     if (this._ticking) return;
     this._ticking = true;

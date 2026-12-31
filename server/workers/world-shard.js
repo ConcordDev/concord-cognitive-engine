@@ -74,6 +74,7 @@ async function _initShard(initMsg) {
     _log("warn", "shard_module_load_partial", { error: err?.message });
   }
 
+  _heartbeatRegistry.spreadHeartbeats?.();
   _started = true;
   _log("info", "shard_ready", { worldId: _worldId, threadId });
   parentPort?.postMessage({ type: CHILD_TO_PARENT.READY, worldId: _worldId, threadId });

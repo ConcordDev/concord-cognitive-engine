@@ -9,6 +9,7 @@ import { registerHeartbeat } from "../emergent/heartbeat-registry.js";
 import { isBlocked } from "../emergent/social-layer.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { submitReport } from "../lib/content-moderation.js";
+import { tooLateToSend } from "../lib/overdue.js";
 export default function registerMessageActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   function getMessageState() {
@@ -1064,10 +1065,19 @@ export default function registerMessageActions(registerLensAction) {
   // messages in their channels, exactly as a manual flush has always made
   // them — the sweep changes WHO calls the flush (the platform's clock,
   // not a button), never what a flush does.
-  function flushDueScheduledSends(s, userId, senderName) {
+  // The one difference is lateness: the sweep never sends a message more than a
+  // day late. It marks it missed and leaves it in the author's list, where they
+  // can still send it themselves.
+  function flushDueScheduledSends(s, userId, senderName, { bySweep = false, onlyId = null } = {}) {
     const list = listB(s.scheduled, userId);
     const now = Date.now();
-    const due = list.filter(x => !x.sent && new Date(x.sendAt).getTime() <= now);
+    let due = list.filter(x => !x.sent && new Date(x.sendAt).getTime() <= now && (!onlyId || x.id === onlyId));
+    if (bySweep) {
+      const late = due.filter(x => !x.missed && tooLateToSend(x.sendAt, now));
+      for (const x of late) x.missed = true;
+      if (late.length) saveMessageState();
+      due = due.filter(x => !x.missed);
+    }
     const sent = [];
     for (const item of due) {
       const seq = ensureSeqM(s, userId);
@@ -1096,11 +1106,11 @@ export default function registerMessageActions(registerLensAction) {
 
   // Flush due scheduled sends — fired on demand by this action, and on
   // the platform's clock by the message-scheduled-sweep heartbeat below.
-  registerLensAction("message", "schedule-flush-due", (ctx, _a, _p = {}) => {
+  registerLensAction("message", "schedule-flush-due", (ctx, _a, params = {}) => {
   try {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
-    const sent = flushDueScheduledSends(s, userId, ctx?.actor?.displayName || ctx?.actor?.username || userId);
+    const sent = flushDueScheduledSends(s, userId, ctx?.actor?.displayName || ctx?.actor?.username || userId, { onlyId: params.id ? String(params.id) : null });
     return { ok: true, result: { sentCount: sent.length, sent } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
@@ -1124,7 +1134,7 @@ export default function registerMessageActions(registerLensAction) {
           if (!s || !(s.scheduled instanceof Map)) return { ok: true, skipped: "no_state" };
           let sentCount = 0;
           for (const userId of s.scheduled.keys()) {
-            try { sentCount += flushDueScheduledSends(s, userId, userId).length; }
+            try { sentCount += flushDueScheduledSends(s, userId, userId, { bySweep: true }).length; }
             catch (_e) { /* one user's queue never blocks the sweep */ }
           }
           return { ok: true, sentCount };
