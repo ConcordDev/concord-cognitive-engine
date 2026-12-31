@@ -86,6 +86,54 @@ async function decodePeaks(blob: Blob, buckets = 96): Promise<{ waveform: number
   } catch { return null; }
 }
 
+/** Whisper wants 16 kHz mono PCM. Resample the real take in the browser so
+ *  the server's whisper.cpp path reads it as is. Returns null when the
+ *  browser cannot decode the audio. */
+export async function encodeWav16k(blob: Blob): Promise<Blob | null> {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const Offline = window.OfflineAudioContext || (window as any).webkitOfflineAudioContext;
+    if (!AudioCtx || !Offline) return null;
+    const ctx = new AudioCtx();
+    let decoded: AudioBuffer;
+    try { decoded = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { void ctx.close(); }
+    const rate = 16000;
+    const offline = new Offline(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+    const src = offline.createBufferSource();
+    src.buffer = decoded; src.connect(offline.destination); src.start();
+    const pcm = (await offline.startRendering()).getChannelData(0);
+    const out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const put = (o: number, str: string) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+    put(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); put(8, 'WAVE');
+    put(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+    put(36, 'data'); out.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) {
+      const v = Math.max(-1, Math.min(1, pcm[i]));
+      out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+    }
+    return new Blob([out.buffer], { type: 'audio/wav' });
+  } catch { return null; }
+}
+
+/** Turn what Whisper printed into transcript lines for the Record form.
+ *  whisper.cpp prints "[00:01:05.120 --> 00:01:08.000]  words"; those
+ *  become timed lines from Whisper's own timecodes. Plain text (no
+ *  timecodes) becomes untimed lines, and nothing is timed by guess. */
+export function whisperToLines(raw: string): { mode: 'timed' | 'untimed'; lines: string } {
+  const rows = String(raw || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const stamp = /^\[(\d+):(\d{2}):(\d{2})(?:[.,]\d+)?\s*-->\s*[^\]]*\]\s*(.*)$/;
+  const timed = rows.map((l) => l.match(stamp));
+  if (rows.length && timed.every(Boolean)) {
+    const lines = timed
+      .map((m) => ({ sec: Number(m![1]) * 3600 + Number(m![2]) * 60 + Number(m![3]), text: m![4].trim() }))
+      .filter((r) => r.text)
+      .map((r) => `${Math.floor(r.sec / 60)}:${String(r.sec % 60).padStart(2, '0')} Speaker 1: ${r.text}`);
+    return { mode: 'timed', lines: lines.join('\n') };
+  }
+  return { mode: 'untimed', lines: rows.map((l) => `Speaker 1: ${l}`).join('\n') };
+}
+
 export default function Spectrograph() {
   const [room, setRoom] = useState<Room>('strips');
   const [loading, setLoading] = useState(true);
@@ -110,6 +158,8 @@ export default function Spectrograph() {
   const [consent, setConsent] = useState(false);
   const [stripForm, setStripForm] = useState({ title: '', mode: 'timed', lines: '', durationSec: '' });
   const [pendingAudio, setPendingAudio] = useState<any>(null);
+  const pendingBlobRef = useRef<Blob | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
   const [recordingMic, setRecordingMic] = useState(false);
   const [micSeconds, setMicSeconds] = useState(0);
   const recorderRef = useRef<any>(null);
@@ -214,6 +264,7 @@ export default function Spectrograph() {
         setError(`Audio store failed (${res.status}): ${body?.message || body?.error || 'upload refused'}. Nothing was drawn from it.`);
         return;
       }
+      pendingBlobRef.current = blob;
       setPendingAudio({
         mediaId, waveform: peaks.waveform, durationSec: peaks.durationSec,
         mimeType: blob.type || 'audio/wav', filename,
@@ -222,6 +273,40 @@ export default function Spectrograph() {
     } catch (e: any) {
       setError(`Audio store failed: ${String(e?.message || e)}. Nothing was drawn from it.`);
     } finally { setBusy(false); }
+  };
+
+  const transcribePending = async () => {
+    const blob = pendingBlobRef.current;
+    if (!blob) { setError('Record or upload the audio again to transcribe it — the take is no longer in this page.'); return; }
+    setTranscribing(true); setError(''); setNotice('');
+    try {
+      const wav = await encodeWav16k(blob);
+      if (!wav) { setError('This browser could not decode that audio for transcription. Nothing was sent.'); return; }
+      const csrfMatch = document.cookie.match(/csrf_token=([^;]+)/);
+      const res = await fetch('/api/voice/transcribe-raw', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'audio/wav', ...(csrfMatch ? { 'X-CSRF-Token': decodeURIComponent(csrfMatch[1]) } : {}) },
+        body: wav,
+      });
+      const body: any = await res.json().catch(() => ({}));
+      const text = String(body?.transcript || '').trim();
+      if (!res.ok || body?.ok === false || !text) {
+        const why = String(body?.error || body?.message || `status ${res.status}`);
+        setError(/not configured/i.test(why)
+          ? 'Transcription is not set up on this server yet, so nothing was transcribed. Type the lines below instead.'
+          : /no speech/i.test(why)
+            ? 'Whisper heard no speech in that take. Nothing was filled in.'
+            : `Transcription failed (${why}). Nothing was filled in.`);
+        return;
+      }
+      const { mode, lines } = whisperToLines(text);
+      setStripForm((f) => ({ ...f, mode, lines: f.lines.trim() ? `${f.lines.trim()}\n${lines}` : lines }));
+      setNotice(mode === 'timed'
+        ? 'Whisper filled in the lines with its own timecodes. Rename "Speaker 1" where someone else spoke, then save the strip.'
+        : 'Whisper filled in the lines. It gave no timecodes, so they are untimed. Check the words, then save the strip.');
+    } catch (e: any) {
+      setError(`Transcription failed: ${String(e?.message || e)}. Nothing was filled in.`);
+    } finally { setTranscribing(false); }
   };
 
   const startMic = async () => {
@@ -759,7 +844,13 @@ export default function Spectrograph() {
               {pendingAudio && (
                 <p className="mt-2 rounded bg-[color:var(--sp-field)] px-3 py-2 text-sm">
                   Stored audio ready: <strong>{pendingAudio.filename}</strong> · {pendingAudio.durationSec}s · {pendingAudio.waveform.length} peaks decoded from the file.
-                  <button type="button" className={`${btnLink} ml-2`} onClick={() => setPendingAudio(null)}>Detach</button>
+                  <button type="button" className={`${btnLink} ml-2`} onClick={() => { setPendingAudio(null); pendingBlobRef.current = null; }}>Detach</button>
+                  <span className="mt-2 flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={busy || transcribing} className={btnQuiet} onClick={transcribePending}>
+                      {transcribing ? 'Transcribing…' : 'Transcribe with Whisper'}
+                    </button>
+                    <span className="text-[11px] text-[color:var(--sp-ink-3)]">Runs on Concord&apos;s own server. Fills the lines below for you to check.</span>
+                  </span>
                 </p>
               )}
               <form className="mt-4" onSubmit={(e) => {
@@ -773,6 +864,7 @@ export default function Spectrograph() {
                   if (r) {
                     setStripForm({ title: '', mode: 'timed', lines: '', durationSec: '' });
                     setPendingAudio(null);
+                    pendingBlobRef.current = null;
                     setRoom('strips');
                   }
                 });

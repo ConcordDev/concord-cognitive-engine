@@ -1,0 +1,94 @@
+/**
+ * Voice — record or upload a take, then Whisper fills the transcript.
+ * Pins: timecodes only come from Whisper's own stamps; plain text stays
+ * untimed; a server without Whisper says so and fills nothing; the audio
+ * sent is 16 kHz mono WAV made from the real take.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+const lensRun = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/client', () => ({ lensRun, api: { post: vi.fn(() => Promise.resolve({ data: {} })) } }));
+vi.mock('@/lib/voice/audio-features', () => ({ captureVoiceFeatureVector: vi.fn(() => Promise.resolve(null)) }));
+
+import Spectrograph, { whisperToLines } from '@/components/voice/Spectrograph';
+
+const ok = (result: any) => Promise.resolve({ data: { ok: true, result: { ok: true, result } } });
+const board = { recordings: [], sharedWithMe: [], liveSessions: [], meetings: [], voicePrints: [] };
+
+const SAMPLES = 32000; // 2 s at 16 kHz
+class FakeAudioContext {
+  async decodeAudioData() {
+    const data = new Float32Array(SAMPLES).map((_, i) => Math.sin(i / 10) * 0.5);
+    return { duration: 2, getChannelData: () => data } as any;
+  }
+  close() { return Promise.resolve(); }
+}
+class FakeOfflineAudioContext {
+  destination = {};
+  constructor(public channels: number, public length: number, public sampleRate: number) {}
+  createBufferSource() { return { buffer: null, connect() {}, start() {} }; }
+  async startRendering() { return { getChannelData: () => new Float32Array(this.length) } as any; }
+}
+
+let sent: { url: string; type?: string; size?: number }[] = [];
+function mockFetch(transcribeBody: any, status = 200) {
+  sent = [];
+  globalThis.fetch = vi.fn(async (url: any, init: any) => {
+    const u = String(url);
+    sent.push({ url: u, type: init?.headers?.['Content-Type'], size: init?.body?.size });
+    if (u.startsWith('/api/media/upload-raw')) {
+      return new Response(JSON.stringify({ mediaDTU: { id: 'm9' } }), { status: 200 });
+    }
+    return new Response(JSON.stringify(transcribeBody), { status });
+  }) as any;
+}
+
+async function uploadTake() {
+  render(<Spectrograph />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Record', exact: true }));
+  fireEvent.click(screen.getByLabelText(/Everyone here knows we're recording/));
+  const file = new File([new Uint8Array(64)], 'take.webm', { type: 'audio/webm' });
+  fireEvent.change(screen.getByLabelText('Upload audio file'), { target: { files: [file] } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Transcribe with Whisper' }));
+}
+
+beforeEach(() => {
+  (window as any).AudioContext = FakeAudioContext;
+  (window as any).OfflineAudioContext = FakeOfflineAudioContext;
+  lensRun.mockReset();
+  lensRun.mockImplementation((spec: any) => (spec.action === 'strip-board' ? ok(board) : ok({})));
+});
+afterEach(() => { delete (window as any).AudioContext; delete (window as any).OfflineAudioContext; });
+
+describe('whisperToLines', () => {
+  it('keeps Whisper timecodes as timed lines', () => {
+    const r = whisperToLines('[00:00:00.000 --> 00:00:03.000]  We ship Friday.\n[00:01:05.120 --> 00:01:08.000]  I will check the feed.');
+    expect(r).toEqual({ mode: 'timed', lines: '0:00 Speaker 1: We ship Friday.\n1:05 Speaker 1: I will check the feed.' });
+  });
+  it('plain text stays untimed, with no invented timecodes', () => {
+    const r = whisperToLines('We ship Friday.\nI will check the feed.');
+    expect(r).toEqual({ mode: 'untimed', lines: 'Speaker 1: We ship Friday.\nSpeaker 1: I will check the feed.' });
+  });
+});
+
+describe('Transcribe with Whisper', () => {
+  it('sends a 16 kHz WAV of the take and fills timed lines from the reply', async () => {
+    mockFetch({ ok: true, transcript: '[00:00:00.000 --> 00:00:02.000]  Ship it Friday.' });
+    await uploadTake();
+    await waitFor(() => expect((screen.getByLabelText(/Transcript lines/) as HTMLTextAreaElement).value)
+      .toBe('0:00 Speaker 1: Ship it Friday.'));
+    expect((screen.getByLabelText('Timing mode') as HTMLSelectElement).value).toBe('timed');
+    const tx = sent.find((s) => s.url === '/api/voice/transcribe-raw')!;
+    expect(tx.type).toBe('audio/wav');
+    expect(tx.size).toBe(44 + SAMPLES * 2);
+    expect(screen.getByText(/its own timecodes/)).toBeTruthy();
+  });
+
+  it('a server without Whisper says so and fills nothing', async () => {
+    mockFetch({ ok: false, error: 'Whisper not configured. Set WHISPER_CPP_BIN env var.' });
+    await uploadTake();
+    expect(await screen.findByText(/Transcription is not set up on this server yet/)).toBeTruthy();
+    expect((screen.getByLabelText(/Transcript lines/) as HTMLTextAreaElement).value).toBe('');
+  });
+});
