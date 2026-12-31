@@ -2716,8 +2716,8 @@ export default function registerWhiteboardActions(registerLensAction) {
     if (elementId && !glassElements(lookup.board).some((e) => e.id === elementId)) return { ok: false, error: "element not found on this board" };
     const rec = glassRec(s, lookup.board.id);
     const dupe = rec.comments.find((c) => !c.resolved && c.authorId === userId && c.body === body && (c.elementId || null) === elementId);
-    if (dupe) return { ok: true, result: { comment: { id: dupe.id, elementId, body, resolved: false, createdAt: dupe.createdAt }, deduped: true,
-      note: "That exact open comment is already on the board — no duplicate was added." } };
+    if (dupe) {return { ok: true, result: { comment: { id: dupe.id, elementId, body, resolved: false, createdAt: dupe.createdAt }, deduped: true,
+      note: "That exact open comment is already on the board — no duplicate was added." } };}
     const comment = { id: nextWbId("cmt"), elementId, body, resolved: false, authorId: userId, createdAt: nowIsoWb() };
     rec.comments.push(comment);
     saveWhiteboardState();
@@ -3139,16 +3139,16 @@ export default function registerWhiteboardActions(registerLensAction) {
       (rec.versions || []).forEach((v, i) => rows.push({ id: v.id, type: "version", title: v.label,
         content: (v.elements || []).map((e) => e.text).join("\n"),
         data: { boardId: board.id, version: `v${rec.versions.length - i}`, label: v.label, title: v.title, elements: v.rawElements ?? v.elements, createdAt: v.createdAt } }));
-      for (const c of rec.comments || []) rows.push({ id: c.id, type: "comment", title: board.title, content: c.body,
-        data: { boardId: board.id, elementId: c.elementId, body: c.body, resolved: c.resolved, createdAt: c.createdAt } });
+      for (const c of rec.comments || []) {rows.push({ id: c.id, type: "comment", title: board.title, content: c.body,
+        data: { boardId: board.id, elementId: c.elementId, body: c.body, resolved: c.resolved, createdAt: c.createdAt } });}
       const t = glassTally(s, board, ctx);
-      if (t.totalVotes > 0) rows.push({ id: `tally-${board.id}`, type: "tally-summary", title: board.title,
+      if (t.totalVotes > 0) {rows.push({ id: `tally-${board.id}`, type: "tally-summary", title: board.title,
         content: `${t.totalVotes} recorded votes; winner ${t.winner ? t.winner.text : "none (tie)"} (voter identities excluded)`,
-        data: { boardId: board.id, options: t.options, totalVotes: t.totalVotes, winner: t.winner, basis: t.basis } });
-      for (const r of rec.receipts?.calendar || []) rows.push({ id: `calendar-${board.id}-${r.key}`, type: "calendar-link",
-        title: r.title, content: "Confirmed in Calendar", data: { boardId: board.id, date: r.date, eventId: r.eventId, sentAt: r.sentAt } });
-      for (const r of Object.values(rec.receipts?.cards || {})) rows.push({ id: `cards-${board.id}-${r.elementId}`, type: "cards-receipt",
-        title: r.text, content: `Projects card ${r.task?.ref || ""}`, data: { boardId: board.id, text: r.text, votes: r.votes, totalVotes: r.totalVotes, project: r.project, task: r.task, sentAt: r.sentAt } });
+        data: { boardId: board.id, options: t.options, totalVotes: t.totalVotes, winner: t.winner, basis: t.basis } });}
+      for (const r of rec.receipts?.calendar || []) {rows.push({ id: `calendar-${board.id}-${r.key}`, type: "calendar-link",
+        title: r.title, content: "Confirmed in Calendar", data: { boardId: board.id, date: r.date, eventId: r.eventId, sentAt: r.sentAt } });}
+      for (const r of Object.values(rec.receipts?.cards || {})) {rows.push({ id: `cards-${board.id}-${r.elementId}`, type: "cards-receipt",
+        title: r.text, content: `Projects card ${r.task?.ref || ""}`, data: { boardId: board.id, text: r.text, votes: r.votes, totalVotes: r.totalVotes, project: r.project, task: r.task, sentAt: r.sentAt } });}
     }
     return rows;
   }, { excludeStateLeg: true });
