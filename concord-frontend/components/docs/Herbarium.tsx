@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
+import './herbarium.css';
 
 type Room = 'spaces' | 'pages' | 'databases' | 'captures' | 'shared';
 const ROOMS: { id: Room; label: string }[] = [
@@ -20,7 +21,8 @@ const ROOMS: { id: Room; label: string }[] = [
   { id: 'databases', label: 'Databases' }, { id: 'captures', label: 'Captures' },
   { id: 'shared', label: 'Shared' },
 ];
-const PETROL = '#0f766e';
+// Petrol, the one primary colour, from the Herbarium tokens (herbarium.css).
+const PETROL = 'var(--hb-accent)';
 const BLOCK_TYPES = ['paragraph', 'heading1', 'heading2', 'heading3', 'bulleted_list', 'numbered_list', 'todo', 'code', 'quote', 'callout', 'divider', 'toggle', 'table', 'embed'];
 
 // Every call is an inlineError spec — refusals render in words on the
@@ -39,16 +41,16 @@ async function run(name: string, params: Record<string, unknown> = {}) {
 }
 
 const cabinet: React.CSSProperties = {
-  backgroundColor: '#f4f1ea',
-  backgroundImage: 'repeating-linear-gradient(0deg, transparent 0 31px, rgba(90,80,60,0.05) 31px 32px)',
+  backgroundColor: 'var(--hb-cabinet)',
+  backgroundImage: 'repeating-linear-gradient(0deg, transparent 0 31px, var(--hb-cabinet-line) 31px 32px)',
 };
-const panel = 'rounded-md border border-[#d8d2c4] bg-[#fffdf8] shadow-[0_2px_8px_rgba(70,60,40,0.10)]';
-const inputCls = 'w-full rounded border border-[#c9c2b2] bg-white px-2.5 py-2 text-sm text-[#22201c] placeholder:text-[#8a8378] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/35';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b655a]';
-const btnMain = 'min-h-11 rounded px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-const btnQuiet = 'min-h-10 rounded border border-[#22201c] bg-[#fffdf8] px-3 py-1.5 text-sm font-medium text-[#22201c] hover:bg-[#f4f1ea] disabled:opacity-50';
-const btnLink = 'inline-flex min-h-10 items-center px-1 text-xs font-medium text-[#6b655a] underline-offset-2 hover:underline disabled:opacity-50';
-const chip = 'rounded-sm border border-[#d8d2c4] bg-[#f4f1ea] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#6b655a]';
+const panel = 'rounded-md border border-[color:var(--hb-rule)] bg-[color:var(--hb-sheet)] shadow-[var(--hb-shadow)]';
+const inputCls = 'w-full rounded border border-[color:var(--hb-rule-strong)] bg-[color:var(--hb-card)] px-2.5 py-2 text-sm text-[color:var(--hb-ink)] placeholder:text-[color:var(--hb-faint)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--hb-accent)_35%,transparent)]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--hb-muted)]';
+const btnMain = 'min-h-11 rounded px-4 py-2 text-sm font-bold text-[color:var(--hb-on-accent)] disabled:opacity-50';
+const btnQuiet = 'min-h-10 rounded border border-[color:var(--hb-ink)] bg-[color:var(--hb-sheet)] px-3 py-1.5 text-sm font-medium text-[color:var(--hb-ink)] hover:bg-[color:var(--hb-cabinet)] disabled:opacity-50';
+const btnLink = 'inline-flex min-h-10 items-center px-1 text-xs font-medium text-[color:var(--hb-muted)] underline-offset-2 hover:underline disabled:opacity-50';
+const chip = 'rounded-sm border border-[color:var(--hb-rule)] bg-[color:var(--hb-cabinet)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[color:var(--hb-muted)]';
 
 export default function Herbarium() {
   const [room, setRoom] = useState<Room>('pages');
@@ -178,9 +180,9 @@ export default function Herbarium() {
     [board, selectedDbId],
   );
 
-  if (loading) return <div className="min-h-full p-6 text-sm" style={cabinet} role="status">Opening the herbarium cabinet…</div>;
+  if (loading) return <div className="hb min-h-full p-6 text-sm" style={cabinet} role="status">Opening the herbarium cabinet…</div>;
   if (!board) return (
-    <div className="min-h-full p-6 text-sm" style={cabinet}>
+    <div className="hb min-h-full p-6 text-sm" style={cabinet}>
       <p role="alert">{error || 'The herbarium could not load.'}</p>
       <button type="button" className={`${btnMain} mt-3`} style={{ backgroundColor: PETROL }}
         onClick={() => { setLoading(true); load().catch((e) => setError(String(e.message || e))).finally(() => setLoading(false)); }}>
@@ -304,14 +306,14 @@ export default function Herbarium() {
           </select></span>
       </div>
       <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Create page</button>
-      <p className="mt-1 text-xs text-[#6b655a]">Templates are scaffolds with empty fields — no demo content is filed as yours.</p>
+      <p className="mt-1 text-xs text-[color:var(--hb-muted)]">Templates are scaffolds with empty fields — no demo content is filed as yours.</p>
     </form>
   );
 
   const cabinetTree = (
     <aside className={`${panel} p-4`} aria-label="Cabinet tree">
-      <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6b655a]">Cabinet drawers</p>
-      {board.spaces.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">No spaces yet. Create one in Spaces, or file pages unassigned.</p>}
+      <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[color:var(--hb-muted)]">Cabinet drawers</p>
+      {board.spaces.length === 0 && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">No spaces yet. Create one in Spaces, or file pages unassigned.</p>}
       {board.spaces.map((sp: any) => (
         <div key={sp.id} className="mt-3">
           <p className="font-serif font-bold">{sp.name} <span className={chip}>{sp.pageCount} pages</span></p>
@@ -319,7 +321,7 @@ export default function Herbarium() {
             {board.pages.filter((p: any) => p.spaceId === sp.id).map((p: any) => (
               <li key={p.id}>
                 <button type="button" onClick={() => selectPage(p.id)}
-                  className={`min-h-10 w-full rounded px-2 py-1.5 text-left text-sm ${p.id === selectedPageId ? 'bg-[#e6f0ee] font-bold' : 'hover:bg-[#f4f1ea]'}`}
+                  className={`min-h-10 w-full rounded px-2 py-1.5 text-left text-sm ${p.id === selectedPageId ? 'bg-[color:var(--hb-accent-soft)] font-bold' : 'hover:bg-[color:var(--hb-cabinet)]'}`}
                   style={p.parentId ? { marginLeft: 14 } : undefined}>
                   {p.icon} {p.title} <span className={chip}>{p.versionCount} slips</span>
                   {p.loanTag && <span className={chip}>loaned</span>}
@@ -329,38 +331,38 @@ export default function Herbarium() {
           </ul>
         </div>
       ))}
-      <div className="mt-4 border-t border-[#d8d2c4] pt-3">
+      <div className="mt-4 border-t border-[color:var(--hb-rule)] pt-3">
         <p className="font-serif font-bold">Unassigned <span className={chip}>{agg.unassignedPages} pages</span></p>
         <ul className="mt-1 space-y-1">
           {board.pages.filter((p: any) => !p.spaceId).map((p: any) => (
             <li key={p.id}>
               <button type="button" onClick={() => selectPage(p.id)}
-                className={`min-h-10 w-full rounded px-2 py-1.5 text-left text-sm ${p.id === selectedPageId ? 'bg-[#e6f0ee] font-bold' : 'hover:bg-[#f4f1ea]'}`}
+                className={`min-h-10 w-full rounded px-2 py-1.5 text-left text-sm ${p.id === selectedPageId ? 'bg-[color:var(--hb-accent-soft)] font-bold' : 'hover:bg-[color:var(--hb-cabinet)]'}`}
                 style={p.parentId ? { marginLeft: 14 } : undefined}>
                 {p.icon} {p.title} <span className={chip}>{p.versionCount} slips</span>
               </button>
             </li>
           ))}
-          {agg.pages === 0 && <li className="text-sm text-[#6b655a]">No pages yet — the cabinet is honestly empty.</li>}
+          {agg.pages === 0 && <li className="text-sm text-[color:var(--hb-muted)]">No pages yet — the cabinet is honestly empty.</li>}
         </ul>
       </div>
-      <div className="mt-4 border-t border-[#d8d2c4] pt-3 text-sm">
+      <div className="mt-4 border-t border-[color:var(--hb-rule)] pt-3 text-sm">
         <p className="font-serif font-bold">Databases</p>
         {board.databases.map((d: any) => (
-          <button key={d.id} type="button" className="block min-h-10 w-full rounded px-2 py-1.5 text-left hover:bg-[#f4f1ea]"
+          <button key={d.id} type="button" className="block min-h-10 w-full rounded px-2 py-1.5 text-left hover:bg-[color:var(--hb-cabinet)]"
             onClick={() => { setSelectedDbId(d.id); setRoom('databases'); }}>
             {d.name} <span className="float-right font-mono text-xs">{d.rowCount} rows</span>
           </button>
         ))}
-        {board.databases.length === 0 && <p className="text-[#6b655a]">No databases yet.</p>}
-        <button type="button" className="mt-2 block min-h-10 w-full rounded px-2 py-1.5 text-left hover:bg-[#f4f1ea]" onClick={() => setRoom('captures')}>
-          Captures inbox <span className="float-right rounded-full px-2 font-mono text-xs text-white" style={{ backgroundColor: PETROL }}>{agg.capturesInbox}</span>
+        {board.databases.length === 0 && <p className="text-[color:var(--hb-muted)]">No databases yet.</p>}
+        <button type="button" className="mt-2 block min-h-10 w-full rounded px-2 py-1.5 text-left hover:bg-[color:var(--hb-cabinet)]" onClick={() => setRoom('captures')}>
+          Captures inbox <span className="float-right rounded-full px-2 font-mono text-xs text-[color:var(--hb-on-accent)]" style={{ backgroundColor: PETROL }}>{agg.capturesInbox}</span>
         </button>
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#d8d2c4] pt-3 text-center">
-        <span><strong className="font-serif text-xl">{agg.pages}</strong><span className="block text-[10px] uppercase tracking-wider text-[#6b655a]">pages</span></span>
-        <span><strong className="font-serif text-xl">{agg.databaseRows}</strong><span className="block text-[10px] uppercase tracking-wider text-[#6b655a]">db rows</span></span>
-        <span><strong className="font-serif text-xl">{agg.capturesInbox}</strong><span className="block text-[10px] uppercase tracking-wider text-[#6b655a]">in inbox</span></span>
+      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[color:var(--hb-rule)] pt-3 text-center">
+        <span><strong className="font-serif text-xl">{agg.pages}</strong><span className="block text-[10px] uppercase tracking-wider text-[color:var(--hb-muted)]">pages</span></span>
+        <span><strong className="font-serif text-xl">{agg.databaseRows}</strong><span className="block text-[10px] uppercase tracking-wider text-[color:var(--hb-muted)]">db rows</span></span>
+        <span><strong className="font-serif text-xl">{agg.capturesInbox}</strong><span className="block text-[10px] uppercase tracking-wider text-[color:var(--hb-muted)]">in inbox</span></span>
       </div>
     </aside>
   );
@@ -370,20 +372,20 @@ export default function Herbarium() {
       <table className="w-full min-w-[560px] border-collapse text-sm">
         <thead>
           <tr>{db.columns.map((c: any) => (
-            <th key={c.id} className="border-b border-[#d8d2c4] px-2 py-2 text-left text-[11px] uppercase tracking-wider text-[#6b655a]">
+            <th key={c.id} className="border-b border-[color:var(--hb-rule)] px-2 py-2 text-left text-[11px] uppercase tracking-wider text-[color:var(--hb-muted)]">
               {c.name} <span className="normal-case">({c.type})</span>
             </th>
-          ))}{editable && <th className="border-b border-[#d8d2c4] px-2 py-2 text-left text-[11px] uppercase tracking-wider text-[#6b655a]">Row</th>}</tr>
+          ))}{editable && <th className="border-b border-[color:var(--hb-rule)] px-2 py-2 text-left text-[11px] uppercase tracking-wider text-[color:var(--hb-muted)]">Row</th>}</tr>
         </thead>
         <tbody>
           {db.rows.map((row: any) => (
-            <tr key={row.id} className="border-b border-[#eee8da]">
+            <tr key={row.id} className="border-b border-[color:var(--hb-chip)]">
               {db.columns.map((c: any) => (
                 <td key={c.id} className="px-2 py-2">
                   {c.type === 'checkbox'
                     ? (row.cells[c.id] ? '✓ yes' : '— no')
                     : row.cells[c.id] == null || row.cells[c.id] === ''
-                      ? <span className="text-[#8a8378]">— blank</span>
+                      ? <span className="text-[color:var(--hb-faint)]">— blank</span>
                       : c.type === 'select'
                         ? <span className={chip}>{String(row.cells[c.id])}</span>
                         : String(row.cells[c.id])}
@@ -399,7 +401,7 @@ export default function Herbarium() {
             </tr>
           ))}
           {db.rows.length === 0 && (
-            <tr><td colSpan={db.columns.length + (editable ? 1 : 0)} className="px-2 py-4 text-[#6b655a]">No rows yet — nothing was invented to fill this table.</td></tr>
+            <tr><td colSpan={db.columns.length + (editable ? 1 : 0)} className="px-2 py-4 text-[color:var(--hb-muted)]">No rows yet — nothing was invented to fill this table.</td></tr>
           )}
         </tbody>
       </table>
@@ -407,13 +409,13 @@ export default function Herbarium() {
   );
 
   return (
-    <div className="relative min-h-full text-[#22201c]" style={cabinet}>
+    <div className="hb relative min-h-full" style={cabinet}>
       <div className="relative mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
         <nav aria-label="Docs rooms" className="flex flex-wrap items-center gap-1.5">
           {ROOMS.map((r) => (
             <button key={r.id} type="button" onClick={() => setRoom(r.id)}
               aria-current={room === r.id ? 'page' : undefined}
-              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_#0f766e]' : 'text-[#6b655a] hover:text-[#22201c]'}`}
+              className={`min-h-11 px-3 py-2 font-serif text-base ${room === r.id ? 'font-bold shadow-[inset_0_-3px_0_var(--hb-accent-ink)]' : 'text-[color:var(--hb-muted)] hover:text-[color:var(--hb-ink)]'}`}
               style={room === r.id ? { color: PETROL } : undefined}>
               {r.label}{r.id === 'captures' && agg.capturesInbox > 0 ? ` (${agg.capturesInbox})` : ''}
             </button>
@@ -428,9 +430,9 @@ export default function Herbarium() {
           </span>
         </nav>
 
-        {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
-        {notice && !error && <p role="status" className="mt-3 rounded border border-[#0f766e]/50 bg-[#fffdf8] px-3 py-2 text-sm font-medium text-[#0b4f4a]">{notice}</p>}
-        <p className="mt-3 text-sm font-medium text-[#4a463c]">{board.note}</p>
+        {error && <p role="alert" className="mt-3 rounded border border-[color:var(--hb-danger)] bg-[color:var(--hb-danger-soft)] px-3 py-2 text-sm font-medium text-[color:var(--hb-danger-ink)]">{error}</p>}
+        {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--hb-accent)_50%,transparent)] bg-[color:var(--hb-sheet)] px-3 py-2 text-sm font-medium text-[color:var(--hb-accent-deep)]">{notice}</p>}
+        <p className="mt-3 text-sm font-medium text-[color:var(--hb-ink-2)]">{board.note}</p>
         <p className="mt-1 text-sm font-semibold">
           {agg.spaces} spaces · {agg.pages} pages · {agg.databases} databases ({agg.databaseRows} rows) · {agg.capturesInbox} captures in inbox · {agg.openTodos} open checklist · {agg.openComments} open comments · {agg.sharedPages} shared pages
         </p>
@@ -438,11 +440,11 @@ export default function Herbarium() {
         {searchResults && (
           <section aria-label="Search results" className={`${panel} mt-4 p-4`}>
             <h3 className="font-serif text-lg font-extrabold">Search — showing {searchResults.length} matches</h3>
-            {searchResults.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">No matches in your spaces, pages, databases or captures.</p>}
+            {searchResults.length === 0 && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">No matches in your spaces, pages, databases or captures.</p>}
             <ul className="mt-2 space-y-1">
               {searchResults.map((r: any) => (
                 <li key={`${r.kind}-${r.id}`}>
-                  <button type="button" className="min-h-10 w-full rounded px-2 py-1.5 text-left text-sm hover:bg-[#f4f1ea]"
+                  <button type="button" className="min-h-10 w-full rounded px-2 py-1.5 text-left text-sm hover:bg-[color:var(--hb-cabinet)]"
                     onClick={() => {
                       if (r.kind === 'page') selectPage(r.id);
                       else if (r.kind === 'database') { setSelectedDbId(r.id); setRoom('databases'); }
@@ -450,8 +452,8 @@ export default function Herbarium() {
                       else setRoom('spaces');
                     }}>
                     <span className={chip}>{r.kind}</span> <strong>{r.title}</strong>
-                    {r.snippet && <span className="text-[#6b655a]"> — {r.snippet}</span>}
-                    <span className="text-xs text-[#6b655a]"> · matched in {r.matchedIn}</span>
+                    {r.snippet && <span className="text-[color:var(--hb-muted)]"> — {r.snippet}</span>}
+                    <span className="text-xs text-[color:var(--hb-muted)]"> · matched in {r.matchedIn}</span>
                   </button>
                 </li>
               ))}
@@ -466,45 +468,45 @@ export default function Herbarium() {
 
             <article className={`${panel} relative order-1 overflow-hidden p-5 sm:p-7 xl:order-2`} aria-label="Open page">
               <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-[0.07]"
-                style={{ backgroundImage: 'repeating-linear-gradient(115deg, #0f766e 0 2px, transparent 2px 14px)' }} />
+                style={{ backgroundImage: 'repeating-linear-gradient(115deg, var(--hb-accent) 0 2px, transparent 2px 14px)' }} />
               {!detail ? (
                 <div>
                   <h2 className="font-serif text-3xl font-extrabold">An empty cabinet drawer</h2>
-                  <p className="mt-2 max-w-xl text-sm text-[#6b655a]">
+                  <p className="mt-2 max-w-xl text-sm text-[color:var(--hb-muted)]">
                     No page is open because none exists yet. Create the first page with a real title —
                     it will be stored on the server, and a version slip will paste only when you save a version.
                   </p>
                 </div>
               ) : (
                 <>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6b655a]">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[color:var(--hb-muted)]">
                     {board.spaces.find((sp: any) => sp.id === detail.page.spaceId)?.name || 'Unassigned'} / {detail.page.title}
                     {' · '}last edited {String(detail.page.updatedAt || '').slice(0, 10)}
                     {' · '}{detail.page.blocks.length} blocks
                   </p>
-                  <div className="float-right ml-4 mt-3 hidden w-48 rotate-[1.5deg] rounded-sm border border-[#c9b896] bg-[#f7ecd2] p-3 shadow md:block" aria-label="Herbarium sheet label">
-                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#6b655a]">Herbarium sheet</p>
+                  <div className="float-right ml-4 mt-3 hidden w-48 rotate-[1.5deg] rounded-sm border border-[color:var(--hb-label-rule)] bg-[color:var(--hb-label)] p-3 shadow md:block" aria-label="Herbarium sheet label">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--hb-muted)]">Herbarium sheet</p>
                     <p className="mt-1 font-serif text-lg font-extrabold italic leading-tight">{detail.page.title}</p>
-                    <p className="mt-1 text-xs text-[#6b655a]">{board.spaces.find((sp: any) => sp.id === detail.page.spaceId)?.name || 'Unassigned'} · edited {String(detail.page.updatedAt || '').slice(0, 10)}</p>
-                    <p className="text-xs text-[#6b655a]">{detail.page.blocks.length} blocks · {detail.versions.length} version slips · {detail.openComments} open comments</p>
-                    <p className="mt-2 border-t border-dashed border-[#c9b896] pt-1 font-mono text-[10px] uppercase tracking-wider text-[#6b655a]">{detail.share.loanTag ? 'Loaned — view only' : 'Private sheet'}</p>
+                    <p className="mt-1 text-xs text-[color:var(--hb-muted)]">{board.spaces.find((sp: any) => sp.id === detail.page.spaceId)?.name || 'Unassigned'} · edited {String(detail.page.updatedAt || '').slice(0, 10)}</p>
+                    <p className="text-xs text-[color:var(--hb-muted)]">{detail.page.blocks.length} blocks · {detail.versions.length} version slips · {detail.openComments} open comments</p>
+                    <p className="mt-2 border-t border-dashed border-[color:var(--hb-label-rule)] pt-1 font-mono text-[10px] uppercase tracking-wider text-[color:var(--hb-muted)]">{detail.share.loanTag ? 'Loaned — view only' : 'Private sheet'}</p>
                   </div>
                   <label className="sr-only" htmlFor="page-title">Page title</label>
-                  <input id="page-title" className="w-full border-b border-[#d8d2c4] bg-transparent py-1 font-serif text-4xl font-extrabold focus:outline-none focus:ring-2 focus:ring-[#0f766e]/35"
+                  <input id="page-title" className="w-full border-b border-[color:var(--hb-rule)] bg-transparent py-1 font-serif text-4xl font-extrabold focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--hb-accent)_35%,transparent)]"
                     value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
                   <p className="mt-2 text-sm">
                     {dirty
-                      ? <span className="font-bold text-[#8c5a00]">Unsaved edits in this editor — not stored yet. No autosave is claimed.</span>
-                      : <span className="text-[#6b655a]">Saved state matches the server record. Edit, then Save page.</span>}
+                      ? <span className="font-bold text-[color:var(--hb-warn-ink)]">Unsaved edits in this editor — not stored yet. No autosave is claimed.</span>
+                      : <span className="text-[color:var(--hb-muted)]">Saved state matches the server record. Edit, then Save page.</span>}
                   </p>
 
                   <div className="mt-5 space-y-3">
-                    {draftBlocks.length === 0 && <p className="text-sm text-[#6b655a]">Empty page — add a block below. Nothing is pre-written for you.</p>}
+                    {draftBlocks.length === 0 && <p className="text-sm text-[color:var(--hb-muted)]">Empty page — add a block below. Nothing is pre-written for you.</p>}
                     {draftBlocks.map((b: any, i: number) => (
-                      <div key={b.id || i} className="border-b border-[#eee8da] py-3">
+                      <div key={b.id || i} className="border-b border-[color:var(--hb-chip)] py-3">
                         <div className="flex flex-wrap items-center gap-2">
                           <label className="sr-only" htmlFor={`block-type-${i}`}>Block {i + 1} type</label>
-                          <select id={`block-type-${i}`} aria-label={`Block ${i + 1} type`} className="min-h-11 rounded border border-transparent bg-transparent px-1 py-1.5 font-mono text-xs uppercase tracking-wider text-[#6b655a] hover:border-[#c9c2b2]"
+                          <select id={`block-type-${i}`} aria-label={`Block ${i + 1} type`} className="min-h-11 rounded border border-transparent bg-transparent px-1 py-1.5 font-mono text-xs uppercase tracking-wider text-[color:var(--hb-muted)] hover:border-[color:var(--hb-rule-strong)]"
                             value={b.type} onChange={(e) => updateBlock(i, { type: e.target.value, data: b.data || {} })}>
                             {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                           </select>
@@ -521,7 +523,7 @@ export default function Herbarium() {
                           </span>
                         </div>
                         {b.type === 'divider'
-                          ? <hr className="mt-3 border-[#d8d2c4]" />
+                          ? <hr className="mt-3 border-[color:var(--hb-rule)]" />
                           : b.type === 'table'
                             ? (
                               <>
@@ -536,7 +538,7 @@ export default function Herbarium() {
                                   <table className="w-full border-collapse text-sm">
                                     <tbody>{(b.data?.rows || []).map((r: string[], ri: number) => (
                                       <tr key={ri}>{r.map((c, ci) => (
-                                        <td key={ci} className={`border border-[#eee8da] px-2 py-1.5 ${ri === 0 ? 'font-bold' : ''}`}>{c || '—'}</td>
+                                        <td key={ci} className={`border border-[color:var(--hb-chip)] px-2 py-1.5 ${ri === 0 ? 'font-bold' : ''}`}>{c || '—'}</td>
                                       ))}</tr>
                                     ))}</tbody>
                                   </table>
@@ -547,7 +549,7 @@ export default function Herbarium() {
                               <>
                                 <label className="sr-only" htmlFor={`block-text-${i}`}>Block {i + 1} text</label>
                                 <textarea id={`block-text-${i}`} aria-label={`Block ${i + 1} text`}
-                                  className={`w-full rounded border border-transparent bg-transparent px-1 py-1.5 text-[15px] leading-relaxed text-[#22201c] placeholder:text-[#8a8378] hover:border-[#e3dccb] focus:border-[#c9c2b2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 ${b.type === 'paragraph' || b.type === 'quote' ? 'font-serif text-[17px]' : ''} ${b.type.startsWith('heading') ? 'font-serif text-2xl font-extrabold' : ''} ${b.type === 'quote' ? 'border-l-4 border-l-[#0f766e] pl-3 italic' : ''} ${b.type === 'callout' ? 'bg-[#eef5f3] px-3' : ''} ${b.type === 'code' ? 'bg-[#22201c] px-3 font-mono text-sm text-[#f4f1ea]' : ''} ${b.type === 'todo' && b.checked ? 'text-[#8a8378] line-through' : ''}`}
+                                  className={`w-full rounded border border-transparent bg-transparent px-1 py-1.5 text-[15px] leading-relaxed text-[color:var(--hb-ink)] placeholder:text-[color:var(--hb-faint)] hover:border-[color:var(--hb-rule-soft)] focus:border-[color:var(--hb-rule-strong)] focus:bg-[color:var(--hb-card)] focus:outline-none focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--hb-accent)_30%,transparent)] ${b.type === 'paragraph' || b.type === 'quote' ? 'font-serif text-[17px]' : ''} ${b.type.startsWith('heading') ? 'font-serif text-2xl font-extrabold' : ''} ${b.type === 'quote' ? 'border-l-4 border-l-[color:var(--hb-accent)] pl-3 italic' : ''} ${b.type === 'callout' ? 'bg-[color:var(--hb-accent-soft-2)] px-3' : ''} ${b.type === 'code' ? 'bg-[color:var(--hb-ink)] px-3 font-mono text-sm text-[color:var(--hb-cabinet)]' : ''} ${b.type === 'todo' && b.checked ? 'text-[color:var(--hb-faint)] line-through' : ''}`}
                                   rows={b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout' ? 3 : 2}
                                   value={b.text || ''} onChange={(e) => updateBlock(i, { text: e.target.value })}
                                   placeholder={b.type === 'todo' ? 'Checklist item…' : 'Write it as you observed it…'} />
@@ -572,28 +574,28 @@ export default function Herbarium() {
                     ))}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-end gap-2 rounded bg-[#22201c] p-3 text-[#f4f1ea]">
+                  <div className="mt-4 flex flex-wrap items-end gap-2 rounded bg-[color:var(--hb-ink)] p-3 text-[color:var(--hb-cabinet)]">
                     <span className="font-mono text-sm">/ add block</span>
                     <span>
                       <label className="sr-only" htmlFor="new-block-type">New block type</label>
-                      <select id="new-block-type" aria-label="New block type" className="min-h-11 rounded border border-[#6b655a] bg-[#33302a] px-2 py-1.5 text-sm text-white"
+                      <select id="new-block-type" aria-label="New block type" className="min-h-11 rounded border border-[color:var(--hb-muted)] bg-[color:var(--hb-ink-3)] px-2 py-1.5 text-sm text-[color:var(--hb-on-accent)]"
                         value={newBlockType} onChange={(e) => setNewBlockType(e.target.value)}>
                         {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </span>
-                    <button type="button" className="rounded border border-[#f4f1ea] px-3 py-2 text-sm font-bold"
+                    <button type="button" className="rounded border border-[color:var(--hb-cabinet)] px-3 py-2 text-sm font-bold"
                       onClick={() => setDraftBlocks((bs) => [...bs, {
                         id: `draft_${Date.now()}_${bs.length}`, type: newBlockType, text: '', checked: false,
                         data: newBlockType === 'table' ? { rows: [['Column', 'Value'], ['', '']] } : newBlockType === 'embed' ? { kind: 'link', url: '' } : {},
                       }])}>
                       Add block
                     </button>
-                    <span className="text-xs text-[#c9c2b2]">Blocks join the page only when you Save page.</span>
+                    <span className="text-xs text-[color:var(--hb-rule-strong)]">Blocks join the page only when you Save page.</span>
                   </div>
 
                   {board.databases[0] && (
-                    <div className="mt-6 rounded border border-[#d8d2c4] bg-[#fffdf8] p-4">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[#6b655a]">First database in cabinet — not attached to this page</p>
+                    <div className="mt-6 rounded border border-[color:var(--hb-rule)] bg-[color:var(--hb-sheet)] p-4">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-[color:var(--hb-muted)]">First database in cabinet — not attached to this page</p>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         <h3 className="font-serif text-lg font-extrabold">{board.databases[0].name}</h3>
                         <span className={chip}>{board.databases[0].rowCount} rows</span>
@@ -606,15 +608,15 @@ export default function Herbarium() {
                     </div>
                   )}
 
-                  <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[#d8d2c4] pt-4">
+                  <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[color:var(--hb-rule)] pt-4">
                     <p className="min-w-[220px] flex-1 text-sm font-medium">→ {nextStep}</p>
                     <button type="button" disabled={busy || !dirty} className={btnMain} style={{ backgroundColor: PETROL }} onClick={savePage}>
                       Save page
                     </button>
                   </div>
 
-                  <details className="mt-5 rounded border border-[#e8c9c4] bg-[#fff8f6] p-3">
-                    <summary className="cursor-pointer text-sm font-bold text-[#6e2118]">Delete this page</summary>
+                  <details className="mt-5 rounded border border-[color:var(--hb-danger-rule)] bg-[color:var(--hb-danger-soft-2)] p-3">
+                    <summary className="cursor-pointer text-sm font-bold text-[color:var(--hb-danger-ink)]">Delete this page</summary>
                     <p className="mt-2 text-sm">Deletes this page and its sub-pages, version slips, comments and share state. Filed captures return to the inbox.</p>
                     <label className={labelCls} htmlFor="delete-confirm">Type exact page title to delete</label>
                     <input id="delete-confirm" className={inputCls} value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} />
@@ -630,17 +632,17 @@ export default function Herbarium() {
             <aside className="order-3 space-y-4" aria-label="Version slips, sharing and comments">
               <div className={`${panel} p-4`}>
                 <h3 className="font-serif text-lg font-extrabold">Version slips</h3>
-                {!detail && <p className="mt-2 text-sm text-[#6b655a]">Open a page to see its slips.</p>}
+                {!detail && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">Open a page to see its slips.</p>}
                 {detail && detail.versions.length === 0 && (
-                  <p className="mt-2 text-sm text-[#6b655a]">No slips pasted yet. The current page is not a version until you save one.</p>
+                  <p className="mt-2 text-sm text-[color:var(--hb-muted)]">No slips pasted yet. The current page is not a version until you save one.</p>
                 )}
                 <div className="mt-3 space-y-2">
                   {(detail?.versions || []).map((v: any, i: number) => (
-                    <div key={v.id} className="relative rounded border border-[#d8d2c4] bg-[#fffdf8] p-3 pl-14 shadow-sm">
-                      <span className="absolute left-0 top-3 rounded-r px-2 py-1 font-mono text-xs font-bold text-white"
-                        style={{ backgroundColor: i === 0 ? PETROL : '#8a8378' }}>{v.version}</span>
+                    <div key={v.id} className="relative rounded border border-[color:var(--hb-rule)] bg-[color:var(--hb-sheet)] p-3 pl-14 shadow-sm">
+                      <span className="absolute left-0 top-3 rounded-r px-2 py-1 font-mono text-xs font-bold text-[color:var(--hb-on-accent)]"
+                        style={{ backgroundColor: i === 0 ? PETROL : 'var(--hb-faint)' }}>{v.version}</span>
                       <p className="font-serif font-bold">{v.label} {i === 0 && <span className={chip}>latest slip</span>}</p>
-                      <p className="text-xs text-[#6b655a]">{String(v.createdAt).slice(0, 10)} · {v.wordCount} words · {v.blockCount} blocks</p>
+                      <p className="text-xs text-[color:var(--hb-muted)]">{String(v.createdAt).slice(0, 10)} · {v.wordCount} words · {v.blockCount} blocks</p>
                       <button type="button" disabled={busy || dirty} className={btnLink}
                         onClick={() => act('herb-version-restore', { pageId: selectedPageId, snapshotId: v.id }, selectedPageId)}>
                         Restore {v.version}
@@ -658,7 +660,7 @@ export default function Herbarium() {
                     <input id="version-label" className={inputCls} value={versionLabel}
                       onChange={(e) => setVersionLabel(e.target.value)} placeholder="e.g. Before rain" />
                     <button type="submit" disabled={busy || dirty} className={`${btnQuiet} mt-2`}>Save version slip</button>
-                    {dirty && <p className="mt-1 text-xs text-[#8c5a00]">Save the page first — a slip pastes the saved wording, not unsaved edits. Restore is held while edits are unsaved, so the Before-restore slip holds what you see.</p>}
+                    {dirty && <p className="mt-1 text-xs text-[color:var(--hb-warn-ink)]">Save the page first — a slip pastes the saved wording, not unsaved edits. Restore is held while edits are unsaved, so the Before-restore slip holds what you see.</p>}
                   </form>
                 )}
               </div>
@@ -669,43 +671,43 @@ export default function Herbarium() {
                   <>
                     <p className="mt-1 text-sm">
                       <strong>{detail.share.inviteView}</strong> on the list as view · <strong>{detail.share.inviteEdit}</strong> as edit
-                      <span className="text-[#6b655a]"> — list entries, not people with access.</span>
+                      <span className="text-[color:var(--hb-muted)]"> — list entries, not people with access.</span>
                     </p>
                     {detail.share.loanTag ? (
-                      <div className="relative mx-auto mt-4 w-48 rotate-[-4deg] rounded border border-[#c9b896] bg-[#f7ecd2] p-4 text-center shadow">
-                        <span aria-hidden className="absolute left-1/2 top-2 h-3 w-3 -translate-x-1/2 rounded-full border border-[#8a7350] bg-[#fffdf8]" />
+                      <div className="relative mx-auto mt-4 w-48 rotate-[-4deg] rounded border border-[color:var(--hb-label-rule)] bg-[color:var(--hb-label)] p-4 text-center shadow">
+                        <span aria-hidden className="absolute left-1/2 top-2 h-3 w-3 -translate-x-1/2 rounded-full border border-[color:var(--hb-label-ink)] bg-[color:var(--hb-sheet)]" />
                         <p className="mt-3 font-serif italic">Loaned by link</p>
                         <p className="font-serif text-xl font-extrabold">{detail.page.title}</p>
                         <p className="text-xs">— view only · read-only link</p>
                       </div>
                     ) : (
-                      <p className="mt-2 text-sm text-[#6b655a]">Private — no loan tag. Set link sharing in the Shared room to loan this page read-only.</p>
+                      <p className="mt-2 text-sm text-[color:var(--hb-muted)]">Private — no loan tag. Set link sharing in the Shared room to loan this page read-only.</p>
                     )}
-                    {detail.share.shareUrl && <p className="mt-3 break-all rounded bg-[#f4f1ea] px-2 py-1.5 font-mono text-xs">{detail.share.shareUrl}</p>}
+                    {detail.share.shareUrl && <p className="mt-3 break-all rounded bg-[color:var(--hb-cabinet)] px-2 py-1.5 font-mono text-xs">{detail.share.shareUrl}</p>}
                     <button type="button" className={`${btnQuiet} mt-3`} onClick={() => setRoom('shared')}>Manage sharing</button>
                   </>
-                ) : <p className="mt-2 text-sm text-[#6b655a]">Open a page to see its loan state.</p>}
+                ) : <p className="mt-2 text-sm text-[color:var(--hb-muted)]">Open a page to see its loan state.</p>}
               </div>
 
               <div className={`${panel} p-4`}>
                 <h3 className="font-serif text-lg font-extrabold">Captures <span className={chip}>{agg.capturesInbox} in inbox</span></h3>
                 {inbox.slice(0, 4).map((c: any) => (
-                  <div key={c.id} className="mt-2 border-b border-[#eee8da] pb-2 text-sm">
+                  <div key={c.id} className="mt-2 border-b border-[color:var(--hb-chip)] pb-2 text-sm">
                     <strong className="capitalize">{c.kind}</strong> · {c.title}
-                    <span className="block text-xs text-[#6b655a]">{String(c.createdAt).slice(0, 10)}{c.url ? ` · ${c.url}` : ''}</span>
+                    <span className="block text-xs text-[color:var(--hb-muted)]">{String(c.createdAt).slice(0, 10)}{c.url ? ` · ${c.url}` : ''}</span>
                     <button type="button" className={btnLink} onClick={() => setRoom('captures')}>File into page</button>
                   </div>
                 ))}
-                {inbox.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">Inbox empty. Captures you add land here before filing.</p>}
+                {inbox.length === 0 && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">Inbox empty. Captures you add land here before filing.</p>}
               </div>
 
               <div className={`${panel} p-4`}>
                 <h3 className="font-serif text-lg font-extrabold">Comments <span className={chip}>{detail?.openComments ?? 0} open</span></h3>
                 {(detail?.comments || []).map((c: any) => (
-                  <div key={c.id} className="mt-2 border-b border-[#eee8da] pb-2 text-sm">
+                  <div key={c.id} className="mt-2 border-b border-[color:var(--hb-chip)] pb-2 text-sm">
                     <span className={chip}>{c.kind}</span> {c.text}
-                    {c.kind === 'suggestion' && <span className="block italic text-[#6b655a]">Suggested: {c.suggestedText}</span>}
-                    <span className="block text-xs text-[#6b655a]">{c.resolved ? 'Resolved' : 'Open'} · {String(c.createdAt).slice(0, 10)}</span>
+                    {c.kind === 'suggestion' && <span className="block italic text-[color:var(--hb-muted)]">Suggested: {c.suggestedText}</span>}
+                    <span className="block text-xs text-[color:var(--hb-muted)]">{c.resolved ? 'Resolved' : 'Open'} · {String(c.createdAt).slice(0, 10)}</span>
                     {!c.resolved && c.kind === 'suggestion' && (
                       <button type="button" disabled={busy || dirty} className={btnLink}
                         onClick={() => act('herb-suggestion-accept', { pageId: selectedPageId, commentId: c.id }, selectedPageId)}>
@@ -713,7 +715,7 @@ export default function Herbarium() {
                       </button>
                     )}
                     {!c.resolved && c.kind === 'suggestion' && dirty && (
-                      <span className="block text-xs text-[#8c5a00]">Save the page first — accepting acts on the saved wording, not unsaved edits.</span>
+                      <span className="block text-xs text-[color:var(--hb-warn-ink)]">Save the page first — accepting acts on the saved wording, not unsaved edits.</span>
                     )}
                     {!c.resolved && (
                       <button type="button" disabled={busy} className={`${btnLink} ml-2`}
@@ -748,11 +750,11 @@ export default function Herbarium() {
                       <textarea id="suggested-text" className={inputCls} rows={2} value={commentForm.suggestedText}
                         onChange={(e) => setCommentForm({ ...commentForm, suggestedText: e.target.value })} /></span>
                     <button type="submit" disabled={busy} className={btnQuiet}>Add comment</button>
-                    <p className="text-xs text-[#6b655a]">A suggestion changes nothing until accepted. Nobody is notified from here.</p>
+                    <p className="text-xs text-[color:var(--hb-muted)]">A suggestion changes nothing until accepted. Nobody is notified from here.</p>
                   </form>
                 )}
                 {detail && (detail.backlinks.length > 0 || detail.outgoingLinks.length > 0) && (
-                  <div className="mt-4 border-t border-[#d8d2c4] pt-3 text-sm">
+                  <div className="mt-4 border-t border-[color:var(--hb-rule)] pt-3 text-sm">
                     <p className="font-serif font-bold">Links [[Title]]</p>
                     {detail.backlinks.map((b: any) => (
                       <button key={b.id} type="button" className="flex min-h-10 items-center text-left hover:underline" onClick={() => selectPage(b.id)}>
@@ -778,14 +780,14 @@ export default function Herbarium() {
                 {board.spaces.map((sp: any) => (
                   <article key={sp.id} className={`${panel} p-4`}>
                     <h3 className="font-serif text-xl font-extrabold">{sp.name}</h3>
-                    <p className="text-sm text-[#6b655a]">{sp.description || 'No description recorded.'}</p>
+                    <p className="text-sm text-[color:var(--hb-muted)]">{sp.description || 'No description recorded.'}</p>
                     <p className="mt-2 text-sm font-semibold">{sp.pageCount} pages in this drawer</p>
                     <ul className="mt-2 space-y-1">
                       {board.pages.filter((p: any) => p.spaceId === sp.id).map((p: any) => (
                         <li key={p.id}><button type="button" className="inline-flex min-h-10 items-center hover:underline" onClick={() => selectPage(p.id)}>{p.icon} {p.title}</button>
-                          <span className="text-xs text-[#6b655a]"> · {p.wordCount} words · {p.versionCount} slips</span></li>
+                          <span className="text-xs text-[color:var(--hb-muted)]"> · {p.wordCount} words · {p.versionCount} slips</span></li>
                       ))}
-                      {sp.pageCount === 0 && <li className="text-sm text-[#6b655a]">Empty drawer — assign a page below.</li>}
+                      {sp.pageCount === 0 && <li className="text-sm text-[color:var(--hb-muted)]">Empty drawer — assign a page below.</li>}
                     </ul>
                   </article>
                 ))}
@@ -796,7 +798,7 @@ export default function Herbarium() {
                     {board.pages.filter((p: any) => !p.spaceId).map((p: any) => (
                       <li key={p.id}><button type="button" className="inline-flex min-h-10 items-center hover:underline" onClick={() => selectPage(p.id)}>{p.icon} {p.title}</button></li>
                     ))}
-                    {agg.unassignedPages === 0 && <li className="text-sm text-[#6b655a]">Every page is filed.</li>}
+                    {agg.unassignedPages === 0 && <li className="text-sm text-[color:var(--hb-muted)]">Every page is filed.</li>}
                   </ul>
                 </article>
               </div>
@@ -830,7 +832,7 @@ export default function Herbarium() {
                 <textarea id="herb-import" className={inputCls} rows={4} value={importText}
                   onChange={(e) => setImportText(e.target.value)} placeholder={'title,body\nNew page,First paragraph'} />
                 <button type="button" disabled={busy} className={`${btnQuiet} mt-2`} onClick={doImport}>Import pages</button>
-                <p className="mt-1 text-xs text-[#6b655a]">Imported pages carry no version slip until you save a version. Export excludes share links and invitee names.</p>
+                <p className="mt-1 text-xs text-[color:var(--hb-muted)]">Imported pages carry no version slip until you save a version. Export excludes share links and invitee names.</p>
               </div>
             </div>
             <div className="space-y-4">
@@ -859,7 +861,7 @@ export default function Herbarium() {
                       onChange={(e) => setCalendarForm({ ...calendarForm, title: e.target.value })} required /></span>
                 </div>
                 <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add review to Calendar</button>
-                <p className="mt-1 text-xs text-[#6b655a]">Server-confirmed and deduped by date + title. In-app only — no push reminder is claimed.</p>
+                <p className="mt-1 text-xs text-[color:var(--hb-muted)]">Server-confirmed and deduped by date + title. In-app only — no push reminder is claimed.</p>
               </form>
             </div>
           </section>
@@ -872,11 +874,11 @@ export default function Herbarium() {
                 <h3 className="font-serif text-lg font-extrabold">Databases · {agg.databases}</h3>
                 {board.databases.map((d: any) => (
                   <button key={d.id} type="button" onClick={() => { setSelectedDbId(d.id); setEditRowId(''); setRowCells({}); }}
-                    className={`mt-2 block w-full rounded px-3 py-2 text-left ${selectedDb?.id === d.id ? 'bg-[#e6f0ee] font-bold' : 'hover:bg-[#f4f1ea]'}`}>
+                    className={`mt-2 block w-full rounded px-3 py-2 text-left ${selectedDb?.id === d.id ? 'bg-[color:var(--hb-accent-soft)] font-bold' : 'hover:bg-[color:var(--hb-cabinet)]'}`}>
                     {d.name} <span className="float-right font-mono text-xs">{d.rowCount} rows</span>
                   </button>
                 ))}
-                {board.databases.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">No databases yet.</p>}
+                {board.databases.length === 0 && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">No databases yet.</p>}
               </div>
               <form className={`${panel} p-4`} onSubmit={(e) => {
                 e.preventDefault();
@@ -891,13 +893,13 @@ export default function Herbarium() {
                 <textarea id="db-columns" className={`${inputCls} font-mono`} rows={6} value={dbForm.columns}
                   onChange={(e) => setDbForm({ ...dbForm, columns: e.target.value })} />
                 <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Create database</button>
-                <p className="mt-1 text-xs text-[#6b655a]">Types: text, number, select, checkbox, date. Duplicate column names are refused.</p>
+                <p className="mt-1 text-xs text-[color:var(--hb-muted)]">Types: text, number, select, checkbox, date. Duplicate column names are refused.</p>
               </form>
             </div>
 
             <div className={`${panel} p-4`}>
               {!selectedDb ? (
-                <p className="text-sm text-[#6b655a]">Create a database to catalogue rows with typed columns. No specimen rows are invented.</p>
+                <p className="text-sm text-[color:var(--hb-muted)]">Create a database to catalogue rows with typed columns. No specimen rows are invented.</p>
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
@@ -907,7 +909,7 @@ export default function Herbarium() {
                   </div>
                   <div className="mt-3">{dbTable(selectedDb, true)}</div>
 
-                  <form className="mt-5 rounded border border-[#d8d2c4] bg-[#fffdf8] p-4" onSubmit={(e) => {
+                  <form className="mt-5 rounded border border-[color:var(--hb-rule)] bg-[color:var(--hb-sheet)] p-4" onSubmit={(e) => {
                     e.preventDefault();
                     const cells: Record<string, any> = {};
                     for (const c of selectedDb.columns) {
@@ -929,7 +931,7 @@ export default function Herbarium() {
                               {(c.options || []).map((o: string) => <option key={o} value={o}>{o}</option>)}
                             </select>
                           ) : c.type === 'checkbox' ? (
-                            <label className="flex min-h-11 items-center gap-2 rounded border border-[#c9c2b2] bg-white px-2.5 text-sm">
+                            <label className="flex min-h-11 items-center gap-2 rounded border border-[color:var(--hb-rule-strong)] bg-[color:var(--hb-card)] px-2.5 text-sm">
                               <input type="checkbox" checked={rowCells[c.id] === true}
                                 onChange={(e) => setRowCells({ ...rowCells, [c.id]: e.target.checked })} />
                               {c.name} yes
@@ -948,10 +950,10 @@ export default function Herbarium() {
                       </button>
                       {editRowId && <button type="button" className={btnQuiet} onClick={() => { setEditRowId(''); setRowCells({}); }}>Cancel edit</button>}
                     </div>
-                    <p className="mt-1 text-xs text-[#6b655a]">Select values must be your options; numbers 0–1,000,000; blank numbers stay blank, never zero.</p>
+                    <p className="mt-1 text-xs text-[color:var(--hb-muted)]">Select values must be your options; numbers 0–1,000,000; blank numbers stay blank, never zero.</p>
                   </form>
 
-                  <form className="mt-4 rounded border border-[#d8d2c4] p-4" onSubmit={(e) => {
+                  <form className="mt-4 rounded border border-[color:var(--hb-rule)] p-4" onSubmit={(e) => {
                     e.preventDefault();
                     act('herb-db-column-add', {
                       id: selectedDb.id,
@@ -975,8 +977,8 @@ export default function Herbarium() {
                     <button type="submit" disabled={busy} className={`${btnQuiet} mt-3`}>Add column</button>
                   </form>
 
-                  <details className="mt-4 rounded border border-[#e8c9c4] bg-[#fff8f6] p-3">
-                    <summary className="cursor-pointer text-sm font-bold text-[#6e2118]">Delete this database</summary>
+                  <details className="mt-4 rounded border border-[color:var(--hb-danger-rule)] bg-[color:var(--hb-danger-soft-2)] p-3">
+                    <summary className="cursor-pointer text-sm font-bold text-[color:var(--hb-danger-ink)]">Delete this database</summary>
                     <label className={labelCls} htmlFor="db-delete-confirm">Type exact database name to delete</label>
                     <input id="db-delete-confirm" className={inputCls} value={dbDeleteConfirm}
                       onChange={(e) => setDbDeleteConfirm(e.target.value)} />
@@ -1014,7 +1016,7 @@ export default function Herbarium() {
               <input id="capture-url" className={inputCls} value={captureForm.url}
                 onChange={(e) => setCaptureForm({ ...captureForm, url: e.target.value })} placeholder="https://…" />
               <button type="submit" disabled={busy} className={`${btnMain} mt-3`} style={{ backgroundColor: PETROL }}>Add capture to inbox</button>
-              <p className="mt-2 text-xs text-[#6b655a]">
+              <p className="mt-2 text-xs text-[color:var(--hb-muted)]">
                 Photo, voice and scan captures are records with a source note/link — the file itself is
                 not uploaded or stored in Docs. A web clip needs its source URL so provenance travels.
               </p>
@@ -1022,12 +1024,12 @@ export default function Herbarium() {
             <div className="space-y-4">
               <div className={`${panel} p-4`}>
                 <h3 className="font-serif text-xl font-extrabold">Captures inbox · {inbox.length}</h3>
-                {inbox.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">Inbox empty — every capture is filed or none exist.</p>}
+                {inbox.length === 0 && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">Inbox empty — every capture is filed or none exist.</p>}
                 {inbox.map((c: any) => (
-                  <article key={c.id} className="mt-3 border-b border-[#eee8da] pb-3">
+                  <article key={c.id} className="mt-3 border-b border-[color:var(--hb-chip)] pb-3">
                     <p><span className={chip}>{c.kind}</span> <strong className="font-serif text-lg">{c.title}</strong></p>
                     {c.body && <p className="text-sm">{c.body}</p>}
-                    <p className="text-xs text-[#6b655a]">{String(c.createdAt).slice(0, 10)}{c.url ? ` · source ${c.url}` : ''}</p>
+                    <p className="text-xs text-[color:var(--hb-muted)]">{String(c.createdAt).slice(0, 10)}{c.url ? ` · source ${c.url}` : ''}</p>
                     <div className="mt-2 flex flex-wrap items-end gap-2">
                       <span className="min-w-[220px] flex-1">
                         <label className={labelCls} htmlFor={`capture-page-${c.id}`}>File into page</label>
@@ -1053,10 +1055,10 @@ export default function Herbarium() {
                 {filed.map((c: any) => (
                   <p key={c.id} className="mt-2 text-sm">
                     <span className={chip}>{c.kind}</span> <strong>{c.title}</strong>
-                    <span className="text-[#6b655a]"> → {board.pages.find((p: any) => p.id === c.filedPageId)?.title || 'page deleted — returned to inbox on delete'}</span>
+                    <span className="text-[color:var(--hb-muted)]"> → {board.pages.find((p: any) => p.id === c.filedPageId)?.title || 'page deleted — returned to inbox on delete'}</span>
                   </p>
                 ))}
-                {filed.length === 0 && <p className="mt-2 text-sm text-[#6b655a]">Nothing filed yet. Filing appends a provenance block to the page.</p>}
+                {filed.length === 0 && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">Nothing filed yet. Filing appends a provenance block to the page.</p>}
               </div>
             </div>
           </section>
@@ -1066,23 +1068,23 @@ export default function Herbarium() {
           <section aria-label="Shared" className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
             <div className={`${panel} p-4`}>
               <h3 className="font-serif text-xl font-extrabold">Loaned pages · {agg.sharedPages}</h3>
-              <p className="mt-1 text-sm text-[#6b655a]">
+              <p className="mt-1 text-sm text-[color:var(--hb-muted)]">
                 A loan tag means a real read-only link exists. Invite counts are collaborator-list
                 entries — those people are not notified and gain no access from the list.
               </p>
               {board.pages.map((p: any) => (
-                <div key={p.id} className="mt-3 flex flex-wrap items-center gap-2 border-b border-[#eee8da] pb-3">
+                <div key={p.id} className="mt-3 flex flex-wrap items-center gap-2 border-b border-[color:var(--hb-chip)] pb-3">
                   <button type="button" className="inline-flex min-h-10 items-center font-serif text-lg font-bold hover:underline" onClick={() => selectPage(p.id)}>{p.title}</button>
                   <span className={chip}>{p.visibility}</span>
                   {p.loanTag && <span className={chip}>loaned — view only</span>}
-                  <span className="text-sm text-[#6b655a]">{p.inviteView} list-view · {p.inviteEdit} list-edit</span>
+                  <span className="text-sm text-[color:var(--hb-muted)]">{p.inviteView} list-view · {p.inviteEdit} list-edit</span>
                   <button type="button" className={`${btnLink} ml-auto`}
                     onClick={() => { selectPage(p.id).then((opened) => { if (opened) { setShareForm({ pageId: p.id, visibility: p.visibility, role: 'view' }); setRoom('shared'); } }); }}>
                     Manage
                   </button>
                 </div>
               ))}
-              {agg.pages === 0 && <p className="mt-2 text-sm text-[#6b655a]">No pages to share yet.</p>}
+              {agg.pages === 0 && <p className="mt-2 text-sm text-[color:var(--hb-muted)]">No pages to share yet.</p>}
             </div>
             <div className="space-y-4">
               <form className={`${panel} p-4`} onSubmit={(e) => {
@@ -1114,16 +1116,16 @@ export default function Herbarium() {
                 <button type="submit" disabled={busy || !shareForm.pageId} className={`${btnMain} mt-3`} style={{ backgroundColor: PETROL }}>
                   Apply sharing
                 </button>
-                <p className="mt-2 text-xs text-[#6b655a]">
+                <p className="mt-2 text-xs text-[color:var(--hb-muted)]">
                   Link and public pages can be read by anyone with the link. There is no public write
                   path, so the link never grants editing — even with the edit role recorded.
                 </p>
                 {detail && detail.page.id === shareForm.pageId && detail.share.shareUrl && (
-                  <p className="mt-2 break-all rounded bg-[#f4f1ea] px-2 py-1.5 font-mono text-xs">{detail.share.shareUrl}</p>
+                  <p className="mt-2 break-all rounded bg-[color:var(--hb-cabinet)] px-2 py-1.5 font-mono text-xs">{detail.share.shareUrl}</p>
                 )}
                 {detail && detail.page.id === shareForm.pageId && detail.share.loanTag && (
-                  <div className="relative mx-auto mt-4 w-48 rotate-[-4deg] rounded border border-[#c9b896] bg-[#f7ecd2] p-4 text-center shadow">
-                    <span aria-hidden className="absolute left-1/2 top-2 h-3 w-3 -translate-x-1/2 rounded-full border border-[#8a7350] bg-[#fffdf8]" />
+                  <div className="relative mx-auto mt-4 w-48 rotate-[-4deg] rounded border border-[color:var(--hb-label-rule)] bg-[color:var(--hb-label)] p-4 text-center shadow">
+                    <span aria-hidden className="absolute left-1/2 top-2 h-3 w-3 -translate-x-1/2 rounded-full border border-[color:var(--hb-label-ink)] bg-[color:var(--hb-sheet)]" />
                     <p className="mt-3 font-serif italic">Loaned by link</p>
                     <p className="font-serif text-xl font-extrabold">{detail.page.title}</p>
                     <p className="text-xs">— view only · read-only link</p>
@@ -1146,7 +1148,7 @@ export default function Herbarium() {
                   <option value="edit">edit</option>
                 </select>
                 <button type="submit" disabled={busy || !shareForm.pageId} className={`${btnQuiet} mt-3`}>Add to list</button>
-                <p className="mt-2 text-xs text-[#6b655a]">List only: invitees are not notified and gain no access. Share the read-only link for others to read.</p>
+                <p className="mt-2 text-xs text-[color:var(--hb-muted)]">List only: invitees are not notified and gain no access. Share the read-only link for others to read.</p>
                 {detail && detail.page.id === shareForm.pageId && detail.share.invites.map((iv: any) => (
                   <p key={iv.id} className="mt-2 flex items-center gap-2 text-sm">
                     <strong>{iv.invitee}</strong> <span className={chip}>{iv.role} · no access granted</span>
@@ -1161,7 +1163,7 @@ export default function Herbarium() {
           </section>
         )}
 
-        <footer className="mt-8 border-t border-[#d8d2c4] pt-3 text-xs text-[#4a463c]">
+        <footer className="mt-8 border-t border-[color:var(--hb-rule)] pt-3 text-xs text-[color:var(--hb-ink-2)]">
           <p>
             Elsewhere: <Link className="underline" href="/lenses/creative-writing">Draft in Writing</Link> (link only — nothing is copied automatically) ·{' '}
             <Link className="underline" href="/lenses/whiteboard">Sketch in Whiteboard</Link> (link only) ·{' '}
