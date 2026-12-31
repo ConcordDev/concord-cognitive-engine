@@ -25,6 +25,14 @@
   --rr-good: #2d6e45;
   --rr-bad: #a8382f;
   --rr-line: #d8cba9;
+  /* The Register's ledger sheet */
+  --rr-ink-3: #6b6250;
+  --rr-line-2: #e4d9bd;
+  --rr-line-3: #b8ab8c;
+  --rr-ledger: #f7f1de;
+  --rr-row-open: #f1e8cf;
+  --rr-row-open-2: #fbf7ea;
+  --rr-ok-wash: #dcead9;
   --rr-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 3px 10px rgba(10, 20, 14, 0.35);
   --rr-lift: 0 12px 28px rgba(10, 20, 14, 0.45), 0 2px 6px rgba(10, 20, 14, 0.25);
   color: var(--rr-paper);
