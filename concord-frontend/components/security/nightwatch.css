@@ -1,0 +1,36 @@
+/* Security — the Night Watch Desk. Lens-only tokens.
+   Night (dark theme): the drafted navy desk under a lamp.
+   Day shift (light theme): a pale slate desk with navy ink.
+   Log pages, incident cards and the amber controls are paper and brass
+   and keep their colours in both; camera tiles are screens and stay dark. */
+.nw-root {
+  --nw-desk: #e8ecf2;
+  --nw-desk-2: #f6f8fb;
+  --nw-tab: #ffffff;
+  --nw-tab-2: #ffffff;
+  --nw-rule: #b6c0ce;
+  --nw-dim: #475569;
+  --nw-dim-2: #334155;
+  --nw-bright: #16202e;
+  --nw-faint: #64748b;
+  --nw-cream: #16202e;
+  --nw-amber-text: #8a5a0f;
+  --nw-screen: #10161f;
+  color-scheme: light;
+}
+html:not(.light) .nw-root,
+.nw-screen {
+  --nw-desk: #16202e;
+  --nw-desk-2: #1b2839;
+  --nw-tab: #24344a;
+  --nw-tab-2: #2a3a50;
+  --nw-rule: #3a4a5e;
+  --nw-dim: #a9b4c4;
+  --nw-dim-2: #c9d2e0;
+  --nw-bright: #e6ecf5;
+  --nw-faint: #7e8ca3;
+  --nw-cream: #f1e8d2;
+  --nw-amber-text: #e8c87a;
+  --nw-screen: #10161f;
+}
+html:not(.light) .nw-root { color-scheme: dark; }

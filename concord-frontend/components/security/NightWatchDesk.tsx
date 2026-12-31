@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import './nightwatch.css';
 
 /**
  * Security — The Night Watch Desk (approved 2026-12-22). Deep blue-charcoal desk, parchment log page, brass-lamp
@@ -49,10 +51,26 @@ const inputCls = 'min-h-11 w-full rounded-md border border-[#C9BFA3] bg-[#FFFDF4
 const btnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[#8C6D2F] px-4 py-2 text-[14px] font-bold text-[#5C4514] hover:bg-[#EFE3C2] disabled:opacity-50';
 const primaryCls = 'inline-flex min-h-11 items-center justify-center rounded-md bg-[#D9A441] px-5 py-2 text-[14px] font-bold text-[#241A05] hover:bg-[#C79334] disabled:opacity-50';
 const cardCls = 'rounded-xl border border-[#D8CCA6] bg-[#F7EFDA] p-4 shadow-[inset_0_1px_0_#FFFDF4]';
-const darkCardCls = 'rounded-xl border border-[#3A4A5E] bg-[#1B2839] p-4 text-[#E6ECF5] shadow-[inset_0_1px_0_#2A3A50] [&_label]:text-[#A9B4C4]';
-const darkBtnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[#8C6D2F] px-4 py-2 text-[14px] font-bold text-[#E8C87A] hover:bg-[#24344A] disabled:opacity-50';
+const darkCardCls = 'rounded-xl border border-[color:var(--nw-rule)] bg-[color:var(--nw-desk-2)] p-4 text-[color:var(--nw-bright)] shadow-[inset_0_1px_0_var(--nw-tab-2)] [&_label]:text-[color:var(--nw-dim)]';
+const darkBtnCls = 'inline-flex min-h-11 items-center justify-center rounded-md border border-[#8C6D2F] px-4 py-2 text-[14px] font-bold text-[color:var(--nw-amber-text)] hover:bg-[color:var(--nw-tab)] disabled:opacity-50';
 const labelCls = 'mb-1 block text-[12px] font-bold uppercase tracking-[0.08em] text-[#6B5E3F]';
 const sevWords = (s: string) => ({ critical: 'Critical severity', high: 'High severity', medium: 'Medium severity', low: 'Low severity', unknown: 'Unscored severity', info: 'Info' }[s] || s);
+
+// Asks on the desk, in place, before anything is deleted. No browser dialog.
+function ConfirmButton({ question, onConfirm, children, className, disabled, 'aria-label': ariaLabel }:
+  { question: string; onConfirm: () => unknown; children: ReactNode; className?: string; disabled?: boolean; 'aria-label'?: string }) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span role="alertdialog" aria-label={question} className="inline-flex flex-wrap items-center gap-2 text-[13.5px] font-bold">
+        {question}
+        <button type="button" disabled={disabled} className={className} onClick={() => { setAsking(false); void onConfirm(); }}>{children}</button>
+        <button type="button" className="min-h-11 px-2 font-bold underline" onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    );
+  }
+  return <button type="button" aria-label={ariaLabel} className={className} disabled={disabled} onClick={() => setAsking(true)}>{children}</button>;
+}
 
 export default function NightWatchDesk() {
   const [board, setBoard] = useState<Any | null>(null);
@@ -180,11 +198,11 @@ export default function NightWatchDesk() {
 
   if (!board) {
     return (
-      <section aria-label="Security Night Watch Desk" className="rounded-2xl border border-[#3A4A5E] bg-[#16202E] p-6 text-[#F1E8D2]">
+      <section aria-label="Security Night Watch Desk" className="nw-root rounded-2xl border border-[color:var(--nw-rule)] bg-[color:var(--nw-desk)] p-6 text-[color:var(--nw-cream)]">
         <p role="status" className="font-serif text-xl font-bold">Opening the watch desk…</p>
         {error ? (
           <>
-            <p role="alert" className="mt-2 text-sm font-bold text-[#E8C87A]">{error}</p>
+            <p role="alert" className="mt-2 text-sm font-bold text-[color:var(--nw-amber-text)]">{error}</p>
             <button type="button" className="mt-4 inline-flex min-h-11 items-center rounded-md bg-[#D9A441] px-5 py-2 text-[14px] font-bold text-[#241A05]"
               onClick={() => { setError(''); load().catch((e) => setError(e instanceof Error ? e.message : 'Watch desk could not be opened')); }}>
               Retry
@@ -197,25 +215,35 @@ export default function NightWatchDesk() {
   const signedIn = board.viewer?.signedIn !== false;
 
   return (
-    <section aria-label="Security Night Watch Desk" className="min-w-0 overflow-x-clip rounded-2xl border border-[#3A4A5E] bg-[#16202E] p-4 text-[#241E12] sm:p-5 [&_h3]:font-serif">
-      <nav aria-label="Security rooms" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[#3A4A5E] pb-2">
+    <section aria-label="Security Night Watch Desk" className="nw-root min-w-0 overflow-x-clip rounded-2xl border border-[color:var(--nw-rule)] bg-[color:var(--nw-desk)] p-4 text-[#241E12] sm:p-5 [&_h3]:font-serif">
+      <nav aria-label="Security rooms" className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[color:var(--nw-rule)] pb-2">
+        <div className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto">
         {ROOMS.map((r) => (
           <button key={r} type="button" onClick={() => setRoom(r)} aria-current={room === r ? 'page' : undefined}
-            className={`min-h-11 rounded-md px-3 font-serif text-[16px] ${room === r ? 'bg-[#24344A] font-bold text-[#F1E8D2] shadow-[inset_0_1px_0_#3A4A5E]' : 'text-[#A9B4C4] hover:bg-[#1B2839]'}`}>
-            {r}
+            className={`relative inline-flex min-h-11 shrink-0 items-center rounded-md px-3 font-serif text-[16px] transition-colors ${room === r ? 'font-bold text-[color:var(--nw-cream)]' : 'text-[color:var(--nw-dim)] hover:bg-[color:var(--nw-desk-2)]'}`}>
+            {/* The desk lamp's pool of light moves to the open room. */}
+            {room === r && (
+              <motion.span layoutId="nw-room-lamp" aria-hidden className="absolute inset-0 rounded-md bg-[color:var(--nw-tab)] shadow-[inset_0_1px_0_var(--nw-rule)]"
+                transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+            )}
+            <span className="relative">{r}</span>
           </button>
         ))}
-        <span className="ml-auto font-mono text-[12.5px] text-[#A9B4C4]">
+        </div>
+        <span className="ml-auto font-mono text-[12.5px] text-[color:var(--nw-dim)]">
           {counts.openIncidents ?? 0} open incident{(counts.openIncidents ?? 0) === 1 ? '' : 's'} · {counts.openVulns ?? 0} open {(counts.openVulns ?? 0) === 1 ? 'vulnerability' : 'vulnerabilities'} · {counts.checkpointsClocked ?? 0} of {counts.checkpointsTotal ?? 0} checkpoint{(counts.checkpointsTotal ?? 0) === 1 ? '' : 's'}
         </span>
       </nav>
-      <p className="mt-3 text-[13.5px] italic text-[#C9D2E0]">Calm by default — severity in words, evidence attached, no alarm theatre.</p>
+      <p className="mt-3 text-[13.5px] italic text-[color:var(--nw-dim-2)]">Calm by default — severity in words, evidence attached, no alarm theatre.</p>
       {!signedIn ? (
         <p className="mt-3 rounded-lg bg-[#F7EFDA] px-4 py-3 text-[14px]">Sign in to open your watch desk. Nothing is shown for a guest — no sample incidents are invented.</p>
       ) : null}
       {notice ? <p role="status" className="mt-3 rounded-lg bg-[#F7EFDA] px-4 py-2.5 text-[14px] font-bold">{notice}</p> : null}
       {error ? <p role="alert" className="mt-3 rounded-lg bg-[#F3E3BC] px-4 py-2.5 text-[14px] font-bold text-[#7A3B14]">{error}</p> : null}
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={room} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.25, 0.1, 0.25, 1] }}>
       {room === 'Dashboard' && (
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[300px_minmax(0,1fr)_330px]">
           <div className="space-y-4">
@@ -223,15 +251,15 @@ export default function NightWatchDesk() {
               <h3 className="text-[19px] font-bold">Tonight at a glance</h3>
               <dl className="mt-3 space-y-3 text-[14px]">
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Open incidents:</span><span className="font-serif text-[27px] leading-none">{counts.openIncidents ?? 0}</span></dt>
-                  <dd className="text-[12.5px] text-[#A9B4C4]">{phaseText ? `${phaseText} = ${counts.openIncidents}` : 'none open — the desk is quiet'}</dd></div>
+                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">{phaseText ? `${phaseText} = ${counts.openIncidents}` : 'none open — the desk is quiet'}</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Assets watched:</span><span className="font-serif text-[27px] leading-none">{counts.assets ?? 0}</span></dt>
-                  <dd className="text-[12.5px] text-[#A9B4C4]">your inventory on file, not a network scan</dd></div>
+                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">your inventory on file, not a network scan</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Open vulnerabilities:</span><span className="font-serif text-[27px] leading-none">{counts.openVulns ?? 0}</span></dt>
-                  <dd className="text-[12.5px] text-[#A9B4C4]">{sevText} = {counts.openVulns ?? 0} · {counts.openKev ?? 0} known-exploited (KEV flag on file)</dd></div>
+                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">{sevText} = {counts.openVulns ?? 0} · {counts.openKev ?? 0} known-exploited (KEV flag on file)</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Patrol checkpoints:</span><span className="font-serif text-[23px] leading-none">{counts.checkpointsClocked ?? 0} of {counts.checkpointsTotal ?? 0}</span></dt>
-                  <dd className="text-[12.5px] text-[#A9B4C4]">clocked across {counts.patrols ?? 0} round(s); unclocked checkpoints stay pending, never inked in</dd></div>
+                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">clocked across {counts.patrols ?? 0} round(s); unclocked checkpoints stay pending, never inked in</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Access anomalies to review:</span><span className="font-serif text-[27px] leading-none">{counts.anomalies ?? 0}</span></dt>
-                  <dd className="text-[12.5px] text-[#A9B4C4]">from {counts.badgeEvents ?? 0} badge event(s) on file</dd></div>
+                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">from {counts.badgeEvents ?? 0} badge event(s) on file</dd></div>
               </dl>
             </div>
             <div className={darkCardCls}>
@@ -241,21 +269,21 @@ export default function NightWatchDesk() {
                 onChange={(e) => setNeedsSearch(e.target.value)} placeholder="Search to narrow" />
               <div className="mt-3 space-y-2">
                 {shownNeeds.map((n, i) => (
-                  <div key={i} className="rounded-lg border border-[#3A4A5E] bg-[#16202E] p-3">
+                  <div key={i} className="rounded-lg border border-[color:var(--nw-rule)] bg-[color:var(--nw-desk)] p-3">
                     <p className="text-[14px] font-bold">{n.label}</p>
-                    <p className="text-[12.5px] text-[#A9B4C4]">{n.kind} · {n.detail}</p>
+                    <p className="text-[12.5px] text-[color:var(--nw-dim)]">{n.kind} · {n.detail}</p>
                   </div>
                 ))}
-                {filteredNeeds.length === 0 ? <p className="text-[13.5px] text-[#A9B4C4]">Nothing needs a person right now. That is a statement about your records, not a guarantee about the world.</p> : null}
+                {filteredNeeds.length === 0 ? <p className="text-[13.5px] text-[color:var(--nw-dim)]">Nothing needs a person right now. That is a statement about your records, not a guarantee about the world.</p> : null}
                 {filteredNeeds.length > shownNeeds.length ? (
-                  <p className="text-[13px] font-bold text-[#A9B4C4]">+{filteredNeeds.length - shownNeeds.length} more — search to narrow ({shownNeeds.length} of {filteredNeeds.length} shown)</p>
+                  <p className="text-[13px] font-bold text-[color:var(--nw-dim)]">+{filteredNeeds.length - shownNeeds.length} more — search to narrow ({shownNeeds.length} of {filteredNeeds.length} shown)</p>
                 ) : null}
               </div>
             </div>
           </div>
 
           <div className="space-y-4">
-            <div className="rounded-xl border border-[#D8CCA6] border-l-[10px] border-l-[#C9A86A] bg-[#F1E8D2] p-5 shadow-[inset_0_1px_0_#FFFDF4]">
+            <div className="rounded-xl border border-[#D8CCA6] border-l-[10px] border-l-[#C9A86A] bg-[rgb(241,232,210)] p-5 shadow-[inset_0_1px_0_#FFFDF4]">
               <h3 className="text-[21px] font-bold">Watch log</h3>
               <p className="mt-1 font-serif text-[14.5px] italic text-[#5C4514]">
                 An entry is written only when an event is confirmed — nothing is logged on a guess.
@@ -288,7 +316,7 @@ export default function NightWatchDesk() {
                       const current = STAGES.indexOf(incident.playbookStage);
                       return (
                         <li key={stage} className="flex items-center gap-2">
-                          <span className={`rounded-full border px-3 py-1.5 text-[13px] font-bold ${i === current ? 'border-[#C9A86A] bg-[#EFE3C2] text-[#241E12]' : i < current ? 'border-[#3A4A5E] bg-[#16202E] text-[#A9B4C4]' : 'border-[#3A4A5E] text-[#7E8CA3]'}`}>
+                          <span className={`rounded-full border px-3 py-1.5 text-[13px] font-bold ${i === current ? 'border-[#C9A86A] bg-[#EFE3C2] text-[#241E12]' : i < current ? 'border-[color:var(--nw-rule)] bg-[color:var(--nw-desk)] text-[color:var(--nw-dim)]' : 'border-[color:var(--nw-rule)] text-[color:var(--nw-faint)]'}`}>
                             {stage}{i === current ? ' — here' : ''}
                           </span>
                           {i < STAGES.length - 1 ? <span aria-hidden className="text-[#8A7F63]">→</span> : null}
@@ -297,7 +325,7 @@ export default function NightWatchDesk() {
                     })}
                   </ol>
                   {incident.playbookId ? (
-                    <p className="mt-2 text-[13px] text-[#A9B4C4]">
+                    <p className="mt-2 text-[13px] text-[color:var(--nw-dim)]">
                       {(incident.playbookSteps ?? []).filter((s: Any) => s.done).length} of {(incident.playbookSteps ?? []).length} steps confirmed.
                       Next: {(incident.playbookSteps ?? []).find((s: Any) => !s.done)?.text || 'all steps confirmed'}
                     </p>
@@ -307,7 +335,7 @@ export default function NightWatchDesk() {
                         onChange={(e) => setPlaybookId(e.target.value)}>
                         {playbooks.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.stepCount} steps)</option>)}
                       </select>
-                      <span className="text-[12.5px] text-[#A9B4C4]">No playbook attached yet.</span>
+                      <span className="text-[12.5px] text-[color:var(--nw-dim)]">No playbook attached yet.</span>
                     </div>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -317,7 +345,7 @@ export default function NightWatchDesk() {
                     <button type="button" className={darkBtnCls} onClick={() => { setIncidentId(incident.id); setRoom('Incidents'); }}>Open incident</button>
                   </div>
                 </>
-              ) : <p className="mt-2 text-[13.5px] text-[#A9B4C4]">No incidents on file. Open one in Incidents and its playbook strip lives here.</p>}
+              ) : <p className="mt-2 text-[13.5px] text-[color:var(--nw-dim)]">No incidents on file. Open one in Incidents and its playbook strip lives here.</p>}
             </div>
 
             <div className={cardCls}>
@@ -343,22 +371,22 @@ export default function NightWatchDesk() {
             <div className={darkCardCls}>
               <h3 className="text-[18px] font-bold">Threats &amp; CVEs</h3>
               {vulns.filter((v) => v.status !== 'remediated' && v.status !== 'accepted').slice(0, 4).map((v) => (
-                <p key={v.id} className="mt-2 border-b border-dashed border-[#3A4A5E] pb-1.5 text-[13.5px]">
+                <p key={v.id} className="mt-2 border-b border-dashed border-[color:var(--nw-rule)] pb-1.5 text-[13.5px]">
                   <span className="font-bold">{v.cveId || 'No CVE id'}</span> · {sevWords(v.severity)}
                   {v.cvss != null ? ` · CVSS ${v.cvss}` : ' · unscored'}
                   {v.kev ? ' · known exploited (KEV flag on file)' : ''}
-                  <span className="block text-[#A9B4C4]">{v.title} · {(v.affectedAssetIds ?? []).length} asset(s) linked · {v.status.replace('_', ' ')}</span>
+                  <span className="block text-[color:var(--nw-dim)]">{v.title} · {(v.affectedAssetIds ?? []).length} asset(s) linked · {v.status.replace('_', ' ')}</span>
                 </p>
               ))}
-              {counts.openVulns === 0 ? <p className="mt-2 text-[13.5px] text-[#A9B4C4]">No open vulnerabilities on file.</p> : null}
+              {counts.openVulns === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--nw-dim)]">No open vulnerabilities on file.</p> : null}
               <button type="button" className={`${darkBtnCls} mt-3`} onClick={() => setRoom('Threats')}>Open threats</button>
             </div>
             <div className={darkCardCls}>
               <h3 className="text-[18px] font-bold">Surveillance</h3>
-              <p className="mt-1 text-[13px] text-[#A9B4C4]">{counts.cameras ?? 0} camera(s) registered · {counts.camerasOnlineRecorded ?? 0} recorded online (recorded status, not a live probe).</p>
+              <p className="mt-1 text-[13px] text-[color:var(--nw-dim)]">{counts.cameras ?? 0} camera(s) registered · {counts.camerasOnlineRecorded ?? 0} recorded online (recorded status, not a live probe).</p>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {cameras.slice(0, 4).map((c) => (
-                  <div key={c.id} className="overflow-hidden rounded-lg border border-[#3A4A5E] bg-[#10161F] text-[#C9D2E0]">
+                  <div key={c.id} className="overflow-hidden rounded-lg nw-screen border border-[color:var(--nw-rule)] bg-[color:var(--nw-screen)] text-[color:var(--nw-dim-2)]">
                     {c.streamUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={c.streamUrl} alt={`${c.name} stream from the source you supplied`} className="h-20 w-full object-cover" />
@@ -368,33 +396,33 @@ export default function NightWatchDesk() {
                     <p className="px-2 py-1.5 text-[12px] font-bold">{c.name} · {c.zone} · {c.status} (recorded)</p>
                   </div>
                 ))}
-                {cameras.length === 0 ? <p className="col-span-2 text-[13.5px] text-[#A9B4C4]">No cameras registered. Tiles appear only from a labelled source you supply — never stock footage.</p> : null}
+                {cameras.length === 0 ? <p className="col-span-2 text-[13.5px] text-[color:var(--nw-dim)]">No cameras registered. Tiles appear only from a labelled source you supply — never stock footage.</p> : null}
               </div>
               <button type="button" className={`${darkBtnCls} mt-3`} onClick={() => setRoom('Surveillance')}>Open surveillance</button>
             </div>
             <div className={darkCardCls}>
               <h3 className="text-[18px] font-bold">Access</h3>
               {(board.badgeEvents ?? []).slice(0, 4).map((e: Any) => (
-                <p key={e.id} className="mt-2 border-b border-dashed border-[#3A4A5E] pb-1.5 text-[13.5px]">
+                <p key={e.id} className="mt-2 border-b border-dashed border-[color:var(--nw-rule)] pb-1.5 text-[13.5px]">
                   Badge {e.badgeId}{e.holder ? ` (${e.holder})` : ''} — {e.result} at {e.zone}
-                  <span className="block font-mono text-[11.5px] text-[#A9B4C4]">{new Date(e.ts).toLocaleString()}</span>
+                  <span className="block font-mono text-[11.5px] text-[color:var(--nw-dim)]">{new Date(e.ts).toLocaleString()}</span>
                 </p>
               ))}
-              {(board.badgeEvents ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[#A9B4C4]">No badge events recorded.</p> : null}
+              {(board.badgeEvents ?? []).length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--nw-dim)]">No badge events recorded.</p> : null}
               <p className="mt-2 text-[13px] font-bold">{counts.anomalies ?? 0} anomal{(counts.anomalies ?? 0) === 1 ? 'y' : 'ies'} to review — an anomaly leaves this list only when the underlying record changes, never by viewing it.</p>
               <button type="button" className={`${darkBtnCls} mt-3`} onClick={() => setRoom('Access')}>Open access</button>
             </div>
             <div className={darkCardCls}>
               <h3 className="text-[18px] font-bold">Evidence chain of custody</h3>
               {evidence.slice(0, 4).map((e) => (
-                <p key={e.id} className="mt-2 border-b border-dashed border-[#3A4A5E] pb-1.5 text-[13.5px]">
+                <p key={e.id} className="mt-2 border-b border-dashed border-[color:var(--nw-rule)] pb-1.5 text-[13.5px]">
                   <span className="font-bold">{e.label}</span> — {e.state.replace('_', ' ')} · handler {e.handler}
-                  <span className="block font-mono text-[11.5px] text-[#A9B4C4]">
+                  <span className="block font-mono text-[11.5px] text-[color:var(--nw-dim)]">
                     {e.history.map((h: Any) => `${h.state.replace('_', ' ')} ${new Date(h.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`).join(' → ')}
                   </span>
                 </p>
               ))}
-              {evidence.length === 0 ? <p className="mt-2 text-[13.5px] text-[#A9B4C4]">No evidence sealed yet. Custody moves Sealed → Logged → Handed over, one confirmed step at a time.</p> : null}
+              {evidence.length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--nw-dim)]">No evidence sealed yet. Custody moves Sealed → Logged → Handed over, one confirmed step at a time.</p> : null}
               <div className="mt-3 space-y-2">
                 <input aria-label="Evidence label" className={inputCls} placeholder="Evidence label" value={evidenceForm.label}
                   onChange={(e) => setEvidenceForm({ ...evidenceForm, label: e.target.value })} />
@@ -414,15 +442,15 @@ export default function NightWatchDesk() {
                 </button>
               ))}
               {evidence.some((e) => e.state !== 'handed_over') ? (
-                <p className="mt-1 text-[12px] text-[#A9B4C4]">Type the receiving handler above, then advance. Custody never moves backward or skips a step.</p>
+                <p className="mt-1 text-[12px] text-[color:var(--nw-dim)]">Type the receiving handler above, then advance. Custody never moves backward or skips a step.</p>
               ) : null}
               {evidence.filter((e) => e.state === 'handed_over').slice(0, 3).map((e) => (
-                <button key={e.id} type="button" className="mt-2 mr-2 min-h-11 px-2 text-[13px] font-bold text-[#E8C87A] underline" disabled={busy}
-                  aria-label={`Remove handed-over evidence ${e.label}`}
-                  onClick={() => act('nightwatch-evidence-delete', { id: e.id },
+                <ConfirmButton key={e.id} className="mt-2 mr-2 min-h-11 px-2 text-[13px] font-bold text-[color:var(--nw-amber-text)] underline" disabled={busy}
+                  aria-label={`Remove handed-over evidence ${e.label}`} question={`Remove handed-over evidence ${e.label}?`}
+                  onConfirm={() => act('nightwatch-evidence-delete', { id: e.id },
                     `Handed-over evidence "${e.label}" removed from the desk. Export first if the custody history must be kept.`)}>
                   Remove handed-over “{e.label}”
-                </button>
+                </ConfirmButton>
               ))}
             </div>
           </div>
@@ -638,9 +666,9 @@ export default function NightWatchDesk() {
                 <div key={a.id} className="rounded-lg border border-[#D8CCA6] bg-[#FFFDF4] p-3">
                   <p className="flex items-start justify-between gap-2">
                     <span className="font-serif text-[15.5px] font-bold">{a.name}</span>
-                    <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
-                      aria-label={`Delete asset ${a.name}`}
-                      onClick={() => act('asset-delete', { id: a.id }, `Asset ${a.name} removed; vulnerability links to it were pruned.`)}>Delete</button>
+                    <ConfirmButton className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
+                      aria-label={`Delete asset ${a.name}`} question={`Delete asset ${a.name}?`}
+                      onConfirm={() => act('asset-delete', { id: a.id }, `Asset ${a.name} removed; vulnerability links to it were pruned.`)}>Delete</ConfirmButton>
                   </p>
                   <p className="text-[13px] text-[#6B5E3F]">
                     {a.type}{a.vendor ? ` · ${a.vendor}` : ''}{a.version ? ` ${a.version}` : ''}{a.critical ? ' · critical asset' : ''}
@@ -727,9 +755,9 @@ export default function NightWatchDesk() {
                     }, '');
                     if (r) setCoverage({ ...r, patrolName: p.name });
                   }}>Coverage bench</button>
-                  <button type="button" className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
-                    aria-label={`Delete patrol ${p.name}`}
-                    onClick={() => act('nightwatch-patrol-delete', { id: p.id }, `Round "${p.name}" deleted. Rounds with clocked checkpoints are log history and cannot be deleted.`)}>Delete round</button>
+                  <ConfirmButton className="min-h-11 px-2 text-[13.5px] font-bold underline" disabled={busy}
+                    aria-label={`Delete patrol ${p.name}`} question={`Delete patrol ${p.name}?`}
+                    onConfirm={() => act('nightwatch-patrol-delete', { id: p.id }, `Round "${p.name}" deleted. Rounds with clocked checkpoints are log history and cannot be deleted.`)}>Delete round</ConfirmButton>
                 </div>
                 {coverage && coverage.patrolName === p.name ? (
                   <p className="mt-2 text-[13.5px]">Coverage {coverage.coverage}% — {coverage.completed} of {coverage.total} checkpoints.
@@ -775,45 +803,45 @@ export default function NightWatchDesk() {
             <h3 className="text-[19px] font-bold">Camera wall <span className="font-mono text-[13px]">{counts.cameras ?? 0} registered · {counts.camerasOnlineRecorded ?? 0} recorded online</span></h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {cameras.map((c) => (
-                <div key={c.id} className="overflow-hidden rounded-lg border border-[#3A4A5E] bg-[#10161F] text-[#E6ECF5]">
+                <div key={c.id} className="overflow-hidden rounded-lg nw-screen border border-[color:var(--nw-rule)] bg-[color:var(--nw-screen)] text-[color:var(--nw-bright)]">
                   {c.streamUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={c.streamUrl} alt={`${c.name} stream from the source you supplied`} className="h-36 w-full object-cover" />
                   ) : (
-                    <div className="flex h-36 items-center justify-center px-4 text-center text-[13px] text-[#A9B4C4]">
+                    <div className="flex h-36 items-center justify-center px-4 text-center text-[13px] text-[color:var(--nw-dim)]">
                       No stream source on file — this tile is a labelled placeholder, not a feed.
                     </div>
                   )}
                   <div className="p-3">
                     <p className="font-serif text-[15.5px] font-bold">{c.name} · {c.zone}</p>
-                    <p className="text-[12.5px] text-[#A9B4C4]">
+                    <p className="text-[12.5px] text-[color:var(--nw-dim)]">
                       {c.kind} · status {c.status} (recorded, not probed)
                       {c.motionDetection ? ' · motion detection on' : ''}
                       {c.lastMotionAt ? ` · motion noted ${new Date(c.lastMotionAt).toLocaleString()}` : ''}
                       {c.streamUrl ? ' · source: URL you supplied' : ''}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <select aria-label={`Status for ${c.name}`} className="min-h-11 rounded-md border border-[#3A4A5E] bg-[#16202E] px-2 text-[13px] text-[#E6ECF5]"
+                      <select aria-label={`Status for ${c.name}`} className="min-h-11 rounded-md border border-[color:var(--nw-rule)] bg-[color:var(--nw-desk)] px-2 text-[13px] text-[color:var(--nw-bright)]"
                         value={c.status} onChange={(e) => act('camera-update', { id: c.id, status: e.target.value },
                           `${c.name} recorded ${e.target.value}. Recorded status only — the desk does not probe the camera.`)}>
                         {['online', 'offline', 'maintenance'].map((s) => <option key={s} value={s}>{s}</option>)}
                       </select>
-                      <button type="button" className="min-h-11 rounded-md border border-[#D9A441] px-3 text-[13px] font-bold text-[#E8C87A]" disabled={busy}
+                      <button type="button" className="min-h-11 rounded-md border border-[#D9A441] px-3 text-[13px] font-bold text-[color:var(--nw-amber-text)]" disabled={busy}
                         aria-label={`Record motion on ${c.name}`}
                         onClick={() => act('camera-update', { id: c.id, recordMotion: true },
                           `Motion noted on ${c.name} by you just now — a human note, not a sensor claim.`)}>
                         Record motion
                       </button>
-                      <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
-                        aria-label={`Delete camera ${c.name}`}
-                        onClick={() => act('camera-delete', { id: c.id }, `Camera ${c.name} removed from the wall.`)}>Delete</button>
+                      <ConfirmButton className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
+                        aria-label={`Delete camera ${c.name}`} question={`Delete camera ${c.name}?`}
+                        onConfirm={() => act('camera-delete', { id: c.id }, `Camera ${c.name} removed from the wall.`)}>Delete</ConfirmButton>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <input aria-label={`Stream URL for ${c.name}`} className="min-h-11 min-w-0 flex-1 rounded-md border border-[#3A4A5E] bg-[#16202E] px-3 text-[13px] text-[#E6ECF5] placeholder:text-[#7E8CA3]"
+                      <input aria-label={`Stream URL for ${c.name}`} className="min-h-11 min-w-0 flex-1 rounded-md border border-[color:var(--nw-rule)] bg-[color:var(--nw-desk)] px-3 text-[13px] text-[color:var(--nw-bright)] placeholder:text-[color:var(--nw-faint)]"
                         placeholder="Stream URL you supply (blank clears it)"
                         value={cameraStreamDrafts[c.id] ?? c.streamUrl ?? ''}
                         onChange={(e) => setCameraStreamDrafts({ ...cameraStreamDrafts, [c.id]: e.target.value })} />
-                      <button type="button" className="min-h-11 rounded-md border border-[#D9A441] px-3 text-[13px] font-bold text-[#E8C87A]" disabled={busy}
+                      <button type="button" className="min-h-11 rounded-md border border-[#D9A441] px-3 text-[13px] font-bold text-[color:var(--nw-amber-text)]" disabled={busy}
                         aria-label={`Save stream source for ${c.name}`}
                         onClick={() => {
                           const streamUrl = (cameraStreamDrafts[c.id] ?? c.streamUrl ?? '').trim();
@@ -956,9 +984,9 @@ export default function NightWatchDesk() {
                         onClick={() => act('rule-toggle', { id: r.id }, `Rule "${r.name}" ${r.enabled ? 'disabled' : 'enabled'}.`)}>
                         {r.enabled ? 'Disable' : 'Enable'}
                       </button>
-                      <button type="button" className="min-h-11 px-2 font-bold underline" disabled={busy}
-                        aria-label={`Delete rule ${r.name}`}
-                        onClick={() => act('rule-delete', { id: r.id }, `Rule "${r.name}" deleted.`)}>Delete</button>
+                      <ConfirmButton className="min-h-11 px-2 font-bold underline" disabled={busy}
+                        aria-label={`Delete rule ${r.name}`} question={`Delete rule ${r.name}?`}
+                        onConfirm={() => act('rule-delete', { id: r.id }, `Rule "${r.name}" deleted.`)}>Delete</ConfirmButton>
                     </span>
                   </p>
                   <div className="mt-1 flex flex-wrap gap-2">
@@ -1136,9 +1164,9 @@ export default function NightWatchDesk() {
                       `"${v.title}" is now ${e.target.value.replace('_', ' ')}${e.target.value === 'remediated' || e.target.value === 'accepted' ? ' and leaves the open counts' : ''}.`)}>
                     {['open', 'triaged', 'in_progress', 'remediated', 'accepted'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
                   </select>
-                  <button type="button" className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
-                    aria-label={`Delete vulnerability ${v.title}`}
-                    onClick={() => act('vuln-delete', { id: v.id }, `Vulnerability "${v.title}" deleted.`)}>Delete</button>
+                  <ConfirmButton className="min-h-11 px-2 text-[13px] font-bold underline" disabled={busy}
+                    aria-label={`Delete vulnerability ${v.title}`} question={`Delete vulnerability ${v.title}?`}
+                    onConfirm={() => act('vuln-delete', { id: v.id }, `Vulnerability "${v.title}" deleted.`)}>Delete</ConfirmButton>
                 </div>
               </div>
             ))}
@@ -1146,8 +1174,10 @@ export default function NightWatchDesk() {
           </div>
         </div>
       )}
+      </motion.div>
+      </AnimatePresence>
 
-      <footer className="mt-5 space-y-1 border-t border-[#3A4A5E] pt-3 text-[13px] text-[#A9B4C4]">
+      <footer className="mt-5 space-y-1 border-t border-[color:var(--nw-rule)] pt-3 text-[13px] text-[color:var(--nw-dim)]">
         <p>
           Shifts in <Link className="font-bold underline" href="/lenses/calendar">Calendar</Link> (counted when a patrol reminder is confirmed + deduped) ·
           Files via watch-log export (download verified) · Sites in{' '}

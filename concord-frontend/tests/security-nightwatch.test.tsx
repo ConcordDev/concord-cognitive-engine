@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
 const h = vi.hoisted(() => ({ failBoard: false, calls: [] as any[] }));
@@ -94,6 +94,20 @@ describe('Security Night Watch Desk', () => {
       input: { incidentId: 'inc1', completeStep: 1 },
     });
     expect(await screen.findByText(/Step confirmed and written to the log: Review badge records/)).toBeInTheDocument();
+  });
+
+  it('deleting an asset asks on the desk first; Keep leaves it, Delete sends one asset-delete', async () => {
+    render(<NightWatchDesk />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Assets' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete asset Gate server TEST' }));
+    expect(screen.getByRole('alertdialog', { name: 'Delete asset Gate server TEST?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(h.calls.some((c) => c.action === 'asset-delete')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete asset Gate server TEST' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(h.calls.filter((c) => c.action === 'asset-delete')).toHaveLength(1));
+    expect(h.calls.find((c) => c.action === 'asset-delete')).toMatchObject({ input: { id: 'a1' } });
   });
 
   it('board failure is an alert with a working Retry, not a silent empty desk', async () => {

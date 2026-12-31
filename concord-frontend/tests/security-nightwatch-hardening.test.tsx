@@ -32,7 +32,7 @@ describe('Security Night Watch hardening (frontend)', () => {
     expect(await screen.findByText(/inventory 49 actions, this desk wires 38; unsurfaced 11 named/)).toBeInTheDocument();
     expect(screen.getByText(/badge-audit and camera-list/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Assets' }));
-    fireEvent.change(screen.getByLabelText('Asset name'), { target: { value: 'Gate TEST' } });
+    fireEvent.change(await screen.findByLabelText('Asset name'), { target: { value: 'Gate TEST' } });
     fireEvent.click(screen.getByRole('button', { name: 'Register asset' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to make changes on the watch desk.');
     expect(screen.queryByText(/auth_required/)).not.toBeInTheDocument();
