@@ -125,6 +125,8 @@ describe("app-maker — workflow builder", () => {
     assert.ok(opts.result.triggers.length > 0 && opts.result.actions.length > 0);
 
     const proj = await freshProject();
+    // Workflow targets are names by runtime design (audit-15 pass2); a real table target still saves.
+    await call("dataAddTable", ctx, { projectId: proj.id, name: "Users" });
     const saved = await call("workflowSave", ctx, {
       projectId: proj.id,
       workflow: { name: "Submit form", trigger: "form_submit", steps: [{ action: "create_row", target: "Users" }] },

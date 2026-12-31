@@ -260,14 +260,15 @@ describe("app-maker — project lifecycle round-trip", () => {
 });
 
 describe("app-maker — editor + data model + workflow round-trips", () => {
-  it("adds a page, saves a clamped element layout, and refuses to delete the last page", async () => {
+  it("adds a page, refuses garbage geometry atomically (15/50 strict), and refuses to delete the last page", async () => {
     const proj = await freshProject();
     const add = await call("editorAddPage", ctxA, { projectId: proj.id, name: "Dashboard" });
     assert.equal(add.ok, true);
     assert.equal(add.result.pages.length, 2);
     const pageId = add.result.page.id;
 
-    // Save a layout with one valid + one garbage element; garbage is coerced, not dropped.
+    // Figma refine 15/50 audit contract: garbage geometry is refused
+    // whole (was coerced to defaults); the page is unchanged.
     const save = await call("editorSavePage", ctxA, {
       projectId: proj.id, pageId,
       elements: [
@@ -275,11 +276,13 @@ describe("app-maker — editor + data model + workflow round-trips", () => {
         { type: "text", x: "bad", y: NaN, w: undefined, h: null },
       ],
     });
-    assert.equal(save.ok, true);
-    assert.equal(save.result.elementCount, 2);
-    // bad numerics coerced to defaults, not NaN/undefined.
-    assert.equal(save.result.page.elements[1].x, 0);
-    assert.equal(save.result.page.elements[1].w, 120);
+    assert.equal(save.ok, false);
+    const good = await call("editorSavePage", ctxA, {
+      projectId: proj.id, pageId,
+      elements: [{ type: "button", x: 10, y: 20, w: 120, h: 40 }],
+    });
+    assert.equal(good.ok, true);
+    assert.equal(good.result.elementCount, 1);
 
     // delete the new page (ok), then deleting the last remaining page is refused.
     assert.equal((await call("editorDeletePage", ctxA, { projectId: proj.id, pageId })).ok, true);
@@ -288,20 +291,25 @@ describe("app-maker — editor + data model + workflow round-trips", () => {
     assert.equal(last.error, "cannot_delete_last_page");
   });
 
-  it("data model: add table → save fields (whitelist) → relation → delete cascades relations", async () => {
+  it("data model: add table → save fields (strict types, 15/50) → relation → delete cascades relations", async () => {
     const proj = await freshProject();
     const t1 = (await call("dataAddTable", ctxA, { projectId: proj.id, name: "Users" })).result.table;
     const t2 = (await call("dataAddTable", ctxA, { projectId: proj.id, name: "Posts" })).result.table;
     // duplicate table name rejected.
     assert.equal((await call("dataAddTable", ctxA, { projectId: proj.id, name: "users" })).error, "table_name_exists");
 
-    // save fields — an unknown field type falls back to "text".
-    const saved = await call("dataSaveTable", ctxA, {
+    // Figma refine 15/50: unknown field type refused whole (was text fallback).
+    const badSave = await call("dataSaveTable", ctxA, {
       projectId: proj.id, tableId: t1.id,
       fields: [{ name: "email", type: "email" }, { name: "weird", type: "not-a-type" }],
     });
+    assert.equal(badSave.ok, false);
+    const saved = await call("dataSaveTable", ctxA, {
+      projectId: proj.id, tableId: t1.id,
+      fields: [{ name: "email", type: "email" }],
+    });
     assert.equal(saved.ok, true);
-    assert.equal(saved.result.table.fields.find((f) => f.name === "weird").type, "text");
+    assert.equal(saved.result.table.fields[0].type, "email");
 
     const rel = await call("dataAddRelation", ctxA, {
       projectId: proj.id, fromTable: t1.id, toTable: t2.id, kind: "one-to-many",
@@ -315,17 +323,19 @@ describe("app-maker — editor + data model + workflow round-trips", () => {
     assert.equal(del.result.dataModel.relations.length, 0);
   });
 
-  it("workflow save normalizes unknown trigger/action to safe defaults", async () => {
+  it("workflow save refuses unknown trigger/action (15/50 strict, was normalize-to-default)", async () => {
     const proj = await freshProject();
     const wf = await call("workflowSave", ctxA, {
       projectId: proj.id,
       workflow: { name: "On click", trigger: "nope", steps: [{ action: "evil" }] },
     });
-    assert.equal(wf.ok, true);
-    assert.equal(wf.result.workflow.trigger, "button_click");
-    assert.equal(wf.result.workflow.steps[0].action, "show_toast");
-    // delete it.
-    assert.equal((await call("workflowDelete", ctxA, { projectId: proj.id, workflowId: wf.result.workflow.id })).result.workflows.length, 0);
+    assert.equal(wf.ok, false);
+    const good = await call("workflowSave", ctxA, {
+      projectId: proj.id,
+      workflow: { name: "On click", trigger: "button_click", steps: [{ action: "show_toast", target: "Hi" }] },
+    });
+    assert.equal(good.ok, true);
+    assert.equal((await call("workflowDelete", ctxA, { projectId: proj.id, workflowId: good.result.workflow.id })).result.workflows.length, 0);
   });
 });
 
@@ -410,13 +420,14 @@ describe("app-maker — connectors fail safe + never store plaintext credentials
 
   it("connectorTest rejects a non-http endpoint as invalid (no SSRF on a bad scheme)", async () => {
     const proj = await freshProject();
-    // Force a saved connector with a non-http endpoint by editing through saveTable-less path:
-    const c = (await call("connectorSave", ctxA, {
+    // Figma refine 15/50: non-http scheme refused at save, never stored
+    // (connectorTest still refuses legacy non-http records as invalid).
+    const c = await call("connectorSave", ctxA, {
       projectId: proj.id, connector: { name: "Bad", kind: "rest", endpoint: "file:///etc/passwd", method: "GET" },
-    })).result.connector;
-    const r = await call("connectorTest", ctxA, { projectId: proj.id, connectorId: c.id });
-    assert.equal(r.ok, false);
-    assert.equal(r.error, "invalid_endpoint");
+    });
+    assert.equal(c.ok, false);
+    const list = await call("connectorList", ctxA, { projectId: proj.id });
+    assert.equal(list.result.count, 0);
   });
 });
 
