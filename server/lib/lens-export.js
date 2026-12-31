@@ -23,6 +23,21 @@
 //     receives the caller's ctx and MUST scope rows to that caller.
 //     Rows are export-shaped: { id, title, type, createdAt, updatedAt,
 //     data }.
+//   - The generic state leg below (exportCallerLensState) reads the
+//     caller's raw state-bag records. When a provider's rows are the
+//     lens's SANITIZED export basis (names/contacts/bodies/values
+//     withheld), raw state rows riding beside them would silently undo
+//     that basis in the same download (inheritance pilot AUDIT-2). Such
+//     a provider registers the seam in the third argument:
+//       { excludeStateLeg: true }        — provider rows are the whole
+//                                          state export; no raw leg.
+//       { sanitizeStateRow: (row, ctx) => row | null }
+//                                        — redact each state row, or
+//                                          return null to drop it.
+//     A throwing sanitizer fails CLOSED: state rows are dropped and the
+//     failure is reported as stateSanitizerError, never exported raw.
+//     Providers that register neither keep the raw takeout leg exactly
+//     as before — the seam is opt-in per lens.
 //   - The result reports its provenance (sources + stateBacked) so the
 //     UI can be honest about what an export does and does not include.
 
@@ -88,11 +103,15 @@ export function dtuBelongsInLibraryExport(dtu, callerId) {
   return String(owner) === String(callerId);
 }
 
-const providers = new Map(); // domain -> (ctx) => rows[] | Promise<rows[]>
+const providers = new Map(); // domain -> { provider, excludeStateLeg, sanitizeStateRow }
 
-export function registerLensExportProvider(domain, provider) {
+export function registerLensExportProvider(domain, provider, options = {}) {
   if (!domain || typeof provider !== "function") return false;
-  providers.set(domain, provider);
+  providers.set(domain, {
+    provider,
+    excludeStateLeg: options?.excludeStateLeg === true,
+    sanitizeStateRow: typeof options?.sanitizeStateRow === "function" ? options.sanitizeStateRow : null,
+  });
   return true;
 }
 
@@ -394,7 +413,8 @@ export async function collectLensExport({ runMacro, domain, ctx, limit = 1000 })
 
   let providerRows = [];
   let providerError = null;
-  const provider = providers.get(domain);
+  const providerEntry = providers.get(domain);
+  const provider = providerEntry?.provider || null;
   if (provider) {
     try {
       const raw = await provider(ctx);
@@ -461,12 +481,35 @@ export async function collectLensExport({ runMacro, domain, ctx, limit = 1000 })
   // Panel records that live in STATE.<domain>Lens rather than the
   // artifact store. Caller-scoped. Deduped against provider rows so a
   // domain that already registers a provider is not exported twice.
+  // Provider seam (AUDIT-2): excludeStateLeg drops this raw leg whole
+  // (provider rows are the sanitized basis); sanitizeStateRow redacts
+  // or drops each row. A throwing sanitizer fails closed — the raw
+  // rows are dropped and stateSanitizerError reports why.
   const seen = new Set(
     [...artifacts, ...providerRows, ...dtuRows].map((r) => r?.id).filter((id) => id != null),
   );
-  const stateRows = exportCallerLensState(globalThis._concordSTATE, domain, ctx, limit)
-    .map((r) => normalizeRow(r, domain))
-    .filter((r) => r && (r.id == null || !seen.has(r.id)));
+  let stateRows = [];
+  let stateSanitizerError = null;
+  if (!providerEntry?.excludeStateLeg) {
+    stateRows = exportCallerLensState(globalThis._concordSTATE, domain, ctx, limit)
+      .map((r) => normalizeRow(r, domain))
+      .filter((r) => r && (r.id == null || !seen.has(r.id)));
+    if (providerEntry?.sanitizeStateRow) {
+      try {
+        const sanitized = [];
+        for (const row of stateRows) {
+          const out = await providerEntry.sanitizeStateRow(row, ctx);
+          if (out == null) continue;
+          const normalized = normalizeRow(out, domain);
+          if (normalized) sanitized.push(normalized);
+        }
+        stateRows = sanitized;
+      } catch (err) {
+        stateRows = [];
+        stateSanitizerError = err?.message || "state_sanitizer_failed";
+      }
+    }
+  }
 
   const rows = [...artifacts, ...providerRows, ...stateRows, ...dtuRows];
   return {
@@ -482,5 +525,6 @@ export async function collectLensExport({ runMacro, domain, ctx, limit = 1000 })
     stateBacked: Boolean(provider) || lensStateBag(globalThis._concordSTATE, domain) != null || NO_STORE_DOMAINS.has(domain),
     ...(providerError ? { providerError } : {}),
     ...(dtuError ? { dtuError } : {}),
+    ...(stateSanitizerError ? { stateSanitizerError } : {}),
   };
 }

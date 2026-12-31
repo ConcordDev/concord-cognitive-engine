@@ -1,0 +1,129 @@
+/*
+ * Daily — the Five-Year Diary's own palette. Every colour on the diary is a
+ * token here (var(--dy-*)), so the page reads as one object in both themes:
+ * cream paper and blue book-cloth by day (html.light), a warm low-glare night
+ * page in the dark theme. Night keeps the same paper-and-ink feeling rather
+ * than turning into a generic dark dashboard. Body text stays at AA contrast
+ * or better in both.
+ */
+.dy {
+  --dy-desk: #e9e2d2;
+  --dy-paper: #fbf7ea;
+  --dy-card: #ffffff;
+  --dy-card-veil: rgba(255, 255, 255, 0.72);
+  --dy-chrome: #f4eedd;
+  --dy-hover: #f6efdb;
+  --dy-ink: #3d3428;
+  --dy-ink-2: #5c5342;
+  --dy-muted: #6f6552;
+  --dy-faint: #8f8168;
+  --dy-hint: #a99d80;
+  --dy-rule: #d8cdb4;
+  --dy-rule-soft: #e3d9c2;
+  --dy-track: #eee5cf;
+  --dy-ruling: rgba(120, 130, 150, 0.28);
+  --dy-go: #5c7444;
+  --dy-go-hover: #4e6539;
+  --dy-on-go: #ffffff;
+  --dy-go-soft: #eef0e2;
+  --dy-go-ink: #43552f;
+  --dy-olive: #6b7446;
+  --dy-link: #3f5d84;
+  --dy-focus: #8aa06a;
+  --dy-sky-soft: #eef2f8;
+  --dy-sky-rule: #b9c8dd;
+  --dy-sky-ink: #4f5e73;
+  --dy-sky-hover: #f6f9fd;
+  --dy-danger: #8f1d1d;
+  --dy-danger-soft: #fdecec;
+  --dy-danger-rule: #f1b4b4;
+  --dy-cloth: #6d93c4;
+  --dy-cloth-hi: #7ba0cd;
+  --dy-cloth-lo: #5f86b8;
+  --dy-cloth-edge: rgba(50, 80, 120, 0.35);
+  --dy-page-glow: rgba(255, 255, 255, 0.8);
+  --dy-page-shade: rgba(160, 135, 80, 0.18);
+  --dy-shadow: 0 18px 45px rgba(80, 70, 40, 0.25);
+  --dy-shadow-soft: 0 1px 2px rgba(61, 52, 40, 0.06), 0 8px 24px -12px rgba(61, 52, 40, 0.22);
+  --dy-serif: var(--font-vault-serif), Georgia, 'Times New Roman', serif;
+
+  background: var(--dy-desk);
+  color: var(--dy-ink);
+  color-scheme: light;
+}
+
+/* The app is dark unless html carries .light, so night is the default. */
+html:not(.light) .dy {
+  --dy-desk: #15130f;
+  --dy-paper: #221e18;
+  --dy-card: #2b261f;
+  --dy-card-veil: rgba(43, 38, 31, 0.78);
+  --dy-chrome: #1d1a15;
+  --dy-hover: #332d24;
+  --dy-ink: #ece3cf;
+  --dy-ink-2: #d6ccb6;
+  --dy-muted: #b3a78f;
+  --dy-faint: #968a72;
+  --dy-hint: #7d735f;
+  --dy-rule: #4a4235;
+  --dy-rule-soft: #3a342a;
+  --dy-track: #3a342a;
+  --dy-ruling: rgba(190, 175, 145, 0.14);
+  --dy-go: #8fae6b;
+  --dy-go-hover: #a2c07e;
+  --dy-on-go: #16190f;
+  --dy-go-soft: #2c3423;
+  --dy-go-ink: #c7dbab;
+  --dy-olive: #b5bf86;
+  --dy-link: #9db8de;
+  --dy-focus: #a2c07e;
+  --dy-sky-soft: #1f2530;
+  --dy-sky-rule: #3b4a60;
+  --dy-sky-ink: #b4c3d8;
+  --dy-sky-hover: #263040;
+  --dy-danger: #f3a8a8;
+  --dy-danger-soft: #3a1d1d;
+  --dy-danger-rule: #6e2f2f;
+  --dy-cloth: #2d4262;
+  --dy-cloth-hi: #36507a;
+  --dy-cloth-lo: #243652;
+  --dy-cloth-edge: rgba(0, 0, 0, 0.5);
+  --dy-page-glow: rgba(255, 240, 210, 0.05);
+  --dy-page-shade: rgba(0, 0, 0, 0.35);
+  --dy-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+  --dy-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+.dy ::placeholder { color: var(--dy-hint); }
+.dy :focus-visible { outline: 2px solid var(--dy-focus); outline-offset: 2px; }
+
+/* Ruled lines under diary text: the page's signature. */
+.dy-ruled {
+  background-image: repeating-linear-gradient(transparent, transparent 31px, var(--dy-ruling) 32px);
+  line-height: 32px;
+}
+.dy-serif { font-family: var(--dy-serif); }
+
+/* Book cloth around the page, and the page itself. */
+.dy-cloth {
+  background-color: var(--dy-cloth);
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(90deg, rgba(30, 60, 100, 0.08) 0 2px, transparent 2px 4px),
+    linear-gradient(135deg, var(--dy-cloth-hi), var(--dy-cloth-lo));
+  box-shadow: inset 0 0 0 1px var(--dy-cloth-edge), var(--dy-shadow);
+}
+.dy-page {
+  background-color: var(--dy-paper);
+  background-image: radial-gradient(ellipse at 20% 0%, var(--dy-page-glow), transparent 55%);
+  box-shadow: inset 0 0 35px var(--dy-page-shade);
+}
+.dy-card { background: var(--dy-paper); box-shadow: var(--dy-shadow-soft); }
+
+/* Native date and month pickers follow the page's theme. */
+.dy input[type='date'], .dy input[type='month'] { color-scheme: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dy *, .dy *::before, .dy *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
