@@ -183,6 +183,30 @@ describe('Docs Herbarium', () => {
     await waitFor(() => expect(called()).toBe(true));
   });
 
+  it('an open checklist item can be sent to Productivity; done items cannot', async () => {
+    render(<Herbarium />);
+    await screen.findByText(/1 spaces · 1 pages/);
+    const sends = screen.getAllByRole('button', { name: 'Send to Productivity' });
+    expect(sends).toHaveLength(1); // "Press ferns" is done, so only "Log moisture" offers it
+    fireEvent.click(sends[0]);
+    await waitFor(() => expect(lensRunMock.mock.calls.some(([spec]: any[]) => spec?.domain === 'productivity')).toBe(true));
+    const [spec] = lensRunMock.mock.calls.find(([c]: any[]) => c?.domain === 'productivity');
+    expect(spec).toMatchObject({ action: 'task-add', inlineError: true, input: { content: 'Log moisture', labels: ['from-docs'] } });
+    expect(await screen.findByText(/Sent to Productivity: “Log moisture”/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /In Productivity/ }).getAttribute('href')).toBe('/lenses/productivity');
+  });
+
+  it('a refused send to Productivity says so in words', async () => {
+    lensRunMock.mockImplementation((spec: any) => Promise.resolve(spec?.domain === 'productivity'
+      ? { data: { ok: false, error: 'handler_error' } }
+      : { data: { ok: true, result: spec?.action === 'herb-page' ? detail : board } }));
+    render(<Herbarium />);
+    await screen.findByText(/1 spaces · 1 pages/);
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Productivity' }));
+    expect(await screen.findByText('Could not send that to Productivity. The page is unchanged.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /In Productivity/ })).toBeNull();
+  });
+
   it('every call is an inlineError spec', async () => {
     render(<Herbarium />);
     await screen.findByText(/1 spaces · 1 pages/);

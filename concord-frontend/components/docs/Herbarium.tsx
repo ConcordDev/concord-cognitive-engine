@@ -156,6 +156,7 @@ export default function Herbarium() {
 
   // Unsaved wording is never dropped silently. Instead of a browser dialog,
   // the page asks in place: keep editing (the default), or discard and go on.
+  const [sentTodos, setSentTodos] = useState<Record<string, boolean>>({});
   const [pendingDiscard, setPendingDiscard] = useState<{ what: string; proceed: () => void } | null>(null);
   const confirmDiscard = useCallback((what: string, proceed: () => void) => {
     if (!dirty) return true;
@@ -229,6 +230,19 @@ export default function Herbarium() {
     setRoom('pages');
     try { await loadDetail(pageId); } catch (e: any) { setError(String(e.message || e)); }
     return true;
+  };
+  // Hand-off: an open checklist item becomes a real to-do in the writer's own
+  // Productivity list. Said only after the server confirms; the page is unchanged.
+  const sendTodo = async (blockId: string, text: string) => {
+    setError('');
+    const r: any = await lensRun({
+      domain: 'productivity', action: 'task-add', inlineError: true,
+      input: { content: text.slice(0, 500), labels: ['from-docs'] },
+    });
+    const data = r?.data ?? r;
+    if (!data?.ok) { setError('Could not send that to Productivity. The page is unchanged.'); return; }
+    setSentTodos((m) => ({ ...m, [blockId]: true }));
+    setNotice(`Sent to Productivity: “${text.slice(0, 80)}”. The checklist item stays on this page.`);
   };
   const savePage = () => act('herb-page-save', { id: selectedPageId, title: draftTitle, blocks: draftBlocks }, selectedPageId);
   const doSearch = async () => {
@@ -552,6 +566,12 @@ export default function Herbarium() {
                               <input type="checkbox" checked={!!b.checked} onChange={(e) => updateBlock(i, { checked: e.target.checked })} />
                               Done
                             </label>
+                          )}
+                          {b.type === 'todo' && !b.checked && String(b.text || '').trim() && (
+                            sentTodos[b.id]
+                              ? <Link href="/lenses/productivity" className={btnLink}>In Productivity ↗</Link>
+                              : <button type="button" disabled={busy} className={btnLink}
+                                  onClick={() => void sendTodo(b.id, String(b.text).trim())}>Send to Productivity</button>
                           )}
                           <span className="ml-auto flex gap-2">
                             <button type="button" className={btnLink} onClick={() => moveBlock(i, -1)}>Move up</button>
