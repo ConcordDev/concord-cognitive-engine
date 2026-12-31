@@ -26,6 +26,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getDedupKeyAndHash } from "./dedup-keys.js";
+import { withDirectFetch } from "./shared-fetch.js";
 
 const LICENSES = new Set(["public", "keyed-display-ok", "internal-only"]);
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
@@ -296,7 +297,7 @@ function runUpstream(src, key, fetcher) {
     const ctrl = new AbortController();
     let timer = null;
     try {
-      const call = Promise.resolve().then(() => fetcher(key, { signal: ctrl.signal }));
+      const call = Promise.resolve().then(() => withDirectFetch(() => fetcher(key, { signal: ctrl.signal })));
       const data = src.cfg.timeoutMs
         ? await Promise.race([
             call,

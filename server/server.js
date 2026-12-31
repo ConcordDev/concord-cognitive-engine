@@ -2235,6 +2235,9 @@ try {
   const _org = installOllamaRequestGuard(BRAIN_CONFIG);
   console.log(`[ollama-request-guard] num_ctx ${[..._org.ctx].map(([m, n]) => `${m}=${n}`).join(" ") || "off"}; threads ${[..._org.threads].map(([o, n]) => `${o}=${n}`).join(" ") || "uncapped"}`);
 } catch (_e) { console.warn("[ollama-request-guard] not installed:", _e?.message); }
+// One download for everyone: ten people opening the same public data cost one request, not ten.
+import { installSharedFetch, sharedFetchStats } from "./lib/shared-fetch.js";
+installSharedFetch();
 import { preloadBrains, getBrainPriority, resolveBrain } from "./lib/brain-router.js";
 // BYO key router — when a user has plugged their own provider key into a
 // brain slot, ctx.llm.chat() routes through this instead of the default.
@@ -67467,7 +67470,7 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 // Admin-tier heartbeat switch (owner|admin|founder; only heartbeatEnabled) — see lib/admin-heartbeat.js.
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
   startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
-  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), clocks: () => heartbeatClockSummary(), remote: () => heartbeatWorkerStatus() });
+  consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), clocks: () => ({ ...heartbeatClockSummary(), sharedDownloads: sharedFetchStats() }), remote: () => heartbeatWorkerStatus() });
 
 // Count, put to sleep, or bring back the extra copies of the starter citizens.
 mountAdminCitizenRoutes(app, { requireRole, getDb: () => db, getEmergents: () => STATE.__emergent?.emergents || new Map(), scheduler: minorAgentScheduler, log: structuredLog });

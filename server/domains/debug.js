@@ -1575,7 +1575,7 @@ export default function registerDebugActions(registerLensAction) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 5000);
       try {
-        const res = await fetchPublicUrl(monitor.url, { method: "GET", redirect: "manual", signal: ctrl.signal });
+        const res = await fetchPublicUrl(monitor.url, { method: "GET", redirect: "manual", cache: "no-store", signal: ctrl.signal });
         outcome = { ok: res.status >= 200 && res.status < 400, statusCode: res.status, error: null };
       } finally { clearTimeout(timer); }
     } catch (e) {
