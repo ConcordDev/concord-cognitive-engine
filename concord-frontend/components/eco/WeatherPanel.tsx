@@ -9,6 +9,7 @@
  * AQI gradient bar with EPA color stops + Save-as-DTU.
  */
 
+import { tempOf, tempUnit, windOf } from './units';
 import { useEffect, useState } from 'react';
 import { ECO_PLACE_EVENT, parsePlace, readEcoPlace, saveEcoPlace } from './eco-place';
 import { useMutation } from '@tanstack/react-query';
@@ -129,13 +130,13 @@ export function WeatherPanel() {
           <div className="rounded-lg border border-cyan-500/20 bg-gradient-to-br from-cyan-500/10 via-zinc-950/60 to-zinc-950/80 p-4">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <div className="font-mono text-5xl font-bold text-white">{Math.round(forecast.current.temperature)}°</div>
+                <div className="font-mono text-5xl font-bold text-white">{tempOf(forecast.current.temperature)}{tempUnit()}</div>
                 <div className="mt-1 text-sm text-cyan-300">{WEATHER_CODE_LABEL[forecast.current.weatherCode] || 'condition'}</div>
-                <div className="mt-1 text-[11px] text-zinc-400">Feels {Math.round(forecast.current.feelsLike)}° · {lat.toFixed(2)}, {lng.toFixed(2)}</div>
+                <div className="mt-1 text-[11px] text-zinc-400">Feels {tempOf(forecast.current.feelsLike)}° · {lat.toFixed(2)}, {lng.toFixed(2)}</div>
               </div>
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <Mini label="Humidity" value={`${forecast.current.humidity}%`} icon={Droplets} />
-                <Mini label="Wind" value={`${Math.round(forecast.current.windSpeed)} km/h`} icon={Wind} />
+                <Mini label="Wind" value={windOf(forecast.current.windSpeed)} icon={Wind} />
                 <Mini label="Precip" value={`${forecast.current.precipitationMm}mm`} icon={Cloud} />
               </div>
             </div>
@@ -166,8 +167,8 @@ export function WeatherPanel() {
               {forecast.daily.map((d) => (
                 <div key={d.date} className="rounded border border-zinc-800 bg-zinc-950 p-2 text-center text-[11px]">
                   <div className="text-zinc-400">{new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' })}</div>
-                  <div className="mt-1 text-cyan-300">{Math.round(d.high)}°</div>
-                  <div className="text-zinc-400">{Math.round(d.low)}°</div>
+                  <div className="mt-1 text-cyan-300">{tempOf(d.high)}°</div>
+                  <div className="text-zinc-400">{tempOf(d.low)}°</div>
                   {d.uvIndex > 0 && <div className="mt-0.5 flex items-center justify-center gap-0.5 text-[9px] text-amber-400"><Sun className="h-2 w-2" />{d.uvIndex.toFixed(0)}</div>}
                 </div>
               ))}
