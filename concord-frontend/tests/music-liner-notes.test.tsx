@@ -232,7 +232,7 @@ describe('player mapping and formatting', () => {
     expect(releaseRefOf('trk_123')).toBeNull();
   });
   it('formats durations', () => {
-    expect([fmtDuration(95), fmtDuration(3725), fmtDuration(null), fmtTotal(215), fmtTotal(4500)]).toEqual(['1:35', '1:02:05', '—', '4 min', '1 hr 15 min']);
+    expect([fmtDuration(95), fmtDuration(3725), fmtDuration(null), fmtTotal(215), fmtTotal(4500), fmtTotal(138), fmtTotal(120)]).toEqual(['1:35', '1:02:05', '—', '3 min 35 sec', '1 hr 15 min', '2 min 18 sec', '2 min']);
   });
 });
 

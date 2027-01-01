@@ -122,6 +122,8 @@ export function fmtDuration(sec: number | null | undefined): string {
 
 export function fmtTotal(sec: number): string {
   if (sec > 0 && sec < 60) return `${Math.round(sec)} sec`;
+  // A single or short release reads to the second, matching its track list.
+  if (sec > 0 && sec < 600) { const s = Math.round(sec); return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} sec` : `${s / 60} min`; }
   const m = Math.round(sec / 60);
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} hr ${m % 60} min`;

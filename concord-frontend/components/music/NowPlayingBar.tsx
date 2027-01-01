@@ -12,6 +12,7 @@ import { getPlayer } from '@/lib/music/player';
 import { usePerfBudget, type PerfTier } from '@/hooks/usePerfBudget';
 import type { RepeatMode, MusicTrack } from '@/lib/music/types';
 
+/** Elapsed time counts whole seconds; a track's length is rounded (pass Math.round), as the track list shows it. */
 function formatTime(seconds: number): string {
   if (!seconds || !isFinite(seconds)) return '0:00';
   const m = Math.floor(seconds / 60);
@@ -401,7 +402,7 @@ export function NowPlayingBar() {
             <div className="flex items-center gap-2 text-[10px] text-gray-400 font-mono">
               <span>{formatTime(seeking ? seekValue : currentTime)}</span>
               <span>/</span>
-              <span>{formatTime(duration)}</span>
+              <span>{formatTime(Math.round(duration))}</span>
             </div>
           </div>
 
@@ -505,7 +506,7 @@ export function NowPlayingBar() {
                         <p className={cn('truncate', i === queueIndex && 'text-neon-cyan')}>{item.track.title}</p>
                         <p className="text-gray-400 truncate">{item.track.artistName}</p>
                       </div>
-                      <span className="text-gray-600">{formatTime(item.track.duration)}</span>
+                      <span className="text-gray-600">{formatTime(Math.round(item.track.duration))}</span>
                     </div>
                   ))}
                 </div>
