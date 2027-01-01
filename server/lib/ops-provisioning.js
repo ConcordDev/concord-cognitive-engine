@@ -24,7 +24,7 @@ import { reserveAiSpend } from "./ops-ai-budget.js";
 import { buildServiceOrder, OPS_SALE_PURPOSE } from "../economy/operator-sales.js";
 import { blankSensitive, findContact, kindOf, languageOf } from "./ops-safe-text.js";
 import { shopClock, openNowAnswer, validTimezone } from "./ops-shop-clock.js";
-import { ensureClientRecordsSchema, customerFor, findCustomer, forgetCustomer, noteContact, recentMessages, saveMessage } from "./ops-client-records.js";
+import { ensureClientRecordsSchema, customerFor, findCustomer, forgetCustomer, noteContact, isVisitor, recentMessages, saveMessage } from "./ops-client-records.js";
 import { alertOwner, inOrder, openQuestion } from "./ops-escalations.js";
 import { ownerMessageReply } from "./ops-owner-inbox.js";
 import { blankedNotice, forgottenReceipt, mediaReply, passedOn, wantsForgetting } from "./ops-agent-wording.js";
@@ -396,6 +396,9 @@ function sanitizeConfig(raw) {
   }
   if (typeof raw?.tone === "string" && raw.tone) config.tone = capField(raw.tone, 40);
   if (validTimezone(raw?.timezone)) config.timezone = raw.timezone;
+  const websites = (Array.isArray(raw?.websites) ? raw.websites : []).map(websiteHost).filter(Boolean).slice(0, 5);
+  if (websites.length) config.websites = websites;
+  if (typeof raw?.booking_url === "string" && checkPublicHttpsUrlShape(raw.booking_url).ok) config.booking_url = raw.booking_url;
   if (Array.isArray(raw?.never_say)) {
     const phrases = raw.never_say
       .filter((phrase) => typeof phrase === "string" && phrase)
@@ -477,6 +480,23 @@ function isLocalHostName(hostname) {
     || host.endsWith(".local") || host.endsWith(".internal")
     || host === "localdomain" || host.endsWith(".localdomain");
 }
+
+/** "https://www.Shine.example/about" -> "shine.example", or null when it isn't a public website. */
+function websiteHost(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text || text.length > 300) return null;
+  let url;
+  try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
+  const host = normalizeHost(url.hostname).replace(/^www\./, "");
+  if (url.username || url.port || net.isIP(host) || isLocalHostName(host)) return null;
+  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(host) ? host : null;
+}
+
+const publicBase = () => (process.env.CONCORD_PUBLIC_URL || "https://concord-os.org").replace(/\/$/, "");
+/** The one line that puts the chat on a website. */
+export const websiteLine = (slug) => `<script async src="${publicBase()}/embed/chat.js" data-shop="${slug}"></script>`;
+/** A page with nothing but the chat, for a shop with no website, a QR code or a bio link. */
+export const chatPage = (slug) => `${publicBase()}/ask/${slug}`;
 
 /**
  * Synchronous URL shape rules shared by knowledge ingest and avatar
@@ -771,6 +791,22 @@ function agentConfigure(db, actor, args, deps) {
     else if (!validTimezone(args.timezone)) return fail("invalid_timezone");
     else config.timezone = args.timezone;
   }
+  if (args.websites !== undefined) {
+    if (args.websites === null) delete config.websites;
+    else {
+      const hosts = Array.isArray(args.websites) ? args.websites.map(websiteHost) : [];
+      if (!hosts.length || hosts.length > 5 || hosts.includes(null)) return fail("invalid_websites", { message: "Give up to five website addresses, like shine.example." });
+      config.websites = [...new Set(hosts)];
+    }
+  }
+  if (args.booking_url !== undefined) {
+    if (args.booking_url === null) delete config.booking_url;
+    else {
+      const shape = checkPublicHttpsUrlShape(args.booking_url);
+      if (!shape.ok) return fail("invalid_booking_url");
+      config.booking_url = shape.url.toString();
+    }
+  }
   if (args.never_say !== undefined) {
     if (args.never_say === null) delete config.never_say;
     else {
@@ -788,7 +824,7 @@ function agentConfigure(db, actor, args, deps) {
   }
   db.prepare("UPDATE ops_businesses SET config_json = ?, updated_at = ? WHERE business_id = ?")
     .run(JSON.stringify(config), nowSec(deps), row.business_id);
-  return { ok: true, business_id: capField(row.business_id, 64), config };
+  return { ok: true, business_id: capField(row.business_id, 64), config, ...(config.websites ? { website_line: websiteLine(row.slug) } : {}) };
 }
 
 function looksBinaryText(text) {
@@ -1252,14 +1288,16 @@ async function handOff(db, row, business, { actor, question, customer = null, ki
     ? await alertOwner(db, business, { escalationId: id, askerIdentity: opts.askerIdentity }, deps)
     : known;
 
+  // On a web page with no number or email, they only hear back if they stay.
+  const mayLeave = isVisitor(customer?.identity) && !customer.phone && !customer.email;
   const contactName = capField(business.escalation_contact?.name, 200);
   // Honest implication: claim notification only when the owner alert
   // actually delivered; otherwise the question is logged for review.
   // When the inbox is full nothing was logged, and the answer must
   // not claim it was.
   const line = customer ? (media
-    ? mediaReply(opts.language, media.kind, { sent: notified, answered: !!answer })
-    : passedOn(opts.language, kind, { sent: notified, answered: !!answer, hasPhone: !!customer.phone })) : capped
+    ? mediaReply(opts.language, media.kind, { sent: notified, answered: !!answer, mayLeave })
+    : passedOn(opts.language, kind, { sent: notified, answered: !!answer, hasPhone: !!customer.phone, mayLeave, bookingUrl: business.config?.booking_url })) : capped
     ? "I don't have that information yet, and the escalation inbox is full right now. Please try again later."
     : notified
       ? "I don't have that information yet. I've sent your question to the team and they'll follow up."
@@ -2066,6 +2104,7 @@ function pairingIssue(db, actor, args, deps) {
     deep_link,
     qr_data_url: qrSvgDataUrl(deep_link),
     customer_deep_link,
+    chat_page: chatPage(row.slug),
     expires_at,
   };
 }
@@ -2117,6 +2156,8 @@ async function statusLocked(db, actor, args, deps) {
     business_id: capField(row.business_id, 64),
     slug: capField(row.slug, 80),
     customer_deep_link: customerDeepLink(row.slug),
+    chat_page: chatPage(capField(row.slug, 80)),
+    website_line: publicBusiness(row).config.websites ? websiteLine(capField(row.slug, 80)) : null,
     payment_status: capField(row.payment_status, 32),
     payment_pending: row.payment_status === "payment_pending" || !!refreshed.pending,
     payment_override: !!row.payment_override_by,
@@ -2870,12 +2911,12 @@ export function isCustomerStartText(text) {
   return CUSTOMER_START_RE.test(String(text || ""));
 }
 
-function customerBusinessActive(row) {
+export function customerBusinessActive(row) {
   return !!row && (row.payment_status === "paid" || !!row.payment_override_by);
 }
 
 /** The first thing a customer reads. */
-function welcome(business) {
+export function welcome(business) {
   const greeting = business.config?.greeting
     || `Hi, you're chatting with ${business.config?.branded_name || business.name}. Ask me anything about the business.`;
   return applyNeverSay(greeting, business.config?.never_say || []).slice(0, 4000);
@@ -2958,6 +2999,13 @@ export async function answerCustomerBusinessMessage(db, customerId, text, deps =
   const identity = String(customerId).slice(0, 200);
   return inOrder(`customer:${row.business_id}|${identity}`, () => answerCustomer(db, row, identity, text, deps, from));
 }
+
+/**
+ * Answer a message from a website's chat box. The page names the shop, so there is
+ * no route to look up. Same rules, memory and handoff as every other customer.
+ */
+export const answerVisitorMessage = (db, row, identity, text, deps = {}, from = {}) =>
+  inOrder(`customer:${row.business_id}|${identity}`, () => answerCustomer(db, row, identity, text, deps, from));
 
 async function answerCustomer(db, row, identity, rawText, deps, { name = null, media = null } = {}) {
   const actor = { operatorId: row.operator_id, userId: identity };
@@ -3062,7 +3110,7 @@ const OPS_ARG_SPECS = {
   "concord.ops.business.list": { optional: { limit: "int", offset: "int" } },
   "concord.ops.agent.configure": {
     required: { business_id: "string" },
-    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", timezone: "nullable-string", never_say: "nullable-string-array" },
+    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", timezone: "nullable-string", never_say: "nullable-string-array", websites: "nullable-string-array", booking_url: "nullable-string" },
   },
   "concord.ops.knowledge.add": {
     required: { business_id: "string" },

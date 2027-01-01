@@ -85,6 +85,7 @@ function buildMessages({ business, question, knowledge, history = [], clock = nu
     ...Object.entries(business?.hours || {})
       .filter(([day]) => day !== "summary")
       .map(([day, hours]) => `${day} hours: ${hours}`),
+    business?.config?.booking_url ? `Booking page, where customers pick a time themselves: ${business.config.booking_url}` : "",
     clock ? `Right now at the business it is ${clock.time} on ${clock.date}. ${clock.line}` : "Today's date and the time at the business aren't known.",
   ].filter(Boolean).join("\n");
   // Relevance-select knowledge under the prompt cap: entries sharing

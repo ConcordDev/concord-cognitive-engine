@@ -1,5 +1,6 @@
 // A client agent under test: the real Telegram webhook over HTTP, a pretend Telegram that
 // records what it is sent and can be told to fail, and a scripted model in place of the AI.
+import crypto from "node:crypto";
 import http from "node:http";
 import express from "express";
 import Database from "better-sqlite3";
@@ -9,15 +10,25 @@ export const listen = (handler) => new Promise((resolve) => {
   const server = http.createServer(handler).listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port }));
 });
 
+/** What a real server would read from an upload: text fields as text, files as bytes. */
+async function readForm(raw, type) {
+  const form = await new Response(raw, { headers: { "content-type": type } }).formData();
+  const out = {};
+  for (const [k, v] of form) out[k] = typeof v === "string" ? v : { name: v.name, type: v.type, bytes: Buffer.from(await v.arrayBuffer()) };
+  return out;
+}
+
 export async function openDesk({ env = {} } = {}) {
   const calls = [];
   const telegram = { fail: null }; // (call) => a Telegram error body, "drop" to cut the line, or null
   let nextId = 1000;
   const fake = await listen((req, res) => {
-    let raw = "";
-    req.on("data", (c) => { raw += c; });
-    req.on("end", () => {
-      const call = { method: req.url.split("/").pop(), ...JSON.parse(raw || "{}") };
+    const parts = [];
+    req.on("data", (c) => { parts.push(c); });
+    req.on("end", async () => {
+      const raw = Buffer.concat(parts);
+      const type = req.headers["content-type"] || "";
+      const call = { method: req.url.split("/").pop(), ...(type.startsWith("multipart/") ? await readForm(raw, type) : JSON.parse(raw.toString() || "{}")) };
       const bad = telegram.fail?.(call);
       if (bad === "drop") return req.socket.destroy();
       res.setHeader("content-type", "application/json");
@@ -35,7 +46,8 @@ export async function openDesk({ env = {} } = {}) {
   const { createOpsAgentAnswerer } = await import("../../lib/ops-agent-gateway.js");
   const { createTelegramDesk } = await import("../../lib/ops-telegram-desk.js");
   const { default: createChannelsRouter } = await import("../../routes/channels.js");
-  ops._resetOpsRateLimits();
+  const { _resetWebLimits } = await import("../../lib/ops-web-chat.js");
+  ops._resetOpsRateLimits(); _resetWebLimits();
 
   const db = new Database(":memory:");
   const clock = { offset: 0 };
@@ -51,6 +63,7 @@ export async function openDesk({ env = {} } = {}) {
   });
   const opsDeps = { answerer, now: () => Date.now() + clock.offset };
   const app = express();
+  app.set("trust proxy", "loopback");
   app.use(express.json());
   app.use("/api/channels", createChannelsRouter({ STATE: { db }, opsDeps }));
   const site = await listen(app);
@@ -69,6 +82,23 @@ export async function openDesk({ env = {} } = {}) {
     const body = { update_id: update++, [key]: { message_id: update, from: { id, first_name: name }, chat: { id, type }, ...(typeof message === "string" ? { text: message } : message) } };
     const answer = await post(body);
     return { answer, body, replies: to(id).slice(before).filter(isText).map((c) => c.text) };
+  }
+
+  /** Someone on a website, with the secret their browser made. */
+  function visitor(slug, { origin = "https://shine.test", address = "203.0.113.7", secret = crypto.randomBytes(32).toString("base64url") } = {}) {
+    const v = { secret, last: 0, got: [] };
+    v.call = async (action, said = {}, { headers = {}, raw } = {}) => {
+      const res = await fetch(`http://127.0.0.1:${site.port}/api/channels/web/${slug}/${action}`, {
+        method: "POST", headers: { "content-type": "text/plain;charset=UTF-8", "x-forwarded-for": address, ...(origin ? { origin } : {}), ...headers },
+        body: raw ?? JSON.stringify({ visitor: secret, after: v.last, ...said }),
+      });
+      const body = await res.json();
+      for (const m of body.messages || []) if (m.id > v.last) { v.last = m.id; v.got.push(m); }
+      return { status: res.status, allow: res.headers.get("access-control-allow-origin"), ...body };
+    };
+    v.say = (text, more = {}) => v.call("say", { id: crypto.randomBytes(9).toString("base64url"), text, ...more });
+    v.identity = (businessId) => `web:${crypto.createHash("sha256").update(`${businessId}|${secret}`).digest("hex").slice(0, 40)}`;
+    return v;
   }
 
   const operator = ops.validateOperatorKey(db, `Bearer ${ops.createOperatorKey(db, { operatorId: "op_test" }).key}`);
@@ -90,7 +120,7 @@ export async function openDesk({ env = {} } = {}) {
   }
 
   return {
-    db, ops, calls, telegram, model, desk, clock, post, send, shop, tool, to,
+    db, ops, calls, telegram, model, desk, clock, post, send, shop, tool, to, visitor, app, url: `http://127.0.0.1:${site.port}`,
     /** Texts sent to someone, newest last. */
     texts: (id) => to(id).filter(isText).map((c) => c.text),
     last: (id) => to(id).at(-1),

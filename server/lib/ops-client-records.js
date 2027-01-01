@@ -55,6 +55,17 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_ops_outbox_due ON ops_outbox(next_at) WHERE status = 'waiting';
   CREATE INDEX IF NOT EXISTS idx_ops_outbox_done ON ops_outbox(finished_at) WHERE status != 'waiting';
+  -- Photos sent from a website chat, kept only until the owner has them.
+  CREATE TABLE IF NOT EXISTS ops_files (
+    id          TEXT PRIMARY KEY,
+    business_id TEXT NOT NULL,
+    identity    TEXT NOT NULL,
+    mime        TEXT NOT NULL,
+    bytes       BLOB NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_files_created ON ops_files(created_at);
+  CREATE INDEX IF NOT EXISTS idx_ops_files_person ON ops_files(business_id, identity);
 `;
 
 const sec = (deps) => Math.floor((deps?.now ? deps.now() : Date.now()) / 1000);
@@ -117,6 +128,34 @@ export function saveMessage(db, customer, role, body, { kind = "text" } = {}, de
     .run(customer.business_id, customer.customer_id, role, kind, text, sec(deps));
 }
 
+/** Messages after one number, oldest first. Without a number, the newest `limit`. */
+export function messagesSince(db, customer, after = 0, limit = 60) {
+  return after
+    ? db.prepare("SELECT id, role, kind, body, created_at FROM ops_messages WHERE customer_id = ? AND id > ? ORDER BY id LIMIT ?").all(customer.customer_id, after, limit)
+    : db.prepare("SELECT id, role, kind, body, created_at FROM ops_messages WHERE customer_id = ? ORDER BY id DESC LIMIT ?").all(customer.customer_id, limit).reverse();
+}
+
+const _here = new Map();
+/** Website visitors whose chat is open. Kept in memory: it is only true for a moment. */
+export function noteHere(customerId, deps = {}) {
+  _here.delete(customerId);
+  _here.set(customerId, sec(deps));
+  if (_here.size > 5000) _here.delete(_here.keys().next().value);
+}
+export const isHere = (customerId, deps = {}) => sec(deps) - (_here.get(customerId) ?? -Infinity) < 45;
+/** A person in a website's chat box. They can only be answered while they, or their browser, are there. */
+export const isVisitor = (identity) => String(identity || "").startsWith("web:");
+
+// ── Photos from a website ───────────────────────────────────────────────────
+
+export function keepFile(db, { business_id, identity, mime, bytes }, deps = {}) {
+  const id = `file_${crypto.randomBytes(12).toString("hex")}`;
+  db.prepare("INSERT INTO ops_files (id, business_id, identity, mime, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, business_id, identity, mime, bytes, sec(deps));
+  return id;
+}
+export const readFile = (db, id) => db.prepare("SELECT mime, bytes FROM ops_files WHERE id = ?").get(id) || null;
+export const dropFile = (db, id) => db.prepare("DELETE FROM ops_files WHERE id = ?").run(id).changes;
+
 /** The last few messages, oldest first, from the past week. */
 export function recentMessages(db, customer, { limit = 12 } = {}, deps = {}) {
   return db.prepare("SELECT role, kind, body FROM ops_messages WHERE customer_id = ? AND created_at > ? ORDER BY id DESC LIMIT ?")
@@ -131,6 +170,7 @@ export function forgetCustomer(db, businessId, identity) {
     const { changes } = db.prepare("DELETE FROM ops_messages WHERE customer_id = ?").run(customer.customer_id);
     db.prepare("DELETE FROM ops_escalations WHERE customer_id = ?").run(customer.customer_id);
     db.prepare("DELETE FROM ops_outbox WHERE customer_id = ? OR (recipient = ? AND business_id = ?)").run(customer.customer_id, identity, businessId);
+    db.prepare("DELETE FROM ops_files WHERE business_id = ? AND identity = ?").run(businessId, identity);
     db.prepare("DELETE FROM ops_customer_routes WHERE identity = ? AND business_id = ?").run(identity, businessId);
     db.prepare("UPDATE ops_audit SET actor_id = NULL WHERE actor_id = ? AND business_id = ?").run(identity, businessId);
     db.prepare("DELETE FROM ops_customers WHERE customer_id = ?").run(customer.customer_id);
@@ -147,6 +187,8 @@ export function cleanClientRecords(db, deps = {}) {
     ops_customers: drop("DELETE FROM ops_customers WHERE rowid IN (SELECT rowid FROM ops_customers WHERE last_seen < ? LIMIT 2000)", now - days("OPS_CUSTOMER_RECORDS_DAYS", 730)),
     ops_inbox: drop("DELETE FROM ops_inbox WHERE rowid IN (SELECT rowid FROM ops_inbox WHERE done_at IS NOT NULL AND done_at < ? LIMIT 2000)", now - 7 * 86400),
     ops_outbox: drop("DELETE FROM ops_outbox WHERE rowid IN (SELECT rowid FROM ops_outbox WHERE status != 'waiting' AND finished_at < ? LIMIT 2000)", now - 30 * 86400),
+    // A photo outlives the day of retries only if nobody is paired to get it.
+    ops_files: drop("DELETE FROM ops_files WHERE rowid IN (SELECT rowid FROM ops_files WHERE created_at < ? LIMIT 200)", now - 30 * 86400),
   };
 }
 

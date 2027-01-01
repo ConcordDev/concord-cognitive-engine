@@ -141,6 +141,40 @@ describe("production gates for webhook and operator MCP", () => {
     }
   });
 
+  it("a client website's chat gets through from that website; lookalikes stay gated", async () => {
+    const { dispatchOpsTool, setPaymentOverride, validateOperatorKey } = await import("../lib/ops-provisioning.js");
+    const operator = validateOperatorKey(testDb, `Bearer ${operatorKey}`);
+    const contact = { name: "Bo", email: "bo@shop.test" };
+    const shop = await dispatchOpsTool(testDb, operator, "concord.ops.business.create", { name: "Gate Test Detailing", type: "car detailing", owner_contact: contact, escalation_contact: contact, hours: "Mon-Fri 9-5" });
+    assert.ok(shop.ok, JSON.stringify(shop));
+    await dispatchOpsTool(testDb, operator, "concord.ops.agent.configure", { business_id: shop.business_id, websites: ["gate-shop.example"] });
+    setPaymentOverride(testDb, shop.business_id, { by: "site-owner", role: "owner" });
+
+    const browser = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", "content-type": "text/plain;charset=UTF-8", "sec-fetch-site": "cross-site", "sec-fetch-mode": "cors" };
+    const from = (origin, path, body = {}, more = {}) => call("POST", path, { headers: { ...browser, origin, ...more }, body: { visitor: "v".repeat(43), ...body }, resetLimits: false });
+    const path = `/api/channels/web/${shop.slug}`;
+    await freshLimits();
+    for (let i = 0; i < 45; i++) {
+      const r = await from("https://gate-shop.example", `${path}/${i % 2 ? "poll" : "hello"}`);
+      assert.equal(r.status, 200, `${i} -> ${r.status} ${r.text}`);
+      assert.equal(r.headers.get("access-control-allow-origin"), "https://gate-shop.example");
+      assert.equal(r.headers.get("access-control-allow-credentials"), null);
+      assert.equal(r.headers.get("set-cookie"), null);
+    }
+    const said = await from("https://gate-shop.example", `${path}/say`, { id: "gate-message-1", text: "Do you do boats?" });
+    assert.equal(said.status, 200, said.text);
+    assert.deepEqual(said.json.messages.map((m) => m.from), ["you", "assistant"]);
+
+    const elsewhere = await from("https://evil.example", `${path}/hello`);
+    assert.equal(elsewhere.status, 404, elsewhere.text);
+    assert.equal(elsewhere.headers.get("access-control-allow-origin"), null);
+
+    for (const other of [`${path}/hello/`, `${path}/settings`, `${path}/Hello`, `${path}/hello/extra`, `/api/channels/web/${shop.slug}.x/hello`, "/api/channels/web/hello", "/api/channels/web-x/a/hello"]) {
+      const gated = await from("https://gate-shop.example", other);
+      assert.equal(gated.status, 401, `${other} -> ${gated.status} ${gated.text}`);
+    }
+  });
+
   it("operator key reaches MCP validation only on the exact endpoint", async () => {
     const init = {
       jsonrpc: "2.0",

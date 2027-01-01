@@ -62,10 +62,10 @@ function telegramApiUrl(method) {
  * @param {object} body   - JSON-serializable request body
  * @returns {Promise<object>} Parsed API response
  */
-function telegramAPI(method, body) {
+function telegramAPI(method, body, { type = "application/json" } = {}) {
   if (isAirgapEnabled()) return Promise.reject(new AirgapOfflineError("telegram", "api.telegram.org"));
   return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
+    const payload = Buffer.isBuffer(body) ? body : JSON.stringify(body);
     let url;
     try {
       url = telegramApiUrl(method);
@@ -84,7 +84,7 @@ function telegramAPI(method, body) {
         : undefined,
       path: `${url.pathname}${url.search}`,
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": type,
         "Content-Length": Buffer.byteLength(payload),
       },
       timeout: 15_000,
@@ -224,6 +224,30 @@ export async function copyMessage(chatId, fromChatId, messageId) {
     return await telegramAPI("copyMessage", { chat_id: chatId, from_chat_id: fromChatId, message_id: messageId });
   } catch (err) {
     logger.error("telegram", "copyMessage failed", { chatId, error: err.message });
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * Send a picture we hold into a chat.
+ *
+ * @param {string|number} chatId
+ * @param {{ bytes: Buffer, mime: string }} photo
+ * @returns {Promise<object>} Telegram API response
+ */
+export async function sendPhoto(chatId, { bytes, mime }) {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
+  if (!botToken()) return { ok: false, error: "not_configured" };
+  const line = `concord${crypto.randomBytes(12).toString("hex")}`;
+  const body = Buffer.concat([
+    Buffer.from(`--${line}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n${chatId}\r\n--${line}\r\nContent-Disposition: form-data; name="photo"; filename="photo.${mime.split("/")[1]}"\r\nContent-Type: ${mime}\r\n\r\n`),
+    bytes,
+    Buffer.from(`\r\n--${line}--\r\n`),
+  ]);
+  try {
+    return await telegramAPI("sendPhoto", body, { type: `multipart/form-data; boundary=${line}` });
+  } catch (err) {
+    logger.error("telegram", "sendPhoto failed", { chatId, error: err.message });
     return { ok: false, error: err.message };
   }
 }

@@ -1,29 +1,43 @@
 // Private Telegram chats with client agents: owners paired to a business, and customers who
 // came in through its link. Each message is written down before work starts and each reply is
-// kept until it arrives, so a restart, an outage or a slow network loses nothing.
+// kept until it arrives, so a restart, an outage or a slow network loses nothing. Visitors on
+// a website's chat (ops-web-chat.js) share the same clock and the same way of sending.
 import * as telegram from "../channels/telegram.js";
 import logger from "../logger.js";
 import { skipOnSecondary } from "./instance-role.js";
 import { answerCustomerBusinessMessage, answerPairedBusinessMessage, customerBusinessForIdentity, ensureOpsSchema, pairedBusinessForIdentity, publicBusiness } from "./ops-provisioning.js";
-import { cleanClientRecords, findCustomer, finishArrival, strandedArrivals, takeArrival } from "./ops-client-records.js";
+import { cleanClientRecords, dropFile, findCustomer, finishArrival, isVisitor, readFile, strandedArrivals, takeArrival } from "./ops-client-records.js";
 import { blankSensitive } from "./ops-safe-text.js";
 import { flushAlerts } from "./ops-escalations.js";
 import { deliver, flushOutbox } from "./ops-outbox.js";
+import { answerStranded } from "./ops-web-chat.js";
 
 const CHANNEL = "telegram";
 const chatOf = (identity) => /^telegram:(\d{1,20})$/.exec(String(identity || ""))?.[1] || null;
 
-/** Send one outbox item. Only private chats, "telegram:<id>", can be reached. */
-async function transmit(to, { text, copy }) {
+/** Send one outbox item to a private Telegram chat, "telegram:<id>", or a website visitor, "web:<id>". */
+export const transmitFrom = (getDb) => async (to, { text, copy }) => {
+  // A visitor's page reads the saved conversation, so being written down is being sent.
+  if (isVisitor(to)) return copy ? { ok: false, error_code: 400, description: "no_files_on_the_website_chat" } : { ok: true };
   const chat = chatOf(to);
   if (!chat) return { ok: false, error_code: 400, description: "not_a_telegram_chat" };
-  return copy ? telegram.copyMessage(chat, copy.from, copy.message) : telegram.sendMessage(chat, text, { parseMode: null });
-}
+  if (copy?.from !== "web") return copy ? telegram.copyMessage(chat, copy.from, copy.message) : telegram.sendMessage(chat, text, { parseMode: null });
+  const photo = readFile(getDb(), copy.message);
+  if (!photo) return { ok: false, error_code: 410, description: "photo_no_longer_kept" };
+  const sent = await telegram.sendPhoto(chat, photo);
+  if (sent?.ok) dropFile(getDb(), copy.message);
+  return sent;
+};
 
-async function notifyEscalation({ owner_identity, text }) {
-  if (!chatOf(owner_identity)) return false;
-  const sent = await transmit(owner_identity, { text });
-  return sent?.ok === true ? { message_id: sent.result?.message_id ?? null } : false;
+/** What a desk needs to send things, with anything tests want to replace. */
+export function deskDeps(getDb, opsDeps = {}) {
+  const transmit = transmitFrom(getDb);
+  const notifyEscalation = async ({ owner_identity, text }) => {
+    if (!chatOf(owner_identity)) return false;
+    const sent = await transmit(owner_identity, { text });
+    return sent?.ok === true ? { message_id: sent.result?.message_id ?? null } : false;
+  };
+  return { transmit, notifyEscalation, ...opsDeps };
 }
 
 /**
@@ -31,7 +45,7 @@ async function notifyEscalation({ owner_identity, text }) {
  *   `opsDeps` may replace `transmit` and `notifyEscalation`, which tests do.
  */
 export function createTelegramDesk({ getDb, opsDeps = {} }) {
-  const deps = { transmit, notifyEscalation, ...opsDeps };
+  const deps = deskDeps(getDb, opsDeps);
 
   /** Say something in a private chat, trying until it arrives. */
   const say = (businessId, identity, text) => deliver(getDb(), { business_id: businessId || "", to: identity, payload: { text } }, deps);
@@ -79,6 +93,9 @@ export function createTelegramDesk({ getDb, opsDeps = {} }) {
     ensureOpsSchema(db);
     for (const { update_id, payload } of strandedArrivals(db, CHANNEL, deps)) {
       try { await answer(db, payload); finishArrival(db, CHANNEL, update_id, deps); } catch (err) { logger.error("channels", "Client message retry failed", { error: err.message }); }
+    }
+    for (const { update_id, payload } of strandedArrivals(db, "web", deps)) {
+      try { await answerStranded(db, payload, deps); finishArrival(db, "web", update_id, deps); } catch (err) { logger.error("channels", "Website message retry failed", { error: err.message }); }
     }
     await flushOutbox(db, deps);
     if (now - lastAlerts >= 60_000) { lastAlerts = now; await flushAlerts(db, publicBusiness, deps); }

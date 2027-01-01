@@ -36,11 +36,13 @@ async function tryOne(db, id, deps) {
  *   `payload` is { text } or { copy: { from, message } }.
  * @returns {Promise<{ state: "sent" | "waiting" | "failed", message_id?: any, error?: string }>}
  */
-export async function deliver(db, { business_id, customer_id = null, to, payload }, deps) {
+export const deliver = async (db, item, deps) => tryOne(db, enqueue(db, item, deps), deps);
+
+/** Write a message down for the next flush, a few seconds away. Returns its number. */
+export function enqueue(db, { business_id, customer_id = null, to, payload }, deps) {
   const now = sec(deps);
-  const { lastInsertRowid } = db.prepare("INSERT INTO ops_outbox (business_id, customer_id, recipient, payload_json, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(business_id, customer_id, to, JSON.stringify(payload), now, now);
-  return tryOne(db, lastInsertRowid, deps);
+  return db.prepare("INSERT INTO ops_outbox (business_id, customer_id, recipient, payload_json, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(business_id, customer_id, to, JSON.stringify(payload), now, now).lastInsertRowid;
 }
 
 /** Try everything that is due, oldest first. After a failure the same person's later messages wait too. */
