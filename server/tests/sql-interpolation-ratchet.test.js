@@ -94,6 +94,8 @@ const REVIEWED = {
   "economy/books-projection.js": 2,
   // economy/commercial-invoicing.js (2026-12-31, read): addColumn is called only in this file with literal table/column/type names.
   "economy/commercial-invoicing.js": 2,
+  // economy/daily-money-check.js (2027-01-01, read): CREDIT_ROW_PREDICATE module constant; every value is bound.
+  "economy/daily-money-check.js": 1,
   // economy/fee-split.js (2026-12-31, read): column name and type come from a literal list in the loop.
   "economy/fee-split.js": 1,
   // economy/recon-worker.js (2026-12-31, read): module constants (settlement event types, CREDIT_ROW_PREDICATE) and literal period/reversal clauses; every value is bound.

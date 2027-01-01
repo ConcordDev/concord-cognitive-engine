@@ -96,12 +96,12 @@ describe("the monthly cap", () => {
     await Promise.all(Array.from({ length: 40 }, () => ask(id, d)));
     assert.ok(spent(id, d) <= 0.02, String(spent(id, d)));
   });
-  it("falls back to a tight $1 when unset or malformed, and a client can have its own cap", async () => {
+  it("falls back to $3 when unset or malformed, and a client can have its own cap", async () => {
     const id = await client("A");
     for (const v of [undefined, "", "abc", "-1"]) {
       if (v === undefined) delete process.env.OPS_AGENT_BUDGET_USD_PER_MONTH; else process.env.OPS_AGENT_BUDGET_USD_PER_MONTH = v;
-      assert.equal(reserveAiSpend(db, { business_id: id, name: "A" }, 1_000_001, { now: () => JAN }), null);
-      const atCap = reserveAiSpend(db, { business_id: id, name: "A" }, 1_000_000, { now: () => JAN });
+      assert.equal(reserveAiSpend(db, { business_id: id, name: "A" }, 3_000_001, { now: () => JAN }), null);
+      const atCap = reserveAiSpend(db, { business_id: id, name: "A" }, 3_000_000, { now: () => JAN });
       assert.ok(atCap); atCap.settle(0);
     }
     assert.equal(setAiCap(db, { businessId: id, amountUsd: "12", by: "owner" }).cap_usd, 12);

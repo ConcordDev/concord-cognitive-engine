@@ -45657,6 +45657,14 @@ const opsDeps = {
     return (await sendMessage(chatId, text, { parseMode: null }))?.ok === true;
   },
 };
+// Daily money check: reconciles, and tells the founder if coins are not fully
+// backed or a payout is stuck. Looked at hourly; the module runs it once a day.
+import { dailyMoneyCheckDue } from "./economy/daily-money-check.js";
+registerHeartbeat("daily-money-check", {
+  frequency: 240,
+  handler: ({ db }) => dailyMoneyCheckDue(db, { alertFounder: opsDeps.alertFounder }),
+  scope: "global",
+});
 try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
 
 import createAgentsRouter from "./routes/agents.js";
