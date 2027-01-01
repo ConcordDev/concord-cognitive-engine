@@ -170,6 +170,23 @@ describe('QuickPostComposer', () => {
     expect(mockedApi.post).toHaveBeenCalledWith('/api/social/post', expect.objectContaining({ privacy: 'private' }));
   });
 
+  it('a new person posts to followers until they choose otherwise', () => {
+    const { container } = render(withQuery(React.createElement(QuickPostComposer, { currentUserId: 'fresh' }), qc));
+    expect((container.querySelector('select[aria-label="Who can see this"]') as HTMLSelectElement).value).toBe('followers');
+  });
+
+  it('saving a draft clears the box, so Post cannot send it by accident', async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: { ok: true, draft: { id: 'd1' } } });
+    const { container, findByText } = render(withQuery(React.createElement(QuickPostComposer, { currentUserId: 'me' }), qc));
+    const box = container.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'half an idea' } });
+    const save = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save draft')!;
+    fireEvent.click(save);
+    expect(await findByText(/Draft saved/)).toBeTruthy();
+    expect(mockedApi.post).toHaveBeenCalledWith('/api/social/drafts', { content: 'half an idea' });
+    expect(box.value).toBe('');
+  });
+
   it('story mode sends isStory=true + expiresAt', async () => {
     const { container, getByText } = render(withQuery(
       React.createElement(QuickPostComposer, { currentUserId: 'me' }),

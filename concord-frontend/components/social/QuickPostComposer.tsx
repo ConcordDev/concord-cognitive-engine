@@ -119,12 +119,12 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
   const [mentionedUsers, setMentionedUsers] = useState<string[]>([]);
   const privacyKey = `concord.social.composerPrivacy.${currentUserId}`;
   const readPrivacy = useCallback((): 'public' | 'followers' | 'private' => {
-    if (typeof window === 'undefined' || !currentUserId) return 'public';
+    if (typeof window === 'undefined' || !currentUserId) return 'followers';
     try {
       const stored = localStorage.getItem(privacyKey);
       if (stored === 'public' || stored === 'followers' || stored === 'private') return stored;
     } catch { /* private mode */ }
-    return 'public';
+    return 'followers';
   }, [currentUserId, privacyKey]);
   const [privacyScope, setPrivacyScope] = useState(currentUserId);
   const [privacy, setPrivacy] = useState<'public' | 'followers' | 'private'>(readPrivacy);
@@ -299,8 +299,10 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
     setDraftNote(null);
     try {
       const res = await api.post('/api/social/drafts', { content: text });
-      setDraftNote(res.data?.ok === false ? (res.data.error || 'Draft was not saved.') : 'Draft saved.');
+      setDraftNote(res.data?.ok === false ? (res.data.error || 'Draft was not saved.') : 'Draft saved. Open it from Drafts to finish it.');
       if (res.data?.ok !== false) {
+        // The text is kept in Drafts, so the box clears and Post can't send it by accident.
+        setContent('');
         void queryClient.invalidateQueries({ queryKey: ['social-drafts'] });
       }
     } catch {
