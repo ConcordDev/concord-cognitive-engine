@@ -71,7 +71,7 @@ describe('BillingWorkbench', () => {
     expect(await screen.findByText(/Purchases aren't open yet/)).toBeInTheDocument();
     expect(m.get).toHaveBeenCalledWith('/api/economic/config');
     expect(screen.getByText(/A 2% coin fee applies when a royalty is paid out/)).toBeInTheDocument();
-    expect(screen.getByText(/6% marketplace fee on sales — creators keep 94%/)).toBeInTheDocument();
+    expect(screen.getByText(/4% marketplace fee on sales — creators keep 96%/)).toBeInTheDocument();
   });
 
   it('buys exactly the amount shown, with the card fee in the total', async () => {
@@ -189,13 +189,13 @@ describe('StripeConnectPanel', () => {
     m.post.mockImplementationOnce(() => Promise.reject({ response: { data: { error: 'money_off' } } }));
     show(<StripeConnectPanel />);
     expect(await screen.findByText('5,000 CC')).toBeInTheDocument();
-    const input = screen.getByPlaceholderText('Min 5 CC');
-    fireEvent.change(input, { target: { value: '4' } });
-    expect(screen.getByText('Minimum withdrawal is 5 CC')).toBeInTheDocument();
+    const input = screen.getByPlaceholderText('Min 15 CC');
+    fireEvent.change(input, { target: { value: '14' } });
+    expect(screen.getByText('Minimum withdrawal is 15 CC')).toBeInTheDocument();
     fireEvent.change(input, { target: { value: '5001' } });
     expect(screen.getByText(/Insufficient balance/)).toBeInTheDocument();
     fireEvent.change(input, { target: { value: '100' } });
-    expect(screen.getByText('-1.00 CC')).toBeInTheDocument();
+    expect(screen.getByText('-2.00 CC')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'MAX' }));
     expect(screen.getByText('-25.00 CC')).toBeInTheDocument();
     expect(screen.getByText('$4975.00')).toBeInTheDocument();

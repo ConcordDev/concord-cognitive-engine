@@ -102,9 +102,9 @@ describe("studio marketplace publish", () => {
     const sale = purchaseListing(db, { buyerId: "buyer2", listingId: paid.listing.id });
     assert.equal(sale.ok, true, JSON.stringify(sale));
     const expected = calculateFee("MARKETPLACE_PURCHASE", 10);
-    assert.equal(expected.rate, 0.06);
-    assert.equal(sale.fee, 0.6);
-    assert.equal(sale.sellerNet, 9.4);
+    assert.equal(expected.rate, 0.04);
+    assert.equal(sale.fee, 0.4);
+    assert.equal(sale.sellerNet, 9.6);
     const saleRows = db.prepare(
       "SELECT ref_id, metadata_json FROM economy_ledger WHERE ref_id = ?",
     ).all(`marketplace:${sale.purchaseId}`);
@@ -154,7 +154,7 @@ describe("studio marketplace publish", () => {
     assert.equal(listed.body.listing.preview.key, "D minor");
     assert.equal(listed.body.path, `/lenses/marketplace/music/${listed.body.listing.id}`);
     assert.equal(listed.body.terms.combinedRate, studioTerms().combinedRate);
-    assert.equal(listed.body.terms.combinedRate, 0.06);
+    assert.equal(listed.body.terms.combinedRate, 0.04);
 
     const cheap = publishStudioTrack(db, {
       sellerId: "ada",
@@ -186,7 +186,7 @@ describe("studio marketplace publish", () => {
     try {
       const terms = await (await fetch(`${base}/api/economy/marketplace/studio-terms`)).json();
       assert.equal(terms.combinedRate, calculateFee("MARKETPLACE_PURCHASE", 100).rate);
-      assert.equal(terms.combinedRate, 0.06);
+      assert.equal(terms.combinedRate, 0.04);
       assert.equal(terms.marketplaceFeeRate, terms.combinedRate);
       assert.equal(terms.universalFeeRate, undefined, "one flat rate, no second fee leg");
       const id = listed.body.listing.id;

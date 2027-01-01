@@ -90,8 +90,8 @@ describe("registerCitation against real schema", () => {
 
 describe("distributeRoyalties against real schema", () => {
   it("creates a ROYALTY_PAYOUT ledger row whose amount respects the 30% cap", () => {
-    // Ruled: direct ancestor is generation 0, 21% of NET (940) = 197.40,
-    // under the 30%-of-net pool cap (282).
+    // Ruled: direct ancestor is generation 0, 21% of NET (960) = 201.60,
+    // under the 30%-of-net pool cap (288).
     registerCitation(db, {
       childId: "B", parentId: "A",
       creatorId: "uB", parentCreatorId: "uA",
@@ -108,11 +108,11 @@ describe("distributeRoyalties against real schema", () => {
     assert.equal(r.ok, true);
     assert.equal(r.payouts.length, 1);
     assert.equal(r.payouts[0].recipientId, "uA");
-    assert.equal(r.payouts[0].amount, 197.4);
+    assert.equal(r.payouts[0].amount, 201.6);
 
     const ledger = ledgerRows(`type='ROYALTY_PAYOUT' AND to_user_id='uA'`);
     assert.equal(ledger.length, 1, "exactly one ledger row for the parent creator");
-    assert.equal(ledger[0].amount, 197.4);
+    assert.equal(ledger[0].amount, 201.6);
     assert.equal(ledger[0].status, "complete");
   });
 

@@ -53,10 +53,10 @@ describe("royalty.paid -> notification, off a REAL registerCitation + distribute
 
     assert.equal(r.ok, true);
     assert.equal(r.payouts[0].recipientId, "uA");
-    // Gross 1000, 6% fee, net 940; directly cited ancestor is
-    // generation 0 at 21% of net: 940 * 0.21 = 197.40.
+    // Gross 1000, 4% fee, net 960; directly cited ancestor is
+    // generation 0 at 21% of net: 960 * 0.21 = 201.60.
     assert.equal(r.payouts[0].generation, 0);
-    assert.equal(r.payouts[0].amount, 197.4, "sanity: real generational-rate math, unrelated to this reactor");
+    assert.equal(r.payouts[0].amount, 201.6, "sanity: real generational-rate math, unrelated to this reactor");
 
     // uA also gets a "dtu.cited" notification from the registerCitation
     // call above (a real, separate, coexisting reactor — see
@@ -67,7 +67,7 @@ describe("royalty.paid -> notification, off a REAL registerCitation + distribute
     const { notifications } = getNotifications(globalThis.STATE, "uA");
     const paid = notifications.filter((n) => n.type === "royalty_paid");
     assert.equal(paid.length, 1);
-    assert.match(paid[0].content, /\$197\.40/);
+    assert.match(paid[0].content, /\$201\.60/);
   });
 
   it("each ancestor in a multi-generation cascade gets their OWN notification with their OWN amount", () => {

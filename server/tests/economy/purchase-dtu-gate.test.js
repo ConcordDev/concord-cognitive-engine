@@ -1,7 +1,7 @@
 // tests/economy/purchase-dtu-gate.test.js
 // Phase 1 slice 4: purchaseDTU respects money-off; take reconciled to
-// ruled 6% marketplace (doc claimed 95/5, code charged 6% — code was
-// right, doc fixed; seller nets 94%).
+// ruled 4% marketplace (2027-01-01; the same rate on every rail,
+// so the seller nets 96%).
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => { delete process.env.CONCORD_MONEY_LIVE; db.close(); });
 
-describe("purchaseDTU gate + 6% (slice 4)", () => {
+describe("purchaseDTU gate + 4% (slice 4)", () => {
   it("money OFF: refused money_off, no ledger/ownership rows", () => {
     const r = purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 100 });
     assert.equal(r.ok, false);
@@ -38,14 +38,14 @@ describe("purchaseDTU gate + 6% (slice 4)", () => {
     assert.equal(db.prepare("SELECT COUNT(*) c FROM dtu_ownership").get().c, 0);
   });
 
-  it("money ON: settles at ruled 6% — seller nets 94 of 100, fee 6", () => {
+  it("money ON: settles at ruled 4% — seller nets 96 of 100, fee 4", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
     const r = purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 100 });
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.purchase.fee, 6);
-    assert.equal(r.purchase.sellerNet, 94);
+    assert.equal(r.purchase.fee, 4);
+    assert.equal(r.purchase.sellerNet, 96);
     assert.equal(getBalance(db, "buyer").balance, 400);
-    assert.equal(getBalance(db, "seller").balance, 94);
-    assert.equal(getBalance(db, "__PLATFORM__").balance, 6);
+    assert.equal(getBalance(db, "seller").balance, 96);
+    assert.equal(getBalance(db, "__PLATFORM__").balance, 4);
   });
 });

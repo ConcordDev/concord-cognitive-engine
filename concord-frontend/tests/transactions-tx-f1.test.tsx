@@ -7,8 +7,8 @@
 // documented shapes. The panel now speaks the macros' contract.
 // Cases are the filing's own: a $60,000 portfolio, one
 // transaction, $5 spent against $100, and outputs going sticky
-// after the inputs clear. A copy leg pins the Cash Out minimum
-// at the founder-ruled 10 CC.
+// after the inputs clear. A copy leg pins the Cash Out numbers
+// to the server's policy.
 //
 // Run: ./node_modules/.bin/vitest run tests/transactions-tx-f1.test.tsx
 
@@ -17,6 +17,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 
 const calls: Array<{ action: string; input: Record<string, unknown> }> = [];
 vi.mock('@/lib/api/client', () => ({
@@ -102,10 +103,15 @@ describe('Cash Out copy matches the policy the server enforces', () => {
     const num = (key: string) => Number(cashOut.match(new RegExp(`${key}: ([\\d.]+)`))?.[1]);
     const [min, percent, cap] = [num('minimum'), num('rate') * 100, num('feeCap')];
     const panel = readFileSync(resolve(FE, 'components/wallet/WalletCashOutPanel.tsx'), 'utf8');
-    expect(panel).toContain(`Cash-out fee ${percent}% capped at $${cap}. Minimum $${min}.`);
+    expect(panel).toContain(`Cash-out fee ${percent}% capped at $${cap}. Minimum ${min} CC.`);
     const flow = readFileSync(resolve(FE, 'components/wallet/WithdrawFlow.tsx'), 'utf8');
-    expect(flow).toContain(`MIN_WITHDRAWAL = ${min};`);
-    expect(flow).toContain(`PLATFORM_FEE_PERCENT = ${percent};`);
-    expect(flow).toContain(`PLATFORM_FEE_CAP = ${cap};`);
+    // The flow reads the page-side copy of the policy, and that copy matches.
+    expect(flow).toContain('MIN_WITHDRAWAL = ECONOMIC_POLICY_MIRROR.minWithdrawCoins;');
+    expect(flow).toContain('PLATFORM_FEE_PERCENT = ECONOMIC_POLICY_MIRROR.cashOutRate * 100;');
+    expect(flow).toContain('PLATFORM_FEE_CAP = ECONOMIC_POLICY_MIRROR.cashOutFeeCap;');
+    expect(flow).toContain('HOLD_DAYS = ECONOMIC_POLICY_MIRROR.holdHours / 24;');
+    const mirror = ECONOMIC_POLICY_MIRROR;
+    expect([mirror.minWithdrawCoins, mirror.cashOutRate * 100, mirror.cashOutFeeCap, mirror.holdHours])
+      .toEqual([min, percent, cap, num('holdHours')]);
   });
 });

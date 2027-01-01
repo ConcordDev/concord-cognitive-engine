@@ -146,7 +146,7 @@ describe("auctions domain macros", () => {
     const filled = await macros.get("fill_buy_order")(ctxFor(db, "seller"), { buyOrderId: placed.buyOrderId, quantity: 20 });
     assert.equal(filled.ok, true);
     assert.equal(filled.payment, 80);
-    assert.equal(db.prepare(`SELECT sparks AS b FROM users WHERE id='seller'`).get().b, 75); // 80 - 6% fee
+    assert.equal(db.prepare(`SELECT sparks AS b FROM users WHERE id='seller'`).get().b, 77); // 80 - 4% fee
   });
 
   it("read macros return ok:false (not a throw) when ctx has no db", async () => {

@@ -81,7 +81,7 @@ describe("phase2b audit1 D6: books escrow relief", () => {
     const byCode = Object.fromEntries(sale.lines.map((l) => [l.accountCode, l]));
     assert.equal(byCode["4000"]?.creditCents, 10000);
     assert.equal(byCode["1030"], undefined);
-    assert.equal(byCode["1020"].debitCents, 9400);
+    assert.equal(byCode["1020"].debitCents, 9600);
   });
 
   it("bounty escrow+claim: poster 1030 nets zero with bounty expense", () => {

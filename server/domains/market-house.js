@@ -6,7 +6,7 @@
 //   • a lot IS a row in marketplace_economy_listings (economy/marketplace-service.js);
 //   • a sale IS purchaseListing(): a `purchases` row walked CREATED → FULFILLED,
 //     the buyer debited and the seller credited on economy_ledger with the
-//     ruled 6% marketplace fee (policy-registry), and
+//     ruled 4% marketplace fee (policy-registry), and
 //     ancestor royalties paid by distributeRoyalties() when the DTU has
 //     registered citations;
 //   • a cover IS an image DTU the seller uploaded through /api/artifact/upload,

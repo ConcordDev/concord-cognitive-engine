@@ -5,6 +5,8 @@
 //   bootstrap 50/25/25 (treasury/operating/payroll)
 //   growth    35/32.5/32.5 at 6 reserve-months
 //   mature    20/40/40 at 12 reserve-months, revert one stage below 9.
+// Two shares come off the declared profit before that split: 10% to the
+// fraud reserve and 25% held back for tax (policy-registry setAside).
 // The retired 80/10/10 gross-fee split is dead: a caller that hands this
 // module a gross feeAmount without declaring the distributable-profit
 // basis is refused, so no sale path can allocate money Concord has not
@@ -21,8 +23,11 @@ import {
   TREASURY_ACCOUNT_ID,
   OPERATING_ACCOUNT_ID,
   PAYROLL_ACCOUNT_ID,
+  FRAUD_RESERVE_ACCOUNT_ID,
+  TAX_ACCOUNT_ID,
 } from "./fees.js";
 import {
+  ECONOMIC_POLICY,
   POLICY_VERSION,
   allocationStageForReserveMonths,
 } from "./policy-registry.js";
@@ -59,7 +64,27 @@ function nowISO() {
 }
 
 /**
- * Allocate declared distributable fee profit across the staged split.
+ * What a recorded allocation set aside, read back from its own ledger rows
+ * (the ledger is the record; fee_distributions has no column for these).
+ * Zero for allocations made before the set-asides existed.
+ */
+function setAsideFor(db, sourceTxId) {
+  const sum = (account, role) => (db.prepare(`
+    SELECT COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) AS cents
+    FROM economy_ledger
+    WHERE type = 'FEE' AND status = 'complete' AND from_user_id = ? AND to_user_id = ?
+      AND json_extract(metadata_json, '$.role') = ?
+      AND json_extract(metadata_json, '$.sourceTxId') = ?
+  `).get(PLATFORM_ACCOUNT_ID, account, role, sourceTxId)?.cents || 0) / 100;
+  return {
+    fraudReserve: sum(FRAUD_RESERVE_ACCOUNT_ID, "fee_split_fraud_reserve"),
+    tax: sum(TAX_ACCOUNT_ID, "fee_split_tax"),
+  };
+}
+
+/**
+ * Allocate declared distributable fee profit: the fraud-reserve and tax
+ * shares first, then what is left across the staged split.
  *
  * @param {object} db
  * @param {object} opts
@@ -106,12 +131,18 @@ export function distributeFee(db, {
     return { ok: false, error: "invalid_reserve_months" };
   }
 
-  // Integer cents; payroll takes the remainder so the three shares always
+  // Integer cents; payroll takes the remainder so the five shares always
   // reconcile exactly to the declared profit.
+  const { setAside } = ECONOMIC_POLICY.allocation;
   const profitCents = Math.round(profit * 100);
-  const treasuryCents = Math.round(profitCents * stage.treasury);
-  const operatingCents = Math.round(profitCents * stage.operating);
-  const payrollCents = profitCents - treasuryCents - operatingCents;
+  const fraudReserveCents = Math.round(profitCents * setAside.fraudReserve);
+  const taxCents = Math.round(profitCents * setAside.tax);
+  const stagedCents = profitCents - fraudReserveCents - taxCents;
+  const treasuryCents = Math.round(stagedCents * stage.treasury);
+  const operatingCents = Math.round(stagedCents * stage.operating);
+  const payrollCents = stagedCents - treasuryCents - operatingCents;
+  const fraudReserveAmount = fraudReserveCents / 100;
+  const taxAmount = taxCents / 100;
   const treasuryAmount = treasuryCents / 100;
   const operatingAmount = operatingCents / 100;
   const payrollAmount = payrollCents / 100;
@@ -137,6 +168,7 @@ export function distributeFee(db, {
           treasury: prior.reserves_amount,
           operating: prior.operating_amount,
           payroll: prior.payroll_amount,
+          ...setAsideFor(db, sourceTxId),
         },
       };
     }
@@ -156,6 +188,8 @@ export function distributeFee(db, {
     }
     const entries = [];
     const legs = [
+      [FRAUD_RESERVE_ACCOUNT_ID, fraudReserveAmount, "fee_split_fraud_reserve", setAside.fraudReserve],
+      [TAX_ACCOUNT_ID, taxAmount, "fee_split_tax", setAside.tax],
       [TREASURY_ACCOUNT_ID, treasuryAmount, "fee_split_treasury", stage.treasury],
       [OPERATING_ACCOUNT_ID, operatingAmount, "fee_split_operating", stage.operating],
       [PAYROLL_ACCOUNT_ID, payrollAmount, "fee_split_payroll", stage.payroll],
@@ -235,6 +269,8 @@ export function distributeFee(db, {
         treasury: treasuryAmount,
         operating: operatingAmount,
         payroll: payrollAmount,
+        fraudReserve: fraudReserveAmount,
+        tax: taxAmount,
       },
       transactions: results,
     };
@@ -266,6 +302,8 @@ export function getFeeSplitBalances(db) {
     treasury: getAccountBalance(TREASURY_ACCOUNT_ID),
     operating: getAccountBalance(OPERATING_ACCOUNT_ID),
     payroll: getAccountBalance(PAYROLL_ACCOUNT_ID),
+    fraudReserve: getAccountBalance(FRAUD_RESERVE_ACCOUNT_ID),
+    tax: getAccountBalance(TAX_ACCOUNT_ID),
     platform: getAccountBalance(PLATFORM_ACCOUNT_ID),
   };
 }
@@ -276,7 +314,7 @@ export function getFeeSplitBalances(db) {
 export function getFeeDistributions(db, { limit = 50, offset = 0 } = {}) {
   const items = db.prepare(`
     SELECT * FROM fee_distributions ORDER BY created_at DESC LIMIT ? OFFSET ?
-  `).all(limit, offset);
+  `).all(limit, offset).map((row) => ({ ...row, ...setAsideFor(db, row.source_tx_id) }));
 
   const total = db.prepare("SELECT COUNT(*) as c FROM fee_distributions").get()?.c || 0;
 

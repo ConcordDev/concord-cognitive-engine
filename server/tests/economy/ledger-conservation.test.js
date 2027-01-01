@@ -79,8 +79,8 @@ describe("ledger conservation (no money printing)", () => {
     const after = { buyer: getBalance(db, "buyer").balance, seller: getBalance(db, "seller").balance, p: getBalance(db, PLATFORM_ACCOUNT_ID).balance };
 
     assert.equal(r2(after.buyer - before.buyer), -100);   // buyer −100
-    assert.equal(r2(after.seller - before.seller), 94); // seller +net (NOT 188)
-    assert.equal(r2(after.p - before.p), 6);              // platform +6% fee
+    assert.equal(r2(after.seller - before.seller), 96); // seller +net (NOT 192)
+    assert.equal(r2(after.p - before.p), 4);              // platform +4% fee
     assert.equal(r2(before.buyer - after.buyer), r2((after.seller - before.seller) + (after.p - before.p)));
   });
 

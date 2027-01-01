@@ -10,7 +10,7 @@ Backend: `creator` domain macros (dashboard, royalty-summary, platform CRUD, con
 - Audience tracking with history + summary; revenue add/list/summary
 - Content calendar; creator goal-set + status (milestone tracking)
 - Listings management: edit price, withdraw, relist, tier pricing (usage/remix/commercial)
-- Withdrawal flow with 48h hold status; royalty cascade visualization; social profile + followers
+- Withdrawal flow with 14-day hold status; royalty cascade visualization; social profile + followers
 
 ## Missing — buildable feature backlog
 - [x] `[M]` Time-series revenue charts — earnings over days/weeks/months (data exists, needs charting)

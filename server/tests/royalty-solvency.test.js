@@ -1,5 +1,5 @@
 // F4 contract — royalty-cascade solvency. Pins the constitutional invariant as
-// executable math: ancestors capped at 30%, seller keeps ≥ 64% (100 − 6% fees − 30% cap), at any depth.
+// executable math: ancestors capped at 30%, seller keeps ≥ 67.2% (70% of what is left after the 4% fee), at any depth.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,9 +9,9 @@ test("a single direct ancestor (gen 0) takes 21% of net, seller keeps the rest (
   const s = simulateCascadeSolvency({ depth: 1, transactionAmount: 100 });
   assert.equal(s.cappedPoolRate, 0.21);
   assert.equal(s.capBinds, false);
-  assert.equal(s.royaltyAmount, 19.74);
-  assert.equal(s.sellerKeepsAmount, 74.26);
-  assert.equal(s.sellerKeepsRate, 0.7426);
+  assert.equal(s.royaltyAmount, 20.16);
+  assert.equal(s.sellerKeepsAmount, 75.84);
+  assert.equal(s.sellerKeepsRate, 0.7584);
   assert.equal(s.solvent, true);
 });
 
@@ -36,7 +36,7 @@ test("report proves always-solvent and the 70%-of-net seller floor", () => {
   assert.equal(r.ok, true);
   assert.equal(r.alwaysSolvent, true);
   assert.equal(r.floorSellerKeepsRate, Math.round((1 - FEE_RATE) * 0.7 * 1e6) / 1e6);
-  assert.equal(r.floorSellerKeepsRate, 0.658);
+  assert.equal(r.floorSellerKeepsRate, 0.672);
   // worst observed seller-keeps must clear the contractual floor.
   assert.ok(r.worstSellerKeepsRate >= r.floorSellerKeepsRate);
 });
@@ -47,7 +47,7 @@ test("solvency holds even if someone cranks the initial rate to a high value (ca
   const r = royaltySolvencyReport({ initialRate: 1.0 });
   assert.equal(r.capEverBinds, true);
   assert.equal(r.alwaysSolvent, true);
-  assert.ok(r.worstSellerKeepsRate >= 0.64 - 1e-6);
+  assert.ok(r.worstSellerKeepsRate >= 0.672 - 1e-6);
 });
 
 test("depth 0 (no ancestors) → seller keeps 1 − fees", () => {

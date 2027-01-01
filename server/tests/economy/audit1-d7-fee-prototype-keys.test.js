@@ -10,8 +10,8 @@ describe("D7 calculateFee prototype keys", () => {
       assert.throws(() => calculateFee(t, 100), /unknown_transaction_type/, t);
     }
   });
-  it("known + exempt types still price exactly (6% marketplace)", () => {
-    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 6, net: 94, rate: 0.06 });
+  it("known + exempt types still price exactly (4% marketplace)", () => {
+    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 4, net: 96, rate: 0.04 });
     assert.deepEqual(calculateFee("REFUND", 40), { fee: 0, net: 40, rate: 0 });
     assert.throws(() => calculateFee("NOPE", 100), /unknown_transaction_type/);
   });

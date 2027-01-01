@@ -1,7 +1,7 @@
 // economy/royalty-cascade.js
 // Citation lineage registry + DTU-rail royalty distribution.
 // Pricing/settlement is THE royalty engine (royalty-engine.js, ruled
-// 2026-12-26): gen n = max(21%/2^n, 0.05%) of NET after the 6%
+// 2026-12-26): gen n = max(21%/2^n, 0.05%) of NET after the 4%
 // marketplace fee, n=0 directly cited, pool cap 30% of net, seller
 // floor 70% of net. This module owns lineage storage only; it does
 // not restate cascade math. Stored lineage `generation` is distance
@@ -317,7 +317,7 @@ export function getAncestorChain(db, contentId, maxDepth = MAX_CASCADE_DEPTH) {
 /**
  * Distribute royalties for a marketplace sale through THE royalty
  * engine (royalty-engine.js). transactionAmount is the GROSS sale
- * price; the engine bases the cascade on net after the 6% fee.
+ * price; the engine bases the cascade on net after the 4% fee.
  * The seller was credited the full net by the purchase path, so the
  * pool debits the seller. Micro-allocations accrue, invalid
  * recipients escrow, offsets repay — all inside the engine.

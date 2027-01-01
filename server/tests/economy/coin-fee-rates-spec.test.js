@@ -1,11 +1,11 @@
 /**
- * Concord Coin fee rates — owner-ruled parameters 2026-12-26 (doc 16 §3,
- * policy-registry.js), superseding the old 2% coin fee / 4%+2% split /
- * 15-coin minimum spec this file previously pinned:
+ * Concord Coin fee rates — owner-ruled parameters 2027-01-01
+ * (policy-registry.js), superseding the 6% / 1% / $5 / 48h parameters
+ * this file previously pinned:
  *
- *   - Marketplace sale: 6% flat total. $100 -> $94.00 seller proceeds.
- *   - Cash-out: 1% capped $25, $5 minimum (config may raise, never lower),
- *     48h hold, earned-only. $94.00 -> $93.06 creator cash.
+ *   - Marketplace sale: 4% flat total. $100 -> $96.00 seller proceeds.
+ *   - Cash-out: 1% capped $25, 15-coin minimum (config may raise, never lower),
+ *     14-day hold, earned-only. $96.00 -> $94.08 creator cash.
  *   - Royalty payout / emergent / typed transfer: 0% Concord skim.
  *
  * Run: node --test server/tests/economy/coin-fee-rates-spec.test.js
@@ -45,9 +45,9 @@ beforeEach(() => {
 });
 afterEach(() => { try { db?.close(); } catch { /* intentional */ } });
 
-/** An earned, settled (72h-old) royalty credit, stamped as the cascade stamps it. */
+/** An earned, settled (15-day-old) royalty credit, stamped as the cascade stamps it. */
 function seedEarned(userId, net) {
-  const ts = new Date(Date.now() - 72 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
+  const ts = new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
   db.prepare(`
     INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, created_at)
     VALUES (?, 'ROYALTY_PAYOUT', ?, ?, ?, 0, ?, 'complete', ?, ?)
@@ -55,25 +55,25 @@ function seedEarned(userId, net) {
 }
 
 describe("spec rates", () => {
-  it("marketplace is 6% flat; royalties carry the coin fee; emergent/transfer carry none", () => {
-    assert.equal(MARKETPLACE_FEE_RATE, 0.06);
+  it("marketplace is 4% flat; royalties carry the coin fee; emergent/transfer carry none", () => {
+    assert.equal(MARKETPLACE_FEE_RATE, 0.04);
     assert.equal(FEES.WITHDRAWAL, 0.01);
     for (const type of ["TRANSFER", "EMERGENT_TRANSFER"]) {
       assert.equal(FEES[type], 0, `${type} carries no Concord skim`);
     }
     assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
-    assert.equal(calculateFee("MARKETPLACE_PURCHASE", 100).rate, 0.06);
+    assert.equal(calculateFee("MARKETPLACE_PURCHASE", 100).rate, 0.04);
   });
 
-  it("worked example: $100 sale -> $94.00 -> cash-out $93.06", () => {
-    assert.deepEqual(calculateFee("WITHDRAWAL", 94), { fee: 0.94, net: 93.06, rate: 0.01 });
+  it("worked example: $100 sale -> $96.00 -> cash-out $95.04", () => {
+    assert.deepEqual(calculateFee("WITHDRAWAL", 96), { fee: 0.96, net: 95.04, rate: 0.01 });
     assert.deepEqual(calculateFee("WITHDRAWAL", 10000), { fee: 25, net: 9975, rate: 0.01 });
   });
 
-  it("worked example: a 100-coin sale → 6.00 fee, seller nets 94.00", () => {
+  it("worked example: a 100-coin sale → 4.00 fee, seller nets 96.00", () => {
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 100);
-    assert.equal(fee, 6);
-    assert.equal(net, 94);
+    assert.equal(fee, 4);
+    assert.equal(net, 96);
   });
 
   it("fees round to the cent and fee + net always equals the amount", () => {
@@ -83,7 +83,7 @@ describe("spec rates", () => {
       assert.equal(r2(fee + net), amount, `${type} ${amount}`);
     }
     assert.deepEqual(calculateFee("ROYALTY_PAYOUT", 21), { fee: 0.42, net: 20.58, rate: 0.02 });
-    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 9.99), { fee: 0.6, net: 9.39, rate: 0.06 });
+    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 9.99), { fee: 0.4, net: 9.59, rate: 0.04 });
   });
 });
 
@@ -97,13 +97,13 @@ describe("the ledger charges the spec rates", () => {
     assert.equal(r2(getBalance(db, PLATFORM_ACCOUNT_ID).balance - before.p), 0);
   });
 
-  it("a 100-coin marketplace sale: buyer −100, seller +94, platform +6", () => {
+  it("a 100-coin marketplace sale: buyer −100, seller +96, platform +4", () => {
     executePurchase(db, { userId: "buyer", amount: 1000 });
     const before = { b: getBalance(db, "buyer").balance, s: getBalance(db, "seller").balance, p: getBalance(db, PLATFORM_ACCOUNT_ID).balance };
     assert.ok(executeMarketplacePurchase(db, { buyerId: "buyer", sellerId: "seller", amount: 100, listingId: "l1" }).ok);
     assert.equal(r2(getBalance(db, "buyer").balance - before.b), -100);
-    assert.equal(r2(getBalance(db, "seller").balance - before.s), 94);
-    assert.equal(r2(getBalance(db, PLATFORM_ACCOUNT_ID).balance - before.p), 6);
+    assert.equal(r2(getBalance(db, "seller").balance - before.s), 96);
+    assert.equal(r2(getBalance(db, PLATFORM_ACCOUNT_ID).balance - before.p), 4);
   });
 
   it("a royalty carries the coin fee and the ledger conserves", () => {
@@ -126,45 +126,45 @@ describe("the ledger charges the spec rates", () => {
     assert.ok(purchase.ok, JSON.stringify(purchase));
     const after = bal();
 
-    // Ruled cascade (2a-3): gen0 = 21% of NET (188.00) = 39.48, less 0.79.
-    assert.equal(r2(after.aria - before.aria), 38.69);
-    // Platform: 6% of 200 = 12.00, plus 0.79 on the royalty.
-    assert.equal(r2(after.p - before.p), 12.79);
-    // Seller: 188.00 − 39.48 = 148.52.
-    assert.equal(r2(after.vex - before.vex), 148.52);
+    // Ruled cascade (2a-3): gen0 = 21% of NET (192.00) = 40.32, less 0.81.
+    assert.equal(r2(after.aria - before.aria), 39.51);
+    // Platform: 4% of 200 = 8.00, plus 0.81 on the royalty.
+    assert.equal(r2(after.p - before.p), 8.81);
+    // Seller: 192.00 − 40.32 = 151.68.
+    assert.equal(r2(after.vex - before.vex), 151.68);
     assert.equal(r2(before.buyer - after.buyer), r2((after.vex - before.vex) + (after.aria - before.aria) + (after.p - before.p)));
 
     const feeRow = db.prepare(
       `SELECT * FROM economy_ledger WHERE type = 'FEE' AND json_extract(metadata_json, '$.sourceType') = 'ROYALTY_PAYOUT'`,
     ).get();
-    assert.equal(feeRow.net, 0.79);
+    assert.equal(feeRow.net, 0.81);
     assert.equal(feeRow.to_user_id, PLATFORM_ACCOUNT_ID);
   });
 });
 
-describe("minimum cash-out is $5 (ruled 2026-12-26)", () => {
+describe("minimum cash-out is 15 coins (ruled 2027-01-01)", () => {
   const saved = process.env.MIN_WITHDRAW_TOKENS;
   afterEach(() => {
     if (saved === undefined) delete process.env.MIN_WITHDRAW_TOKENS;
     else process.env.MIN_WITHDRAW_TOKENS = saved;
   });
 
-  it("requestWithdrawal refuses 4.99 and accepts 5", () => {
+  it("requestWithdrawal refuses 14.99 and accepts 15", () => {
     delete process.env.MIN_WITHDRAW_TOKENS;
     seedEarned("creator", 100);
-    const small = requestWithdrawal(db, { userId: "creator", amount: 4.99 });
+    const small = requestWithdrawal(db, { userId: "creator", amount: 14.99 });
     assert.equal(small.ok, false);
     assert.equal(small.error, "below_minimum_withdrawal");
-    assert.equal(small.min, 5);
-    const ok = requestWithdrawal(db, { userId: "creator", amount: 5 });
+    assert.equal(small.min, 15);
+    const ok = requestWithdrawal(db, { userId: "creator", amount: 15 });
     assert.ok(ok.ok, JSON.stringify(ok));
   });
 
   it("MIN_WITHDRAW_TOKENS=1 cannot lower the floor; 25 raises it", () => {
     process.env.MIN_WITHDRAW_TOKENS = "1";
-    assert.equal(minWithdrawCoins(), 5);
+    assert.equal(minWithdrawCoins(), 15);
     seedEarned("creator", 100);
-    assert.equal(requestWithdrawal(db, { userId: "creator", amount: 4 }).error, "below_minimum_withdrawal");
+    assert.equal(requestWithdrawal(db, { userId: "creator", amount: 14 }).error, "below_minimum_withdrawal");
     process.env.MIN_WITHDRAW_TOKENS = "25";
     assert.equal(minWithdrawCoins(), 25);
   });

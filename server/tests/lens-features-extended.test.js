@@ -136,7 +136,7 @@ describe("UNIVERSAL_FEATURES", () => {
   it("includes 94_pct_creator_share with invariant integration", () => {
     const feat = UNIVERSAL_FEATURES.find((f) => f.id === "94_pct_creator_share");
     assert.ok(feat);
-    assert.equal(feat.name, "94% Creator Share");
+    assert.equal(feat.name, "96% Creator Share");
     assert.deepEqual(feat.integrations, ["concord_coin", "invariant"]);
   });
 

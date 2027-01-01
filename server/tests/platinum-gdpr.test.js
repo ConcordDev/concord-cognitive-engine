@@ -38,14 +38,14 @@ test("data portability — DTU pack envelope spec is documented", () => {
   assert.ok(/instance_signature|signature/.test(src), "DTU pack signature not documented");
 });
 
-test("48-hour withdrawal hold (anti-refund-exploit) is enforced", () => {
+test("14-day withdrawal hold (anti-refund-exploit) is enforced", () => {
   const path = join(HERE, "..", "economy", "withdrawals.js");
   let src;
   try { src = readFileSync(path, "utf-8"); }
   catch { assert.fail("economy/withdrawals.js missing — the anti-refund-exploit invariant lives here"); return; }
-  // Per CLAUDE.md: "WITHDRAWAL_HOLD_HOURS = 48"
+  // Ruled: 14 days (docs/INVARIANTS.md).
   // The figure lives in the policy registry; the query must use it.
-  assert.equal(WITHDRAWAL_HOLD_HOURS, 48, "WITHDRAWAL_HOLD_HOURS not set to 48 — anti-refund-exploit gate weakened");
+  assert.equal(WITHDRAWAL_HOLD_HOURS, 14 * 24, "WITHDRAWAL_HOLD_HOURS not set to 14 days — anti-refund-exploit gate weakened");
   assert.ok(/created_at <= datetime\('now', '-\$\{WITHDRAWAL_HOLD_HOURS\} hours'\)/.test(src),
     "the withdrawable balance no longer applies the hold");
 });

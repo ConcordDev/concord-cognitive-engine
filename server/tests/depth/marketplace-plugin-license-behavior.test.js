@@ -203,11 +203,11 @@ describe("marketplace plugin checkout — real macros (submit/purchase/install)"
     // ── Fee math — pinned against the SAME (untouched) constants every
     // other creative-artifact purchase uses. If this unit had introduced a
     // parallel fee/royalty constant, these would diverge.
-    // Ruled 6% flat total (D12); the old 2%+4% split constants retired.
+    // Ruled 4% flat total (D12); the old 2%+4% split constants retired.
     const expectedTotalFees = Math.round(40 * CREATIVE_MARKETPLACE.TOTAL_FEE_RATE * 100) / 100;
     const expectedCreatorEarnings = Math.round((40 - expectedTotalFees) * 100) / 100;
-    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.06);
-    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.06);
+    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.04);
+    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.04);
     assert.equal(purchase.fees, expectedTotalFees);
     assert.equal(purchase.creatorEarnings, expectedCreatorEarnings);
     assert.equal(purchase.cascade.total, 0); // original (non-derivative) listing — no cascade

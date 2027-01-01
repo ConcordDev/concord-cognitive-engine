@@ -137,8 +137,8 @@ export async function mintForgeAppAsDtu(db, opts) {
  * nobody could ever buy: Phase 6a's "forge apps can be listed on the
  * marketplace" claim was functionally hollow. This now lists through the
  * REAL, purchasable `marketplace.list` macro (server.js) — the same
- * `dtu.marketplace` + `purchaseWithRoyalties` system (94%-creator /
- * 6%-marketplace royalty cascade) the Creator lens's own Listings tab uses.
+ * `dtu.marketplace` + `purchaseWithRoyalties` system (96%-creator /
+ * 4%-marketplace royalty cascade) the Creator lens's own Listings tab uses.
  * `mintForgeAppAsDtu`'s raw `INSERT INTO dtus` row is made resolvable to
  * that macro by `resolveMarketplaceDtu`'s SQL-shadow hydration
  * (`server/lib/dtu-shadow-hydrate.js`) — a sibling fix, already landed —

@@ -648,7 +648,7 @@ export function publishDerivativeArtifact(db, { creatorId, artifact, parentDecla
 /**
  * Process an artifact purchase with full royalty cascade.
  *
- * ONE 6% marketplace fee total; royalties quote
+ * ONE 4% marketplace fee total; royalties quote
  * and settle through THE royalty engine (royalty-engine.js) on net
  * proceeds — gen 0 (directly cited) 21% of net halving to a 0.05%
  * floor at depth 50, pool cap 30% of net, seller floor 70% of net,
@@ -855,7 +855,7 @@ export function purchaseArtifact(db, {
 
   const purchaseId = uid("cap");
 
-  // ONE 6% marketplace fee total, presented and
+  // ONE 4% marketplace fee total, presented and
   // settled as a single charge (old 2%+4% split retired).
   const { fee: totalFees, net: remainingAfterFees } =
     calculateFee("MARKETPLACE_PURCHASE", price);
@@ -930,7 +930,7 @@ export function purchaseArtifact(db, {
     }
 
     // Canonical settlement: buyer debit, creator credit
-    // (net of fee + royalty pool), 6% fee credit and royalty legs
+    // (net of fee + royalty pool), 4% fee credit and royalty legs
     // (credited / accrued / escrow / offset) in one engine settle,
     // inside this purchase transaction with the licence grant.
     // Earned stamp for credited royalty rows stays
@@ -1051,7 +1051,7 @@ export function purchaseArtifact(db, {
       `).run(now, artifactId);
     }
 
-    // 7. No allocation at settlement: Concord's 6% accrues in the
+    // 7. No allocation at settlement: Concord's 4% accrues in the
     // platform account; allocation happens only on declared
     // distributable fee profit (fee-split.js).
 

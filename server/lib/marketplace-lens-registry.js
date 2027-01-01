@@ -1,8 +1,8 @@
 import { LruMap, LruSet } from "./lru-map.js";
 import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
 
-// Ruled marketplace economics (policy registry): 6% flat total on
-// every rail, creator keeps 94% before royalties. Derived, never
+// Ruled marketplace economics (policy registry): 4% flat total on
+// every rail, creator keeps 96% before royalties. Derived, never
 // restated as literals (Audit 1 A3).
 const PLATFORM_FEE = ECONOMIC_POLICY.marketplace.rate;
 const CREATOR_SHARE = 1 - PLATFORM_FEE;
@@ -128,7 +128,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       cascadeEnabled: true,
     },
     crossLensRefs: ["education", "research", "chat"],
-    uniqueValue: "SRS decks alone are a billion-dollar market. Quizlet charges subscriptions. Anki is free but disorganized. Concord SRS decks are priced, owned, creator keeps 94%, and they cite the educational DTUs they derive from.",
+    uniqueValue: "SRS decks alone are a billion-dollar market. Quizlet charges subscriptions. Anki is free but disorganized. Concord SRS decks are priced, owned, creator keeps 96%, and they cite the educational DTUs they derive from.",
     industriesDisrupted: ["Quizlet", "Anki", "Trello", "Asana", "Monday.com"],
     previewStrategy: "first_section_free",
     protectionDefault: "OPEN",
@@ -188,7 +188,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "migration_script", description: "Database migration scripts", price: priceRange(5, 25) },
     ],
     economics: {
-      description: "Every developer tool currently sold through GitHub marketplace, npm, or indie platforms migrates here at 94% instead of 70%. Code snippets to full applications.",
+      description: "Every developer tool currently sold through GitHub marketplace, npm, or indie platforms migrates here at 96% instead of 70%. Code snippets to full applications.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
     },
@@ -228,7 +228,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "lut_pack", description: "Color LUT packs and photography presets", price: priceRange(5, 20) },
     ],
     economics: {
-      description: "Shutterstock charges $29/month. Unity takes 30%. Unreal takes 12%. Adobe takes 67%. Concord takes 6%. Every texture, model, brush, preset, game asset — 94% to creator.",
+      description: "Shutterstock charges $29/month. Unity takes 30%. Unreal takes 12%. Adobe takes 67%. Concord takes 4%. Every texture, model, brush, preset, game asset — 96% to creator.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
     },
@@ -262,7 +262,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "market_analysis", description: "Market analysis and pricing strategy DTUs", price: priceRange(5, 25) },
     ],
     economics: {
-      description: "6% marketplace fee flat total; 94% creator economics flow through here. The economic heartbeat of the platform.",
+      description: "4% marketplace fee flat total; 96% creator economics flow through here. The economic heartbeat of the platform.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
       transactionFee: 0,
@@ -305,7 +305,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       cascadeEnabled: true,
     },
     crossLensRefs: ["market", "alliance", "creative_production"],
-    uniqueValue: "Kills Fiverr, Upwork, 99designs. Those platforms take 20-30%. Concord takes 6%. Freelancers keep 94%. Completed work builds credit score AND becomes a sellable portfolio DTU.",
+    uniqueValue: "Kills Fiverr, Upwork, 99designs. Those platforms take 20-30%. Concord takes 4%. Freelancers keep 96%. Completed work builds credit score AND becomes a sellable portfolio DTU.",
     industriesDisrupted: ["Fiverr", "Upwork", "99designs", "Freelancer.com"],
     previewStrategy: "abstract_only",
     protectionDefault: "OPEN",
@@ -474,7 +474,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       cascadeEnabled: true,
     },
     crossLensRefs: ["chem", "healthcare", "research", "neuro"],
-    uniqueValue: "Elsevier makes $2.5B/year charging scientists to read papers scientists wrote for free. On Concord Bio, the researcher who develops a protocol sells it as a DTU, keeps 94%, and earns citations forever.",
+    uniqueValue: "Elsevier makes $2.5B/year charging scientists to read papers scientists wrote for free. On Concord Bio, the researcher who develops a protocol sells it as a DTU, keeps 96%, and earns citations forever.",
     industriesDisrupted: ["Elsevier", "Springer", "Academic publishing"],
     previewStrategy: "abstract_only",
     protectionDefault: "OPEN",
@@ -673,7 +673,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "embedding_model", description: "Embedding models", price: priceRange(25, 500) },
     ],
     economics: {
-      description: "This is Hugging Face's model hub but with 94% creator economics. Pre-trained models to prompt templates.",
+      description: "This is Hugging Face's model hub but with 96% creator economics. Pre-trained models to prompt templates.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
     },
@@ -983,7 +983,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "retirement_calculator", description: "Retirement planning calculators", price: priceRange(5, 25) },
     ],
     economics: {
-      description: "Finance expertise democratized at 94% to creator. A CFA's superior valuation model earns every time it's cited or used as basis for another model.",
+      description: "Finance expertise democratized at 96% to creator. A CFA's superior valuation model earns every time it's cited or used as basis for another model.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
     },
@@ -1152,7 +1152,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "device_spec", description: "Medical device specifications", price: priceRange(25, 200) },
     ],
     economics: {
-      description: "Healthcare knowledge currently costs lives because it's paywalled. A $25 protocol DTU saves lives AND the creator earns. 94% to the medical professional.",
+      description: "Healthcare knowledge currently costs lives because it's paywalled. A $25 protocol DTU saves lives AND the creator earns. 96% to the medical professional.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
     },
@@ -1188,7 +1188,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "inspection_checklist", description: "Pre-inspection checklists by trade", price: priceRange(2, 10) },
     ],
     economics: {
-      description: "A master electrician's residential wiring guide — 50,000 apprentices at $15 = $712,500 at 94%. Citation cascade: master → apprentice → student → royalties flow upstream indefinitely.",
+      description: "A master electrician's residential wiring guide — 50,000 apprentices at $15 = $720,000 at 96%. Citation cascade: master → apprentice → student → royalties flow upstream indefinitely.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
     },
@@ -1602,13 +1602,13 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "stock_asset", description: "Photos, videos, graphics sold directly", price: priceRange(0.50, 10) },
     ],
     economics: {
-      description: "Wedding photography guide at $20 × 100,000 photographers = $1.9M. Stock photos sold at 94% vs Getty/Shutterstock keeping 70-85%.",
+      description: "Wedding photography guide at $20 × 100,000 photographers = $1.92M. Stock photos sold at 96% vs Getty/Shutterstock keeping 70-85%.",
       creatorShare: CREATOR_SHARE,
       platformFee: PLATFORM_FEE,
     },
     citationRules: { description: "Lighting setup DTUs cited by tutorials. LUTs cited by every project using them. Design systems cited by brands implementing them.", cascadeEnabled: true },
     crossLensRefs: ["studio", "film_studios", "artistry"],
-    uniqueValue: "Watermarked preview for visual assets, first section free for guides. Creator keeps 94% vs Getty/Shutterstock keeping 70-85%.",
+    uniqueValue: "Watermarked preview for visual assets, first section free for guides. Creator keeps 96% vs Getty/Shutterstock keeping 70-85%.",
     industriesDisrupted: ["Getty Images/Shutterstock (85% take)", "Adobe Stock", "Fiverr/99designs"],
     previewStrategy: "low_res_thumbnail",
     protectionDefault: "PROTECTED",
@@ -1870,7 +1870,7 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
     },
     citationRules: { description: "Technique adaptations cite the original. System DTUs cited by every implementation.", cascadeEnabled: true },
     crossLensRefs: ["legal", "accounting", "healthcare", "education"],
-    uniqueValue: "Kills the franchise model (paying $50K+ for what's essentially a system DTU). 94% to the professional who systematized their expertise.",
+    uniqueValue: "Kills the franchise model (paying $50K+ for what's essentially a system DTU). 96% to the professional who systematized their expertise.",
     industriesDisrupted: ["Franchise model ($50K+ for system knowledge)", "Service business coaching", "Beauty school monopoly"],
     previewStrategy: "first_section_free",
     protectionDefault: "PROTECTED",
@@ -1973,10 +1973,10 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "writing_framework", description: "Research writing methodology, academic voice", price: priceRange(5, 20) },
       { type: "review_framework", description: "Peer review frameworks, editorial checklists", price: priceRange(3, 15) },
     ],
-    economics: { description: "Directly replaces LaTeX/Overleaf. 94% to authors instead of $0 from Elsevier.", creatorShare: CREATOR_SHARE, platformFee: PLATFORM_FEE },
+    economics: { description: "Directly replaces LaTeX/Overleaf. 96% to authors instead of $0 from Elsevier.", creatorShare: CREATOR_SHARE, platformFee: PLATFORM_FEE },
     citationRules: { description: "Papers cite other papers. Reviews cite methodology.", cascadeEnabled: true },
     crossLensRefs: ["research", "docs", "science_fieldwork"],
-    uniqueValue: "Replaces LaTeX/Overleaf for academic writing. 94% to authors.",
+    uniqueValue: "Replaces LaTeX/Overleaf for academic writing. 96% to authors.",
     industriesDisrupted: ["LaTeX/Overleaf", "Elsevier publishing"],
     previewStrategy: "abstract_only",
     protectionDefault: "OPEN",
@@ -2169,9 +2169,9 @@ export const MARKETPLACE_LENS_REGISTRY = Object.freeze([
       { type: "theme", description: "Visual customization packages", price: priceRange(2, 10) },
       { type: "bot_template", description: "Pre-configured bot templates for tasks", price: priceRange(10, 50) },
     ],
-    economics: { description: "App store equivalent. Developers keep 94%. Apple keeps 30%. Math is math.", creatorShare: CREATOR_SHARE, platformFee: PLATFORM_FEE },
+    economics: { description: "App store equivalent. Developers keep 96%. Apple keeps 30%. Math is math.", creatorShare: CREATOR_SHARE, platformFee: PLATFORM_FEE },
     citationRules: { description: "Plugins cite frameworks they extend.", cascadeEnabled: true },
-    crossLensRefs: ["market", "code", "agents"], uniqueValue: "Plugin marketplace. Developers keep 94% vs Apple's 70%.", industriesDisrupted: ["Apple App Store (30% take)", "Google Play Store"],
+    crossLensRefs: ["market", "code", "agents"], uniqueValue: "Plugin marketplace. Developers keep 96% vs Apple's 70%.", industriesDisrupted: ["Apple App Store (30% take)", "Google Play Store"],
     previewStrategy: "structural_summary", protectionDefault: "OPEN", federationTiers: ["local", "regional", "national", "global"], layersUsed: ["human", "core", "artifact"] },
 
   { id: "ext_questmarket", name: "QuestMarket (Ext)", lensNumber: 68, category: "EXTENSIONS_GOVERNANCE", classification: "HYBRID", icon: "target", subTabs: [],

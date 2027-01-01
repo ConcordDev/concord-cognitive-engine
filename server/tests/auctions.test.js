@@ -215,12 +215,12 @@ describe("Phase V1 — auctions", () => {
     const r = placeBid(db, c.auctionId, "buyer", 500);
     assert.equal(r.ok, true);
     assert.equal(r.settled, true);
-    assert.equal(db._t.wallets.get("seller"), 470); // 500 - 6% fee
+    assert.equal(db._t.wallets.get("seller"), 480); // 500 - 4% fee
     // Auction marked sold.
     assert.equal(db._t.auctions.get(c.auctionId).status, "sold");
   });
 
-  it("seller payout = bid - ruled 6% marketplace fee (the owner 2026-12-26)", () => {
+  it("seller payout = bid - ruled 4% marketplace fee (the owner 2027-01-01)", () => {
     db._seedInventory("seller", "widget", 1);
     const c = createAuction(db, "seller", { itemKind: "inventory", itemId: "widget", startCc: 100 });
     db._seedWallet("bidder", 500);
@@ -229,9 +229,9 @@ describe("Phase V1 — auctions", () => {
     // Force settle.
     const r = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(r.ok, true);
-    assert.equal(r.platformFee, 12);  // 6% of 200
-    assert.equal(r.sellerPayout, 188);
-    assert.equal(db._t.wallets.get("seller"), 188);
+    assert.equal(r.platformFee, 8);  // 4% of 200
+    assert.equal(r.sellerPayout, 192);
+    assert.equal(db._t.wallets.get("seller"), 192);
   });
 
   it("cancel with bids rejected", () => {

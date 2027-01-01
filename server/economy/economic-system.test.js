@@ -240,8 +240,8 @@ describe("Concord Economic System", () => {
 
   // ── Fee Structure ─────────────────────────────────────────────────────
   describe("Fee Structure", () => {
-    it("marketplace fee is the ruled 6% flat total", () => {
-      assert.equal(FEES.MARKETPLACE_PURCHASE, 0.06);
+    it("marketplace fee is the ruled 4% flat total", () => {
+      assert.equal(FEES.MARKETPLACE_PURCHASE, 0.04);
     });
 
     it("no coin skim: transfer 0%, cash-out 1% capped", () => {
@@ -250,11 +250,11 @@ describe("Concord Economic System", () => {
       assert.equal(FEES.WITHDRAWAL, 0.01);
     });
 
-    it("marketplace purchase applies the flat 6%", () => {
+    it("marketplace purchase applies the flat 4%", () => {
       const { fee, net, rate } = calculateFee("MARKETPLACE_PURCHASE", 100);
-      assert.equal(rate, 0.06);
-      assert.equal(fee, 6);
-      assert.equal(net, 94);
+      assert.equal(rate, 0.04);
+      assert.equal(fee, 4);
+      assert.equal(net, 96);
     });
 
     it("royalty payouts carry the coin fee", () => {
@@ -680,7 +680,7 @@ describe("Concord Economic System", () => {
 
   // ── Fee Split Engine ──────────────────────────────────────────────────
   describe("Fee Split Engine", () => {
-    it("allocates declared distributable profit 50/25/25 at bootstrap; gross refused", () => {
+    it("allocates declared distributable profit: 10% fraud, 25% tax, rest 50/25/25 at bootstrap; gross refused", () => {
       assert.equal(distributeFee(db, { feeAmount: 100, sourceTxId: "gross" }).ok, false);
       // Allocation is bounded by collected platform fees (Audit 1 A2).
       db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
@@ -691,9 +691,11 @@ describe("Concord Economic System", () => {
         sourceTxId: "test_fee_source",
       });
       assert.equal(result.ok, true);
-      assert.equal(result.distribution.treasury, 50);
-      assert.equal(result.distribution.operating, 25);
-      assert.equal(result.distribution.payroll, 25);
+      assert.equal(result.distribution.fraudReserve, 10);
+      assert.equal(result.distribution.tax, 25);
+      assert.equal(result.distribution.treasury, 32.5);
+      assert.equal(result.distribution.operating, 16.25);
+      assert.equal(result.distribution.payroll, 16.25);
     });
 
     it("should handle small profit amounts correctly", () => {
@@ -703,10 +705,9 @@ describe("Concord Economic System", () => {
         sourceTxId: "test_small_fee",
       });
       assert.equal(result.ok, true);
-      const { treasury, operating, payroll } = result.distribution;
-      // Sum should equal original fee (within rounding)
-      const sum = treasury + operating + payroll;
-      assert.ok(Math.abs(sum - 1.46) < 0.02);
+      const cents = Object.values({ ...result.distribution, totalFee: 0, distributableFeeProfit: 0 })
+        .reduce((sum, v) => sum + Math.round(v * 100), 0);
+      assert.equal(cents, 146, "every cent is placed, none twice");
     });
 
     it("should reject zero or negative profit", () => {

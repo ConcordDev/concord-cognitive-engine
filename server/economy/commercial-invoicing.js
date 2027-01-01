@@ -420,7 +420,7 @@ export const BILLING_MODES = Object.freeze({
     stripeRelationshipOwner: "business",
   }),
   // Business OS mode 1: discovered through the marketplace, Connect
-  // destination charges, 6% marketplace fee is the only Concord take.
+  // destination charges, 4% marketplace fee is the only Concord take.
   marketplace_connect: Object.freeze({
     merchantOfRecord: "concord_platform", chargeType: "destination",
     fundsControl: "business_via_connect", customerRelationshipOwner: "business",

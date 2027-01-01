@@ -156,8 +156,8 @@ describe("money-gate", () => {
       buyerId: "buyer-1", sellerId: "seller-1", amount: 100, listingId: "lst_x",
     });
     assert.equal(r.ok, true);
-    assert.equal(r.fee, 6); // 4% marketplace + 2% coin
-    assert.equal(r.net, 94);
+    assert.equal(r.fee, 4); // the whole marketplace fee
+    assert.equal(r.net, 96);
 
     const { listing } = createListing(db, {
       sellerId: "seller-1", contentId: "dtu-paid-on", contentType: "dtu",
@@ -165,31 +165,31 @@ describe("money-gate", () => {
     });
     const bought = purchaseListing(db, { buyerId: "buyer-1", listingId: listing.id });
     assert.equal(bought.ok, true);
-    assert.equal(bought.fee, 3);
-    assert.equal(bought.sellerNet, 47);
+    assert.equal(bought.fee, 2);
+    assert.equal(bought.sellerNet, 48);
   });
 
   it("fee figures match the policy registry", () => {
-    assert.equal(MARKETPLACE_FEE_RATE, 0.06);
+    assert.equal(MARKETPLACE_FEE_RATE, 0.04);
     assert.equal(FEES.TOKEN_PURCHASE, 0); // 1:1; card costs go on the card charge
     assert.equal(FEES.TRANSFER, 0);
     assert.equal(FEES.WITHDRAWAL, 0.01);
-    assert.equal(FEES.MARKETPLACE_PURCHASE, 0.06);
+    assert.equal(FEES.MARKETPLACE_PURCHASE, 0.04);
     assert.equal(FEES.EMERGENT_TRANSFER, 0);
     assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
-    assert.equal(FEES.musicDistribution, 0.06);
-    assert.equal(FEES.artDistribution, 0.06);
+    assert.equal(FEES.musicDistribution, 0.04);
+    assert.equal(FEES.artDistribution, 0.04);
     assert.deepEqual(
       ALLOCATION_STAGES.map((s) => [s.treasury, s.operating, s.payroll]),
       [[0.5, 0.25, 0.25], [0.35, 0.325, 0.325], [0.2, 0.4, 0.4]]);
-    assert.equal(MIN_WITHDRAW_COINS, 5);
-    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 6, net: 94, rate: 0.06 });
-    assert.deepEqual(calculateFee("WITHDRAWAL", 94), { fee: 0.94, net: 93.06, rate: 0.01 });
+    assert.equal(MIN_WITHDRAW_COINS, 15);
+    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 4, net: 96, rate: 0.04 });
+    assert.deepEqual(calculateFee("WITHDRAWAL", 96), { fee: 0.96, net: 95.04, rate: 0.01 });
 
     // Brief data projects the registry.
     assert.equal(FEE_RAIL_BRIEF.status, "active");
     assert.equal(FEE_RAIL_BRIEF.policyVersion, POLICY_VERSION);
-    assert.equal(FEE_RAIL_BRIEF.marketplaceRate, 0.06);
+    assert.equal(FEE_RAIL_BRIEF.marketplaceRate, 0.04);
     assert.equal(FEE_RAIL_BRIEF.royalty.initialRate, 0.21);
     assert.equal(FEE_RAIL_BRIEF.royalty.floorRate, 0.0005);
     assert.equal(FEE_RAIL_BRIEF.royalty.maxDepth, 50);

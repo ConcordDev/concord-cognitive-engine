@@ -79,7 +79,7 @@ describe("durable entitlement no-payment path (slice 3)", () => {
     assert.equal(ents("free-1").length, 1);
   });
 
-  it("paid, money ON, funded: settles at 6% then grants; retry does not double-charge", async () => {
+  it("paid, money ON, funded: settles at 4% then grants; retry does not double-charge", async () => {
     process.env.CONCORD_MONEY_LIVE = "1";
     const buyerBefore = getBalance(db, BUYER).balance;
     const sellerBefore = getBalance(db, SELLER).balance;
@@ -87,7 +87,7 @@ describe("durable entitlement no-payment path (slice 3)", () => {
     assert.equal(r.json.ok, true, JSON.stringify(r.json));
     assert.equal(ents("paid-1").length, 1);
     assert.equal(Math.round((buyerBefore - getBalance(db, BUYER).balance) * 100) / 100, 100);
-    assert.equal(Math.round((getBalance(db, SELLER).balance - sellerBefore) * 100) / 100, 94);
+    assert.equal(Math.round((getBalance(db, SELLER).balance - sellerBefore) * 100) / 100, 96);
     const again = await buy("paid-1", { body: { user_id: BUYER } });
     assert.equal(again.json.ok, true);
     assert.equal(Math.round((buyerBefore - getBalance(db, BUYER).balance) * 100) / 100, 100);

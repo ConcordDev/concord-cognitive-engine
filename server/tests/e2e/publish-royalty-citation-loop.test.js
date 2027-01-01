@@ -106,17 +106,17 @@ describe("Publish → royalty/citation E2E loop", () => {
     const purchase = purchaseListing(db, { buyerId: "buyer_1", listingId: listing.listing.id });
     assert.equal(purchase.ok, true, `purchase must succeed: ${JSON.stringify(purchase)}`);
     // Directly cited ancestor = generation 0: 21% of NET proceeds
-    // (200 gross - 6% fee = 188 net; 188 * 0.21 = 39.48).
-    assert.equal(purchase.fee, 12);
-    assert.equal(purchase.sellerNet, 188);
-    assert.equal(purchase.royalties.total, r2(188 * calculateGenerationalRate(0)),
-      "gen-0 royalty = 21% of net 188 = 39.48 CC");
-    assert.equal(purchase.royalties.total, 39.48);
+    // (200 gross - 4% fee = 192 net; 192 * 0.21 = 40.32).
+    assert.equal(purchase.fee, 8);
+    assert.equal(purchase.sellerNet, 192);
+    assert.equal(purchase.royalties.total, r2(192 * calculateGenerationalRate(0)),
+      "gen-0 royalty = 21% of net 192 = 40.32 CC");
+    assert.equal(purchase.royalties.total, 40.32);
     assert.equal(purchase.royalties.payouts.length, 1);
     assert.equal(purchase.royalties.payouts[0].recipientId, "aria");
     assert.equal(purchase.royalties.payouts[0].generation, 0);
     assert.equal(purchase.royalties.payouts[0].rate, 0.21);
-    assert.equal(purchase.royalties.payouts[0].amount, 39.48);
+    assert.equal(purchase.royalties.payouts[0].amount, 40.32);
     const royaltyRows = db.prepare(
       "SELECT ref_id, metadata_json FROM economy_ledger WHERE type = 'ROYALTY_PAYOUT' AND to_user_id = 'aria'",
     ).all();
@@ -138,17 +138,17 @@ describe("Publish → royalty/citation E2E loop", () => {
     // Aria (the cited ancestor, who never listed anything herself) earned
     // exactly the gen-0 royalty — proving the citation registered at step 1
     // actually drives real money at purchase time, not just a lineage record.
-    // The coin fee (0.79) comes off the 39.48 as it is credited.
-    assert.equal(r2(after.aria - before.aria), 38.69);
+    // The coin fee (0.81) comes off the 40.32 as it is credited.
+    assert.equal(r2(after.aria - before.aria), 39.51);
 
-    // Marketplace fee is one flat 6% of price = 12 CC, plus the royalty's 0.79.
-    const marketplaceFee = r2(200 * 0.06);
-    assert.equal(marketplaceFee, 12);
-    assert.equal(r2(after.platform - before.platform), r2(marketplaceFee + 0.79));
+    // Marketplace fee is one flat 4% of price = 8 CC, plus the royalty's 0.81.
+    const marketplaceFee = r2(200 * 0.04);
+    assert.equal(marketplaceFee, 8);
+    assert.equal(r2(after.platform - before.platform), r2(marketplaceFee + 0.81));
 
-    // Vex (the seller) gets what's left: net - royalty = 188 - 39.48.
-    const vexNet = r2(200 - marketplaceFee - 39.48);
-    assert.equal(vexNet, 148.52);
+    // Vex (the seller) gets what's left: net - royalty = 192 - 40.32.
+    const vexNet = r2(200 - marketplaceFee - 40.32);
+    assert.equal(vexNet, 151.68);
     assert.equal(r2(after.vex - before.vex), vexNet);
 
     // ── Conservation: exactly what the buyer lost is exactly what
@@ -176,11 +176,11 @@ describe("Publish → royalty/citation E2E loop", () => {
     // CREDIT_ROW_PREDICATE fixes double-counted CREDITS only — it is not
     // itself a net-balance computation (getBalance separately subtracts the
     // debit side, which is where the ROYALTY_PAYOUT's from_user_id='vex' row
-    // reduces vex's real balance to 148.52, asserted above). The honest
+    // reduces vex's real balance to 151.68, asserted above). The honest
     // credit-only sum is exactly the marketplace-purchase net BEFORE the
-    // royalty debit: price minus the 6% marketplace fee.
+    // royalty debit: price minus the 4% marketplace fee.
     assert.equal(r2(honestVexCredits), purchase.sellerNet);
-    assert.equal(r2(honestVexCredits), 188);
+    assert.equal(r2(honestVexCredits), 192);
   });
 
   it("a derivative with a non-consenting (private) parent cannot even be created as a citation — the marketplace never sees a royalty-evading listing", () => {

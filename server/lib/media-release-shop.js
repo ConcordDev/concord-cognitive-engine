@@ -5,7 +5,7 @@
 // releases an uploaded video of theirs, free or priced in Concord Coin:
 //   - free: the video goes public and anyone can watch it in full
 //   - priced: it is minted as a DTU and listed through the one marketplace
-//     money path (purchaseWithRoyalties: 94% creator pool, 6% marketplace fee), and
+//     money path (purchaseWithRoyalties: 96% creator pool, 4% marketplace fee), and
 //     the video's own stream serves non-buyers only the preview window
 //     (setMediaSaleTerms) — the lock is at the media route, not in the page
 // Buyers keep the full stream for good, even after a withdraw (the stream

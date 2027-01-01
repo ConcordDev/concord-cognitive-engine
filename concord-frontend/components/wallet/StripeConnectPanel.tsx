@@ -26,12 +26,13 @@ import {
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 5; // $5 minimum
-const PLATFORM_FEE_PERCENT = 1; // cash-out 1% capped $25 (display mirror)
-const PLATFORM_FEE_CAP = 25;
+const MIN_WITHDRAWAL = ECONOMIC_POLICY_MIRROR.minWithdrawCoins;
+const PLATFORM_FEE_PERCENT = ECONOMIC_POLICY_MIRROR.cashOutRate * 100;
+const PLATFORM_FEE_CAP = ECONOMIC_POLICY_MIRROR.cashOutFeeCap;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

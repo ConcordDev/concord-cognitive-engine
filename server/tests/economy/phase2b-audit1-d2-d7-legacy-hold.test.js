@@ -81,8 +81,8 @@ describe("phase2b audit1 D2: legacy leader outbid canonically", () => {
 
     const settle = settleAuction(db, "auc1", { reason: "ended" });
     assert.equal(settle.ok, true, JSON.stringify(settle));
-    assert.equal(bal("seller"), 9400);
-    assert.equal(bal("__PLATFORM__"), 600);
+    assert.equal(bal("seller"), 9600);
+    assert.equal(bal("__PLATFORM__"), 400);
     assert.equal(bal("__ESCROW__"), 0);
     // Conservation across canonical accounts (seed 1500 total).
     const total = ["seller", "legacy-leader", "new-bidder", "other",

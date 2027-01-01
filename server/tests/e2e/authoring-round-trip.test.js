@@ -96,16 +96,16 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
     assert.equal(out.ok, true);
     assert.equal(out.payouts.length, 1);
 
-    // Net of the 6% fee: 94 * 0.21 = 19.74 CC.
+    // Net of the 4% fee: 96 * 0.21 = 20.16 CC.
     assert.equal(out.payouts[0].recipientId, "aria");
     assert.equal(out.payouts[0].generation, 0);
     assert.equal(out.payouts[0].rate, 0.21);
-    assert.equal(out.payouts[0].amount, 19.74);
+    assert.equal(out.payouts[0].amount, 20.16);
 
     // Ledger row exists, type ROYALTY_PAYOUT, status complete.
     const ledger = ledgerRows(`type='ROYALTY_PAYOUT' AND to_user_id='aria'`);
     assert.equal(ledger.length, 1);
-    assert.equal(ledger[0].amount, 19.74);
+    assert.equal(ledger[0].amount, 20.16);
     assert.equal(ledger[0].status, "complete");
   });
 
@@ -145,19 +145,19 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
     assert.equal(byCreator.aria.generation, 2);
 
     // Rates 21% + 10.5% + 5.25% = 36.75% of the 940 net exceed the 30% cap,
-    // so the 282 pool splits 4:2:1 = 161.14 / 80.57 / 40.29.
-    assert.equal(byCreator.mira.amount, 161.14);
-    assert.equal(byCreator.vex.amount,  80.57);
-    assert.equal(byCreator.aria.amount, 40.29);
+    // so the 288 pool splits 4:2:1 = 164.57 / 82.29 / 41.14.
+    assert.equal(byCreator.mira.amount, 164.57);
+    assert.equal(byCreator.vex.amount,  82.29);
+    assert.equal(byCreator.aria.amount, 41.14);
 
     const total = out.payouts.reduce((s, p) => s + p.amount, 0);
-    assert.equal(Math.round(total * 100), 28200, "pool is exactly 30% of net");
+    assert.equal(Math.round(total * 100), 28800, "pool is exactly 30% of net");
 
     // All three ledger rows landed.
     const rows = ledgerRows(`type='ROYALTY_PAYOUT'`);
     assert.equal(rows.length, 3);
     const sum = rows.reduce((s, r) => s + r.amount, 0);
-    assert.equal(Math.round(sum * 100), 28200);
+    assert.equal(Math.round(sum * 100), 28800);
   });
 
   it("royalties never reach zero — at gen 50 the floor (0.05%) still pays", () => {
@@ -183,7 +183,7 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
     assert.equal(out.payouts.length, 1);
     assert.equal(out.payouts[0].recipientId, "ancient");
     assert.equal(out.payouts[0].rate, 0.0005);
-    assert.equal(out.payouts[0].amount, 0.47);  // 940 net * 0.0005
+    assert.equal(out.payouts[0].amount, 0.48);  // 960 net * 0.0005
   });
 
   it("a derivative with NO ancestors yields zero royalties (the seller keeps everything)", () => {
@@ -221,14 +221,14 @@ describe("Authoring round-trip: create → publish → buy → derive → royalt
 
     assert.equal(r1.ok, true);
     assert.equal(r2.ok, true);
-    assert.equal(r1.payouts[0].amount, 19.74);
-    assert.equal(r2.payouts[0].amount, 19.74);
+    assert.equal(r1.payouts[0].amount, 20.16);
+    assert.equal(r2.payouts[0].amount, 20.16);
 
-    // Aria collects 19.74 twice across the two sales.
+    // Aria collects 20.16 twice across the two sales.
     const ariaRows = ledgerRows(`type='ROYALTY_PAYOUT' AND to_user_id='aria'`);
     assert.equal(ariaRows.length, 2);
     const ariaTotal = ariaRows.reduce((s, r) => s + r.amount, 0);
-    assert.equal(Math.round(ariaTotal * 100), 3948);
+    assert.equal(Math.round(ariaTotal * 100), 4032);
   });
 
   it("idempotency: replaying the same purchase doesn't double-pay royalties", () => {

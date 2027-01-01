@@ -5,8 +5,8 @@
 // album) with liner notes and credits, prices it in Concord Coin and
 // publishes. Publishing mints a release DTU and lists it through the real
 // marketplace (marketplace.list), so a purchase runs the constitutional
-// money path untouched: marketplace.purchaseWithRoyalties (94% creator pool,
-// 6% marketplace fee, royalty cascade up the release's remix lineage). A purchase
+// money path untouched: marketplace.purchaseWithRoyalties (96% creator pool,
+// 4% marketplace fee, royalty cascade up the release's remix lineage). A purchase
 // then entitles the buyer to every track's full stream through the existing
 // stream paywall (lib/media-preview-window.js, licensedUserIds).
 //
@@ -696,7 +696,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     if (owns(s, r, me)) return { ok: false, error: "already in your library" };
     if (!(r.priceCC > 0)) return { ok: false, error: "this release is free: just play it" };
     if (!ctx?.macro?.run) return { ok: false, error: "macro runtime unavailable" };
-    // The one money path: 94% creator pool (royalties up the remix lineage, seller the rest), 6% marketplace fee.
+    // The one money path: 96% creator pool (royalties up the remix lineage, seller the rest), 4% marketplace fee.
     const paid = await ctx.macro.run("marketplace", "purchaseWithRoyalties", { dtuId: r.dtuId, version: params.version });
     if (!paid?.ok) {
       if (paid?.error === "insufficient_balance") {

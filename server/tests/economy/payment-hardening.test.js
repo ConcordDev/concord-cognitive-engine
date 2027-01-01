@@ -194,12 +194,12 @@ describe("refund after payout", () => {
 
 describe("double payout", () => {
   it("concurrent processStripeWithdrawal pays once", async () => {
-    // Earned, settled seller credit 72h ago; treasury-backed.
+    // Earned, settled seller credit 15 days ago; treasury-backed.
     recordTransactionBatch(db, [{
       id: generateTxId(), type: "MARKETPLACE_PURCHASE", from: null, to: "creator",
       amount: 100, fee: 0, net: 100, status: "complete", metadata: { role: "credit" },
     }]);
-    db.prepare("UPDATE economy_ledger SET created_at = datetime('now', '-72 hours')").run();
+    db.prepare("UPDATE economy_ledger SET created_at = datetime('now', '-15 days')").run();
     assert.equal(mintCoins(db, { amount: 100, usdAmount: 100, userId: "creator", refId: "m:wd_hard", internalCarveout: "paid_checkout_settlement" }).ok, true);
     db.prepare("INSERT INTO economy_withdrawals (id, user_id, amount, fee, net, status) VALUES ('wd_hard', 'creator', 50, 0.5, 49.5, 'approved')").run();
     db.prepare(`INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete)

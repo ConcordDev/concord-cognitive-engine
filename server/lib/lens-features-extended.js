@@ -22,7 +22,7 @@ export const UNIVERSAL_FEATURES = Object.freeze([
   f("dtu_compression", "DTU Compression", "Content auto-compresses into Megas and Hypers", "infrastructure", ["dtu", "mega_dtu", "hyper_dtu"]),
   f("citation_tracking", "Citation Tracking", "Automatic attribution and royalty flow", "economy", ["citation_royalties"]),
   f("preview_system", "Preview System", "Appropriate preview for each content type", "marketplace", ["dtu_marketplace"]),
-  f("94_pct_creator_share", "94% Creator Share", "6% marketplace fee, 94% creator pool", "economy", ["concord_coin", "invariant"]),
+  f("94_pct_creator_share", "96% Creator Share", "4% marketplace fee, 96% creator pool", "economy", ["concord_coin", "invariant"]),
   f("no_favoritism", "No Favoritism", "Code-enforced meritocracy, zero paid promotion", "governance", ["invariant"]),
   f("no_data_selling", "No Data Selling", "User data belongs to user as DTUs", "safety", ["invariant"]),
   f("offline_access", "Offline Access", "All owned content available offline", "infrastructure", ["dtu"]),
@@ -48,7 +48,7 @@ export const EXTENDED_FEATURES = {
     lensNumber: 66,
     category: "GOVERNANCE_EXT",
     features: [
-      f("plugin_marketplace", "Plugin Marketplace", "Plugin marketplace with 94% developer share (6% ruled fee)", "marketplace", ["dtu_marketplace", "concord_coin"]),
+      f("plugin_marketplace", "Plugin Marketplace", "Plugin marketplace with 96% developer share (4% ruled fee)", "marketplace", ["dtu_marketplace", "concord_coin"]),
       f("theme_marketplace", "Theme Marketplace", "Theme and customization marketplace", "marketplace", ["dtu_marketplace", "concord_coin"]),
       f("lens_extension_marketplace", "Lens Extension Marketplace", "Users build lens plugins, sell as DTUs", "marketplace", ["dtu_marketplace", "concord_coin"]),
       f("widget_marketplace", "Widget Marketplace", "Widget marketplace for custom dashboard components", "marketplace", ["dtu_marketplace", "concord_coin"]),
@@ -781,7 +781,7 @@ export const EXTENDED_FEATURES = {
     category: "SPECIALIZED_EXT",
     features: [
       f("no_code_builder", "No-Code App Builder", "No-code app builder from DTU primitives", "creation", ["dtu"]),
-      f("app_marketplace", "App Marketplace", "App marketplace at 94% developer share (6% ruled fee)", "marketplace", ["dtu_marketplace", "concord_coin"]),
+      f("app_marketplace", "App Marketplace", "App marketplace at 96% developer share (4% ruled fee)", "marketplace", ["dtu_marketplace", "concord_coin"]),
       f("template_app_library", "Template App Library", "Template app library for common business needs", "creation", []),
       f("bot_app_generation", "Bot-Powered App Generation", "Describe what you want, bot builds it", "intelligence", ["bot_access"]),
       f("cross_lens_composition", "Cross-Lens App Composition", "Combine features from multiple lenses into one app", "creation", []),

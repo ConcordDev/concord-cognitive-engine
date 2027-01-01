@@ -383,16 +383,16 @@ describe("wallet clarity", { concurrency: false }, () => {
       VALUES (@id, @type, @from, 'user_earner', @amount, 0, @net, 'complete', @meta, @createdAt)
     `);
     const rows = [
-      // Settled sale (seller credit row, 72h old) and a pending sale (1h old).
-      { id: "ls_sale_settled", type: "MARKETPLACE_PURCHASE", from: null, amount: 94, net: 94, meta: '{"role":"credit"}', createdAt: stamp(72) },
+      // Settled sale (seller credit row, 15 days old) and a pending sale (1h old).
+      { id: "ls_sale_settled", type: "MARKETPLACE_PURCHASE", from: null, amount: 94, net: 94, meta: '{"role":"credit"}', createdAt: stamp(15 * 24) },
       { id: "ls_sale_pending", type: "MARKETPLACE_PURCHASE", from: null, amount: 47, net: 47, meta: '{"role":"credit"}', createdAt: stamp(1) },
       // The buyer debit half of the settled sale: never double-counted.
-      { id: "ls_sale_debit_half", type: "MARKETPLACE_PURCHASE", from: "user_sender", amount: 100, net: 94, meta: '{"role":"debit"}', createdAt: stamp(72) },
-      // Settled royalty (100h) and pending royalty (10h, earliest on hold).
-      { id: "ls_royalty_settled", type: "ROYALTY_PAYOUT", from: null, amount: 19.6, net: 19.6, meta: '{"role":"royalty"}', createdAt: stamp(100) },
+      { id: "ls_sale_debit_half", type: "MARKETPLACE_PURCHASE", from: "user_sender", amount: 100, net: 94, meta: '{"role":"debit"}', createdAt: stamp(15 * 24) },
+      // Settled royalty (16 days) and pending royalty (10h, earliest on hold).
+      { id: "ls_royalty_settled", type: "ROYALTY_PAYOUT", from: null, amount: 19.6, net: 19.6, meta: '{"role":"royalty"}', createdAt: stamp(16 * 24) },
       { id: "ls_royalty_pending", type: "ROYALTY_PAYOUT", from: null, amount: 9.8, net: 9.8, meta: '{"role":"creative_royalty_cascade"}', createdAt: stamp(10) },
       // Unstamped royalty claim: credits the balance, never counts as earned.
-      { id: "ls_royalty_forged", type: "ROYALTY_PAYOUT", from: null, amount: 500, net: 500, meta: '{"role":"credit"}', createdAt: stamp(100) },
+      { id: "ls_royalty_forged", type: "ROYALTY_PAYOUT", from: null, amount: 500, net: 500, meta: '{"role":"credit"}', createdAt: stamp(16 * 24) },
     ];
     for (const row of rows) insert.run(row);
 
@@ -411,7 +411,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     // On hold = pending sale 47 + pending royalty 9.8.
     assert.equal(json.onHold, 56.8);
     const expectedRelease = new Date(
-      Date.parse(`${rows[4].createdAt.replace(" ", "T")}Z`) + 48 * 3600_000,
+      Date.parse(`${rows[4].createdAt.replace(" ", "T")}Z`) + 14 * 24 * 3600_000,
     ).toISOString();
     assert.equal(json.nextReleaseAt, expectedRelease);
     assert.deepEqual(json.earnings, {
@@ -425,11 +425,11 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.deepEqual(json.fees, {
       transferRate: 0,
       withdrawalRate: 0.01,
-      marketplaceRate: 0.06,
-      marketplaceTotalRate: 0.06,
+      marketplaceRate: 0.04,
+      marketplaceTotalRate: 0.04,
       royaltyRate: 0.02,
-      minWithdrawCoins: 5,
-      holdHours: 48,
+      minWithdrawCoins: 15,
+      holdHours: 336,
       pegUsd: 1,
     });
   });

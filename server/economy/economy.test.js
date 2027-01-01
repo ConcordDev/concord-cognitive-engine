@@ -212,10 +212,10 @@ describe("Fees", () => {
     assert.equal(net, 100);
   });
 
-  it("calculates the ruled 6% flat marketplace fee", () => {
+  it("calculates the ruled 4% flat marketplace fee", () => {
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 200);
-    assert.equal(fee, 12); // 6% of 200
-    assert.equal(net, 188);
+    assert.equal(fee, 8); // 4% of 200
+    assert.equal(net, 192);
   });
 
   it("takes the coin fee on royalty payouts", () => {
@@ -299,7 +299,7 @@ describe("Atomic Transfers", () => {
     assert.equal(result.error, "insufficient_balance");
   });
 
-  it("marketplace purchase: buyer→seller with 6% combined fee", () => {
+  it("marketplace purchase: buyer→seller with the 4% marketplace fee", () => {
     executePurchase(db, { userId: "buyer-mp", amount: 500 });
 
     const result = executeMarketplacePurchase(db, {
@@ -310,8 +310,8 @@ describe("Atomic Transfers", () => {
     });
 
     assert.ok(result.ok);
-    assert.equal(result.fee, 6); // 6% of 100 (2% coin fee + 4% marketplace)
-    assert.equal(result.net, 94);
+    assert.equal(result.fee, 4); // 4% of 100
+    assert.equal(result.net, 96);
   });
 });
 
@@ -389,7 +389,7 @@ describe("Withdrawal Workflow", () => {
   // 48h hold AND counts as withdrawable under the closed-loop CC model.
   // type = ROYALTY_PAYOUT (from platform) or MARKETPLACE_PURCHASE seller credit
   // (from_user_id NULL). Backdated created_at so it's past the hold window.
-  function seedEarned(userId, net, { hoursAgo = 72, type = "ROYALTY_PAYOUT" } = {}) {
+  function seedEarned(userId, net, { hoursAgo = 15 * 24, type = "ROYALTY_PAYOUT" } = {}) {
     const ts = new Date(Date.now() - hoursAgo * 3600 * 1000)
       .toISOString().replace("T", " ").replace("Z", "");
     const from = type === "MARKETPLACE_PURCHASE" ? null : PLATFORM_ACCOUNT_ID;
@@ -490,8 +490,8 @@ describe("Withdrawal Workflow", () => {
     assert.ok(req2.ok, `second request failed: ${req2.error}`);
   });
 
-  it("freshly-earned CC is held 48h before it can be withdrawn", () => {
-    seedEarned("fresh-earn-user", 200, { hoursAgo: 1 }); // earned 1h ago, not settled
+  it("freshly-earned CC is held 14 days before it can be withdrawn", () => {
+    seedEarned("fresh-earn-user", 200, { hoursAgo: 13 * 24 }); // earned 13 days ago, not settled
     const req = requestWithdrawal(db, { userId: "fresh-earn-user", amount: 50 });
     assert.equal(req.ok, false);
     assert.equal(req.error, "insufficient_earned_balance");
