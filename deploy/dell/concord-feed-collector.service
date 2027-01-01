@@ -1,0 +1,25 @@
+# Downloads and archives Concord's public feeds on this machine for the live server.
+# Install steps: deploy/dell/README.md
+[Unit]
+Description=Concord feed collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=concord
+WorkingDirectory=/opt/concord-cognitive-engine
+# Readable by root only: it holds the shared token.
+EnvironmentFile=/etc/concord/feed-collector.env
+ExecStart=/usr/bin/node --max-old-space-size=1024 server/workers/feed-collector.js
+StateDirectory=concord-feeds
+Restart=always
+RestartSec=15
+Nice=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

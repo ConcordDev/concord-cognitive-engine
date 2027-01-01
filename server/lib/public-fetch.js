@@ -23,6 +23,7 @@
 //     invoked through the `lensRun` harness). Defaults to null → guarded path.
 
 import { validateSafeFetchUrl, fetchWithPinnedIp } from "./ssrf-guard.js";
+import { collectorCopy, directFetchWant } from "./shared-fetch.js";
 
 // Test-only module-scope transport override. Null in production. When set, it
 // replaces the real egress the same way opts.fetchImpl does (caller owns the
@@ -60,6 +61,11 @@ export async function fetchPublicUrl(url, init = {}, opts = {}) {
     typeof opts.fetchImpl === "function" ? opts.fetchImpl :
     (_testTransport || null);
   if (injected) return injected(url, init);
+
+  // A read for the feed cache may come from the feed collector, which runs this same guard itself.
+  const want = typeof opts.pinnedFetchImpl === "function" ? null : directFetchWant();
+  const copy = want && URL.canParse(url) ? await collectorCopy(url, init, want) : null;
+  if (copy) return copy.response;
 
   // Guarded path: validate FIRST (scheme + private-IP + DNS-rebinding), then
   // fetch pinned to the validated IP. This is the bypass-closing chokepoint.

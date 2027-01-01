@@ -33,7 +33,9 @@ export function applyConsequence(db, row) {
     }
   }
 
-  if (row.target_id || row.targetId) {
+  // An animal's own birth is world history, not something it remembers.
+  const isBirth = action === "birth" && (row.target_kind || row.targetKind) === "creature";
+  if ((row.target_id || row.targetId) && !isBirth) {
     const npcId = row.target_id || row.targetId;
     const cat = action === "kindness" ? "KINDNESS"
       : action === "kill" ? "LOSS"

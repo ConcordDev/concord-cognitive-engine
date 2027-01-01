@@ -32,6 +32,8 @@ let _ticks = 0;
 let _lastSnapshot = null;
 let _registered = false;
 const _life = new Map(); // npcId -> needs
+const _weatherSeen = new Map(); // worldId -> last weather recorded
+const _seeded = new WeakSet(); // databases whose tables are ready
 
 export function ensureKernelTables(db) {
   if (!db) return { ok: false, reason: "no_db" };
@@ -139,7 +141,10 @@ function tickLife(db, elapsedHours = 0.25, worldId = DEFAULT_WORLD) {
         if (setNeeds(db, row.id, decayNeeds(before, elapsedHours, mods))) dbTouched++;
       }
     } catch { /* needs_json / table optional on minimal DBs */ }
-    if (mods.type === "storm" || mods.type === "rain") {
+    // Once per change of weather, not once per tick of the same storm.
+    const changed = _weatherSeen.get(worldId) !== mods.type;
+    _weatherSeen.set(worldId, mods.type);
+    if (changed && (mods.type === "storm" || mods.type === "rain")) {
       tryRecordConsequence(db, {
         worldId,
         actorKind: "world",
@@ -309,27 +314,36 @@ function tickCreature() {
 
 /**
  * One World Kernel tick. World mutates with no player attached.
+ *
+ * `selfTest` also exercises physics, combat, craft, breeding, digging, sessions and assets on
+ * stand-ins (a training dummy, two pretend visitors, a hole at 40,40). It is for tests and smoke
+ * scripts. The live job never runs it: it would put pretend players and test animals in the real
+ * world, once a minute, for good.
  */
-export function tickWorldKernel({ db, worldId = DEFAULT_WORLD, elapsedHours = 0.25 } = {}) {
+export function tickWorldKernel({ db, worldId = DEFAULT_WORLD, elapsedHours = 0.25, selfTest = true } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
-  ensureKernelTables(db);
+  if (selfTest || !_seeded.has(db)) { ensureKernelTables(db); _seeded.add(db); }
   _ticks += 1;
   const organs = {
     society: tickSociety(db, worldId),
     life: tickLife(db, elapsedHours, worldId),
     consequence: tickConsequence(db),
-    physics: tickPhysics(worldId),
-    impact: tickImpact(worldId),
-    craft: tickCraft(),
-    magic: tickMagic(db),
-    breed: tickBreed(db),
-    terrain: tickTerrain(db, worldId),
-    material: tickMaterial(),
-    building: tickBuilding(),
-    session: tickSession(worldId),
-    creator: tickCreator(db),
-    creature: tickCreature(),
   };
+  if (selfTest) {
+    Object.assign(organs, {
+      physics: tickPhysics(worldId),
+      impact: tickImpact(worldId),
+      craft: tickCraft(),
+      magic: tickMagic(db),
+      breed: tickBreed(db),
+      terrain: tickTerrain(db, worldId),
+      material: tickMaterial(),
+      building: tickBuilding(),
+      session: tickSession(worldId),
+      creator: tickCreator(db),
+      creature: tickCreature(),
+    });
+  }
   const heartbeats = (() => {
     try { return listHeartbeatModules().map((m) => m.id); } catch { return []; }
   })();
@@ -353,7 +367,7 @@ export function snapshotWorldKernel() {
 }
 
 export async function runWorldKernelCycle({ db, worldId } = {}) {
-  return tickWorldKernel({ db, worldId: worldId || DEFAULT_WORLD });
+  return tickWorldKernel({ db, worldId: worldId || DEFAULT_WORLD, selfTest: false });
 }
 
 export function registerWorldKernelHeartbeat() {

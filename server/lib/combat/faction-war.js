@@ -304,6 +304,12 @@ export function listActiveWars(db) {
   });
 }
 
+/** How many battles are going on, across all worlds. */
+export function countActiveWars(db) {
+  ensureSchema(db);
+  return db.prepare("SELECT COUNT(*) AS n FROM faction_wars WHERE status = 'active'").get().n;
+}
+
 /**
  * Find an already-active war between two factions (either side order).
  * Used by callers that want to spawn a war as a *consequence* of some other

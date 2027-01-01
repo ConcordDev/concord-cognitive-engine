@@ -8,23 +8,25 @@
  * and emits new items through WebSocket for real-time UI updates.
  *
  * Core invariants:
- *   - Runs on its OWN timer, NOT on heartbeat tick
- *   - Max 100 active feed sources simultaneously
- *   - Max 1,000 feed DTUs created per hour
- *   - Stale feeds (5+ consecutive failures) auto-disable
+ *   - One clock: the "feed-manager-poll" heartbeat job calls pollDueFeeds() once a minute and
+ *     it reads the few feeds that are due, one after another
+ *   - No feed is read more often than every 10 minutes (live prices and scores have their own
+ *     feeds in emergent/realtime-feeds.js), and a price is saved once a day, not every time
+ *   - Max 1,000 active feed sources, max 300 feed DTUs created per hour
+ *   - Stale feeds (5+ consecutive failures) auto-disable, then get one try every 6 hours
  *   - Graceful handling of blocked requests (RunPod egress)
  *   - Feed DTUs use meta.via: "feed-manager" marker
  */
 
-import { createHash, randomUUID } from "crypto";
-import { shouldRunHeavyMaintenance } from "./presence-idle.js";
+import { getMemoryPressureLevel } from "./memory-pressure.js";
+import { missedCopies } from "./feed-collector-client.js";
 import logger from "../logger.js";
 import { LruMap } from "./lru-map.js";
 import { feedAttribution } from "./source-attribution.js";
 import { browserEngine } from "./browser-engine.js";
 import { checkQualityGate, logRejectedDTU, pruneQualityLog } from "./ingest-quality.js";
 import { getDedupKey, hashDedupKey } from "./dedup-keys.js";
-import { hostTier, isExcludedHost, restrictedContentText } from "./news-outlet-policy.js";
+import { hostTier, isExcludedHost, restrictedContentText, plainText, feedLink } from "./news-outlet-policy.js";
 import { summaryForItem, queueItemForSummary } from "./news-summarizer.js";
 import { normalizeTagList } from "./dtu-tags.js";
 import { trackFeedJob } from "../emergent/feed.js";
@@ -38,14 +40,18 @@ import { isMarketUpstream, getMarketUpstream } from "./market-feed-sources.js";
 
 // Bumped from 100 → 1000 active feeds for 32GB-heap deployments.
 const MAX_ACTIVE_FEEDS = Number(process.env.CONCORD_MAX_ACTIVE_FEEDS) || 1000;
-// Bumped from 1000 → 10000/hour for 32GB-heap deployments. Hourly
-// rate-limit on inbound feed DTUs so a misbehaving source can't flood
-// the substrate. Override via env CONCORD_FEED_DTUS_PER_HOUR.
-const MAX_DTUS_PER_HOUR = Number(process.env.CONCORD_FEED_DTUS_PER_HOUR) || 10000;
+// So one misbehaving source can't flood the store. All the feeds together bring a few
+// hundred new items a day.
+const MAX_DTUS_PER_HOUR = Number(process.env.CONCORD_FEED_DTUS_PER_HOUR) || 300;
+/** No feed is read more often than this, whatever its own interval says. */
+export const MIN_POLL_MS = 10 * 60_000;
+/** After a start, the first reads are spread over this long. */
+const START_SPREAD_MS = 10 * 60_000;
+const FEEDS_PER_RUN = 4;
+const RETRY_DISABLED_MS = 6 * 60 * 60_000;
 const STALE_THRESHOLD = 5; // consecutive failures before auto-disable
 const FETCH_TIMEOUT = 10000;
 const DEFAULT_USER_AGENT = "ConcordOS/2.0 FeedManager";
-const DEDUP_WINDOW_SIZE = 5000; // max hashes kept for dedup
 
 // ══════════════════════════════════════════════════════════════════════════════
 // STATE
@@ -57,19 +63,12 @@ const _feedSources = new Map();
 /** @type {Map<string, object>} Feed health stats keyed by feed id */
 const _feedHealth = new Map();
 
-/** @type {Set<string>} Content hashes for deduplication */
-const _seenHashes = new Set();
+/** Ids already saved or refused, so the store is asked once per item. */
+const _seenIds = new LruMap(5000);
 
-/** @type {Map<string, NodeJS.Timeout>} Per-feed interval timers */
-const _feedTimers = new Map();
-
-/** @type {Map<string, NodeJS.Timeout>} One-shot initial-fetch timers (not kept on the interval map) */
-const _feedStartTimers = new Map();
-
-/** @type {Map<string, number>} Last successful poll timestamp per feed id.
- *  Keys are feed ids (capped at MAX_ACTIVE_FEEDS = 1000 in practice), but we
- *  use LruMap so retired feeds age out instead of lingering after removal. */
-const _lastPollTime = new LruMap(MAX_ACTIVE_FEEDS + 100);
+/** @type {Map<string, number>} When each feed is read next (ms). Set for enabled feeds while running. */
+const _nextPoll = new Map();
+let _polling = null;
 
 /** @type {number} DTUs created in the current hour window */
 let _dtuCountThisHour = 0;
@@ -202,18 +201,6 @@ async function safeFetch(url, opts = {}) {
   }
 }
 
-function contentHash(str) {
-  return createHash("sha256").update(str).digest("hex").slice(0, 20);
-}
-
-function titleHash(title) {
-  return contentHash((title || "").toLowerCase().trim());
-}
-
-function urlHash(url) {
-  return contentHash((url || "").trim());
-}
-
 function resetHourWindow() {
   const now = Date.now();
   if (now - _hourWindowStart > 3600000) {
@@ -227,27 +214,30 @@ function canCreateDTU() {
   return _dtuCountThisHour < MAX_DTUS_PER_HOUR;
 }
 
-function trimDedup() {
-  if (_seenHashes.size > DEDUP_WINDOW_SIZE) {
-    const arr = [..._seenHashes];
-    const toRemove = arr.slice(0, arr.length - DEDUP_WINDOW_SIZE);
-    for (const h of toRemove) _seenHashes.delete(h);
+/** Feeds that are a reading (a price, a temperature), not a story: one saved a day. */
+const READINGS = new Set(["yahoo-finance", "coingecko", "open-meteo"]);
+
+/**
+ * The id a feed item is saved under. The same item always gets the same id, so it is never saved
+ * twice, whatever happened since: another poll, a restart, or its move to the archive.
+ */
+export function feedItemId(item, feedSource, now = Date.now()) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const key = READINGS.has(feedSource.parser) ? `reading|${feedSource.id}|${item.sourceUrl}|${day}`
+    // Not the body: a story's vote count or a corrected sentence doesn't make it a new story.
+    : item.sourceUrl ? getDedupKey({ title: item.title, sourceUrl: item.sourceUrl }) : getDedupKey(item);
+  return `feed_${hashDedupKey(key)}`;
+}
+
+function alreadySaved(id) {
+  if (_seenIds.has(id)) return true;
+  let have = !!_deps?.STATE?.dtus?.has?.(id);
+  if (!have && _deps?.db) {
+    try { have = !!_deps.db.prepare("SELECT 1 FROM dtu_store_archive WHERE id = ?").get(id); } catch { /* no archive yet */ }
   }
+  if (have) _seenIds.set(id, true);
+  return have;
 }
-
-function isDuplicate(item) {
-  // Use richer dedup key (URL + canonical title + first 100 body chars)
-  const dedupKey = getDedupKey(item);
-  const hash = hashDedupKey(dedupKey);
-
-  if (_seenHashes.has(hash)) return true;
-
-  // Mark as seen
-  _seenHashes.add(hash);
-  trimDedup();
-  return false;
-}
-
 
 // ══════════════════════════════════════════════════════════════════════════════
 // PARSERS — RSS/XML, JSON API, HTML scrape
@@ -265,28 +255,28 @@ export function parseRSS(text, feedSource, { strictDates = false } = {}) {
   };
 
   // Try RSS <item> format
-  const rssItems = text.match(/<item>[\s\S]*?<\/item>/g) || [];
+  const rssItems = text.match(/<item\b[^>]*>[\s\S]*?<\/item>/g) || [];
   for (const raw of rssItems) {
     const title = extractXMLField(raw, "title");
     const link = extractXMLField(raw, "link");
-    const pubDate = extractXMLField(raw, "pubDate");
+    const pubDate = extractXMLField(raw, "pubDate") || extractXMLField(raw, "dc:date");
     const description = extractXMLField(raw, "description");
     const categories = extractAllXMLFields(raw, "category");
     if (title) {
       items.push({
-        title: cleanCDATA(title),
-        sourceUrl: link || "",
-        summary: cleanCDATA(description || "").slice(0, 200),
+        title: plainText(title),
+        sourceUrl: feedLink(link),
+        summary: plainText(description || "").slice(0, 200),
         publishedAt: dateOf(pubDate),
         categories,
-        content: cleanCDATA(description || ""),
+        content: plainText(description || ""),
       });
     }
   }
 
   // Try Atom <entry> format if no RSS items
   if (items.length === 0) {
-    const entries = text.match(/<entry>[\s\S]*?<\/entry>/g) || [];
+    const entries = text.match(/<entry\b[^>]*>[\s\S]*?<\/entry>/g) || [];
     for (const raw of entries) {
       const title = extractXMLField(raw, "title");
       const link = raw.match(/<link[^>]*href="([^"]*)"[^>]*>/)?.[1] || extractXMLField(raw, "link");
@@ -295,12 +285,12 @@ export function parseRSS(text, feedSource, { strictDates = false } = {}) {
       const categories = [...raw.matchAll(/term="([^"]*)"/g)].map(m => m[1]);
       if (title) {
         items.push({
-          title: cleanCDATA(title),
-          sourceUrl: link || "",
-          summary: cleanCDATA(summary || "").slice(0, 200),
+          title: plainText(title),
+          sourceUrl: feedLink(link),
+          summary: plainText(summary || "").slice(0, 200),
           publishedAt: dateOf(published),
           categories,
-          content: cleanCDATA(summary || ""),
+          content: plainText(summary || ""),
         });
       }
     }
@@ -351,14 +341,10 @@ function extractAllXMLFields(xml, tag) {
   const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "gi");
   const results = [];
   let m;
-  while ((m = re.exec(xml)) !== null) results.push(cleanCDATA(m[1]));
+  while ((m = re.exec(xml)) !== null) results.push(plainText(m[1]));
   return results;
 }
 
-function cleanCDATA(str) {
-  if (!str) return "";
-  return str.replace(/<!\[CDATA\[/g, "").replace(/\]\]>/g, "").replace(/<[^>]*>/g, "").trim();
-}
 
 function tryParseDate(str) {
   try {
@@ -466,6 +452,21 @@ const JSON_PARSERS = {
     }));
   },
 
+  /** NOAA space weather: a list of plain-text bulletins, newest first */
+  "swpc-alerts": (data) => (Array.isArray(data) ? data : []).slice(0, 20).flatMap((a) => {
+    const text = String(a?.message || "").replace(/\r/g, "");
+    const headline = /^(?:ALERT|WARNING|WATCH|SUMMARY|EXTENDED WARNING|CONTINUED ALERT|CANCEL \w+): .+$/m.exec(text)?.[0].trim();
+    if (!headline || !a.issue_datetime) return [];
+    return [{
+      title: `${headline} (${a.issue_datetime.slice(0, 16)} UTC)`,
+      sourceUrl: "https://www.swpc.noaa.gov/products/alerts-watches-and-warnings",
+      summary: headline,
+      publishedAt: tryParseDate(`${a.issue_datetime.replace(" ", "T")}Z`),
+      categories: ["space-weather"],
+      content: text.slice(0, 1500),
+    }];
+  }),
+
   /** NASA APOD */
   "nasa-apod": (data) => {
     if (!data?.title) return [];
@@ -549,10 +550,12 @@ async function fetchFeed(feedSource) {
         throw new Error(`market_${mk.reason}`);
       }
       res = responseLike({ text: JSON.stringify(mk.data), contentType: "application/json" });
-    } else if (isSharedUpstream(feedSource.url)) {
-      // Same upstream URL that realtime-feeds / the news pool also poll: read through the shared
-      // feed-cache so it is fetched once. A read younger than half this feed's interval is a hit.
-      const ttlMs = Math.min(10 * 60_000, Math.max(30_000, Math.floor((feedSource.interval || 60_000) / 2)));
+    } else {
+      // Read through the shared feed-cache, so a URL that realtime-feeds or the news pool also reads
+      // is fetched once, and a feed collector on another machine (lib/feed-collector-client.js) can answer it.
+      const ttlMs = isSharedUpstream(feedSource.url)
+        ? Math.min(10 * 60_000, Math.max(30_000, Math.floor((feedSource.interval || 60_000) / 2)))
+        : Math.floor(pollEveryMs(feedSource) * 0.9);
       try {
         res = responseLike(await getSharedTextOrThrow(feedSource.url, { ttlMs }));
       } catch (e) {
@@ -565,11 +568,6 @@ async function fetchFeed(feedSource) {
           throw e;
         }
       }
-    } else {
-      res = await safeFetch(feedSource.url, {
-        timeout: feedSource.timeout || FETCH_TIMEOUT,
-        headers: feedSource.headers || {},
-      });
     }
 
     // G2 — rate-limit politeness: on 429, set a backoff window from Retry-After
@@ -657,6 +655,7 @@ async function fetchFeed(feedSource) {
     health.totalItems += items.length;
     health.lastItemCount = items.length;
     _feedHealth.set(feedSource.id, health);
+    if (feedSource.autoDisabledAt) { feedSource.autoDisabledAt = undefined; feedSource.autoDisableReason = undefined; }
 
     return { items, errors: [] };
   } catch (err) {
@@ -744,6 +743,25 @@ function restrictedContent(item, feedSource, summary) {
   });
 }
 
+const _caughtUp = new Set();
+const MAX_MISSED_ITEMS = 40;
+
+/** Once per start: stories that came and went while this server was off, from the collector's archive. */
+async function missedWhileAway(feedSource) {
+  if (_caughtUp.has(feedSource.id) || !/^(rss|xml|atom)$/.test(feedSource.type || "rss")) return [];
+  _caughtUp.add(feedSource.id);
+  let last = 0;
+  for (const d of _deps?.STATE?.dtus?.values?.() || []) {
+    if (d?.meta?.feedId === feedSource.id) last = Math.max(last, Date.parse(d.meta.fetchedAt) || 0);
+  }
+  if (!last || Date.now() - last < 2 * pollEveryMs(feedSource)) return [];
+  const items = new Map();
+  for (const copy of await missedCopies(feedSource.url, last)) {
+    for (const item of parseRSS(copy.text, feedSource)) items.set(feedItemId(item, feedSource), item);
+  }
+  return [...items.values()].slice(-MAX_MISSED_ITEMS);
+}
+
 /**
  * Convert a parsed feed item into a DTU and commit it.
  * @param {object} item - Parsed feed item
@@ -752,10 +770,11 @@ function restrictedContent(item, feedSource, summary) {
  */
 async function commitFeedDTU(item, feedSource) {
   if (!canCreateDTU()) return { ok: false, error: "hourly_limit" };
-  if (isDuplicate(item)) return { ok: false, error: "duplicate" };
+  const dtuId = feedItemId(item, feedSource);
+  if (alreadySaved(dtuId)) return { ok: false, error: "duplicate" };
+  _seenIds.set(dtuId, true);
 
   const now = new Date().toISOString();
-  const dtuId = `feed_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
   const uniqueTags = feedDtuTags(feedSource, item);
 
@@ -848,61 +867,28 @@ async function commitFeedDTU(item, feedSource) {
 
 
 // ══════════════════════════════════════════════════════════════════════════════
-// FEED TICK — Process one feed source (called by its interval timer)
+// FEED TICK — Process one feed source (called by the clock)
 // ══════════════════════════════════════════════════════════════════════════════
 
 async function tickFeed(feedId, opts) {
-  // Timers must not start another poll once stopFeedManager has run.
+  // Nothing may start another poll once stopFeedManager has run.
   // forceTick passes allowWhenStopped for an explicit manual refresh;
   // that call is still tracked so shutdown can flush it.
   if (!_running && !opts?.allowWhenStopped) return { ok: true, skipped: "stopped" };
   if (!opts?._tracked) return trackFeedJob(tickFeed(feedId, { ...opts, _tracked: true }));
-  // Sprint 60+ — idle gate. RSS polling is a per-feed HTTP fetch + parse
-  // + dedup + DTU mint. With no users, the feeds will pile up duplicates
-  // that nobody is reading. Skip the work; resume when users return.
-  if (!shouldRunHeavyMaintenance()) return { ok: true, skipped: "idle_no_users" };
   const feedSource = _feedSources.get(feedId);
   if (!feedSource || !feedSource.enabled) return;
 
-  // Per-feed poll interval enforcement
-  const pollIntervalMs = feedSource.pollIntervalMs || feedSource.interval || 600000; // default 10min
-  const lastPoll = _lastPollTime.get(feedId) || 0;
-  const timeSinceLastPoll = Date.now() - lastPoll;
-
-  // Skip if within half the poll interval of the last poll
-  if (lastPoll > 0 && timeSinceLastPoll < pollIntervalMs / 2) {
-    logger.debug?.("[feed-manager] Skipping feed tick (too soon since last poll)", {
-      feedId,
-      pollIntervalMs,
-      timeSinceLastPoll,
-    });
-    return;
-  }
-
-  // Warn if overdue
-  if (lastPoll > 0 && timeSinceLastPoll > pollIntervalMs * 4) {
-    logger.warn?.("feed-manager", "Feed tick overdue", {
-      feedId,
-      pollIntervalMs,
-      timeSinceLastPoll,
-      overdueBy: timeSinceLastPoll - (pollIntervalMs * 4),
-    });
-  }
-
-  // Check system load before fetching
-  if (_deps?.checkLoad && !_deps.checkLoad()) {
-    logger.debug?.("[feed-manager] Skipping feed tick due to high load", { feedId });
-    return;
-  }
-
-  const { items, errors } = await fetchFeed(feedSource);
-  if (errors.length > 0 && items.length === 0) return;
+  const { items: current, errors } = await fetchFeed(feedSource);
+  if (errors.length > 0 && current.length === 0) return;
+  const missed = await missedWhileAway(feedSource);
+  const items = [...current.slice(0, 10), ...missed];
 
   let created = 0;
   let rejected = 0;
   let deduped = 0;
 
-  for (const item of items.slice(0, 10)) { // max 10 items per feed per tick
+  for (const item of items) { // 10 from the page, plus what was missed while this server was off
     const result = await commitFeedDTU(item, feedSource);
     if (result.ok) {
       created++;
@@ -947,9 +933,6 @@ async function tickFeed(feedId, opts) {
     }
   }
 
-  // Record successful poll time after processing
-  _lastPollTime.set(feedId, Date.now());
-
   if (created > 0 || rejected > 0 || deduped > 0) {
     logger.info?.("feed-manager", "Feed tick", {
       feedId,
@@ -987,65 +970,50 @@ function mapDomainToEventType(domain) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// FEED TIMER MANAGEMENT
+// THE CLOCK
 // ══════════════════════════════════════════════════════════════════════════════
 
-// Node clamps any setInterval/setTimeout delay above this (2^31-1 ms, ~24.8
-// days) to 1ms instead of throwing — a `TimeoutOverflowWarning`, not an
-// error, so it's silent unless you're watching stderr. Feed sources with a
-// long refresh cadence (e.g. a 30-day/2,592,000,000ms "monthly" interval —
-// see lib/feed-sources.js) overflowed this and fired every ~1ms instead of
-// every 30 days: a runaway tick storm (confirmed via the server clean-exit
-// canary investigation, 2026-07-06 — visible as a continuous burst of
-// "[feed-manager] Auto-disabled stale feed" warnings). Clamping preserves a
-// safe (if slightly shorter than requested) cadence instead of overflowing.
-const MAX_SAFE_TIMER_MS = 2_147_483_647;
+const pollEveryMs = (feed) => Math.max(Number(feed.interval) || 0, MIN_POLL_MS);
 
-function clearFeedStartTimer(feedId) {
-  const timer = _feedStartTimers.get(feedId);
-  if (timer) {
-    clearTimeout(timer);
-    _feedStartTimers.delete(feedId);
-  }
+function siteOf(url) { try { return new URL(url).hostname; } catch { return ""; } }
+
+/** Put a feed on the clock. `inMs` is how long until its first read. */
+function schedule(feed, inMs = 0) {
+  if (_running && feed.enabled) _nextPoll.set(feed.id, Date.now() + inMs);
+  else _nextPoll.delete(feed.id);
 }
 
-function startFeedTimer(feedSource) {
-  stopFeedTimer(feedSource.id);
-  clearFeedStartTimer(feedSource.id);
-  if (!feedSource.enabled) return;
-
-  const interval = Math.min(Math.max(feedSource.interval || 60000, 5000), MAX_SAFE_TIMER_MS); // 5s..~24.8d
-  const timer = setInterval(() => {
-    if (!_running) return;
-    tickFeed(feedSource.id).catch(err => {
-      logger.warn?.("[feed-manager] Feed tick error", { feedId: feedSource.id, error: err.message });
-    });
-  }, interval);
-
-  // Prevent timer from keeping Node alive
-  if (timer.unref) timer.unref();
-  _feedTimers.set(feedSource.id, timer);
-
-  // Initial fetch with small random delay to avoid thundering herd.
-  // Held so shutdown can clear it — previously this timeout was untracked
-  // and could call tickFeed after the database handle was closed.
-  const startDelay = Math.floor(Math.random() * 5000) + 1000;
-  const startTimer = setTimeout(() => {
-    _feedStartTimers.delete(feedSource.id);
-    if (!_running) return;
-    tickFeed(feedSource.id).catch(err => {
-      logger.warn?.("[feed-manager] Initial fetch error", { feedId: feedSource.id, error: err.message });
-    });
-  }, startDelay);
-  _feedStartTimers.set(feedSource.id, startTimer);
-}
-
-function stopFeedTimer(feedId) {
-  const timer = _feedTimers.get(feedId);
-  if (timer) {
-    clearInterval(timer);
-    _feedTimers.delete(feedId);
-  }
+/**
+ * Read the feeds that are due, the longest overdue first and one after another. Called once a
+ * minute by the "feed-manager-poll" heartbeat job; a run that is still going is left to finish.
+ */
+export function pollDueFeeds({ max = FEEDS_PER_RUN, now = Date.now(), memoryLevel = getMemoryPressureLevel } = {}) {
+  if (!_running) return Promise.resolve({ ok: true, polled: [], skipped: "stopped" });
+  if (_polling) return Promise.resolve({ ok: true, polled: [], skipped: "still_running" });
+  if (memoryLevel() === "critical") return Promise.resolve({ ok: true, polled: [], skipped: "memory_critical" });
+  if (_deps?.checkLoad && !_deps.checkLoad()) return Promise.resolve({ ok: true, polled: [], skipped: "busy" });
+  // One feed per site each time, so nobody gets a burst of requests from us.
+  const sites = new Set();
+  const due = [..._nextPoll].filter(([, at]) => at <= now).sort((a, b) => a[1] - b[1]).map(([id]) => id).filter((id) => {
+    const site = siteOf(_feedSources.get(id)?.url);
+    return sites.size < max && !sites.has(site) && sites.add(site);
+  });
+  const run = (async () => {
+    for (const id of due) {
+      if (!_running) break;
+      const feed = _feedSources.get(id);
+      if (feed?.autoDisabledAt) feed.enabled = true;
+      if (!feed?.enabled) { _nextPoll.delete(id); continue; }
+      _nextPoll.set(id, now + pollEveryMs(feed));
+      try { await tickFeed(id); }
+      catch (err) { logger.warn?.("[feed-manager] Feed tick error", { feedId: id, error: err?.message }); }
+      // It failed too often and was switched off. An outage on our side looks the same, so try again later.
+      if (!feed.enabled && feed.autoDisabledAt) _nextPoll.set(id, now + RETRY_DISABLED_MS);
+    }
+    return { ok: true, polled: due };
+  })().finally(() => { _polling = null; });
+  _polling = run;
+  return run;
 }
 
 
@@ -1059,20 +1027,8 @@ function stopFeedTimer(feedId) {
  */
 export function initFeedManager(deps = {}) {
   _deps = deps;
-  // Rebuild dedup set from existing feed DTUs to prevent duplicates after restart
-  try {
-    const dtusArray = deps.dtusArray || (() => []);
-    const feedDtus = dtusArray().filter(d => d.source?.startsWith("feed.") || d.meta?.sourceName);
-    for (const d of feedDtus) {
-      if (d.meta?.sourceUrl) _seenHashes.add(urlHash(d.meta.sourceUrl));
-      if (d.title) _seenHashes.add(titleHash(d.title));
-    }
-    if (feedDtus.length > 0) {
-      logger.info?.(`[feed-manager] Rebuilt dedup set: ${_seenHashes.size} hashes from ${feedDtus.length} feed DTUs`);
-    }
-  } catch (e) {
-    logger.warn?.("[feed-manager] Failed to rebuild dedup set:", e?.message);
-  }
+  _seenIds.clear(); // what is saved is asked of this store
+  _caughtUp.clear();
   logger.info?.("feed-manager", "Initialized with deps", { deps: Object.keys(deps).filter(k => !!deps[k]) });
 }
 
@@ -1112,9 +1068,7 @@ export function registerFeed(source) {
   _feedSources.set(feed.id, feed);
   initHealth(feed.id);
 
-  if (feed.enabled && _running) {
-    startFeedTimer(feed);
-  }
+  schedule(feed);
 
   return { ok: true, feedId: feed.id };
 }
@@ -1149,10 +1103,8 @@ export function setFeedEnabled(feedId, enabled) {
     feed.autoDisableReason = undefined;
     const health = _feedHealth.get(feedId);
     if (health) health.consecutiveFailures = 0;
-    if (_running) startFeedTimer(feed);
-  } else {
-    stopFeedTimer(feedId);
   }
+  schedule(feed);
   _feedSources.set(feedId, feed);
   return { ok: true };
 }
@@ -1167,7 +1119,7 @@ export function setFeedInterval(feedId, intervalMs) {
   if (!feed) return { ok: false, error: "not_found" };
   feed.interval = Math.max(intervalMs, 5000);
   _feedSources.set(feedId, feed);
-  if (feed.enabled && _running) startFeedTimer(feed); // restart with new interval
+  schedule(feed, pollEveryMs(feed));
   return { ok: true };
 }
 
@@ -1176,7 +1128,7 @@ export function setFeedInterval(feedId, intervalMs) {
  * @param {string} feedId
  */
 export function removeFeed(feedId) {
-  stopFeedTimer(feedId);
+  _nextPoll.delete(feedId);
   _feedSources.delete(feedId);
   _feedHealth.delete(feedId);
   return { ok: true };
@@ -1281,28 +1233,22 @@ export async function testFeedConnectivity(feedIdOrUrl) {
 }
 
 /**
- * Start the feed manager — begins all enabled feed timers.
+ * Start the feed manager: every enabled feed goes on the clock, the first reads spread out.
  */
 export function startFeedManager() {
   if (_running) return;
   _running = true;
-  for (const feed of _feedSources.values()) {
-    if (feed.enabled) startFeedTimer(feed);
-  }
+  const enabled = [..._feedSources.values()].filter((f) => f.enabled);
+  enabled.forEach((feed, i) => schedule(feed, Math.round((i * START_SPREAD_MS) / enabled.length)));
   logger.info?.("feed-manager", "Started", { feedCount: _feedSources.size, active: [..._feedSources.values()].filter(f => f.enabled).length });
 }
 
 /**
- * Stop the feed manager — clears all timers.
+ * Stop the feed manager: nothing is due any more.
  */
 export function stopFeedManager() {
   _running = false;
-  for (const feedId of _feedTimers.keys()) {
-    stopFeedTimer(feedId);
-  }
-  for (const feedId of [..._feedStartTimers.keys()]) {
-    clearFeedStartTimer(feedId);
-  }
+  _nextPoll.clear();
   logger.info?.("feed-manager", "Stopped");
 }
 

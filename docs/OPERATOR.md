@@ -240,11 +240,14 @@ over several hours.
 | 7 days | other embodied signals; affect events that moved nothing, and the system's own; NPC conversations (closed as soon as they expire); settled brain interactions |
 | 14 days | inference spans, the emergent activity feed, answered messages and finished tasks, quality approvals, the event timeline |
 | 30 days | billing telemetry (daily totals stay in `provider_billing_daily`), quality rejections, skill and affect events, macro calls; 90 days for macro calls that cost something |
+| 3 days | NPC day plans (`npc_schedules`) |
+| 30 days | the world's own small print: NPC trades and ambitions, settled ecology alerts, finished journeys, weather and animal births, predictions that never came true; the citizens' daily counters; Concord's checks of its own code. 60 days for what citizens noted down, 90 for faction moves and goddess messages. What people and NPCs did (`world_consequences`) is kept |
 | 30 days, then archived | `runtime_execution_ledger`, `dhtp_metrics`, `dhtp_field_outcomes`, `creature_affect_trace`, `combat_flows` |
 | The newest | 20,000 training rows per brain (`CONCORD_BRAIN_POSITIVE_ROWS_MAX`), 150,000 stored vectors per model (`CONCORD_EMBEDDING_CACHE_MAX`) |
 
 Most rows are written to `data/archive/<table>/<day>.jsonl.gz` before they go;
-embodied signals, NPC conversations, the timeline and billing telemetry are not.
+embodied signals, NPC conversations and day plans, the timeline, billing telemetry,
+daily counters and the code checks are not.
 Nothing deletes the archive: move or delete it when you like. What people made is
 never touched. `CONCORD_LOG_RETENTION=0` stops the cleanup; windows are set by the
 `envDays` names in `server/lib/log-retention.js`.

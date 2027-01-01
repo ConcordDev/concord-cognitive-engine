@@ -51,6 +51,8 @@ export function FeedSchedulerPanel({ onScheduled }: { onScheduled?: () => void }
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // The missed post being scheduled again. It is removed only once the new one is saved.
+  const [reusing, setReusing] = useState<string | null>(null);
 
   const queue = useQuery({
     queryKey: ['feed-scheduled-posts'],
@@ -65,7 +67,9 @@ export function FeedSchedulerPanel({ onScheduled }: { onScheduled?: () => void }
   // due-any-moment, not history. (Status, not the wall clock, splits
   // the two lists.)
   const upcoming = rows.filter((r) => r.status === 'pending');
-  const past = rows.filter((r) => r.status !== 'pending');
+  // More than a day late: the server keeps it and leaves the choice to its author.
+  const missed = rows.filter((r) => r.status === 'missed');
+  const past = rows.filter((r) => r.status !== 'pending' && r.status !== 'missed');
 
   const scheduleMutation = useMutation({
     mutationFn: async () => {
@@ -80,6 +84,7 @@ export function FeedSchedulerPanel({ onScheduled }: { onScheduled?: () => void }
       }
       setDraft('');
       setError(null);
+      if (reusing) { cancelMutation.mutate(reusing); setReusing(null); }
       void queryClient.invalidateQueries({ queryKey: ['feed-scheduled-posts'] });
       onScheduled?.();
     },
@@ -141,7 +146,7 @@ export function FeedSchedulerPanel({ onScheduled }: { onScheduled?: () => void }
 
       <textarea
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => { setDraft(e.target.value); if (!e.target.value.trim()) setReusing(null); }}
         placeholder="Write the post to schedule..."
         rows={3}
         className="w-full px-3 py-2 bg-lattice-deep border border-lattice-border rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:border-neon-cyan resize-none"
@@ -170,6 +175,44 @@ export function FeedSchedulerPanel({ onScheduled }: { onScheduled?: () => void }
       >
         {scheduleMutation.isPending ? 'Scheduling...' : 'Schedule Post'}
       </button>
+
+      {missed.length > 0 && (
+        <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3" role="status">
+          <p className="text-sm font-semibold text-amber-200">
+            {missed.length === 1 ? 'One post was not sent' : `${missed.length} posts were not sent`}
+          </p>
+          <p className="mt-0.5 text-xs text-gray-400">
+            They were more than a day late, so we kept them for you instead of posting old news.
+          </p>
+          <ul className="mt-2 space-y-2">
+            {missed.map((post) => (
+              <li key={post.id} className="rounded-lg bg-lattice-deep border border-lattice-border p-2.5">
+                <p className="text-sm text-white">{truncate(post.content, 120)}</p>
+                <p className="mt-1 text-xs text-gray-400">
+                  Was due {new Date(post.scheduled_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    onClick={() => { setDraft(post.content); setReusing(post.id); setError(null); }}
+                    disabled={draft.trim() !== ''}
+                    title={draft.trim() !== '' ? 'Finish or clear the post you are writing first' : undefined}
+                    className="min-h-9 px-3 rounded-lg bg-neon-cyan/15 text-neon-cyan text-xs font-semibold hover:bg-neon-cyan/25 disabled:opacity-40"
+                  >
+                    {reusing === post.id ? 'Pick a new time above' : 'Schedule again'}
+                  </button>
+                  <button
+                    onClick={() => cancelMutation.mutate(post.id)}
+                    disabled={cancelMutation.isPending}
+                    className="min-h-9 px-3 rounded-lg text-gray-300 text-xs hover:bg-white/5 disabled:opacity-40"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-4 space-y-2">
         {queue.isLoading ? (

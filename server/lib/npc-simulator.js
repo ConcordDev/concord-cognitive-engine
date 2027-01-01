@@ -1863,14 +1863,21 @@ export class NPCSimulator {
     }
   }
 
-  start() {
-    if (this._timer) return;
-    this._timer = setInterval(() => {
-      this.tick().catch(err => logger?.debug?.('[npc-simulator] background op failed', { err: err?.message }));
-    }, this._tickRate);
+  /** @param {number} [delayMs] wait before the first round, so many worlds don't tick together */
+  start(delayMs = 0) {
+    if (this._timer || this._startTimer) return;
+    const run = () => {
+      this._startTimer = null;
+      this._timer = setInterval(() => {
+        this.tick().catch(err => logger?.debug?.('[npc-simulator] background op failed', { err: err?.message }));
+      }, this._tickRate);
+    };
+    if (delayMs > 0) this._startTimer = setTimeout(run, delayMs);
+    else run();
   }
 
   stop() {
+    if (this._startTimer) { clearTimeout(this._startTimer); this._startTimer = null; }
     if (this._timer) {
       clearInterval(this._timer);
       this._timer = null;

@@ -440,9 +440,9 @@ export default function createSocialGroupRoutes({ db, requireAuth }) {
   // ── Scheduled posts ────────────────────────────────────────────────────────
   // Minimal scheduler backed by a zero-migration table. Frontends call
   // GET /social/scheduled and POST /social/schedule; DELETE is handled
-  // at /social/scheduled/:id. No cron job yet — the rows sit in the
-  // table until the frontend retrieves them. Full scheduler can wire
-  // up to a cron tick later.
+  // at /social/scheduled/:id. The "scheduled-posts" timed job publishes due
+  // rows; one more than a day late is marked 'missed' and listed here so its
+  // author can post it again or remove it.
 
   try {
     db.exec(`
@@ -464,7 +464,7 @@ export default function createSocialGroupRoutes({ db, requireAuth }) {
     try {
       const userId = resolveUserId(req);
       const rows = db.prepare(
-        "SELECT id, content, group_id, scheduled_at, status, created_at FROM social_scheduled_posts WHERE user_id = ? AND status = 'pending' ORDER BY scheduled_at ASC"
+        "SELECT id, content, group_id, scheduled_at, status, created_at FROM social_scheduled_posts WHERE user_id = ? AND status IN ('pending', 'missed') ORDER BY scheduled_at ASC"
       ).all(userId);
       res.json({ ok: true, scheduled: rows, count: rows.length });
     } catch (err) {
