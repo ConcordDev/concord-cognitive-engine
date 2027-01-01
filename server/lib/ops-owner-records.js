@@ -4,6 +4,7 @@ import { addDays, ago, localNow, sayDay, sayDays, sayNear, sayTime, secondsAt } 
 import { isVisitor } from "./ops-client-records.js";
 import { LABEL, nameOf, quoted, waitingCount, waitingQuestions } from "./ops-escalations.js";
 import { kindOf } from "./ops-safe-text.js";
+import { bookingsOn, servicesOf } from "./ops-booking.js";
 import { bookedBy, shopBookings } from "./ops-shop-bookings.js";
 import { businessClock } from "./ops-special-days.js";
 
@@ -87,7 +88,8 @@ export function openLeads(db, business, deps, { since = nowSec(deps) - LEAD_DAYS
   const { state, bookings } = shopBookings(business);
   const byId = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?");
   const rows = [...asked.values()].map((r) => ({ customer: byId.get(r.customer_id), asked: r.body, at: r.created_at }))
-    .filter(({ customer, at }) => customer && !(customer.booked_at > at - LEAD_DAYS * DAY) && !bookedBy(bookings, customer, at - LEAD_DAYS * DAY));
+    .filter(({ customer, at }) => customer && !(customer.booked_at > at - LEAD_DAYS * DAY) && !bookedBy(bookings, customer, at - LEAD_DAYS * DAY)
+      && !db.prepare("SELECT 1 FROM ops_bookings WHERE customer_id = ? AND state IN ('held', 'booked') AND created_at > ?").get(customer.customer_id, at - LEAD_DAYS * DAY));
   return { rows, calendar: state };
 }
 
@@ -129,18 +131,20 @@ const job = (b, withDay, today) => [
   b.staff && !/^(?:unassigned|any)$/i.test(b.staff) ? `with ${b.staff}` : "", b.contact?.phone || b.contact?.email || "",
 ].filter(Boolean).join(", ");
 
-/** Lines for the jobs on these days, or null when this shop's jobs can't be seen. */
-export function jobLines(business, days, today) {
-  const { state, bookings } = shopBookings(business);
-  if (state !== "ok") return { state, lines: [] };
-  return { state, lines: jobsOn(bookings, days).map((b) => job(b, days.length > 1, today)) };
+/** Lines for the jobs on these days: those booked by chat, and those on the shop's booking page. */
+export function jobLines(db, business, days, today) {
+  const page = shopBookings(business), id = business.business_id;
+  const chat = bookingsOn(db, id, days)
+    .map((b) => ({ date: b.day, time: `${String(Math.floor(b.minute / 60)).padStart(2, "0")}:${String(b.minute % 60).padStart(2, "0")}`, service: `${b.service} (B${b.ref}${b.state !== "held" ? "" : b.replaces ? ", asked to move here, waiting for your yes" : ", waiting for your yes"})`, client: b.name || "a customer", contact: b }));
+  const state = page.state === "none" && (chat.length || servicesOf(db, id).length) ? "ok" : page.state;
+  return { state, lines: jobsOn([...page.bookings, ...chat], days).map((b) => job(b, days.length > 1, today)) };
 }
 
-export const NO_CALENDAR = "I can't see your calendar. I only see jobs booked on your Concord booking page, once it's linked to this agent.";
-export function jobsReport(business, days, today) {
-  const { state, lines } = jobLines(business, days, today);
+export const NO_CALENDAR = "I can't see your calendar. I only see jobs booked through me or on your linked Concord booking page.";
+export function jobsReport(db, business, days, today) {
+  const { state, lines } = jobLines(db, business, days, today);
   if (state === "none") return NO_CALENDAR;
-  if (state === "unreadable") return "I can't read your booking page right now. Try again in a few minutes.";
+  if (state === "unreadable" && !lines.length) return "I can't read your booking page right now. Try again in a few minutes.";
   const when = days.length === 1 ? sayNear(days[0], today) : sayDays(days, today);
   if (!lines.length) return `Nothing booked ${days.length === 1 && !/^to/.test(when) ? "on " : ""}${when}.`;
   return [`${many(lines.length, "job")} ${days.length === 1 && !/^to/.test(when) ? "on " : ""}${when}:`, ...lines.slice(0, 30), lines.length > 30 ? `and ${lines.length - 30} more` : ""].filter(Boolean).join("\n");
@@ -160,7 +164,7 @@ export function morningBrief(db, business, deps, { first = false } = {}) {
   const clock = businessClock(db, business, deps);
 
   const waiting = waitingQuestions(db, id, 5), total = waitingCount(db, id);
-  const jobs = jobLines(business, [today], today);
+  const jobs = jobLines(db, business, [today], today);
   const leads = openLeads(db, business, deps, { since }).rows;
   const missed = noAnswer(db, id, since).filter((r) => r.status !== "open");
   const reminders = db.prepare("SELECT body, due_at FROM ops_reminders WHERE business_id = ? AND status = 'waiting' AND due_at >= ? AND due_at < ? ORDER BY due_at LIMIT 10").all(id, now, secondsAt(tz, addDays(today, 1), 0));

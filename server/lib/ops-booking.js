@@ -138,8 +138,6 @@ export const takesBookings = (db, business) => rulesOf(db, business.business_id)
 
 // ── Free times ──────────────────────────────────────────────────────────────
 
-const LIVE = "state IN ('held', 'booked')";
-
 /** When the shop is open on a day, in minutes. */
 function openStretches(db, business, day) {
   const changed = specialDays(db, business.business_id, day).find((s) => s.day === day);
@@ -325,7 +323,7 @@ export function expireHolds(db, deps = {}) {
 // ── Reading them back ───────────────────────────────────────────────────────
 
 /** A shop's held and booked jobs on some days, in order. */
-export const bookingsOn = (db, businessId, days) => days.flatMap((d) => db.prepare(`SELECT * FROM ops_bookings WHERE business_id = ? AND day = ? AND ${LIVE} ORDER BY start_at, place`).all(businessId, d));
+export const bookingsOn = (db, businessId, days) => days.flatMap((d) => db.prepare("SELECT * FROM ops_bookings WHERE business_id = ? AND day = ? AND state IN ('held', 'booked') ORDER BY start_at, place").all(businessId, d));
 /** What one customer has coming up, soonest first. */
-export const comingFor = (db, customerId, deps = {}) => db.prepare(`SELECT * FROM ops_bookings WHERE customer_id = ? AND end_at > ? AND ${LIVE} ORDER BY start_at`).all(customerId, nowSec(deps));
+export const comingFor = (db, customerId, deps = {}) => db.prepare("SELECT * FROM ops_bookings WHERE customer_id = ? AND end_at > ? AND state IN ('held', 'booked') ORDER BY start_at").all(customerId, nowSec(deps));
 export const bookingByRef = (db, businessId, ref) => db.prepare("SELECT * FROM ops_bookings WHERE business_id = ? AND ref = ?").get(businessId, ref) || null;

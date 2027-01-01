@@ -29,6 +29,8 @@ import { findPrice, readPriceChange } from "./ops-price-change.js";
 import { ensureClientRecordsSchema, customerFor, findCustomer, forgetCustomer, noteContact, isVisitor, recentMessages, saveMessage } from "./ops-client-records.js";
 import { alertOwner, inOrder, openQuestion } from "./ops-escalations.js";
 import { ownerMessageReply } from "./ops-owner-inbox.js";
+import { bookingTurn } from "./ops-booking-talk.js";
+import { configureBooking } from "./ops-booking-setup.js";
 import { blankedNotice, followUpsStopped, forgottenReceipt, mediaReply, passedOn, wantsForgetting, wantsNoFollowUp } from "./ops-agent-wording.js";
 
 export const OPS_SCOPE = "ops:provision";
@@ -41,6 +43,7 @@ export const OPS_TOOL_NAMES = Object.freeze([
   "concord.ops.knowledge.add",
   "concord.ops.agent.test",
   "concord.ops.checkout.link",
+  "concord.ops.booking.configure",
   "concord.ops.pairing.issue",
   "concord.ops.status",
 ]);
@@ -827,6 +830,14 @@ function agentConfigure(db, actor, args, deps) {
   db.prepare("UPDATE ops_businesses SET config_json = ?, updated_at = ? WHERE business_id = ?")
     .run(JSON.stringify(config), nowSec(deps), row.business_id);
   return { ok: true, business_id: capField(row.business_id, 64), config, ...(config.websites ? { website_line: websiteLine(row.slug) } : {}) };
+}
+
+/** What people can book with this business, and whether each booking waits for the owner. */
+function bookingConfigure(db, actor, args, deps) {
+  const row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  const done = configureBooking(db, publicBusiness(row), args, deps);
+  return done.ok ? { ...done, business_id: capField(row.business_id, 64) } : done;
 }
 
 function looksBinaryText(text) {
@@ -2221,6 +2232,7 @@ const HANDLERS = {
   "concord.ops.knowledge.add": knowledgeAdd,
   "concord.ops.agent.test": agentTest,
   "concord.ops.checkout.link": checkoutLink,
+  "concord.ops.booking.configure": bookingConfigure,
   "concord.ops.pairing.issue": pairingIssue,
   "concord.ops.status": status,
 };
@@ -3092,7 +3104,8 @@ async function answerCustomer(db, row, identity, rawText, deps, { name = null, m
   else if (wantsNoFollowUp(question) || (followed && /^\W*(?:no|nope|no,? thanks?|no,? thank you|not interested|no gracias|non merci)\W*$/i.test(question))) {
     if (roomToday) db.prepare("UPDATE ops_customers SET no_follow_up = 1 WHERE customer_id = ?").run(customer.customer_id);
     result = say(followUpsStopped(language, business.config?.branded_name || business.name));
-  } else if ((result = notTheirPrice(db, row, business, question))) result = say(result);
+  } else if ((result = bookingTurn(db, { business, customer, text: question, language }, deps))) result = say(applyNeverSay(result, business.config?.never_say || []), { source: "booking" });
+  else if ((result = notTheirPrice(db, row, business, question))) result = say(result);
   else result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, opts);
 
   if (removed.length) result = { ...result, answer: [result.answer, blankedNotice(language)].filter(Boolean).join("\n\n") };
@@ -3153,6 +3166,10 @@ const OPS_ARG_SPECS = {
     required: { business_id: "string" },
     optional: { text: "string", url: "string", file: "object" },
   },
+  "concord.ops.booking.configure": {
+    required: { business_id: "string" },
+    optional: { mode: "booking-mode", services: "service-array", drop_services: "string-array", jobs_at_once: "int", gap_minutes: "int", notice_minutes: "int", days_ahead: "int" },
+  },
   "concord.ops.agent.test": { required: { business_id: "string", question: "string" } },
   "concord.ops.checkout.link": {
     required: { business_id: "string" },
@@ -3169,6 +3186,8 @@ function argTypeOk(value, kind) {
     case "int": return Number.isInteger(value);
     case "boolean": return typeof value === "boolean";
     case "mode": return value === "shared" || value === "branded";
+    case "booking-mode": return ["off", "ask", "auto"].includes(value);
+    case "service-array": return Array.isArray(value) && value.every((v) => v && typeof v.name === "string" && Number.isInteger(v.minutes) && (v.price === undefined || typeof v.price === "string"));
     case "object": return !!value && typeof value === "object" && !Array.isArray(value);
     case "nullable-string": return value === null || typeof value === "string";
     case "string-array": return Array.isArray(value) && value.every((v) => typeof v === "string");

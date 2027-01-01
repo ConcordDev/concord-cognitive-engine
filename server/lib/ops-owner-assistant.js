@@ -182,7 +182,7 @@ function changeDays(db, ctx, { days, set, reason, unsure = false }) {
   })();
 
   const hours = rows[0] && rows[0][1] !== null ? [rows[0][1], rows[0][2]] : null;
-  const jobs = set === "usual" ? { state: "none", lines: [] } : jobLines(business, wanted, today);
+  const jobs = set === "usual" ? { state: "none", lines: [] } : jobLines(db, business, wanted, today);
   const page = business.config.booking_url;
   return [
     set === "usual" ? `Done. You're open your usual hours on ${said}.`
@@ -344,7 +344,7 @@ async function run(db, ctx, cmd, original) {
     case "waiting": return waitingList(db, business.business_id, deps);
     case "asked": return askedReport(db, business, cmd, deps);
     case "leads": return leads(db, ctx);
-    case "jobs": return jobsReport(business, cmd.days, ctx.today);
+    case "jobs": return jobsReport(db, business, cmd.days, ctx.today);
     case "brief": return morningBrief(db, business, deps, { first: true }).text;
     case "brief-set": {
       const s = setBrief(db, business.business_id, cmd);
@@ -447,6 +447,9 @@ export async function ownerTapped(from, data, deps) {
   if (what === "n") { claim(db, ctx, id); return "Okay, I left everything as it was."; }
   return doIt(db, ctx, { ...row, payload: JSON.parse(row.payload_json) }, what === "a" ? "all" : Number(what) || null);
 }
+
+/** Is one of our questions to this owner still open, so that a bare "yes" belongs to it? */
+export const asksSomething = (from, deps) => !!openAsk(from.db, context(from, deps), TYPED_YES_FOR);
 
 /**
  * Words we were waiting for: a yes or no, a number from a list, a time zone, the review itself.

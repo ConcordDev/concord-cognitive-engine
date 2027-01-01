@@ -6,7 +6,9 @@ import { isHere, isVisitor, saveMessage } from "./ops-client-records.js";
 import { blankSensitive, withoutContact } from "./ops-safe-text.js";
 import { ownerMessage } from "./ops-agent-wording.js";
 import { nameOf, waitingQuestions } from "./ops-escalations.js";
-import { ownerAnswered, ownerRequest, ownerTapped } from "./ops-owner-assistant.js";
+import { ownerBooking } from "./ops-booking-talk.js";
+import { bookingSetup } from "./ops-booking-setup.js";
+import { asksSomething, ownerAnswered, ownerRequest, ownerTapped } from "./ops-owner-assistant.js";
 
 const HELP = `Just text me. For example:
 
@@ -22,6 +24,12 @@ Your shop
 "closed Monday for the holiday", "closing at 3 today"
 "tell customers we take Venmo"
 "undo" to put the last change back
+
+Bookings
+"service: Full detail, 2 hours, $180", then "take bookings"
+"bookings" to see them, "yes B12" or "no B12"
+"move B12 to Friday at 3", "cancel B12", "on my way to B12"
+"booking settings"
 
 You
 "what's on today?"
@@ -87,6 +95,10 @@ export async function ownerMessageReply(db, { business, identity, text, replyTo 
   const id = business.business_id;
   const said = String(text || "").trim();
   const from = { db, business, identity, addKnowledge, write };
+  if (!file) {
+    const booking = ownerBooking(db, business, { text: said, tap, replyTo, asking: asksSomething(from, deps) }, deps);
+    if (booking) return booking;
+  }
   if (tap) return ownerTapped(from, tap, deps);
   if (replyTo && (said || file)) {
     const rows = byAlert(db, id, replyTo);
@@ -96,6 +108,8 @@ export async function ownerMessageReply(db, { business, identity, text, replyTo 
   if (/^\/?(?:help|commands|what can (?:you|u) do)\W*$/i.test(said)) return HELP;
   const settled = file ? null : await ownerAnswered(from, said, deps);
   if (settled) return settled;
+  const setup = said && !file ? bookingSetup(db, business, said, deps) : null;
+  if (setup) return setup;
   const order = /^\/?(close|done|save)\s+(?:number\s+)?#?(\d{1,6})\W*$/i.exec(said);
   if (order) {
     const row = byRef(db, id, order[2]);

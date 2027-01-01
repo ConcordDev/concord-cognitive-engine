@@ -89,7 +89,7 @@ describe("operator keys", () => {
       "concord.ops.business.create", "concord.ops.business.list",
       "concord.ops.agent.configure", "concord.ops.knowledge.add",
       "concord.ops.agent.test", "concord.ops.checkout.link",
-      "concord.ops.pairing.issue", "concord.ops.status",
+      "concord.ops.pairing.issue", "concord.ops.status", "concord.ops.booking.configure",
     ]) assert.ok(names.includes(name), `${name} exposed`);
   });
 });
@@ -104,6 +104,7 @@ describe("tenant isolation", () => {
       ["concord.ops.agent.test", { business_id: biz.business_id, question: "hours?" }],
       ["concord.ops.checkout.link", { business_id: biz.business_id, plan: "plan_a" }],
       ["concord.ops.pairing.issue", { business_id: biz.business_id }],
+      ["concord.ops.booking.configure", { business_id: biz.business_id, mode: "off" }],
     ]) {
       const result = await dispatchOpsTool(db, bob, tool, args);
       assert.equal(result.ok, false, tool);
@@ -1370,6 +1371,7 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
     const m599 = await import("../migrations/599_ops_client_records.js");
     const m600 = await import("../migrations/600_ops_web_chat.js");
     const m601 = await import("../migrations/601_ops_owner_assistant.js");
+    const m607 = await import("../migrations/607_ops_bookings.js");
     const fresh = new Database(":memory:");
     const opsTables = () => fresh.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ops_%' ORDER BY name",
@@ -1377,8 +1379,9 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
     m590.up(fresh);
     assert.ok(opsTables().includes("ops_checkout_sessions"));
     assert.ok(opsTables().includes("ops_checkout_locks"));
-    // Downs run in reverse order: 601 owns the owner's assistant, 600
+    // Downs run in reverse order: 607 owns bookings, 601 the owner's assistant, 600
     // website photos, 599 customer records, 593 customer routes, 592 the lock table, 590 the rest.
+    m607.down(fresh);
     m601.down(fresh);
     m600.down(fresh);
     m599.down(fresh);
@@ -1599,6 +1602,11 @@ describe("cure3: nested SDK argument validation audit shapes", () => {
       ["concord.ops.checkout.link", { business_id: "b", plan: "p", add_ons: ["a", null] }],
       ["concord.ops.checkout.link", { business_id: "b", plan: "p", add_ons: "a" }],
       ["concord.ops.pairing.issue", {}],
+      ["concord.ops.booking.configure", { business_id: "b", mode: "on" }],
+      ["concord.ops.booking.configure", { business_id: "b", services: "detail" }],
+      ["concord.ops.booking.configure", { business_id: "b", services: [{ name: "Detail", minutes: "120" }] }],
+      ["concord.ops.booking.configure", { business_id: "b", services: [null] }],
+      ["concord.ops.booking.configure", { business_id: "b", jobs_at_once: 1.5 }],
       ["concord.ops.status", { business_id: 123 }],
       ["concord.ops.status", "not-an-object"],
       ["concord.ops.status", null],
@@ -1619,6 +1627,7 @@ describe("cure3: nested SDK argument validation audit shapes", () => {
       ["concord.ops.agent.test", { business_id: "b", question: "hours?" }],
       ["concord.ops.checkout.link", { business_id: "b", plan: "p", add_ons: [] }],
       ["concord.ops.pairing.issue", { business_id: "b" }],
+      ["concord.ops.booking.configure", { business_id: "b", mode: "auto", services: [{ name: "Detail", minutes: 120, price: "$180" }] }],
       ["concord.ops.status", { business_id: "b" }],
     ];
     for (const [tool, args] of good) {
