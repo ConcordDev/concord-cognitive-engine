@@ -186,7 +186,7 @@ export default function CorkWall() {
               </header>
               <div className="flex flex-wrap items-end gap-2 px-4 pt-3">
                 <div role="tablist" aria-label="Views" className="flex gap-1">
-                  {(['wall', 'timeline', 'table', 'bgg'] as View[]).map((v, i) => <button key={v} type="button" role="tab" aria-selected={view === v} className="cw-tab" onClick={() => setView(v)}>{v === 'wall' ? 'Wall' : v === 'timeline' ? 'Timeline' : v === 'table' ? 'Table' : 'BGG'} <span className="cw-mono text-[10px] opacity-60">{i + 1}</span></button>)}
+                  {(['wall', 'timeline', 'table', 'bgg'] as View[]).map((v, i) => <button key={v} type="button" role="tab" aria-selected={view === v} className="cw-tab" onClick={() => setView(v)}>{v === 'wall' ? 'Wall' : v === 'timeline' ? 'Timeline' : v === 'table' ? 'Table' : 'Board games'} <span className="cw-mono text-[10px] opacity-60">{i + 1}</span></button>)}
                 </div>
                 {view === 'wall' && (
                   <div className="ml-auto flex flex-wrap items-center gap-2 pb-1" data-testid="cw-filters">

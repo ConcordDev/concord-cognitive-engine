@@ -77,7 +77,7 @@ export function WallBoard({ board, role, members, filter, onOpen, onMoved, onCha
         const all = byCol.get(col.id) || [];
         const cards = all.filter(visible);
         return (
-          <section key={col.id} className="cw-column flex w-[280px] shrink-0 flex-col p-2" aria-label={`${col.name}, ${all.length} cards`}
+          <section key={col.id} className="cw-column flex w-[280px] shrink-0 flex-col p-2" aria-label={`${col.name}, ${all.length} card${all.length === 1 ? "" : "s"}`}
             data-over={over?.col === col.id} data-testid="cw-column"
             onDragOver={(e) => { if (!drag || !edit) return; e.preventDefault(); const cardsEls = [...e.currentTarget.querySelectorAll('[data-card]')] as HTMLElement[]; let idx = cardsEls.length; for (let i = 0; i < cardsEls.length; i++) { const r = cardsEls[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { idx = i; break; } } setOver({ col: col.id, index: idx }); }}
             onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(null); }}
