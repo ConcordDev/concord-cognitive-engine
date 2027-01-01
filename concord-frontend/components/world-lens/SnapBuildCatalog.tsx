@@ -519,7 +519,7 @@ export default function SnapBuildCatalog({
           onChange={e => setCategoryFilter(e.target.value as SnapBuildCategory | 'all')}
           className="flex-1 bg-black/50 border border-white/10 rounded px-1.5 py-1 text-[10px] text-white"
         >
-          <option value="all">All Categories</option>
+          <option value="all">All categories</option>
           {SNAP_BUILD_CATEGORIES.map(c => (
             <option key={c.key} value={c.key}>{c.label}</option>
           ))}

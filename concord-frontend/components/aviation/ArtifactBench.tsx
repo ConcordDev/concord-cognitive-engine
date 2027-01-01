@@ -112,7 +112,7 @@ export function ArtifactBench({
         </div>
         {statuses.length > 0 && (
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={cn(ds.select, 'w-52')}>
-            <option value="">All Statuses</option>
+            <option value="">All statuses</option>
             {statuses.map((s) => (
               <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
             ))}

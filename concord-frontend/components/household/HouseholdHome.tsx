@@ -1241,7 +1241,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
         <div className="flex items-center gap-1">
           <Filter className="w-4 h-4 text-gray-400" />
           {STATUS_TYPES.has(currentType as ArtifactType) && <select className={cn(ds.select, 'w-auto')} aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value as Status | 'all')}>
-            <option value="all">All Statuses</option>
+            <option value="all">All statuses</option>
             <option value="planned">Planned</option>
             <option value="active">Active</option>
             <option value="overdue">Overdue</option>

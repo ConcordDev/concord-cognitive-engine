@@ -73,7 +73,7 @@ export function EventLogPanel() {
                   onChange={(e) => setEventFilter(e.target.value)}
                   className="input-lattice text-sm"
                 >
-                  <option value="all">All Types</option>
+                  <option value="all">All types</option>
                   {EVENT_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t}

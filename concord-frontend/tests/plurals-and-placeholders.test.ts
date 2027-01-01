@@ -104,4 +104,9 @@ describe('Experience and Writing say what they are', () => {
     expect(src).toContain("label: 'Game characters'");
     expect(src).not.toContain('>{t.hint}</kbd>');
   });
+  it('"All …" filter options are in sentence case', () => {
+    for (const f of ['components/household/HouseholdHome.tsx', 'components/aviation/ArtifactBench.tsx', 'components/security/SecurityOpsPanel.tsx']) {
+      expect(read(f)).not.toMatch(/>All (Statuses|Types|Categories|Priorities)</);
+    }
+  });
 });
