@@ -35,12 +35,13 @@ const byRef = (db, businessId, ref) => db.prepare("SELECT * FROM ops_escalations
 const byAlert = (db, businessId, messageId) => db.prepare("SELECT * FROM ops_escalations WHERE business_id = ? AND instr(alert_message_id, ?) > 0 ORDER BY rowid LIMIT 2").all(businessId, `,${messageId},`);
 const nobody = (ref) => `There's no customer under number ${ref}. Send "waiting" to see who is.`;
 
-async function sendToCustomer(db, row, business, { text, file }, deps) {
+/** Send an answer to the customer who asked. `said` tells whoever answered how it went. */
+export async function answerCustomer(db, row, business, { text, file = null }, deps) {
   const customer = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(row.customer_id);
-  if (!customer) return nobody(row.ref);
+  if (!customer) return { ok: false, said: nobody(row.ref) };
   const other = [customer.phone, customer.email].filter(Boolean).join(" or ");
   const visitor = isVisitor(customer.identity);
-  if (visitor && file) return `The website chat can't show files yet. Answer in words${other ? `, or reach them at ${other}` : ""}.`;
+  if (visitor && file) return { ok: false, said: `The website chat can't show files yet. Answer in words${other ? `, or reach them at ${other}` : ""}.` };
   const { text: words, removed } = blankSensitive(text);
   const send = (payload) => deliver(db, { business_id: row.business_id, customer_id: customer.customer_id, to: customer.identity, payload }, deps);
   const results = [];
@@ -48,19 +49,24 @@ async function sendToCustomer(db, row, business, { text, file }, deps) {
   if (file) results.push(await send({ copy: file }));
   const name = nameOf(customer);
   if (results.some((r) => r.state === "failed")) {
-    return `I couldn't reach ${name}. They may have blocked this chat.${other ? ` You can try ${other}.` : ""}`;
+    return { ok: false, said: `I couldn't reach ${name}. They may have blocked this chat.${other ? ` You can try ${other}.` : ""}` };
   }
   saveMessage(db, customer, "owner", words || "(sent a file)", { kind: file ? "file" : "text" }, deps);
   db.prepare("UPDATE ops_escalations SET status = 'answered', answer = ?, closed_at = ? WHERE id = ?")
     .run(words.slice(0, 2000) || null, Math.floor((deps.now ? deps.now() : Date.now()) / 1000), row.id);
   const late = results.some((r) => r.state === "waiting");
-  return [
+  const said = [
     late ? `${name} can't be reached this minute. I'll keep trying for a day.`
       : !visitor || isHere(customer.customer_id, deps) ? `Sent to ${name}.${visitor ? " They have the chat open." : ""}`
         : `Saved for ${name}. They'll see it when they come back to your website. ${other ? `To reach them now, use ${other}.` : "They left no phone number or email."}`,
     removed.length ? "I blanked out a private number in it." : "",
-    words ? `To teach me this answer, send "save ${row.ref}".` : "",
   ].filter(Boolean).join(" ");
+  return { ok: true, said, words };
+}
+
+async function sendToCustomer(db, row, business, what, deps) {
+  const { said, words } = await answerCustomer(db, row, business, what, deps);
+  return words ? `${said} To teach me this answer, send "save ${row.ref}".` : said;
 }
 
 function save(db, row, addKnowledge) {

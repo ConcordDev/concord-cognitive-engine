@@ -250,3 +250,42 @@ export function createChallengeStore({ ttlMs = CHALLENGE_TTL_MS, maxAttempts = C
 // (routes/auth.js password login and routes/oauth.js completion) mint
 // into it, and POST /api/auth/login/verify-2fa is its only consumer.
 export const signInChallenges = createChallengeStore();
+
+// ── An account's second factor (tables from migration 511) ───────────────
+
+/** The account's two-step row, or null. A database without the table has no two-step sign-in. */
+export function totpRow(db, userId) {
+  if (!db || !userId) return null;
+  try {
+    return db.prepare("SELECT user_id, secret_enc, enabled, last_step, confirmed_at FROM user_totp WHERE user_id = ?").get(userId) || null;
+  } catch (_e) { return null; }
+}
+
+export const twoStepOn = (db, userId) => !!totpRow(db, userId)?.enabled;
+
+/**
+ * Verify a TOTP code OR consume a recovery code for the user.
+ * Returns "totp" | "recovery" | null. The replay guard (last_step)
+ * and the code consumption persist as side effects of a SUCCESS only.
+ */
+export function checkSecondFactor(db, userId, code) {
+  const row = totpRow(db, userId);
+  if (!row || !row.enabled) return null;
+  const secret = decryptSecret(row.secret_enc);
+  if (secret) {
+    const verdict = verifyTotp(base32Decode(secret), code, { lastAcceptedStep: row.last_step ?? -1 });
+    if (verdict.ok) {
+      try { db.prepare("UPDATE user_totp SET last_step = ? WHERE user_id = ?").run(verdict.step, userId); } catch (_e) { /* the ±1 window still bounds reuse */ }
+      return "totp";
+    }
+  }
+  try {
+    const hash = hashRecoveryCode(code);
+    const rec = db.prepare("SELECT id FROM user_totp_recovery WHERE user_id = ? AND code_hash = ? AND used_at IS NULL").get(userId, hash);
+    if (rec) {
+      db.prepare("UPDATE user_totp_recovery SET used_at = ? WHERE id = ?").run(Date.now(), rec.id);
+      return "recovery";
+    }
+  } catch (_e) { /* table absent → no recovery path */ }
+  return null;
+}

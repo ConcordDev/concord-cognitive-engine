@@ -2457,6 +2457,25 @@ export function setPaymentOverride(db, businessId, { by, role } = {}, deps = {})
   return { ok: true, business_id: row.business_id, payment_override_by: String(by) };
 }
 
+/** Take back setPaymentOverride. A business that has paid stays on. */
+export function clearPaymentOverride(db, businessId, deps = {}) {
+  ensureOpsSchema(db);
+  const done = db.prepare("UPDATE ops_businesses SET payment_override_by = NULL, payment_override_at = NULL, updated_at = ? WHERE business_id = ? AND payment_override_by IS NOT NULL")
+    .run(nowSec(deps), String(businessId || "")).changes;
+  return done ? { ok: true, business_id: String(businessId) } : fail("not_turned_on");
+}
+
+/** Make an owner's private link for any business, for the founder. Same rules as the operator's own tool. */
+export function issueOwnerLink(db, businessId, { by } = {}, deps = {}) {
+  ensureOpsSchema(db);
+  const row = db.prepare("SELECT business_id, operator_id FROM ops_businesses WHERE business_id = ?").get(String(businessId || ""));
+  if (!row) return fail("business_not_found");
+  const actor = { operatorId: row.operator_id, userId: String(by || "founder") };
+  const result = pairingIssue(db, actor, { business_id: row.business_id }, deps);
+  audit(db, actor, "concord.ops.pairing.issue", row.business_id, result, deps);
+  return result;
+}
+
 // Failed redeem attempts per redeemer identity, bounded like the rate
 // map: pairing codes are short, so guessing must get expensive.
 function redeemThrottled(redeemedBy, deps) {

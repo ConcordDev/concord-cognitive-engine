@@ -173,6 +173,10 @@ Place these in your `.env` file. Never commit secrets to version control.
 | `BCRYPT_ROUNDS` | `12` | Password hashing cost |
 | `ALLOW_REGISTRATION` | `true` | Allow new user sign-ups |
 | `SOVEREIGN_USERNAME` | `Concord_Founder_Dutch` | Sovereign account name |
+| `CONCORD_FOUNDER_USERNAME` | `SOVEREIGN_USERNAME` | The one account that can open the founder's screens at `/admin/founder`. With neither name set, nobody can |
+| `CONCORD_FOUNDER_ORIGINS` | the public site | Other addresses, comma-separated, where the founder may approve with Touch ID |
+
+The founder's devices are listed and removed on the server itself: `cd server && node scripts/founder-devices.mjs list`, then `remove --device=<id>` or `remove --all`.
 
 ---
 

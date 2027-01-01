@@ -11028,7 +11028,7 @@ _unrefInTest(setInterval(() => _IDEMPOTENCY.cleanup(), 300000)); // cleanup ever
 
 function idempotencyMiddleware(req, res, next) {
   const key = req.headers["idempotency-key"];
-  if (!key || req.method === "GET") return next();
+  if (!key || req.method === "GET" || req.originalUrl.startsWith("/api/founder")) return next(); // the founder's answers can hold a new key, so they are never kept
 
   const existing = _IDEMPOTENCY.store.get(key);
   if (existing && (Date.now() - existing.createdAt < _IDEMPOTENCY.TTL_MS)) {
@@ -45569,8 +45569,8 @@ try { registerHelpersExtendedRoutes(app, { db, requireAuth, requireRole, STATE, 
 import createMediaRouter from "./routes/media.js";
 try { app.use("/api/media", createMediaRouter({ STATE })); } catch (e) { structuredLog("warn", "media_routes_skip", { error: e.message }); }
 
-import createLaunchProtectionRouter from "./routes/launch-protection.js";
-try { app.use("/api", createLaunchProtectionRouter({ db, requireRole })); } catch (e) { structuredLog("warn", "launch_protection_routes_skip", { error: e.message }); }
+import createLaunchProtectionRouter from "./routes/launch-protection.js"; import createFounderRouter from "./routes/founder.js";
+try { app.use("/api", createLaunchProtectionRouter({ db, requireRole })); app.use("/api/founder", createFounderRouter({ db, verifyPassword, auditLog, log: structuredLog, backupDir: BACKUP_DIR, dataDir: DATA_DIR, recentSessions: (ms) => [..._SESSION_ACTIVITY.lastSeen.values()].filter((t) => t > Date.now() - ms).length })); } catch (e) { structuredLog("warn", "launch_protection_routes_skip", { error: e.message }); }
 
 import { createModerationRouter } from "./routes/moderation.js";
 try { app.use("/api/moderation", createModerationRouter({ db, STATE, requireAuth, requireRole, structuredLog, asyncHandler, saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } } })); } catch (e) { structuredLog("warn", "moderation_routes_skip", { error: e.message }); }
