@@ -1,6 +1,8 @@
 // server/lib/world-loader.js
 // Load and hydrate world records from the database.
 
+import { wakeWorld } from "./world-wake.js";
+
 /**
  * @param {import('better-sqlite3').Database} db
  * @param {string} worldId
@@ -63,6 +65,7 @@ export function notePlayerWorld(db, userId, worldId) {
         world_id = excluded.world_id,
         city_id = excluded.city_id
     `).run(uid, id, id);
+    wakeWorld(id);
     return { ok: true, worldId: id };
   } catch {
     return { ok: false, reason: "unavailable" };

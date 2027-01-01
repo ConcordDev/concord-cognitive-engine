@@ -3,6 +3,7 @@
 
 import crypto from "crypto";
 import { loadWorld, getActiveWorldForPlayer } from "./world-loader.js";
+import { wakeWorld } from "./world-wake.js";
 
 /**
  * Move a player from their current world to a destination world.
@@ -43,6 +44,7 @@ export async function travelToWorld(userId, destinationWorldId, db, io = null) {
   db.prepare(
     "INSERT INTO world_visits (id, user_id, world_id) VALUES (?, ?, ?)"
   ).run(crypto.randomUUID(), userId, destinationWorldId);
+  wakeWorld(destinationWorldId);
 
   db.prepare(
     "UPDATE worlds SET population = population + 1, total_visits = total_visits + 1 WHERE id = ?"
