@@ -24,6 +24,12 @@ beforeEach(() => {
 });
 
 describe('government vault UI hardening', () => {
+  it('shows one Prepare my 311 request button, not two', async () => {
+    render(<TownClerkVault />);
+    await screen.findAllByRole('button', { name: /Prepare my 311 request/ });
+    expect(screen.getAllByRole('button', { name: /Prepare my 311 request/ })).toHaveLength(1);
+  });
+
   it('alert coords and voter/election state start empty, not invented', async () => {
     render(<TownClerkVault />);
     fireEvent.click(await screen.findByRole('button', { name: 'Oversight' }));
