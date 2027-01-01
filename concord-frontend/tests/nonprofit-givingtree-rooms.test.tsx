@@ -225,6 +225,9 @@ describe('Giving Tree rooms send what the forms hold', () => {
     expect(sent('event-create')[0].input).toMatchObject({ name: 'Coat swap night' });
     fireEvent.click(screen.getByRole('button', { name: 'Export giving tree JSON' }));
     await waitFor(() => expect(sent('givingtree-export')).toHaveLength(1));
+    const file = new File(['{"campaigns":[]}'], 'givingtree.json', { type: 'application/json' });
+    fireEvent.change(screen.getByLabelText('Choose a giving tree file'), { target: { files: [file] } });
+    await waitFor(() => expect((screen.getByLabelText('Import giving tree JSON') as HTMLTextAreaElement).value).toBe('{"campaigns":[]}'));
   });
 
   it('Grants: search the public nonprofit register and look up an EIN; delete asks first', async () => {

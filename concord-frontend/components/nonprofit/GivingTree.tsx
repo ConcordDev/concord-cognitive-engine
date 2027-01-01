@@ -692,7 +692,12 @@ export default function GivingTree() {
               }}>Export giving tree JSON</button>
               <label className={`${labelCls} mt-4`} htmlFor="gt-import">Import giving tree JSON</label>
               <textarea id="gt-import" aria-label="Import giving tree JSON" rows={5} className={`${inputCls} font-mono`}
-                value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste a givingtree.json…" />
+                value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste an exported giving tree, or choose the file below" />
+              <label className={`${btnCls} mt-2 inline-flex cursor-pointer items-center`}>
+                Choose a file
+                <input type="file" accept=".json,application/json" aria-label="Choose a giving tree file" className="sr-only"
+                  onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setImportText(await f.text()); }} />
+              </label>
               <button type="button" className={`${btnCls} mt-2`} disabled={busy || !importText.trim()} onClick={async () => {
                 const r = await act('givingtree-import', { content: importText }, '');
                 if (r) setImportText('');

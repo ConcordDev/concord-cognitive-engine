@@ -370,7 +370,12 @@ export default function NightWatchDesk() {
               </div>
               <label className={`${labelCls} mt-4`} htmlFor="nw-import">Import watch log JSON</label>
               <textarea id="nw-import" aria-label="Import watch log JSON" rows={4} className={`${inputCls} font-mono`}
-                value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste a nightwatch.json…" />
+                value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste an exported watch log, or choose the file below" />
+              <label className={`${btnCls} mt-2 inline-flex cursor-pointer items-center`}>
+                Choose a file
+                <input type="file" accept=".json,application/json" aria-label="Choose a watch log file" className="sr-only"
+                  onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setImportText(await f.text()); }} />
+              </label>
               <button type="button" className={`${btnCls} mt-2`} disabled={busy || !importText.trim()} onClick={async () => {
                 const r = await act('nightwatch-import', { content: importText }, '');
                 if (r) setImportText('');
