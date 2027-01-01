@@ -267,13 +267,33 @@ function AddByFeed({ onAdded }: { onAdded: () => void }) {
   );
 }
 
+/** Episodes shown per page on a show, so a long back catalog loads in steps. */
+export const EPISODE_PAGE = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A feed is due a check when it was never read or was last read over a day ago. */
+export function feedIsStale(lastRefreshedAt: string | null | undefined, now: number): boolean {
+  const t = Date.parse(String(lastRefreshedAt || ''));
+  return !Number.isFinite(t) || now - t >= DAY_MS;
+}
+
 function ShowPage({ showId }: { showId: string }) {
   const detail = useLoad(() => pc<{ show: Show; reviews: Review[] }>('show-detail', { id: showId }), showId);
   const eps = useLoad(() => pc<{ episodes: Episode[] }>('episode-list', { showId }), showId);
   const [rating, setRating] = useState(0);
   const [text, setText] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [shown, setShown] = useState(EPISODE_PAGE);
   const show = detail.data?.result?.show;
+  // A followed feed older than a day is checked when its page opens,
+  // so the page never sits days behind waiting for the hourly job.
+  const checkedFor = useRef('');
+  const staleFeed = !!show && !!show.feedUrl && !show.isCreatorShow && feedIsStale(show.lastRefreshedAt, Date.now());
+  useEffect(() => {
+    if (!staleFeed || checkedFor.current === showId) return;
+    checkedFor.current = showId;
+    void pcw('rss-refresh', { showId }).then((r) => { if (r.ok) { detail.reload(); eps.reload(); } });
+  }, [staleFeed, showId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setShown(EPISODE_PAGE); }, [showId]);
   if (detail.data && !detail.data.ok) return <div><p className="tp-error" role="alert">{detail.data.error}</p><button type="button" className="tp-btn mt-3" onClick={() => writeAddress({ show: null })}>All shows</button></div>;
   if (!show) return <div className="space-y-3" role="status" aria-label="Loading the show"><div className="tp-skeleton h-40" /><div className="tp-skeleton h-24" /></div>;
   const follow = async () => {
@@ -315,7 +335,14 @@ function ShowPage({ showId }: { showId: string }) {
         <h2 className="tp-display tp-rule pt-2 text-[22px]">Episodes</h2>
         {eps.loading ? <div className="tp-skeleton mt-3 h-40" role="status" aria-label="Loading episodes" />
           : episodes.length === 0 ? <p className="mt-3 text-[14px] text-[color:var(--tp-muted)]">No episodes yet.</p>
-          : <ul>{episodes.map((ep) => <Story key={ep.id} ep={ep} cover={show.coverUrl} />)}</ul>}
+          : <>
+            <ul>{episodes.slice(0, shown).map((ep) => <Story key={ep.id} ep={ep} cover={show.coverUrl} />)}</ul>
+            {episodes.length > shown && (
+              <button type="button" className="tp-btn mt-4" onClick={() => setShown((n) => n + EPISODE_PAGE)}>
+                Show {Math.min(EPISODE_PAGE, episodes.length - shown)} more of {episodes.length - shown} older episodes
+              </button>
+            )}
+          </>}
       </section>
 
       <section className="mt-10 grid gap-8 md:grid-cols-2">
