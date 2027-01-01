@@ -1,5 +1,6 @@
 // The only way a cockpit run executes a tool (CKPT-09).
 import { executeToolCall } from "../chat-agent.js";
+import { accountRole } from "../key-power.js";
 import { withJob } from "../loop-job-tracker.js";
 import { scrubUserFacingToolNames } from "../chat/tool-turn-reply.js";
 import { classifyFailure } from "./failure-taxonomy.js";
@@ -27,7 +28,7 @@ export function toAgentCall(call, key = null) {
 /** Build the production exec for a user. */
 export function makeExec({ db, userId, sessionId, runMacro, lensActions, surface, runId = null }) {
   const role = (() => {
-    try { return db.prepare("SELECT role FROM users WHERE id = ?").get(userId)?.role || "member"; } catch { return "member"; }
+    try { return accountRole(db, userId); } catch { return "member"; }
   })();
   // `internal` is always false for runs: a run never bypasses the council gate, whatever the role.
   const ctx = {

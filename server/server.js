@@ -94,6 +94,7 @@ import { normalizeTagList, sanitizeDtuTags, scrubStoredTags } from "./lib/dtu-ta
 import { collectPaginatedEvents, emptyEventsPage } from "./lib/events-page.js";
 import { humanMacroAclDenial } from "./lib/macro-acl-human-gate.js";
 import { macroGateFor } from "./lib/macro-acl-human-gate.js";
+import { keyUser, keyRole, keyRefusal, keyHasAdmin, withoutOwnerPowers, accountRole } from "./lib/key-power.js";
 import { apiKeyActorScopes, apiKeyCanWriteHttp, normalizeLegacyPermissionScopes, normalizeSelfServeScopes, parseStoredApiKeyScopes, SELF_SERVE_API_KEY_LIMIT } from "./lib/self-serve-api-keys.js";
 import { forumModDenial } from "./lib/forum-mod-gate.js";
 import { personaCreateDenial, personaModifyDenial, personaListVisible, personaPromptVisible, personaRosterPutDenial } from "./lib/persona-legacy-gate.js";
@@ -9418,6 +9419,7 @@ function authMiddleware(req, res, next) {
   // a founder or Dila authenticating via `Authorization: Bearer csk_...`
   // is no longer silently demoted to "anonymous" because the JWT path
   // above rejects csk_ tokens (verifyToken is JWT-only).
+  // Owner powers stay behind unless the key has the admin scope (lib/key-power.js).
   let _bearerKey = "";
   // generateApiKey() issues ck_ keys; both kinds are looked up the same way.
   if (/^Bearer (csk|ck)_/.test(authHeader)) _bearerKey = authHeader.slice(7);
@@ -9438,17 +9440,15 @@ function authMiddleware(req, res, next) {
       const user = AuthDB.getUser(keyData.userId);
       if (user) {
         keyData.lastUsedAt = new Date().toISOString();
-        req.user = user;
+        req.user = keyUser(user, keyData.scopes);
         req.apiKeyData = keyData;
         req.authMethod = "apiKey";
         try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
-        if (!["GET", "HEAD", "OPTIONS"].includes(req.method)
-          && req.path !== "/mcp" && !req.path.startsWith("/mcp/")
-          && !apiKeyCanWriteHttp(keyData.scopes)) {
-          return res.status(403).json({ ok: false, error: "api_key_read_only" });
-        }
+        // Read-only keys can't write, and no ordinary key can change the account's sign-in.
+        const refusal = keyRefusal(req, keyData.scopes);
+        if (refusal) return res.status(403).json({ ok: false, error: refusal });
         auditLog("auth", "api_key_used", { userId: user.id, keyName: keyData.name, ip: req.ip });
-        return _sovereignGate();
+        return req.user.limitedKey ? withoutOwnerPowers(_sovereignGate) : _sovereignGate();
       }
     }
   }
@@ -11926,7 +11926,7 @@ async function tryInitWebSockets(server) {
             socket.data.userId = user.id;
             socket.data.username = user.username;
             socket.data.authenticated = true;
-            socket.data.authMethod = "apiKey";
+            socket.data.authMethod = "apiKey"; socket.data.keyRole = keyRole(user.role, keyData.scopes);
             return next();
           }
         }
@@ -54021,8 +54021,8 @@ try {
       let actor = extra?.authInfo?.actor || null;
       if (actor?.userId && !actor.role && _mcpDb) {
         try {
-          const row = _mcpDb.prepare("SELECT role FROM users WHERE id = ?").get(actor.userId);
-          if (row?.role) actor = { ...actor, role: String(row.role) };
+          const role = accountRole(_mcpDb, actor.userId, "");
+          if (role) actor = { ...actor, role };
         } catch { /* role stays unset → treated as non-operator */ }
       }
       // A12: the same bridge-actor guarantee on the MCP path — the token's
@@ -60105,7 +60105,7 @@ function requireApiKey() {
       const incomingHash = hashApiKey(token);
       const row = AuthDB.getAllApiKeys().find(k => k.keyHash && k.keyHash === incomingHash);
       if (row) {
-        found = { id: row.id, userId: row.userId, scopes: row.scopes, role: AuthDB.getUser(row.userId)?.role || "member" };
+        found = { id: row.id, userId: row.userId, scopes: row.scopes, role: keyRole(AuthDB.getUser(row.userId)?.role || "member", row.scopes) };
       }
     }
     if (!found) return res.status(401).json({ error: "Invalid API key" });
@@ -61858,7 +61858,7 @@ function initChatSocketHandlers(io) {
               entityStateBlock: "",
               affectGuidance: "",
               styleHints: buildStyleHints(_streamStyleVec),
-              actor: (() => { try { const _u = socket.data?.userId ? AuthDB.getUser(socket.data.userId) : null; return _u ? { username: _u.username, role: _u.role } : null; } catch { return null; } })(),
+              actor: (() => { try { const _u = socket.data?.userId ? AuthDB.getUser(socket.data.userId) : null; return _u ? { username: _u.username, role: socket.data.keyRole || _u.role } : null; } catch { return null; } })(),
             }), "chat", { smallTalk: _streamSmallTalk }) + (_streamPreset ? `\n\n${_streamPreset.template}` : "");
 
             // Prior turns once. Current user message is already on the session.
@@ -82928,7 +82928,7 @@ function _onGodotClientMessage(client, evt, data) {
     case "host:register": {
       const worldId = String(data?.worldId || "");
       let role = "user";
-      try { role = String(STATE?.db?.prepare("SELECT role FROM users WHERE id = ?").get(userId)?.role || "user"); } catch { /* user */ }
+      try { role = accountRole(STATE?.db, userId, "user"); } catch { /* user */ }
       const r = _worldHost.registerHost(client, { userId, role }, worldId);
       _godotGatewaySend(client, "host:register:ack", { ...r, worldId });
       if (r.ok) {
@@ -83209,7 +83209,7 @@ async function _godotVerifyApiKeyPair(apiKey) {
     for (const keyData of AuthDB.getAllApiKeys()) {
       if (keyData.keyHash && verifyApiKey(apiKey, keyData.keyHash)) {
         if (!apiKeyCanWriteHttp(keyData.scopes)) return null;
-        return { userId: keyData.userId };
+        return { userId: keyData.userId, limitedKey: !keyHasAdmin(keyData.scopes) };
       }
     }
   } catch { /* survive — an honest invalid_api_key beats a thrown auth path */ }

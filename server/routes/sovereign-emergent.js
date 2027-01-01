@@ -67,6 +67,7 @@ export default function createSovereignEmergentRouter({ STATE }) {
 
   // Sovereign auth middleware
   function requireSovereign(req, res, next) {
+    if (req.user?.limitedKey) return res.status(403).json({ ok: false, error: "sovereign access required" });
     const user = req.user?.username || req.user?.handle || req.user?.id || req.session?.user?.username || "";
     const role = req.user?.role || "";
     if ((SOVEREIGN_USERNAME && user === SOVEREIGN_USERNAME) || role === "owner") return next();

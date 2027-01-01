@@ -28,6 +28,8 @@ import {
 import { mcpCallGuard, listExposedTools, evaluateMcpSessionRequest, mcpSessionIdentity } from "../lib/mcp-server-host.js";
 import { qrMatrix, qrSvgDataUrl } from "../lib/qr-svg.js";
 
+process.env.OPS_TELEGRAM_BOT_USERNAME = "concord_test_bot"; // no name, no client links
+
 let db;
 let alice;
 let bob;
@@ -2091,15 +2093,29 @@ describe("cure4: serialized bounds for every ops result", () => {
       { business_id: biz2.business_id, plan: "plan_a" },
       { moneyLive: true, ratePerMin: 1000, priceMap: { plan_a: "price_a" }, stripe });
     assert.ok(JSON.stringify(link).length < 16000, `checkout chars=${JSON.stringify(link).length}`);
-    // Hostile bot-username env cannot inflate pairing result.
+    // A hostile bot name can't inflate the result, and gets no link: there is no name to fall back to.
     setPaymentOverride(db, biz.business_id, { by: "owner_1", role: "owner" });
     const priorBot = process.env.OPS_TELEGRAM_BOT_USERNAME;
     process.env.OPS_TELEGRAM_BOT_USERNAME = huge;
     try {
       const pairing = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue",
         { business_id: biz.business_id }, deps);
-      assert.equal(pairing.ok, true, JSON.stringify(pairing).slice(0, 200));
+      assert.equal(pairing.error, "bot_name_not_set", JSON.stringify(pairing).slice(0, 200));
       assert.ok(JSON.stringify(pairing).length < 16000, `pairing chars=${JSON.stringify(pairing).length}`);
+      for (const missing of [undefined, "", "  ", "bad name", "abc"]) {
+        if (missing === undefined) delete process.env.OPS_TELEGRAM_BOT_USERNAME; else process.env.OPS_TELEGRAM_BOT_USERNAME = missing;
+        const before = db.prepare("SELECT COUNT(*) AS n FROM ops_pairings").get().n;
+        assert.equal((await dispatchOpsTool(db, alice, "concord.ops.pairing.issue", { business_id: biz.business_id }, deps)).error, "bot_name_not_set");
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ops_pairings").get().n, before, "no code is spent on a refused link");
+        const status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+        assert.equal(status.ok, true);
+        assert.equal(status.customer_deep_link, null);
+        assert.doesNotMatch(JSON.stringify(status), /t\.me/);
+      }
+      process.env.OPS_TELEGRAM_BOT_USERNAME = "@our_shop_bot";
+      const good = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue", { business_id: biz.business_id }, deps);
+      assert.match(good.deep_link, /^https:\/\/t\.me\/our_shop_bot\?start=pair_/);
+      assert.match(good.customer_deep_link, /^https:\/\/t\.me\/our_shop_bot\?start=biz_/);
     } finally {
       if (priorBot === undefined) delete process.env.OPS_TELEGRAM_BOT_USERNAME;
       else process.env.OPS_TELEGRAM_BOT_USERNAME = priorBot;

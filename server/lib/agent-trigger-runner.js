@@ -15,6 +15,8 @@
 // Each run goes through agents.fireSchedule, so it lands in the member's run
 // history labelled "schedule:auto" and moves the same budget counter.
 
+import { withoutOwnerPowers } from "./key-power.js";
+
 export const AGENT_TRIGGERS_FLAG = "CONCORD_AGENT_TRIGGERS";
 export const MIN_AUTO_INTERVAL_MS = 15 * 60_000;
 export const MAX_AUTO_RUNS_PER_USER_PER_DAY = 24;
@@ -70,7 +72,8 @@ export async function runDueTriggers({ state, fire, now = Date.now(), env = proc
     a.autoRunDays.set(userId, { day: today, count: count + 1 });
     fired++;
     try {
-      const r = await fire(userId, schedule.id);
+      // Nobody is watching, so an unattended run never holds owner powers.
+      const r = await withoutOwnerPowers(() => fire(userId, schedule.id));
       results.push({ id: schedule.id, ok: !!r?.ok, ...(r?.ok ? {} : { error: r?.error || "failed" }) });
       // A failed run still waits a full interval before trying again.
       if (!r?.ok) schedule.lastFiredAt = new Date(now).toISOString();
