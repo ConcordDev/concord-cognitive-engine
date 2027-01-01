@@ -116,9 +116,9 @@ export function ManufacturingActionPanel() {
   const actions = [
     { id: 'oee' as ActionId, label: 'OEE', desc: 'A × P × Q', icon: Factory, accent: '#22c55e', handler: actOee },
     { id: 'safe' as ActionId, label: 'Safety', desc: 'OSHA TRIR', icon: ShieldAlert, accent: '#ef4444', handler: actSafe },
-    { id: 'sched' as ActionId, label: 'Schedule', desc: 'scheduleOptimize', icon: Calendar, accent: '#06b6d4', handler: actSched },
-    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private shift DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'agent' as ActionId, label: 'Lever', desc: 'Agent: top OEE lever', icon: Wand2, accent: '#eab308', handler: actAgent },
+    { id: 'sched' as ActionId, label: 'Schedule', desc: 'Order the work orders', icon: Calendar, accent: '#06b6d4', handler: actSched },
+    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Save', desc: mintedDtuId ? 'In your Binder' : 'Save this shift as a card', icon: Sparkles, accent: '#3b82f6', handler: actMint },
+    { id: 'agent' as ActionId, label: 'Advice', desc: 'Biggest gain to go after', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
   const RATING_COLOR: Record<string, string> = { world_class: 'text-emerald-300', typical: 'text-blue-300', needs_improvement: 'text-amber-300' };
@@ -131,12 +131,12 @@ export function ManufacturingActionPanel() {
       <header className="flex flex-wrap items-center gap-2 border-b border-amber-500/10 pb-2">
         <Factory className="h-4 w-4 text-amber-400" />
         <h3 className="text-sm font-semibold text-white">Shop-floor bench</h3>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">OEE · TRIR · scheduler</span>
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">Output, safety and scheduling</span>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <div className="space-y-1.5">
-          <div className="text-[10px] uppercase tracking-wider text-green-400 font-semibold">OEE inputs</div>
+          <div className="text-[11px] font-semibold text-green-300">Output for one shift</div>
           <div className="grid grid-cols-2 gap-1">
             <input id="manufacturing-planned-min" name="planned-min" aria-label="Planned min" type="text" value={plannedTime} onChange={(e) => setPlannedTime(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Planned min" />
             <input id="manufacturing-downtime" name="downtime" aria-label="Downtime" type="text" value={downtime} onChange={(e) => setDowntime(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="Downtime" />
@@ -147,11 +147,13 @@ export function ManufacturingActionPanel() {
         </div>
         <div className="grid grid-cols-1 gap-2">
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-red-400 font-semibold">Incidents JSON</label>
+            <label htmlFor="manufacturing-incidentstext" className="text-[11px] font-semibold text-red-300">Safety: hours worked and incidents</label>
+            <p className="text-[10.5px] text-zinc-400">Paste hours worked and each incident, in the format shown.</p>
             <textarea id="manufacturing-incidentstext" name="incidentstext" value={incidentsText} onChange={(e) => setIncidentsText(e.target.value)} rows={3} placeholder={'{"hoursWorked":200000,"incidents":[{"type":"laceration","oshaRecordable":true}]}'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[10px] text-white font-mono mt-1" />
           </div>
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-cyan-400 font-semibold">Work-orders JSON</label>
+            <label htmlFor="manufacturing-jobstext" className="text-[11px] font-semibold text-cyan-300">Work orders to schedule</label>
+            <p className="text-[10.5px] text-zinc-400">Paste each work order with its priority and due date, in the format shown.</p>
             <textarea id="manufacturing-jobstext" name="jobstext" value={jobsText} onChange={(e) => setJobsText(e.target.value)} rows={3} placeholder={'{"workOrders":[{"id":"WO-1","priority":1,"dueDate":"2026-07-01"}]}'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[10px] text-white font-mono mt-1" />
           </div>
         </div>
