@@ -422,6 +422,7 @@ _Appended by subsequent sweeps; same grounding standard._
 324. **Extended real free-data wires** — `domains/{society,wikipedia-search,scholarly-apis,civic-data-apis}.js`. World Bank societal indicators, Wikipedia full-text, academic APIs — more genuine public sources.
 325. **Critical-path / Gantt temporal analysis** — `domains/timeline.js`. Real CPM scheduling.
 326. **Engineering Standards Library** — `domains/standards.js`. Codified standards lookup surface.
+327. **Shapes from scratch** — `lib/conkay/sculpt/`, ConKay > Build > From scratch. Words become solid pieces through a model that writes only plain data: a small shape language (16 words) compiled to distance functions, surfaced with sharp edges, and measured (closed, one lump, walls, clashes through each joint's travel, standing). What's wrong goes back to the model in words; what's left wrong is named on screen. Hinges with separate pins are built by the program.
 
 ---
 
