@@ -121,6 +121,12 @@ export const FEED_REASON: Record<string, string> = {
   budget_exhausted: 'News is paused: we used up our news source\'s request limit.',
 };
 
+/** Why the feed is not fully live, in words: codes such as "upstream_error: fetch failed" never reach the reader. */
+export function reasonWords(reasons: string[]): string {
+  const out = reasons.map((r) => FEED_REASON[String(r).split(':')[0].trim()] || 'A news source could not be reached.');
+  return [...new Set(out)].join(' ');
+}
+
 /** The feed line when nothing live came back, with when it resets if known. */
 export function unavailableLine(reasons: string[], retryAt?: string | null): string {
   const first = reasons[0];
