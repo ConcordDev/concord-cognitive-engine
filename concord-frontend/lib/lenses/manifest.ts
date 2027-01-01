@@ -4509,8 +4509,8 @@ export const LENS_MANIFESTS: LensManifest[] = [
     firstRunGuide: {
       steps: [
         { caption: 'Your balance sits at the top — substrate-real, not a price quote. CC earned from royalties shows up immediately.' },
-        { caption: 'The history rail shows every credit / debit with refId — refunds idempotent, withdrawal holds tracked at 48h.' },
-        { caption: 'Send and receive use the standard Concord Coin ledger. The 48-hour withdrawal hold is the anti-refund-exploit gate.' },
+        { caption: 'The history rail shows every credit / debit with refId — refunds idempotent, withdrawal holds tracked for 14 days.' },
+        { caption: 'Send and receive use the standard Concord Coin ledger. The 14-day withdrawal hold is the anti-refund-exploit gate.' },
       ],
     },
   },

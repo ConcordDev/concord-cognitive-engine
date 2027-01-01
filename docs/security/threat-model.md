@@ -65,7 +65,7 @@ Reference: Microsoft Threat Modeling Process, OWASP Threat Modeling Cheat Sheet,
 | **T** | Double-spend via race | All wallet mutations inside a `db.transaction` block. SQLite synchronous engine. | Low. |
 | **T** | Replay attack on purchase | `refId` idempotency key — `event_reward:{eventId}:{userId}` style. Re-runs are no-ops. | Negligible. |
 | **R** | "I never bought / I refunded" | Every credit/debit writes to `economy_ledger` with refId. | Low. |
-| **D** | Sell → withdraw → refund exploit | 48-hour withdrawal hold (`server/economy/withdrawals.js#WITHDRAWAL_HOLD_HOURS = 48`); only credits older than 48h withdrawable. | Negligible (constitutional invariant). |
+| **D** | Sell → withdraw → refund exploit | 14-day withdrawal hold (`server/economy/withdrawals.js#WITHDRAWAL_HOLD_HOURS = 336`); only credits older than 14 days withdrawable. | Negligible (constitutional invariant). |
 | **E** | Manipulate royalty ratios | Constants are hardcoded in `server/lib/creative-marketplace-constants.js`; cannot be changed via API. Test: `royalty-cascade.test.js` pins the math. | Negligible. |
 | **I** | Citation without consent | `registerCitation` short-circuits with `citation_consent_not_granted` unless parent is public OR creator opted in OR buyer holds purchased license. | Negligible. |
 

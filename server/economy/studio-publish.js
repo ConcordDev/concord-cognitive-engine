@@ -2,7 +2,7 @@
 // Lists a rendered master through the existing economy marketplace.
 // Paid sales debit Concord balance (coins bought via the existing Stripe
 // checkout). The fee is calculateFee("MARKETPLACE_PURCHASE"), which is
-// the ruled 6% flat total (policy-registry). This module does not
+// the ruled 4% flat total (policy-registry). This module does not
 // invent a rate or a second checkout.
 
 import { calculateFee, FEES } from "./fees.js";
@@ -30,7 +30,7 @@ export function studioTerms() {
     minPaidPrice: MIN_PAID,
     maxPrice: MAX_PRICE,
     licenses: LICENSES,
-    note: "Buyers pay from their Concord balance. Concord coins are purchased through the existing checkout. The fee is the ruled 6% marketplace rate (policy-registry).",
+    note: "Buyers pay from their Concord balance. Concord coins are purchased through the existing checkout. The fee is the ruled 4% marketplace rate (policy-registry).",
   };
 }
 

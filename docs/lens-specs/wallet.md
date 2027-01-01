@@ -6,7 +6,7 @@ Backend: REST routes — `/api/economy/balance`, transactions (paginated, filter
 ## Has (verified in code)
 - Real CC balance — total credits/debits from `/api/economy/balance`.
 - Transaction history — paginated, tabbed filters (all / by type / withdrawal), searchable.
-- Send / transfer flow (TransferModal), withdraw flow (withdraw modal + 48h-hold pending banner).
+- Send / transfer flow (TransferModal), withdraw flow (withdraw modal + 14-day-hold pending banner).
 - Token purchase via Stripe (purchase modal), Stripe-connect status for payouts.
 - Earnings summary (this-month / total-earned), keyboard shortcuts for send/withdraw.
 - Analytics macros — transaction categorization, budget check, spending-trend.
@@ -28,6 +28,6 @@ All eight shipped via the `WalletParityHub` component (`components/wallet/Wallet
 (charted via ChartKit from the real `/api/economy/history` feed).
 
 ## Parity
-~95% of PayPal/Venmo. Balance, send, withdraw, Stripe purchase, 48h-hold plus money requests + invoices, recurring transfers, a social transaction feed, bill splitting, linked funding sources, QR pay, and a spending-insights dashboard all ship front-to-back.
+~95% of PayPal/Venmo. Balance, send, withdraw, Stripe purchase, 14-day-hold plus money requests + invoices, recurring transfers, a social transaction feed, bill splitting, linked funding sources, QR pay, and a spending-insights dashboard all ship front-to-back.
 
 _Full backlog implemented — every item above shipped backend + real UI + tests._

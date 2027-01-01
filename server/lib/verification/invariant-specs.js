@@ -49,7 +49,7 @@ export function buggyCreditPredicateDoubleCounts(row) {
 
 const FEE_RATES = {
   TRANSFER: 0, // typed circulation 0%; plain P2P disabled (policy-registry noP2P)
-  MARKETPLACE_PURCHASE: 0.06, // ruled 6% flat total (policy-registry)
+  MARKETPLACE_PURCHASE: 0.04, // ruled 4% flat total (policy-registry)
 };
 
 /**

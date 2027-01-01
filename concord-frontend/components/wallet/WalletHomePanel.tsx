@@ -93,7 +93,7 @@ export function WalletHomePanel({ onNavigate }: WalletPanelProps) {
               <span className="ml-1 text-base">CC</span>
             </p>
             <p className="mt-1 text-xs ledger-muted">
-              {onHold > 0 ? release || 'Earned CC settling (48-hour hold)' : 'Nothing settling'}
+              {onHold > 0 ? release || 'Earned CC settling (14-day hold)' : 'Nothing settling'}
             </p>
           </div>
         </div>

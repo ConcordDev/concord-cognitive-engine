@@ -31,16 +31,18 @@ import {
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
+import { ECONOMIC_POLICY_MIRROR } from '@/lib/economic-policy';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const MIN_WITHDRAWAL = 5; // $5 minimum external cash-out
+const MIN_WITHDRAWAL = ECONOMIC_POLICY_MIRROR.minWithdrawCoins;
 const MAX_DAILY_WITHDRAWAL = 5_000;
 // Display-only mirror of the cash-out policy
-// (server/economy/policy-registry.js): 1% capped at $25. The server
+// (server/economy/policy-registry.js). The server
 // calculateFee("WITHDRAWAL", amount) is the source of truth.
-const PLATFORM_FEE_PERCENT = 1;
-const PLATFORM_FEE_CAP = 25;
+const PLATFORM_FEE_PERCENT = ECONOMIC_POLICY_MIRROR.cashOutRate * 100;
+const PLATFORM_FEE_CAP = ECONOMIC_POLICY_MIRROR.cashOutFeeCap;
+const HOLD_DAYS = ECONOMIC_POLICY_MIRROR.holdHours / 24;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -404,7 +406,7 @@ function WithdrawFlow({
               <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
               <span>
                 Min: {MIN_WITHDRAWAL} CC | Max daily: {MAX_DAILY_WITHDRAWAL.toLocaleString()} CC.
-                Earned-only: purchased CC cannot be cashed out. Newly earned credits have a 48-hour
+                Earned-only: purchased CC cannot be cashed out. Newly earned credits have a {HOLD_DAYS}-day
                 hold. Withdrawals are reviewed and typically processed within 1-3 business days.
               </span>
             </div>

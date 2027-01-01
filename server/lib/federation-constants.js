@@ -62,7 +62,7 @@ export const FEDERATION = Object.freeze({
   CRI_OFFLINE_THRESHOLD_MS: 300_000,     // 5 minutes without heartbeat = offline
 
   // Fee rate (from economic spec)
-  // Ruled marketplace fee: 6% flat total (economy/policy-registry.js).
+  // Ruled marketplace fee: 4% flat total (economy/policy-registry.js).
   // Allocation is staged on distributable fee profit only — no fixed
   // split constant lives here (retired 80/10/10, 2026-12-26 ruling).
   MARKETPLACE_FEE_RATE: ECONOMIC_POLICY.marketplace.rate,

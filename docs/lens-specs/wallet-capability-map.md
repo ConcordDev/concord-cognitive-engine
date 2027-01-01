@@ -33,7 +33,7 @@ for two independent backends that must not be conflated:
    `ledger.js`) + the `/api/economy/*` HTTP routes in `server.js` — the core
    CC ledger: balance, buy (Stripe Checkout), transfer, withdraw (Stripe
    Connect payout), transaction history. This is the constitutional-invariant
-   surface (`CREDIT_ROW_PREDICATE`, `WITHDRAWABLE_EARNED_TYPES`, the 48-hour
+   surface (`CREDIT_ROW_PREDICATE`, `WITHDRAWABLE_EARNED_TYPES`, the 14-day
    hold, the hardcoded fee schedule) — **not touched by this pass**, only
    read for verification.
 

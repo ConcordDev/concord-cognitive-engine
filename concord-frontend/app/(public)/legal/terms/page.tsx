@@ -55,7 +55,7 @@ pool; ancestor royalties halve down a citation chain to a small floor, with a ca
 total to ancestors). Citation that triggers royalties requires the parent creator's
 consent or a public/licensed work.
 
-**Withdrawals.** Cashing out is subject to a **48-hour hold** on newly-earned credits
+**Withdrawals.** Cashing out is subject to a **14-day hold** on newly-earned credits
 (an anti-fraud / anti-refund-exploit measure), possible identity verification (KYC) and
 anti-money-laundering checks, minimum thresholds, fees, and your **tax
 responsibilities** (we may be required to report payouts). Coin is not a security,

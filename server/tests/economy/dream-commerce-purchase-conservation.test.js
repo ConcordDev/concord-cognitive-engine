@@ -129,8 +129,8 @@ describe("Dream Commerce — purchase conservation + cascade (P-D)", () => {
     const purchase = await runMacro("marketplace", "purchaseWithRoyalties", { dtuId: dreamId }, ctx);
     assert.equal(purchase.ok, true);
     assert.equal(purchase.price, 100);
-    assert.equal(purchase.breakdown.platformFee, 6); // ruled 6% (2026-12-26)
-    assert.equal(purchase.breakdown.sellerReceived, 94);
+    assert.equal(purchase.breakdown.platformFee, 4); // ruled 4% (2027-01-01)
+    assert.equal(purchase.breakdown.sellerReceived, 96);
     assert.deepEqual(purchase.breakdown.royaltiesPaid, []); // no sources on this one
 
     const buyerAfter = getBalance(STATE.db, buyerId).balance;
@@ -142,8 +142,8 @@ describe("Dream Commerce — purchase conservation + cascade (P-D)", () => {
     const platformDelta = r2(platformAfter - platformBefore);
 
     assert.equal(buyerDelta, -100);
-    assert.equal(sellerDelta, 94);
-    assert.equal(platformDelta, 6);
+    assert.equal(sellerDelta, 96);
+    assert.equal(platformDelta, 4);
     // Conservation: buyer's loss exactly equals everyone else's gain.
     assert.equal(-buyerDelta, r2(sellerDelta + platformDelta));
   });
@@ -168,9 +168,9 @@ describe("Dream Commerce — purchase conservation + cascade (P-D)", () => {
     assert.equal(purchase.ok, true);
 
     const after = getBalance(STATE.db, sellerId);
-    // 50 * 0.94 = 47 — exactly once, not double-counted (ruled 6%).
-    assert.equal(r2(after.balance - before), 47);
-    assert.equal(after.totalCredits >= 47, true);
+    // 50 * 0.96 = 48 — exactly once, not double-counted (ruled 4%).
+    assert.equal(r2(after.balance - before), 48);
+    assert.equal(after.totalCredits >= 48, true);
   });
 
   it("cascade: a dream stitched from 2 CONSENTED sources pays both authors, registers 2 royalty_lineage rows, respects the 30% cap; a 3rd NON-consented source is neither registered nor paid", async () => {
@@ -232,11 +232,11 @@ describe("Dream Commerce — purchase conservation + cascade (P-D)", () => {
     const paidRecipients = purchase.breakdown.royaltiesPaid.map(p => p.recipient).sort();
     assert.deepEqual(paidRecipients, [authorA, authorB].sort());
 
-    const creatorPool = 200 * 0.94; // 188 net after ruled 6% fee
+    const creatorPool = 200 * 0.96; // 192 net after ruled 4% fee
     const totalRoyalty = purchase.breakdown.royaltiesPaid.reduce((s, p) => s + p.amount, 0);
     // Ruled cap: pool <= 30% of NET; two gen0 authors share 21% of net.
-    assert.equal(r2(totalRoyalty), 38.7); // 39.48 less 0.39 on each 19.74
-    assert.ok(totalRoyalty <= r2(188 * 0.30) + 0.01);
+    assert.equal(r2(totalRoyalty), 39.52); // 40.32 less 0.40 on each 20.16
+    assert.ok(totalRoyalty <= r2(192 * 0.30) + 0.01);
 
     const afterA = getBalance(STATE.db, authorA).balance;
     const afterB = getBalance(STATE.db, authorB).balance;
@@ -252,8 +252,8 @@ describe("Dream Commerce — purchase conservation + cascade (P-D)", () => {
     assert.ok(gainB > 0, "consented source B got paid");
     assert.equal(gainC, 0, "non-consented source C got nothing");
 
-    // remixer (seller) + ancestors + the royalty fee sum to net (94% of price).
-    assert.equal(r2(gainSeller + gainA + gainB + 0.78), r2(creatorPool));
+    // remixer (seller) + ancestors + the royalty fee sum to net (96% of price).
+    assert.equal(r2(gainSeller + gainA + gainB + 0.8), r2(creatorPool));
   });
 
   it("regression: a FREE (price 0) dream promotion is byte-identical — no dtu.marketplace, no ledger writes, no citations registered", async () => {

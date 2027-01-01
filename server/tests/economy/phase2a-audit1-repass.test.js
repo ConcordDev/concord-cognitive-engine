@@ -38,8 +38,8 @@ const quote4 = () => engine.quoteRoyalties({
 
 describe("A1 royalty settlement atomicity", () => {
   it("failed settle leaves nothing; retry with same sourceTxId settles once", () => {
-    const q = quote4(); // pool 78c accrued
-    assert.equal(q.poolCents, 78);
+    const q = quote4(); // pool 80c accrued
+    assert.equal(q.poolCents, 80);
     db.exec("ALTER TABLE economy_ledger RENAME TO economy_ledger_gone");
     assert.throws(() => engine.settleRoyaltyAllocations(db, {
       allocations: q.allocations, sellerId: "vex",
@@ -56,24 +56,24 @@ describe("A1 royalty settlement atomicity", () => {
       sourceTxId: "tx-a1", contentId: "child",
     });
     assert.ok(retry.ok && !retry.idempotent, JSON.stringify(retry));
-    assert.equal(retry.totalRoyaltyCents, 78);
-    assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 78);
-    assert.equal(bal(engine.ROYALTY_ACCRUAL_ACCOUNT_ID), 78);
-    assert.equal(bal("vex"), -78);
+    assert.equal(retry.totalRoyaltyCents, 80);
+    assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 80);
+    assert.equal(bal(engine.ROYALTY_ACCRUAL_ACCOUNT_ID), 80);
+    assert.equal(bal("vex"), -80);
     // Third call is the true idempotent.
     const again = engine.settleRoyaltyAllocations(db, {
       allocations: q.allocations, sellerId: "vex",
       sourceTxId: "tx-a1", contentId: "child",
     });
     assert.equal(again.idempotent, true);
-    assert.equal(bal(engine.ROYALTY_ACCRUAL_ACCOUNT_ID), 78);
+    assert.equal(bal(engine.ROYALTY_ACCRUAL_ACCOUNT_ID), 80);
   });
 
   it("accrual release cannot mint from an empty accrual account", () => {
-    // Stranded/legacy state: accrual says 78c owed, account holds 0.
+    // Stranded/legacy state: accrual says 80c owed, account holds 0.
     engine.ensureRoyaltyTables(db);
     db.prepare(`INSERT INTO royalty_accruals (recipient_id, accrued_cents)
-      VALUES ('aria', 78)`).run();
+      VALUES ('aria', 80)`).run();
     const q = engine.quoteRoyalties({
       gross: 100, sellerId: "vex",
       recipients: [{ recipientId: "aria", contentId: "p1", generation: 0 }],
@@ -83,9 +83,9 @@ describe("A1 royalty settlement atomicity", () => {
       sourceTxId: "tx-a1-mint", contentId: "child",
     });
     assert.ok(r.ok, JSON.stringify(r));
-    assert.equal(bal("aria"), 1935, "only the funded pool credits, less the coin fee");
+    assert.equal(bal("aria"), 1976, "only the funded pool credits, less the coin fee");
     assert.ok(bal(engine.ROYALTY_ACCRUAL_ACCOUNT_ID) >= 0, "accrual account never negative");
-    assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 78,
+    assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 80,
       "unfunded accrual stays accrued, honestly, until funded");
   });
 
@@ -98,10 +98,10 @@ describe("A1 royalty settlement atomicity", () => {
     db.exec("ALTER TABLE economy_ledger RENAME TO economy_ledger_gone");
     assert.throws(() => engine.reverseRoyalties(db, { sourceTxId: "tx-a1-rev" }));
     db.exec("ALTER TABLE economy_ledger_gone RENAME TO economy_ledger");
-    assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 78,
+    assert.equal(engine.getRoyaltyAccrual(db, "aria").accruedCents, 80,
       "failed reverse did not consume the accrual");
     const rev = engine.reverseRoyalties(db, { sourceTxId: "tx-a1-rev" });
-    assert.equal(rev.accruedReversedCents, 78);
+    assert.equal(rev.accruedReversedCents, 80);
     assert.equal(bal("vex"), 0);
   });
 
@@ -139,14 +139,16 @@ describe("A2 allocation bounded by platform balance + idempotent", () => {
     assert.ok(ok.ok, JSON.stringify(ok));
     assert.deepEqual(
       [ok.distribution.treasury, ok.distribution.operating, ok.distribution.payroll],
-      [20, 40, 40]);
+      [13, 26, 26]);
+    assert.equal(bal("__FRAUD_RESERVE__"), 1000);
+    assert.equal(bal("__TAX__"), 2500);
     assert.equal(bal("__PLATFORM__"), 0);
     // Replay same sourceTxId: idempotent, no double credit, no negative.
     const replay = distributeFee(db, {
       distributableFeeProfit: 100, reserveMonths: 12, sourceTxId: "alloc-1",
     });
     assert.ok(replay.ok && replay.idempotent, JSON.stringify(replay));
-    assert.equal(bal("__TREASURY__"), 2000);
+    assert.equal(bal("__TREASURY__"), 1300);
     assert.equal(bal("__PLATFORM__"), 0);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM fee_distributions").get().n, 1);
     // Partial bound: declare more than remains -> refused honestly.
@@ -197,8 +199,8 @@ describe("A3 retired rates no longer presented; A4 preview = settlement", () => 
   it("storefront preview rounds integer cents = settlement (fuzz incl $75.25)", async () => {
     const { royaltyCascadePreview } = await import("../../lib/storefront-record.js");
     const { marketplaceFeeCents } = await import("../../economy/policy-registry.js");
-    assert.equal(royaltyCascadePreview(75.25).marketplaceFee, 4.52);
-    assert.equal(royaltyCascadePreview(103.25).marketplaceFee, 6.2);
+    assert.equal(royaltyCascadePreview(75.25).marketplaceFee, 3.01);
+    assert.equal(royaltyCascadePreview(103.25).marketplaceFee, 4.13);
     assert.equal(royaltyCascadePreview(0).marketplaceFee, 0, "price-0 preview zero");
     for (let centsAmt = 0; centsAmt <= 200000; centsAmt += 7) {
       const price = centsAmt / 100;
@@ -226,7 +228,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
   // edited), seed DTU content, or a line that itself labels the figure
   // retired/legacy/unruled/candidate-not-approved. Anything else is a
   // retired rate being presented or computed: fix it to the policy
-  // registry / ruled 6% (94% creator before royalties).
+  // registry / ruled 4% (96% creator before royalties).
   const PATTERNS = [
     ["mul095", /\*\s*0\.95\b/],
     ["mul95_100", /\*\s*95\s*\)?\s*\/\s*100/],
@@ -234,14 +236,20 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
     ["split95_5", /95\s*\/\s*5\b/],
     ["fee5", /\b5\s*%\s*(?:platform|marketplace|royalty|fee|commission|cut|rake)|(?:platform|marketplace|royalty|fee|commission|cut|rake)[^\n]{0,40}?\b5\s*%/i],
     ["fee005", /(?:platformCut|platformFee|marketplaceFee|feeRate|creatorShare|MARKETPLACE_PURCHASE)[^\n]{0,40}0\.05(?!\s*%)|0\.05(?!\s*%)[^\n]{0,40}(?:platform|marketplace|royalty)/],
-    ["fee4mkt", /\b4\s*%\s*(?:marketplace|on every DTU sale|to treasury)|marketplace[^\n]{0,40}?\b4\s*%/i],
+    // Retired 2027-01-01: 6% marketplace (94% kept), 1% cash-out, 5-coin
+    // minimum and the 48-hour hold. Ruled now: 4% (96%), 2%, 15, 14 days.
+    ["fee6mkt", /\b6\s*%\s*(?:marketplace|on every DTU sale|to treasury)|marketplace[^\n]{0,40}?\b6\s*%/i],
+    ["fee1cash", /\b1\s*%\s*(?:cash-?out|withdrawal)|(?:cash-?out|withdrawal)[^\n]{0,40}?\b1\s*%/i],
+    ["hold48", /(?:withdraw\w*|cash-?out|earned|earnings|settlement)[^\n]{0,40}\b48[\s-]?h(?:ours?|r)?\b|\b48[\s-]?h(?:ours?|r)?\b[^\n]{0,40}(?:withdraw\w*|cash-?out|earned|earnings|settlement)/i],
     ["pct146", /1\.46\s*%|0\.0146\b/],
     ["alloc801010", /80\s*\/\s*10\s*\/\s*10|80\s*%\s*(?:goes to\s*)?(?:treasury|reserve)|reserve80|operating10|payroll10/i],
-    ["fee2", /\b2\s*%\s*(?:coin|platform|marketplace|royalty|transfer|cash-?out|withdrawal|fee)|(?:coin|platform|marketplace|royalty|transfer|cash-?out|withdrawal)[^\n]{0,40}?\b2\s*%/i],
-    ["min15", /(?:minWithdraw\w*|minimum withdrawal|withdrawal minimum|cash-?out minimum)[^\n]{0,30}\b15\b|\b15\s*(?:CC|coins?)\s*(?:minimum|min\b)|minimum[^\n]{0,20}\b15\s*(?:CC|coins?)/i],
+    // 1% is ruled for cash-out, 2% for a royalty payout; anywhere else it is
+    // the retired coin fee.
+    ["fee2", /\b2\s*%\s*(?:coin|platform|marketplace|transfer)|(?:platform|marketplace|transfer)[^\n]{0,40}?\b2\s*%/i],
+    ["min5", /(?:withdraw\w*|cash-?out)[^\n]{0,60}\$5\s*min(?:imum)?\b|(?:minWithdraw\w*|minimum withdrawal|withdrawal minimum|cash-?out minimum)[^\n]{0,30}\b5\b|\b5\s*(?:CC|coins?)\s*(?:minimum|min\b)|minimum[^\n]{0,20}\b5\s*(?:CC|coins?)/i],
     ["wheel", /royalty wheel|Gen\s?[123]\b[^\n]{0,40}(?:30|20|10)\s*%/i],
-    ["keep96", /(?:keep|keeps|creator)[^\n]{0,30}\b96\s*%|\b96\s*%[^\n]{0,30}(?:sale|creator)/i],
-    ["mktconst", /MARKETPLACE_FEE:\s*0\.04|marketplaceFee:\s*0\.04|MARKETPLACE_PURCHASE:\s*0\.0[45]|universalFeeRate/],
+    ["keep94", /(?:keep|keeps|creator)[^\n]{0,30}\b94\s*%|\b94\s*%[^\n]{0,30}(?:sale|creator)/i],
+    ["mktconst", /MARKETPLACE_FEE:\s*0\.06|marketplaceFee:\s*0\.06|MARKETPLACE_PURCHASE:\s*0\.0[56]|universalFeeRate/],
     ["depositcand", /3\.5\s*%\s*\+\s*\$?0\.30|deposit[^\n]{0,40}3\.5\s*%/i],
     // Phase 2a Audit 3 C1: retired COMBINED totals — 5.46% was the old
     // 4% marketplace + 1.46% coin sum (94.54% its creator-keep mirror);
@@ -257,7 +265,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
   // computed quote (mul095 etc.) can never label its way out.
   // Combined-total patterns are deliberately NOT label-escapable: no
   // surface needs to restate a retired sum, even labelled (C1).
-  const LABELLED_OK = new Set(["fee4mkt", "fee2", "alloc801010", "pct146", "split95_5", "wheel", "depositcand"]);
+  const LABELLED_OK = new Set(["fee6mkt", "fee1cash", "hold48", "fee2", "alloc801010", "pct146", "split95_5", "wheel", "depositcand"]);
   const LABEL_RE = /retired|legacy|unruled|previously claimed|never 80|not approved|candidate|removed/i;
   // [patterns, files, reason] — file-scoped non-money uses.
   const ALLOW_FILES = [
@@ -323,8 +331,6 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
       "concord-frontend/components/concordia/world/ArenaPanel.tsx",
       "server/routes/wagers.js",
     ], "sparks-only wager rake; CC wagers refused in the same handler, quote = sparks settlement"],
-    [["fee4mkt"], ["server/lib/betting-markets.js"],
-      "SPARKS prediction-market cut (in-game currency, header-stated), not the CC marketplace fee"],
     [["fee2"], ["server/lib/artifact-store.js"],
       "'top 2% surface to users' ranking share, not a fee"],
     [["alloc801010"], ["server/domains/robotics.js"],
@@ -357,6 +363,23 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
     return ALLOW_LINES.some(([p, f, inc]) => p === pattern && f === rel && line.includes(inc));
   };
 
+  it("the patterns catch every retired rate and let every ruled one pass", () => {
+    const hits = (line) => PATTERNS.filter(([, rx]) => rx.test(line)).map(([n]) => n);
+    for (const [name, line] of [
+      ["fee6mkt", "a 6% marketplace fee"], ["fee6mkt", "Marketplace fee: 6%"],
+      ["fee1cash", "1% cash-out fee"], ["fee1cash", "Withdrawal fee is 1%"],
+      ["min5", "MIN_WITHDRAW: minimum withdrawal 5"], ["min5", "a 5 coin minimum"], ["min5", "cash-out 1% capped $25, $5 minimum"],
+      ["hold48", "earnings are held for 48 hours"], ["hold48", "48h hold before you withdraw"],
+      ["keep94", "creators keep 94%"], ["keep94", "94% of every sale"],
+      ["mktconst", "MARKETPLACE_PURCHASE: 0.06,"],
+    ]) assert.ok(hits(line).includes(name), `${name} must catch: ${line}`);
+    for (const line of [
+      "a 4% marketplace fee", "Marketplace fee: 4%", "1% cash-out fee", "Withdrawal fee is 1%",
+      "minimum withdrawal 15", "a 15 coin minimum", "earnings are held for 14 days",
+      "creators keep 96%", "MARKETPLACE_PURCHASE: 0.04,", "buying coins has a $5 minimum", "a 2% fee on royalty payouts",
+    ]) assert.deepEqual(hits(line), [], `ruled wording must pass: ${line}`);
+  });
+
   it("no retired rate presented or computed anywhere outside the allowlist", () => {
     const SKIP_DIRS = new Set(["node_modules", ".next", "tests", "__tests__", "public", "data"]);
     const EXT = /\.(js|ts|tsx|jsx|mjs|cjs)$/;
@@ -385,7 +408,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
     walk(path.join(root, "concord-frontend"));
     assert.ok(scanned > 5000, `sweep actually scanned the tree (${scanned} files)`);
     assert.deepEqual(violations, [],
-      `retired rates still presented/computed (fix to registry/ruled 6%, or allowlist with reason):\n${violations.join("\n")}`);
+      `retired rates still presented/computed (fix to registry/ruled 4%, or allowlist with reason):\n${violations.join("\n")}`);
   });
 
   it("quote surfaces compute from the policy mirror cents math = settlement", async () => {
@@ -406,7 +429,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
     }
     // Mirror math restated here against the registry across the fuzz range.
     for (let centsAmt = 0; centsAmt <= 200000; centsAmt += 7) {
-      assert.equal(Math.round(centsAmt * 0.06), marketplaceFeeCents(centsAmt));
+      assert.equal(Math.round(centsAmt * 0.04), marketplaceFeeCents(centsAmt));
     }
   });
 });
@@ -424,26 +447,26 @@ describe("A5 escrow micro-claim state + claim authorization", () => {
   };
 
   it("micro-claim accrues honestly; refund reverses claimed accrual, no double benefit", () => {
-    const q = escrowSale(2, "tx-a5-micro"); // pool 39c escrowed
-    assert.equal(q.poolCents, 39);
-    assert.equal(bal(engine.ROYALTY_ESCROW_ACCOUNT_ID), 39);
+    const q = escrowSale(2, "tx-a5-micro"); // pool 40c escrowed
+    assert.equal(q.poolCents, 40);
+    assert.equal(bal(engine.ROYALTY_ESCROW_ACCOUNT_ID), 40);
     const claim = engine.claimRoyaltyEscrow(db, {
       recipientId: "ghost", claimTo: "ghost", actorId: "ghost",
     });
     assert.ok(claim.ok, JSON.stringify(claim));
-    assert.equal(claim.claimedCents, 39);
+    assert.equal(claim.claimedCents, 40);
     assert.equal(claim.credited, false, "micro claim accrues, not credited");
-    assert.equal(engine.getRoyaltyAccrual(db, "ghost").accruedCents, 39);
+    assert.equal(engine.getRoyaltyAccrual(db, "ghost").accruedCents, 40);
     const row = db.prepare(
       "SELECT * FROM royalty_allocations WHERE source_tx_id='tx-a5-micro'").get();
     assert.equal(row.escrow_cents, 0);
-    assert.equal(row.accrued_cents, 39, "state says accrued");
+    assert.equal(row.accrued_cents, 40, "state says accrued");
     assert.equal(row.credited_cents, 0, "state does not claim credited");
     assert.equal(row.status, "accrued");
     // Refund: accrued (claimed) reverses first, seller made whole,
     // recipient keeps nothing and owes no offset.
     const rev = engine.reverseRoyalties(db, { sourceTxId: "tx-a5-micro" });
-    assert.equal(rev.accruedReversedCents, 39, JSON.stringify(rev));
+    assert.equal(rev.accruedReversedCents, 40, JSON.stringify(rev));
     assert.equal(rev.offsetCents, 0);
     assert.equal(engine.getRoyaltyAccrual(db, "ghost").accruedCents, 0);
     assert.equal(engine.getRoyaltyOffset(db, "ghost").offsetCents, 0);
@@ -453,7 +476,7 @@ describe("A5 escrow micro-claim state + claim authorization", () => {
   });
 
   it("claim requires authenticated recipient (or recorded authorized admin)", () => {
-    escrowSale(100, "tx-a5-auth"); // 1974c escrowed
+    escrowSale(100, "tx-a5-auth"); // 2016c escrowed
     const mallory = engine.claimRoyaltyEscrow(db, {
       recipientId: "ghost", claimTo: "mallory",
     });
@@ -464,22 +487,22 @@ describe("A5 escrow micro-claim state + claim authorization", () => {
     });
     assert.equal(impersonator.ok, false);
     assert.equal(bal("mallory"), 0);
-    assert.equal(bal(engine.ROYALTY_ESCROW_ACCOUNT_ID), 1974, "escrow intact");
+    assert.equal(bal(engine.ROYALTY_ESCROW_ACCOUNT_ID), 2016, "escrow intact");
     const own = engine.claimRoyaltyEscrow(db, {
       recipientId: "ghost", claimTo: "ghost", actorId: "ghost",
     });
     assert.ok(own.ok && own.credited, JSON.stringify(own));
-    assert.equal(bal("ghost"), 1935);
+    assert.equal(bal("ghost"), 1976);
     const row = db.prepare(
       "SELECT * FROM royalty_allocations WHERE source_tx_id='tx-a5-auth'").get();
-    assert.equal(row.credited_cents, 1974);
+    assert.equal(row.credited_cents, 2016);
     assert.equal(row.escrow_cents, 0);
     assert.equal(row.status, "credited");
     // Refund after credited claim: future-earnings offset, no cash clawback.
     const rev = engine.reverseRoyalties(db, { sourceTxId: "tx-a5-auth" });
-    assert.equal(rev.offsetCents, 1974);
-    assert.equal(bal("ghost"), 1935);
-    assert.equal(engine.getRoyaltyOffset(db, "ghost").offsetCents, 1974);
+    assert.equal(rev.offsetCents, 2016);
+    assert.equal(bal("ghost"), 1976);
+    assert.equal(engine.getRoyaltyOffset(db, "ghost").offsetCents, 2016);
   });
 });
 
@@ -502,7 +525,7 @@ describe("A6-A9 hardening", () => {
       VALUES ('seed_payer','TOKEN_PURCHASE',NULL,'payer1',1000,0,1000,'complete','{}',datetime('now'))`).run();
     const real = recordResidentEarnings(db, "npc1", 100,
       { payerId: "payer1", refId: "a6:resident" });
-    assert.ok(real.ok && real.ownerShare === 94 && real.platformFee === 6, JSON.stringify(real));
+    assert.ok(real.ok && real.ownerShare === 96 && real.platformFee === 4, JSON.stringify(real));
   });
 
   it("A7 writer census enumerates royalty engine entry points (plant)", async () => {

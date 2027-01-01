@@ -91,7 +91,7 @@ describe("phase4-2 enterprise billing shapes", () => {
     const mkt = org("business", "marketplace_connect");
     const s3 = buildStripeBillingShape(db, { orgId: mkt.id, actorId: "owner1", amountCents: 10000 });
     assert.equal(s3.shape.chargeType, "destination");
-    assert.equal(s3.shape.applicationFeeCents, 600); // 6% marketplace only
+    assert.equal(s3.shape.applicationFeeCents, 400); // 4% marketplace only
   });
 
   it("direct charges investigation encoded: business retains relationship/funds, open items named", () => {

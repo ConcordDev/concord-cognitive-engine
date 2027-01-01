@@ -247,7 +247,7 @@ describe("releasing and selling", () => {
     const r = await run("release-buy", { id: rel.id }, fan);
     assert.equal(r.ok, true, r.error);
     assert.equal(wallet("dr-sell-fan"), 7);
-    assert.equal(wallet("dr-sell-maker"), 2.82); // 3 CC less the 6% marketplace fee
+    assert.equal(wallet("dr-sell-maker"), 2.88); // 3 CC less the 4% marketplace fee
     assert.deepEqual([r.result.release.owned, r.result.release.canDownload], [true, true]);
     assert.match((await run("release-buy", { id: rel.id }, fan)).error, /already in your library/);
     assert.match((await run("release-buy", { id: rel.id }, maker)).error, /your own photo/);

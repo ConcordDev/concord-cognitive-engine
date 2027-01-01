@@ -41,7 +41,7 @@ export function stripeEnabled() {
   return isStripeSecretConfigured();
 }
 
-const MIN_WITHDRAW_TOKENS = minWithdrawCoins(); // ruled $5 minimum (config can only raise it)
+const MIN_WITHDRAW_TOKENS = minWithdrawCoins(); // ruled 15-coin minimum (config can only raise it)
 const MAX_WITHDRAW_TOKENS_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 5000;
 
 function frontendUrl() {

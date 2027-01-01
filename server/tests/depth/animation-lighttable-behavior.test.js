@@ -182,16 +182,16 @@ describe("releases", () => {
     const b = await run("anim-release-buy", { id: rel.id }, fan);
     assert.equal(b.ok, true, b.error);
     assert.equal(wallet("lt-fan"), 3);
-    assert.equal(wallet("lt-maker"), 1.88); // 94% of 2 CC (6% marketplace fee)
+    assert.equal(wallet("lt-maker"), 1.92); // 96% of 2 CC (4% marketplace fee)
     const credit = STATE.db.prepare(
       "SELECT ref_id, amount, metadata_json FROM economy_ledger WHERE to_user_id = 'lt-maker' AND ref_id LIKE 'purchase:%' AND json_extract(metadata_json, '$.role') = 'credit'",
     ).get();
-    assert.equal(credit?.amount, 1.88);
+    assert.equal(credit?.amount, 1.92);
     const saleRows = STATE.db.prepare(
       "SELECT type, to_user_id, amount, metadata_json FROM economy_ledger WHERE ref_id = ?",
     ).all(credit.ref_id);
     const feeRow = saleRows.find((row) => row.type === "FEE");
-    assert.equal(feeRow?.amount, 0.12); // 6% of 2 CC
+    assert.equal(feeRow?.amount, 0.08); // 4% of 2 CC
     for (const row of saleRows) {
       assert.equal(JSON.parse(row.metadata_json).policyVersion, POLICY_VERSION);
     }

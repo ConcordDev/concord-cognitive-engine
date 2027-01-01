@@ -55,7 +55,7 @@ export function FeeTable({ fees = LEDGER_FEES }: { fees?: typeof LEDGER_FEES | R
     ['Royalties', `${pct(f.royaltyRate)} coin fee when paid — cited creators are paid from the sale net`],
     ['Tips & typed circulation', 'No fee. Direct person-to-person transfers are not available at launch'],
     ['Cash out', `${pct(f.withdrawalRate)} of earned funds, capped at $25 · minimum ${f.minWithdrawCoins} CC`],
-    ['Earned hold', `${f.holdHours} hours before earned CC can cash out`],
+    ['Earned hold', `${f.holdHours / 24} days before earned CC can cash out`],
     ['Purchases', 'Closed — CC is earned and moves inside Concord'],
     ['Value', '1 CC = $1.00'],
   ];

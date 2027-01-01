@@ -184,7 +184,7 @@ describe("a paid course", () => {
     const r = ok(await run("rr-enroll", { courseId: course.id }, cy));
     assert.deepEqual([r.enrolled, r.paid], [true, 6]);
     assert.equal(wallet("rr-cy"), 4);
-    assert.equal(wallet("rr-ada"), 5.64); // 6 CC less the 6% marketplace fee
+    assert.equal(wallet("rr-ada"), 5.76); // 6 CC less the 4% marketplace fee
     assert.equal(ok(await run("rr-lesson", { courseId: course.id, lessonId: paid.id }, cy)).lesson.locked, false);
     assert.match((await run("rr-enroll", { courseId: course.id }, cy)).error, /already enrolled/);
     assert.match((await run("rr-enroll", { courseId: course.id }, ada)).error, /your own course/);

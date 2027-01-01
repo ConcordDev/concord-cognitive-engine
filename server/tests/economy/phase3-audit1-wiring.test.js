@@ -50,14 +50,14 @@ afterEach(() => {
 describe("phase3 audit1 D6/D8 wiring", () => {
   it("D6: risk hold + velocity stop the production withdrawal request path", () => {
     row("earn1", "MARKETPLACE_PURCHASE", null, "seller", 500, 500, "sale:earn",
-      { role: "credit" }, "datetime('now','-72 hours')");
+      { role: "credit" }, "datetime('now','-15 days')");
     assert.equal(placeRiskHold(db, { actor: ADMIN, userId: "seller", reason: "chargeback_review" }).ok, true);
     const held = requestWithdrawal(db, { userId: "seller", amount: 100 });
     assert.equal(held.ok, false);
     assert.equal(held.error, "risk_hold");
     // Velocity: 5 recent withdrawals block the next request in production.
     row("earn2", "MARKETPLACE_PURCHASE", null, "seller2", 5000, 5000, "sale:earn2",
-      { role: "credit" }, "datetime('now','-72 hours')");
+      { role: "credit" }, "datetime('now','-15 days')");
     for (let i = 0; i < 5; i++) {
       db.prepare(`INSERT INTO economy_withdrawals (id,user_id,amount,fee,net,status,created_at)
         VALUES (?,?,?,?,?,'complete',datetime('now'))`).run(`wd${i}`, "seller2", 100, 1, 99);
@@ -67,7 +67,7 @@ describe("phase3 audit1 D6/D8 wiring", () => {
     assert.equal(vel.error, "velocity_limit_exceeded");
     // Control: unheld, under-velocity earned withdrawal still requests.
     row("earn3", "MARKETPLACE_PURCHASE", null, "seller3", 500, 500, "sale:earn3",
-      { role: "credit" }, "datetime('now','-72 hours')");
+      { role: "credit" }, "datetime('now','-15 days')");
     assert.equal(requestWithdrawal(db, { userId: "seller3", amount: 100 }).ok, true);
   });
 

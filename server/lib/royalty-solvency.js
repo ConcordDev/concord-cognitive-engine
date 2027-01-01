@@ -4,7 +4,7 @@
 // economy invariant).
 //
 // Per royalty-engine.js: generation n = max(21%/2^n,
-// 0.05%) of NET after the 6% marketplace fee, pool cap 30% of net,
+// 0.05%) of NET after the 4% marketplace fee, pool cap 30% of net,
 // seller floor 70% of net. This sim quotes the real engine and
 // proves the floor at any depth to 50.
 //
@@ -76,7 +76,7 @@ export function royaltySolvencyReport({ maxDepth = MAX_CASCADE_DEPTH, initialRat
     if (s.capBinds) capEverBinds = true;
     deepest = s;
   }
-  // Contractual seller floor: 70% of net (94% of gross) = 65.8% of gross.
+  // Contractual seller floor: 70% of net (96% of gross) = 67.2% of gross.
   const floorSellerKeepsRate = Math.round(
     (1 - FEE_RATE) * ECONOMIC_POLICY.royalty.sellerFloorRate * 1e6) / 1e6;
   return {

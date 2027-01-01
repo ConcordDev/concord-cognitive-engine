@@ -28,7 +28,7 @@ function nowISO() {
 // Withdrawal hold period: earnings must settle before withdrawal.
 // Exported so display surfaces (wallet-clarity ledger summary) quote the
 // same hold the gate enforces instead of restating the number.
-export const WITHDRAWAL_HOLD_HOURS = ECONOMIC_POLICY.cashOut.holdHours; // ruled 48h
+export const WITHDRAWAL_HOLD_HOURS = ECONOMIC_POLICY.cashOut.holdHours; // ruled 14 days
 
 // Concord Coin closed-loop / utility-token model.
 // Only EARNED CC is withdrawable to fiat. Purchased CC (Stripe TOKEN_PURCHASE)
@@ -47,7 +47,7 @@ export const WITHDRAWABLE_EARNED_TYPES = ["MARKETPLACE_PURCHASE", "ROYALTY_PAYOU
  * creator-dashboard eligibility surface (the display) so the UI never promises
  * an amount the withdrawal endpoint would reject.
  *
- *   earnedSettled = settled (>48h) earned credits (marketplace sale seller
+ *   earnedSettled = settled (>14 days) earned credits (marketplace sale seller
  *                   credit rows + royalty payouts). For marketplace we take ONLY
  *                   the seller CREDIT row (from_user_id IS NULL) so the
  *                   buyer→seller debit row (which also carries to_user_id =
@@ -167,7 +167,7 @@ export function requestWithdrawal(db, { userId, amount }) {
     return { ok: false, error: "daily_cap_exceeded", used: usedToday, cap: MAX_WITHDRAW_PER_DAY };
   }
 
-  // The 48h hold is the anti-refund-exploit gate (sell → cash out → buyer
+  // The 14-day hold is the anti-refund-exploit gate (sell → cash out → buyer
   // charges back). Only earned, settled CC is withdrawable — see the helper.
   const { eligible: eligibleEarned } = earnedWithdrawableBalance(db, userId);
 
@@ -175,7 +175,7 @@ export function requestWithdrawal(db, { userId, amount }) {
     return {
       ok: false,
       error: "insufficient_earned_balance",
-      detail: "Only earned Concord Coin (marketplace sales + royalties), settled at least 48 hours, is withdrawable. Purchased coin is spend-only store credit.",
+      detail: "Only earned Concord Coin (marketplace sales + royalties), settled at least 14 days, is withdrawable. Purchased coin is spend-only store credit.",
       earnedBalance: Math.round(eligibleEarned * 100) / 100,
       requestedAmount: amount,
     };

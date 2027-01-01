@@ -76,12 +76,12 @@ describe("auction.settled -> durable notifications, off a REAL createAuction/pla
 
     const s = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(s.ok, true);
-    assert.equal(s.sellerPayout, 188, "sanity: 200 less the 6% fee, unrelated to this reactor");
+    assert.equal(s.sellerPayout, 192, "sanity: 200 less the 4% fee, unrelated to this reactor");
 
     const sellerNotifs = getNotifications(globalThis.STATE, "seller").notifications;
     assert.equal(sellerNotifs.length, 1);
     assert.equal(sellerNotifs[0].type, "auction_sold");
-    assert.match(sellerNotifs[0].content, /\$188\.00/);
+    assert.match(sellerNotifs[0].content, /\$192\.00/);
 
     const bidderNotifs = getNotifications(globalThis.STATE, "bidder").notifications;
     assert.equal(bidderNotifs.length, 1);
