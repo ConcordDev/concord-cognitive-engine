@@ -141,6 +141,17 @@ describe('TicklerFile', () => {
     expect(addCall[0].input.createProject).toBe(false);
   });
 
+  it('discarding a preview clears the text and says nothing was saved', async () => {
+    render(<TicklerFile />);
+    await screen.findByText('TEST water plants');
+    fireEvent.change(screen.getByLabelText('Quick add'), { target: { value: 'Email Sam tomorrow at 9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview filing' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard preview' }));
+    expect(screen.getByLabelText('Quick add')).toHaveValue('');
+    expect(await screen.findByText('Preview discarded. Nothing was saved.')).toBeInTheDocument();
+    expect(screen.queryByText(/Preview only — check the filing/)).toBeNull();
+  });
+
   it('every call is inlineError spec; missed reminder banner with Got it (main preservation)', async () => {
     render(<TicklerFile />);
     expect(await screen.findByText(/Came due while you were away/)).toBeInTheDocument();
