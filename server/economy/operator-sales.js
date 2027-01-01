@@ -28,6 +28,7 @@
 
 import crypto from "node:crypto";
 import { moneyLive } from "./money-gate.js";
+import { servicesMoneyLive } from "./services-money.js";
 import { economyAudit } from "./audit.js";
 import { log } from "../logger.js";
 
@@ -106,7 +107,8 @@ export function ensureOperatorSalesSchema(db) {
 }
 
 const nowSec = (deps = {}) => Math.floor((deps.now ? deps.now() : Date.now()) / 1000);
-const isLive = (deps = {}) => (deps.moneyLive !== undefined ? !!deps.moneyLive : moneyLive());
+// Only service sales are ever recorded here, so the services-only switch is enough.
+const isLive = (deps = {}) => (deps.moneyLive !== undefined ? !!deps.moneyLive : moneyLive() || servicesMoneyLive());
 const isCents = (n, min = 0) => Number.isSafeInteger(n) && n >= min && n <= MAX_CENTS;
 
 const isDays = (n) => Number.isInteger(n) && n >= 0 && n <= 90;
@@ -545,9 +547,12 @@ export function listOperatorSales(db, { operatorId = null, limit = 200 } = {}) {
       const moves = movesOf(db, s.charge_id);
       const owed = operatorShareCents(s);
       const sent = heldCents(moves);
+      const due = owed > sent && s.release_at <= nowSec();
       return {
         ...s, operator_owed_cents: owed, operator_sent_cents: sent, settled: owed === sent,
         on_hold: owed > sent && s.release_at > nowSec(),
+        // Nowhere to send it: the hold is over and this much is owed by hand.
+        pay_by_hand_cents: due && !payoutAccount(db, s.operator_id) ? owed - sent : 0,
         last_error: moves.find((m) => m.status === "pending")?.last_error || null,
       };
     });

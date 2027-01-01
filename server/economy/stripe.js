@@ -21,6 +21,7 @@ import {
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
 import { earnedCoversWithdrawal } from "./withdrawals.js";
 import { moneyLive } from "./money-gate.js";
+import { servicesMoneyLive } from "./services-money.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { evaluateDepositControl, riskHoldFor } from "./recon-worker.js";
 import { handleOperatorSaleEvent, settleForUser, settleWaitingSales } from "./operator-sales.js";
@@ -150,9 +151,9 @@ async function settleOperatorShares(db, stripeClient, userId) {
   }
 }
 
-/** Send operators the shares whose hold has ended. Run hourly; does nothing while money is off. */
+/** Send operators the shares whose hold has ended. Run hourly; does nothing while money is off for services too. */
 export async function settleDueOperatorSales(db) {
-  if (!moneyLive()) return { ok: true, skipped: "money_off" };
+  if (!moneyLive() && !servicesMoneyLive()) return { ok: true, skipped: "money_off" };
   const stripeClient = await getStripe();
   return stripeClient ? settleWaitingSales(db, stripeClient) : { ok: true, skipped: "stripe_not_configured" };
 }
