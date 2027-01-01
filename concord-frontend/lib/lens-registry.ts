@@ -1843,7 +1843,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'manufacturing',
-    name: 'Manufacturing',
+    name: 'Operations',
     icon: Factory,
     description: 'Manufacturing & production',
     category: 'superlens',
@@ -2565,7 +2565,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'creative-writing',
-    name: 'Creative Writing',
+    name: 'Writing',
     icon: PenTool,
     description: 'Fiction, poetry & storytelling',
     category: 'creative',

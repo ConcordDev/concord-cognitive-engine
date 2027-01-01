@@ -114,4 +114,9 @@ describe('Experience and Writing say what they are', () => {
       expect(read(f)).not.toContain('REAL data<');
     }
   });
+  it('Operations and Writing go by their shelf names', () => {
+    const src = read('lib/lens-registry.ts');
+    expect(src).toMatch(/id: 'manufacturing',\s*name: 'Operations'/);
+    expect(src).toMatch(/id: 'creative-writing',\s*name: 'Writing'/);
+  });
 });
