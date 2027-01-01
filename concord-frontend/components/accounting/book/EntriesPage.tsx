@@ -123,8 +123,8 @@ function Write({ ov, fmt, act, busy }: PageProps) {
               <Field label="Amount"><input type="number" required min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
               <Field label="Date"><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             </div>
-            <AccountPick label={mode === 'in' ? 'What kind of money is it?' : 'What was it spent on?'} accounts={ov.accounts} value={kind} onChange={setKind} only={mode === 'in' ? ['revenue', 'equity', 'liability', 'asset'] : ['expense', 'cogs', 'asset', 'liability', 'equity']} />
-            <AccountPick label={mode === 'in' ? 'Where did it go?' : 'Where did it come from?'} accounts={ov.accounts} value={cash} onChange={setCash} only={['asset', 'liability']} />
+            <AccountPick label={mode === 'in' ? 'What kind of money is it?' : 'What was it spent on?'} accounts={ov.accounts} value={kind} onChange={setKind} only={mode === 'in' ? ['revenue', 'equity', 'liability', 'asset'] : ['expense', 'cogs', 'asset', 'liability']} exclude={cash ? [cash] : []} />
+            <AccountPick label={mode === 'in' ? 'Where did it go?' : 'Where did it come from?'} accounts={ov.accounts} value={cash} onChange={setCash} only={['asset', 'liability']} exclude={kind ? [kind] : []} />
           </>
         )}
         <button type="submit" className={css.main} disabled={busy || !ready}>Post entry</button>

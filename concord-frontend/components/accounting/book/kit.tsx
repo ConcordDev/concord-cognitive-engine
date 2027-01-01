@@ -53,8 +53,8 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 export function Sum({ children }: { children: ReactNode }) { return <span className={css.sums}>{children}</span>; }
 
 /** Accounts grouped the way the book groups them, in words first. */
-export function AccountPick({ label, accounts, value, onChange, only, empty = 'Choose an account' }: { label: string; accounts: Account[]; value: string; onChange: (id: string) => void; only?: string[]; empty?: string }) {
-  const open = accounts.filter((a) => !a.archived && (!only || only.includes(a.category)));
+export function AccountPick({ label, accounts, value, onChange, only, exclude = [], empty = 'Choose an account' }: { label: string; accounts: Account[]; value: string; onChange: (id: string) => void; only?: string[]; exclude?: string[]; empty?: string }) {
+  const open = accounts.filter((a) => !a.archived && (!only || only.includes(a.category)) && !exclude.includes(a.id));
   return (
     <Field label={label}>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
