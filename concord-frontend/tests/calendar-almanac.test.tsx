@@ -111,7 +111,7 @@ describe('workbench keys', () => {
   it('Escape closes the detail and focus returns to the chip', async () => {
     setBackend([backendEvent()]);
     render(<CalendarGridWorkbench />);
-    const agendaBtn = await screen.findByRole('button', { name: 'agenda' });
+    const agendaBtn = await screen.findByRole('button', { name: 'Agenda' });
     await act(async () => { fireEvent.click(agendaBtn); });
     const chip = await screen.findByRole('button', { name: /Soccer practice/ });
     await act(async () => { fireEvent.click(chip); });
@@ -125,7 +125,7 @@ describe('workbench keys', () => {
 
   it('week view header shows the week range and a now-line when today is in view', async () => {
     render(<CalendarGridWorkbench />);
-    const weekBtn = await screen.findByRole('button', { name: 'week' });
+    const weekBtn = await screen.findByRole('button', { name: 'Week' });
     await act(async () => { fireEvent.click(weekBtn); });
     expect(screen.getByText(weekRangeLabel(new Date()))).toBeInTheDocument();
     expect(screen.getByTestId('now-line')).toBeInTheDocument();

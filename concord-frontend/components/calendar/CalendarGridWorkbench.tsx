@@ -2369,8 +2369,8 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
               {(['day', 'week', 'month', 'agenda'] as ViewMode[]).map((mode) => (
                 <button key={mode} type="button" onClick={() => setViewMode(mode)}
                   aria-current={viewMode === mode ? 'true' : undefined}
-                  className="px-3 py-1.5 text-[14px] capitalize transition-colors">
-                  {mode}
+                  className="px-3 py-1.5 text-[14px] transition-colors">
+                  {mode.charAt(0).toUpperCase() + mode.slice(1)}
                 </button>
               ))}
             </nav>
