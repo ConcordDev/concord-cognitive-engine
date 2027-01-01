@@ -10,7 +10,7 @@ import { lensRun } from '@/lib/api/client';
  * one call site per macro.
  */
 
-const ADJ_DEFS: { key: string; label: string; min: number; max: number; step: number }[] = [
+const ADJ_DEFS: { key: string; label: string; min: number; max: number; step: number; neutral?: number; unit?: string }[] = [
   { key: 'exposure', label: 'Exposure', min: -5, max: 5, step: 0.1 },
   { key: 'contrast', label: 'Contrast', min: -100, max: 100, step: 1 },
   { key: 'highlights', label: 'Highlights', min: -100, max: 100, step: 1 },
@@ -20,12 +20,13 @@ const ADJ_DEFS: { key: string; label: string; min: number; max: number; step: nu
   { key: 'vibrance', label: 'Vibrance', min: -100, max: 100, step: 1 },
   { key: 'saturation', label: 'Saturation', min: -100, max: 100, step: 1 },
   { key: 'clarity', label: 'Clarity', min: -100, max: 100, step: 1 },
-  { key: 'temperature', label: 'Temperature', min: 2000, max: 50000, step: 100 },
+  { key: 'temperature', label: 'Temperature', min: 2000, max: 50000, step: 100, neutral: 6500, unit: ' K' },
   { key: 'tint', label: 'Tint', min: -150, max: 150, step: 1 },
   { key: 'dehaze', label: 'Dehaze', min: -100, max: 100, step: 1 },
 ];
 
 const MASK_KINDS = ['brush', 'linear-gradient', 'radial-gradient', 'subject', 'sky', 'background'];
+export const MASK_WORDS: Record<string, string> = { brush: 'Brush', 'linear-gradient': 'Straight fade', 'radial-gradient': 'Round fade', subject: 'Subject', sky: 'Sky', background: 'Background' };
 
 interface Photo {
   id: string;
@@ -258,14 +259,14 @@ export function EditingPanel({ reloadKey = '', focusPhotoId = null }: { reloadKe
           <div className="grid gap-3 sm:grid-cols-2">
             {ADJ_DEFS.map((def) => (
               <label key={def.key} className="block text-[13px] text-zinc-400">
-                {def.label}: {adjustments[def.key] ?? 0}
+                {def.label}: {adjustments[def.key] ?? def.neutral ?? 0}{def.unit ?? ''}
                 <input
                   type="range"
                   aria-label={def.label}
                   min={def.min}
                   max={def.max}
                   step={def.step}
-                  value={adjustments[def.key] ?? 0}
+                  value={adjustments[def.key] ?? def.neutral ?? 0}
                   disabled={busy || !photoId}
                   onChange={(event) => setAdjustments((prev) => ({ ...prev, [def.key]: Number(event.target.value) }))}
                   className="mt-1 w-full"
@@ -340,7 +341,7 @@ export function EditingPanel({ reloadKey = '', focusPhotoId = null }: { reloadKe
                 className="rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
               >
                 {MASK_KINDS.map((kind) => (
-                  <option key={kind} value={kind}>{kind}</option>
+                  <option key={kind} value={kind}>{MASK_WORDS[kind] || kind}</option>
                 ))}
               </select>
               <input
