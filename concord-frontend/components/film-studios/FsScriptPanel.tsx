@@ -5,6 +5,7 @@
  * industry element categories.
  */
 
+import { pagesInEighths } from './eighths';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, Tag, Lock, Unlock, History, Pencil, Check } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -283,7 +284,7 @@ export function FsScriptPanel({ projectId, onChange }: { projectId: string; onCh
                     </div>
                   </button>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] text-[var(--fo-muted,#a1a1aa)]">{sc.pageEighths}/8 pg</span>
+                    <span className="text-[10px] text-[var(--fo-muted,#a1a1aa)]">{pagesInEighths(sc.pageEighths)} pg</span>
                     {sc.shootDayNumber != null && (
                       <span className="text-[10px] text-[var(--fo-good,#34d399)]">Day {sc.shootDayNumber}</span>
                     )}
