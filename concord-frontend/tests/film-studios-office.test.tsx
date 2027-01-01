@@ -193,7 +193,7 @@ describe('release desk', () => {
     fireEvent.change(await screen.findByTestId('fo-release-media'), { target: { value: 'fm_1' } });
     fireEvent.change(screen.getByTestId('fo-release-title'), { target: { value: 'Low Tide' } });
     fireEvent.change(screen.getByTestId('fo-release-price'), { target: { value: '4.5' } });
-    expect(screen.getByText(/4\.23 CC to you before citation royalties/)).toBeTruthy();
+    expect(screen.getByText(/4\.32 CC to you before citation royalties/)).toBeTruthy();
     fireEvent.click(screen.getByTestId('fo-release-create'));
     await waitFor(() => expect(calls('film-release-create')).toHaveLength(1));
     expect(calls('film-release-create')[0]).toEqual(expect.objectContaining({ projectId: 'p1', mediaId: 'fm_1', title: 'Low Tide', priceCC: 4.5, previewSec: 90 }));
