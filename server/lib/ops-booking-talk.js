@@ -6,7 +6,7 @@
 // between leaves both done or neither.
 import crypto from "node:crypto";
 import { addDays, localNow, sayDay, sayNear, sayTime } from "./ops-days.js";
-import { isVisitor, saveMessage } from "./ops-client-records.js";
+import { canWriteFirst, isVisitor, saveMessage } from "./ops-client-records.js";
 import { ownerOf } from "./ops-escalations.js";
 import { aboutMessage, enqueue } from "./ops-outbox.js";
 import { bookingWish, namedServices, notNow, readWhenFor, YES } from "./ops-booking-read.js";
@@ -245,12 +245,13 @@ function decide(db, business, ref, yes, deps) {
       ? tellCustomer(db, business, r.booking, old ? `${shopName(business)} said yes. Your ${b.service} is now ${sayWhen(r.booking, today)}.` : `You're booked with ${shopName(business)}: ${sayJob(r.booking, today)}. ${CHANGE_IT}`, deps)
       : tellCustomer(db, business, b, old ? `${shopName(business)} can't do ${sayWhen(b, today)}. Your booking stays as it was: ${sayWhen(old, today)}.` : `Sorry, ${shopName(business)} can't do ${sayJob(b, today)}. Nothing is booked. Would another time work? Just tell me a day.`, deps);
     const who = b.name || "them";
-    const reached = told ? reachNote(db, b, who) : `They asked to be forgotten, so I couldn't tell them.`;
+    const reached = told ? reachNote(db, b, who, deps) : `They asked to be forgotten, so I couldn't tell them.`;
     return yes ? `Booked B${old ? old.ref : ref}: ${b.name || "a customer"}, ${sayJob(r.booking, today)}. ${reached}` : `Okay, I turned B${ref} down. ${reached}`;
   }).immediate();
 }
-export function reachNote(db, b, who) {
+export function reachNote(db, b, who, deps = {}) {
   const c = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(b.customer_id);
+  if (c && !isVisitor(c.identity) && !canWriteFirst(c, nowSec(deps))) return `But I can't write to ${who}${c.unreachable ? ": they texted STOP" : " first: it's been over a day since they wrote, and the app they use doesn't allow it"}. ${[c.phone, c.email].filter(Boolean).length ? `Use ${[c.phone, c.email].filter(Boolean).join(" or ")}.` : "They left no other way to reach them."}`;
   return isVisitor(c?.identity) ? `They're on your website's chat, so they'll see it when they look there. To be sure, use ${[c.phone, c.email].filter(Boolean).join(" or ") || "the number they gave"}.` : `I'm telling ${who} now.`;
 }
 
@@ -302,7 +303,7 @@ function cancelByOwner(db, business, ref, deps) {
     if (b.state !== "booked" || b.end_at <= nowSec(deps)) return `B${ref} ${b.state === "booked" ? "has already happened" : NOT_OPEN[b.state]}. I changed nothing.`;
     cancelBooking(db, b.booking_id, deps);
     const told = tellCustomer(db, business, b, `Sorry, ${shopName(business)} had to cancel ${sayJob(b, today)}. Would another time work? Just tell me a day.`, deps);
-    return `Cancelled B${ref}: ${b.name || "a customer"}, ${sayJob(b, today)}. ${told ? reachNote(db, b, b.name || "them") : "I have no way to tell them."}`;
+    return `Cancelled B${ref}: ${b.name || "a customer"}, ${sayJob(b, today)}. ${told ? reachNote(db, b, b.name || "them", deps) : "I have no way to tell them."}`;
   }).immediate();
 }
 
@@ -318,7 +319,7 @@ function moveByOwner(db, business, ref, words, today, deps) {
     if (r.error === "already") return `B${ref} ${NOT_OPEN[b.state]}. I changed nothing.`;
     if (!r.ok) return `I can't put B${ref} there: ${{ taken: "something else is booked then", closed: "it's outside your hours", past: "that time has passed", too_soon: "that's sooner than your notice time", too_far: "that's further ahead than you take bookings" }[r.error] || r.error}. It stays at ${sayWhen(b, today)}.`;
     const told = tellCustomer(db, business, r.booking, `${shopName(business)} moved your ${b.service} to ${sayWhen(r.booking, today)}. It was ${sayWhen(b, today)}. If that doesn't work, write "move my booking" here.`, deps);
-    return `Moved B${ref} to ${sayWhen(r.booking, today)}. ${told ? reachNote(db, b, b.name || "them") : "I have no way to tell them."}`;
+    return `Moved B${ref} to ${sayWhen(r.booking, today)}. ${told ? reachNote(db, b, b.name || "them", deps) : "I have no way to tell them."}`;
   }).immediate();
 }
 
@@ -326,14 +327,14 @@ function onMyWay(db, business, ref, deps) {
   const b = bookingByRef(db, business.business_id, ref);
   if (!b) return noSuch(ref);
   if (b.state !== "booked" || b.day !== todayAt(business, deps)) return `B${ref} isn't booked for today, so I didn't tell them.`;
-  return tellCustomer(db, business, b, `${shopName(business)} is on the way to you now for your ${b.service}.`, deps) ? reachNote(db, b, b.name || "them") : "I have no way to tell them.";
+  return tellCustomer(db, business, b, `${shopName(business)} is on the way to you now for your ${b.service}.`, deps) ? reachNote(db, b, b.name || "them", deps) : "I have no way to tell them.";
 }
 
 function writeTo(db, business, ref, words, deps) {
   const b = bookingByRef(db, business.business_id, ref);
   if (!b) return noSuch(ref);
   const told = tellCustomer(db, business, b, `From ${shopName(business)}:\n\n${words.trim().slice(0, 1500)}`, deps);
-  return told ? `${reachNote(db, b, b.name || "them")}${b.state === "held" ? ` B${ref} still needs your yes or no.` : ""}` : "I have no way to reach them any more.";
+  return told ? `${reachNote(db, b, b.name || "them", deps)}${b.state === "held" ? ` B${ref} still needs your yes or no.` : ""}` : "I have no way to reach them any more.";
 }
 
 /** What is coming up, waiting ones first. */
@@ -381,8 +382,8 @@ export function bookingClock(db, { toBusiness, active }, deps = {}) {
       const claimed = db.prepare("UPDATE ops_bookings SET reminded = ? WHERE booking_id = ? AND state = 'booked' AND reminded = ?").run(soon ? 3 : 1, b.booking_id, b.reminded).changes;
       // Booked only just now: they don't need telling.
       if (!claimed || b.changed_at > b.start_at - (soon ? 4 * 3600 : 26 * 3600)) return;
-      const customer = b.customer_id && db.prepare("SELECT identity FROM ops_customers WHERE customer_id = ?").get(b.customer_id);
-      if (!customer || isVisitor(customer.identity)) return; // a closed web page can't be reminded
+      const customer = b.customer_id && db.prepare("SELECT identity, last_seen, unreachable FROM ops_customers WHERE customer_id = ?").get(b.customer_id);
+      if (!canWriteFirst(customer, now)) return; // a closed web page can't be reminded
       tellCustomer(db, business, b, `Reminder from ${shopName(business)}: ${sayJob(b, todayAt(business, deps))}. ${CHANGE_IT}`, deps);
       out.reminders += 1;
     }).immediate();

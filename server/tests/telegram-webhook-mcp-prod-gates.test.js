@@ -175,6 +175,29 @@ describe("production gates for webhook and operator MCP", () => {
     }
   });
 
+  it("providers reach a shop's other doors on the exact routes, and only with their signature", async () => {
+    const { createHmac } = await import("node:crypto");
+    const post = (path, type, body, headers = {}) => fetch(base + path, { method: "POST", headers: { "content-type": type, "user-agent": "TwilioProxy/1.1 (bot)", ...headers }, body }).then(async (r) => ({ status: r.status, text: await r.text() }));
+    const doors = "/api/channels/doors", mailKey = "k".repeat(32), body = JSON.stringify({ object: "page", entry: [] });
+    await freshLimits();
+    assert.equal((await post(`${doors}/meta`, "application/json", body)).status, 404, "switched off");
+    Object.assign(process.env, { OPS_DOORS: "sms,meta,mail", META_APP_SECRET: "gate-meta", TWILIO_AUTH_TOKEN: "gate-twilio", OPS_MAIL_KEY: mailKey, CONCORD_PUBLIC_URL: "https://gate.test" });
+    try {
+      const signed = { "x-hub-signature-256": `sha256=${createHmac("sha256", "gate-meta").update(body).digest("hex")}` };
+      for (let i = 0; i < 35; i++) assert.equal((await post(`${doors}/meta`, "application/json", body, signed)).status, 200, `burst ${i}`);
+      assert.equal((await post(`${doors}/meta`, "application/json", `${body} `, signed)).status, 403, "the exact bytes are checked");
+      const form = { From: "+12125550111", To: "+12125550199", Body: "hi & bye", MessageSid: "SMgate" };
+      const sign = createHmac("sha1", "gate-twilio").update(`https://gate.test${doors}/sms/text${Object.keys(form).sort().map((k) => k + form[k]).join("")}`).digest("base64");
+      const sms = (signature) => post(`${doors}/sms/text`, "application/x-www-form-urlencoded", new URLSearchParams(form).toString(), { "x-twilio-signature": signature });
+      const ok = await sms(sign);
+      assert.equal(ok.status, 200, ok.text); assert.match(ok.text, /<Response><\/Response>/);
+      assert.equal((await sms("wrong")).status, 403);
+      assert.equal((await post(`${doors}/mail/${mailKey}`, "application/json", "{}")).status, 200);
+      assert.equal((await post(`${doors}/mail/${"x".repeat(32)}`, "application/json", "{}")).status, 403);
+      for (const other of ["sms", "sms/text/", "sms/send", "meta/x", "mail/short", "list"]) assert.equal((await post(`${doors}/${other}`, "application/json", "{}", signed)).status, 401, other);
+    } finally { for (const k of ["OPS_DOORS", "META_APP_SECRET", "TWILIO_AUTH_TOKEN", "OPS_MAIL_KEY", "CONCORD_PUBLIC_URL"]) delete process.env[k]; }
+  });
+
   it("operator key reaches MCP validation only on the exact endpoint", async () => {
     const init = {
       jsonrpc: "2.0",

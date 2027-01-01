@@ -89,6 +89,9 @@ const ALLOWLIST = [
   { prefix: "/api/public-share/", reason: "proof-link reviewer comment only: token-scoped, rate-limited (PUBLIC_PROOF_COMMENT_RE)" },
   { prefix: "/api/ingest", reason: "token-scoped inbound ingest webhook (exact-route regex in the gate)" },
   { prefix: "/api/channels/telegram/webhook", exact: true, method: "POST", reason: "exact route: handler verifies the configured webhook secret" },
+  { prefix: "/api/channels/doors/sms/text", exact: true, method: "POST", reason: "exact route: handler verifies Twilio's signature; 404 while switched off" },
+  { prefix: "/api/channels/doors/sms/call", exact: true, method: "POST", reason: "exact route: handler verifies Twilio's signature; 404 while switched off" },
+  { prefix: "/api/channels/doors/meta", exact: true, method: "POST", reason: "exact route: handler verifies Meta's signature; 404 while switched off" },
 ];
 
 function allowlisted(path, method) {

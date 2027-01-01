@@ -501,7 +501,7 @@ function websiteHost(raw) {
   return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(host) ? host : null;
 }
 
-const publicBase = () => (process.env.CONCORD_PUBLIC_URL || "https://concord-os.org").replace(/\/$/, "");
+export const publicBase = () => (process.env.CONCORD_PUBLIC_URL || "https://concord-os.org").replace(/\/$/, "");
 /** The one line that puts the chat on a website. */
 export const websiteLine = (slug) => `<script async src="${publicBase()}/embed/chat.js" data-shop="${slug}"></script>`;
 /** A page with nothing but the chat, for a shop with no website, a QR code or a bio link. */
@@ -3049,6 +3049,12 @@ export async function answerCustomerBusinessMessage(db, customerId, text, deps =
  */
 export const answerVisitorMessage = (db, row, identity, text, deps = {}, from = {}) =>
   inOrder(`customer:${row.business_id}|${identity}`, () => answerCustomer(db, row, identity, text, deps, from));
+
+/** An answer for the owner to send themselves, or null when the agent doesn't know. Nobody is told. */
+export async function draftAnswer(db, row, question, deps = {}) {
+  const result = await agentTest(db, { operatorId: row.operator_id, userId: null }, { business_id: row.business_id, question }, deps, { answerOnly: true });
+  return result?.ok && !result.escalated && result.answer ? result.answer : null;
+}
 
 async function answerCustomer(db, row, identity, rawText, deps, { name = null, media = null } = {}) {
   const actor = { operatorId: row.operator_id, userId: identity };

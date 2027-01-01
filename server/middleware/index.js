@@ -208,7 +208,7 @@ export default function configureMiddleware(app, deps) {
         // for the canonical Stripe webhook path + legacy aliases. Match on
         // pathname only (strip any query string).
         const _path = (innerReq.url || '').split('?')[0];
-        if (_path === '/api/stripe/webhook' || _path === '/api/economy/webhook' || _path === '/api/economic/webhook') {
+        if (_path === '/api/channels/doors/meta' || _path === '/api/stripe/webhook' || _path === '/api/economy/webhook' || _path === '/api/economic/webhook') {
           innerReq.rawBody = buf;
         }
         // ActivityPub inbox needs the unparsed body so HTTP-Signature
