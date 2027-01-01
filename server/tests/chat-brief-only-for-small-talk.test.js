@@ -36,7 +36,13 @@ const { compactVoiceBlock } = await import("../prompts/voice.js");
 const { finalizeConversationalSystemPrompt } = await import("../lib/prompt-registry.js");
 const policy = await import("../lib/chat-reply-policy.js");
 
-before(() => { T.BRAIN.conscious.enabled = true; });
+before(() => {
+  T.BRAIN.conscious.enabled = true;
+  // A real account. An id with no account draws on the background AI pool, which is
+  // released hour by hour from midnight UTC, so this failed in the day's first hour.
+  (T.STATE?.db || globalThis._concordDB)
+    .prepare("INSERT OR IGNORE INTO users (id, username, email, password_hash, created_at) VALUES ('u-brief', 'u-brief', 'u-brief@example.com', 'x', '2026-01-01T00:00:00.000Z')").run();
+});
 
 const promptFor = (message, voice) => {
   const smallTalk = policy.isSmallTalkTurn?.(message);
