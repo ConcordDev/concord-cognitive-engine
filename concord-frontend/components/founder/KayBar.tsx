@@ -4,13 +4,10 @@ import { send } from '@/lib/founder/api';
 import { hear } from '@/lib/founder/kay';
 import type { Screen, Today, Todo } from '@/lib/founder/types';
 import { when } from '@/lib/founder/words';
+import { HEARD, macKay } from '@/lib/mac-kay';
 
 /** Seconds after which the numbers count as old. The page itself loads new ones every 30. */
 const OLD = 75;
-
-/** The Mac app puts this on the page. A browser doesn't have it, so there it's typing only. */
-interface MacKay { postMessage: (m: { say?: string; listen?: boolean }) => void }
-const macKay = () => (typeof window === 'undefined' ? undefined : (window as unknown as { webkit?: { messageHandlers?: { kay?: MacKay } } }).webkit?.messageHandlers?.kay);
 
 export function KayBar({ today, todos, now, open, reload, refresh }: { today: Today | null; todos: Todo[]; now: number; open: (s: Screen, focus?: string | null) => void; reload: () => Promise<unknown>; refresh: () => Promise<Today | null> }) {
   const [text, setText] = useState('');
@@ -42,8 +39,8 @@ export function KayBar({ today, todos, now, open, reload, refresh }: { today: To
   useEffect(() => { latest.current = answer; }, [answer]);
   useEffect(() => {
     const heard = (e: Event) => { const words = (e as CustomEvent<{ text?: string }>).detail?.text; if (words) void latest.current(String(words).slice(0, 500)); };
-    window.addEventListener('concord:kay-heard', heard);
-    return () => window.removeEventListener('concord:kay-heard', heard);
+    window.addEventListener(HEARD, heard);
+    return () => window.removeEventListener(HEARD, heard);
   }, []);
 
   return (

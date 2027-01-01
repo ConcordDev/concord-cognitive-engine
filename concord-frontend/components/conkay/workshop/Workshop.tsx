@@ -16,6 +16,7 @@
  * /conkay/workbench all mount this component; deep links open their place.
  */
 
+import { MacEars } from './MacEars';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
@@ -163,6 +164,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
 
   return (
     <div className={cn('workshop flex h-full min-h-0 flex-col', workshopFontVars)} data-lens-theme="conkay">
+      <MacEars messages={c.messages} busy={c.busy} ready={c.status !== 'loading' && !c.logLoading} send={send} />
       {guest && (
         <div className="flex flex-wrap items-center justify-center gap-3 border-b border-[color:var(--ws-line)] px-4 py-2 text-[13px] text-[color:var(--ws-muted)]">
           <span>You&rsquo;re in the workshop as a guest — solve and sweep freely. Nothing is saved.</span>
