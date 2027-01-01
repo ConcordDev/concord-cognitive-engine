@@ -14,8 +14,9 @@ import Database from "better-sqlite3";
 process.env.CONCORD_MONEY_LIVE = "1";
 import { runMigrations } from "../../migrate.js";
 import * as mig604 from "../../migrations/604_void_unbacked_coin_purchases.js";
-import { executePurchase, executeMarketplacePurchase } from "../../economy/transfer.js";
+import { executePurchase, executeMarketplacePurchase, executeReversal } from "../../economy/transfer.js";
 import { mintCoins, getTreasuryState, verifyTreasuryInvariant } from "../../economy/coin-service.js";
+import { createPurchase, getPurchase, getPurchaseHistory, transitionPurchase } from "../../economy/purchases.js";
 import { getBalance } from "../../economy/balances.js";
 import { effectiveLedgerStatus } from "../../economy/ledger.js";
 import { runTreasuryReconciliation } from "../../economy/treasury-reconciliation.js";
@@ -84,6 +85,62 @@ describe("migration 604", () => {
     mig604.up(db);
     assert.equal(bal("test_buyer"), -had);
     assert.equal(executeMarketplacePurchase(db, { buyerId: "test_buyer", sellerId: "test_seller", amount: 1, listingId: "l1", refId: "sale:2" }).ok, false);
+  });
+
+  /** The test sale as the real one was made: a scope-A listing, a purchase record, and its three ledger rows. */
+  function testSale(buyerId, sellerId, { contentId = "f0scopeA_content_1", n = 1, amount = 100 } = {}) {
+    const listingId = `lst_${n}`, purchaseId = `pur_${n}`;
+    db.prepare("INSERT INTO marketplace_economy_listings (id, seller_id, content_id, content_type, title, price, content_hash) VALUES (?, ?, ?, 'dtu', 'A listing', ?, ?)").run(listingId, sellerId, contentId, amount, `h${n}`);
+    createPurchase(db, { purchaseId, buyerId, sellerId, listingId, listingType: "dtu", licenseType: "standard", amount, source: "marketplace" });
+    const sale = executeMarketplacePurchase(db, { buyerId, sellerId, amount, listingId, refId: `marketplace:${purchaseId}`, metadata: { purchaseId } });
+    assert.equal(sale.ok, true, JSON.stringify(sale));
+    transitionPurchase(db, purchaseId, "FULFILLED", { reason: "sold" });
+    return { purchaseId };
+  }
+  const platform = () => getBalance(db, "__PLATFORM__").balance;
+
+  it("undoes the test sale the minted coins paid for, so nobody is left with coins nobody paid for", () => {
+    purchase("test_buyer", 250, "f0_scopeA_admin_mint_direct");
+    const { purchaseId } = testSale("test_buyer", "test_seller"); const original = rows();
+    assert.ok(bal("test_seller") > 90); assert.ok(bal("test_buyer") > 0);
+
+    db.transaction(() => mig604.up(db))();
+
+    assert.deepEqual([bal("test_buyer"), bal("test_seller"), platform()], [0, 0, 0]);
+    assert.deepEqual(totals(), [0, 0]);
+    assert.deepEqual(rows().slice(0, original.length), original);
+    for (const r of original) assert.equal(effectiveLedgerStatus(db, r.id), "reversed", r.type);
+    assert.equal(getPurchase(db, purchaseId).status, "REFUNDED");
+    assert.equal(getPurchaseHistory(db, purchaseId).at(-1).to_status, "REFUNDED");
+    const rec = runTreasuryReconciliation(db).reconciliation; assert.equal(rec.drifts.coins, 0); assert.equal(rec.drifts.treasury, 0);
+
+    const once = rows().length; mig604.up(db); assert.equal(rows().length, once, "twice takes nothing more");
+  });
+
+  it("the undone sale can be put back", () => {
+    purchase("test_buyer", 250, "f0_scopeA_admin_mint_direct");
+    const { purchaseId } = testSale("test_buyer", "test_seller"), before = [bal("test_buyer"), bal("test_seller"), platform()];
+    mig604.up(db); mig604.down(db);
+    assert.deepEqual([bal("test_buyer"), bal("test_seller"), platform()], before);
+    assert.deepEqual(totals(), [250, 250]); assert.equal(getPurchase(db, purchaseId).status, "FULFILLED");
+  });
+
+  it("leaves every other sale alone", () => {
+    purchase("customer", 300, "web", { stripePaymentIntentId: "pi_real", stripeSessionId: "cs_real" });
+    purchase("test_buyer", 250, "f0_scopeA_admin_mint_direct");
+    testSale("customer", "maker", { contentId: "a_real_song", n: 1 });
+    testSale("customer", "test_seller", { n: 2 }); // paid for, though the listing is a test
+    testSale("test_buyer", "maker", { contentId: "another_song", n: 3 }); // a real listing, though the buyer is a test
+    const had = [bal("customer"), bal("maker"), bal("test_seller")];
+    mig604.up(db);
+    assert.deepEqual([bal("customer"), bal("maker"), bal("test_seller")], had);
+  });
+
+  it("a test sale already refunded is not refunded twice", () => {
+    purchase("test_buyer", 250, "f0_scopeA_admin_mint_direct"); testSale("test_buyer", "test_seller");
+    for (const r of rows().filter((x) => JSON.parse(x.metadata_json).purchaseId)) assert.equal(executeReversal(db, { originalTxId: r.id, reason: "refund" }).ok, true);
+    mig604.up(db);
+    assert.deepEqual([bal("test_buyer"), bal("test_seller"), platform()], [0, 0, 0]);
   });
 
   it("can be undone, and the undo is written down too", () => {
