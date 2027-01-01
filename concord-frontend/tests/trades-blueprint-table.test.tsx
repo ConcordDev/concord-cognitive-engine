@@ -74,7 +74,7 @@ describe('Blueprint Table', () => {
     render(<BlueprintTable />);
     expect(await screen.findByRole('button', { name: 'Pin 1: Tiles' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Pin \d/ }).map((b) => b.textContent)).toEqual(['1', '2', '3']);
-    expect(screen.getByText(/Sample drawing, not this job/)).toBeInTheDocument();
+    expect(screen.getByText(/No drawing for this job yet/)).toBeInTheDocument();
     expect(screen.getByText(/Concord doesn’t deliver it/)).toBeInTheDocument();
     expect(step()).toContain('Quote');
     press('Mark as sent');
