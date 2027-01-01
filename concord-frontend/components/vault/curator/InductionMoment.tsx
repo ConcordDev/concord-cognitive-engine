@@ -137,7 +137,7 @@ export function InductionMoment({ admission, title, workKind, onClose }: Inducti
       ref={rootRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Induction into TheVault"
+      aria-label="Induction into the Vault"
       tabIndex={-1}
       data-testid="vault-induction-moment"
       className="fixed inset-0 z-[100] overflow-y-auto outline-none"
@@ -159,7 +159,7 @@ export function InductionMoment({ admission, title, workKind, onClose }: Inducti
           className={`${anim} mt-10 font-sans text-xs font-semibold uppercase tracking-[0.22em]`}
           style={{ ...stage(STAGE.label), color: VAULT_COLOR.brassLeaf }}
         >
-          Admitted to TheVault
+          Admitted to the Vault
         </p>
 
         <h1

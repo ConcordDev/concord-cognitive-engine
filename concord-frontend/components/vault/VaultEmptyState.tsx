@@ -106,7 +106,7 @@ export function VaultEmptyState({ kind = 'archive', filterLabel, onClearFilter }
 
         <p className={cn(vault.body, 'mt-8 max-w-[58ch]')}>
           Nothing has been admitted yet. That is not a gap in the archive — it is the archive, honestly.
-          A work enters TheVault only when a named human curator has argued for it in writing, and no one
+          A work enters the Vault only when a named human curator has argued for it in writing, and no one
           has made that argument yet.
         </p>
 
@@ -133,7 +133,7 @@ export function VaultEmptyState({ kind = 'archive', filterLabel, onClearFilter }
         <p className={cn(vault.bodySm, 'mt-3 max-w-[58ch]')}>
           Open submission, closed admission. Anyone may submit their own work, nominate someone else&rsquo;s,
           or be found by a curator — all three arrive at the same gate, and none of them receives an
-          advantage over the others. TheVault decides.
+          advantage over the others. The Vault decides.
         </p>
 
         <p className={cn(vault.body, 'mt-10 max-w-[46ch] border-l-2 border-vault-brass pl-6')}>

@@ -77,7 +77,7 @@ export function CuratorStatement({
       className="vault-paper vault-paper-card border-l-2 border-vault-brass py-6 pl-5 pr-4 sm:py-8 sm:pl-8 sm:pr-8"
       data-testid="vault-curator-statement"
     >
-      <figcaption className={`${vault.label} mb-4`}>Accepted into TheVault because</figcaption>
+      <figcaption className={`${vault.label} mb-4`}>Accepted into the Vault because</figcaption>
 
       <blockquote className={`${vault.body} max-w-[62ch] whitespace-pre-line`}>{text}</blockquote>
 

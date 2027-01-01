@@ -323,7 +323,7 @@ export function CuratorQueue({ onChange }: CuratorQueueProps = {}) {
             ) : (submissions?.length ?? 0) === 0 ? (
               <p data-testid="vault-queue-empty" className={vault.bodySm}>
                 {view === 'awaiting'
-                  ? 'Nothing is awaiting judgment. TheVault opens empty — submissions arrive in this drawer.'
+                  ? 'Nothing is awaiting judgment. The Vault opens empty — submissions arrive in this drawer.'
                   : view === 'admitted'
                     ? 'No work has been admitted yet. The first admission is a real event.'
                     : view === 'declined'
@@ -503,7 +503,7 @@ function DecisionRecord({ submission }: { submission: VaultQueueSubmission }) {
     return (
       <section className="vault-plate vault-paper vault-paper-card rounded-sm p-6" data-vault-authorship="human">
         <p className={`${vault.label} mb-3`}>The admission</p>
-        <h3 className={`${vault.sectionTitle} mb-3`}>Accepted into TheVault because…</h3>
+        <h3 className={`${vault.sectionTitle} mb-3`}>Accepted into the Vault because…</h3>
         <p className={vault.body}>{submission.curatorStatement}</p>
         <p className={`${vault.bodySm} mt-4`}>
           — {submission.admittedBy}
@@ -564,7 +564,7 @@ function CuratorRoster({ curators }: { curators: VaultCuratorRow[] | null }) {
         Curators of record
       </h2>
       {curators.length === 0 ? (
-        <p className={vault.bodySm}>TheVault has no curators yet.</p>
+        <p className={vault.bodySm}>The Vault has no curators yet.</p>
       ) : (
         <ul className="m-0 list-none space-y-2 p-0">
           {curators.map((c) => (

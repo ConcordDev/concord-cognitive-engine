@@ -151,10 +151,10 @@ export function CuratorStatementComposer({
         id="vault-admission-heading"
         className={`${vault.subtitle} vault-letterpress-deep mb-1`}
       >
-        Accepted into TheVault because…
+        Accepted into the Vault because…
       </h2>
       <p className="font-sans text-sm leading-6 text-vault-graphite mb-5">
-        Your words, attributed to you, kept for as long as the archive stands. Nothing in TheVault can
+        Your words, attributed to you, kept for as long as the archive stands. Nothing in the Vault can
         write this line but you.
       </p>
 
@@ -199,7 +199,7 @@ export function CuratorStatementComposer({
           })}
         </ul>
         <p className="mt-2 font-sans text-xs leading-5 text-vault-gray">
-          Marking an axis is a note to yourself while you write. TheVault stores no scores — there is no
+          Marking an axis is a note to yourself while you write. The Vault stores no scores — there is no
           column for one. The record carries your sentence and nothing else.
         </p>
       </fieldset>
@@ -272,7 +272,7 @@ export function CuratorStatementComposer({
           className={vault.buttonAccent}
           data-testid="vault-admit-button"
         >
-          {busy ? 'Sealing…' : 'Admit into TheVault'}
+          {busy ? 'Sealing…' : 'Admit into the Vault'}
         </button>
         <kbd className="font-sans text-xs font-medium tracking-[0.04em] text-vault-gray">
           ⌘ / Ctrl + Enter

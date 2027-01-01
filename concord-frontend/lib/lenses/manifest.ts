@@ -265,7 +265,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
 
   {
     domain: 'vault',
-    label: 'TheVault',
+    label: 'Vault',
     artifacts: ['vault_record', 'submission'],
     // Real vault.* macros, registered via registerLensAction in
     // server/domains/vault.js. `create` maps to vault.submit — anyone may

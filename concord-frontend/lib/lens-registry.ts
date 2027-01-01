@@ -3251,7 +3251,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   // admitted by a named human curator with a written statement, or not at all.
   // Distinct from `gallery`, which is a viewer over OTHER institutions' images
   // (Met/AIC/CMA IIIF); TheVault is a canon of admitted works with provenance.
-  { id: 'vault', name: 'TheVault', icon: Landmark, description: 'A curated archive of work that outlives trends', category: 'creative', showInSidebar: false, showInCommandPalette: true, path: '/lenses/vault', order: 90, keywords: ['vault', 'archive', 'curated', 'canon', 'preservation', 'recognition', 'museum', 'induction'] },
+  { id: 'vault', name: 'Vault', icon: Landmark, description: 'A curated archive of work that outlives trends', category: 'creative', showInSidebar: false, showInCommandPalette: true, path: '/lenses/vault', order: 90, keywords: ['vault', 'archive', 'curated', 'canon', 'preservation', 'recognition', 'museum', 'induction'] },
   { id: 'self', name: 'Self', icon: User, description: 'Your habits, health and activity in one place', category: 'progression', showInSidebar: false, showInCommandPalette: true, path: '/lenses/self', order: 90, keywords: ['self', 'profile', 'identity', 'model'] },
   { id: 'sentinel', name: 'Sentinel', icon: Shield, description: 'Watch for security threats', category: 'system', showInSidebar: false, showInCommandPalette: true, path: '/lenses/sentinel', order: 90, keywords: ['sentinel', 'security', 'guard', 'watch'] },
   { id: 'sessions', name: 'Sessions', icon: Clock, description: 'Active sessions', category: 'system', showInSidebar: false, showInCommandPalette: true, path: '/lenses/sessions', order: 90, keywords: ['session', 'active', 'login', 'device'] },

@@ -265,10 +265,10 @@ export function statementEchoesMachineEvidence(machineEvidence: unknown, stateme
  * wrong".
  */
 export const VAULT_REFUSAL_COPY: Record<string, string> = {
-  not_a_curator: 'You are not a curator of TheVault. The review queue is curator-scoped by construction — there is no public view of work under consideration.',
+  not_a_curator: 'You are not a curator of the Vault. The review queue is curator-scoped by construction — there is no public view of work under consideration.',
   curator_retired: 'This curator account has been retired. Past admissions keep their attribution permanently; new ones cannot be made.',
   curator_required: 'No acting curator could be resolved for this request.',
-  curator_statement_required: 'An admission needs a written statement. TheVault does not record a yes it cannot explain.',
+  curator_statement_required: 'An admission needs a written statement. The Vault does not record a yes it cannot explain.',
   curator_statement_too_short: `The statement is shorter than the ${MIN_CURATOR_STATEMENT_CHARS}-character floor. The floor is deliberately low — it rejects a placeholder, not a terse curator.`,
   curator_statement_is_machine_evidence: 'This statement reproduces text from the machine-assembled evidence. The archive refuses it: assembled evidence can inform a judgment, it can never be one.',
   decline_reason_required: 'A decline is recorded with a reason or not at all.',

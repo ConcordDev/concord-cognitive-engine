@@ -89,7 +89,7 @@ export function DeclineDialog({ submission, busy = false, refusal = null, onConf
 
         <p className="font-sans text-sm leading-6 text-vault-graphite">
           This decision is recorded for the curators and for the person who submitted the work. It is never
-          published, never counted, and never listed. TheVault keeps no public record of what it did not
+          published, never counted, and never listed. The Vault keeps no public record of what it did not
           admit.
         </p>
         <p className="mt-2 font-sans text-sm leading-6 text-vault-graphite">
