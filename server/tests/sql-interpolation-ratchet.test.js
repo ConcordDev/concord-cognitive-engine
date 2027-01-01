@@ -254,11 +254,8 @@ const REVIEWED = {
   "economy/storage.js": 1,
   // economy/treasury-reconciliation.js 1 -> 2 (2026-12-31, read): `extra` is one of two literal clauses passed by this file; the account id is bound.
   "economy/treasury-reconciliation.js": 2,
-  // economy/wallet-clarity.js (1) — loadAccountTestFlag's `fields` is the
-  // literal "role" plus the literal "is_test_account" only when PRAGMA
-  // table_info reports that column. The user id is bound with `?`.
-  // economy/wallet-clarity.js 1 -> 2 (2026-12-03, widened scanner): oneActive's selectList(cols) builds only the fixed fields id/username (+ display_name when PRAGMA lists it) and every in-file caller passes a fixed-literal whereSql; the param is bound.
-  "economy/wallet-clarity.js": 2,
+  // economy/wallet-clarity.js 2 -> 1 (2027-01-01): loadAccountTestFlag is gone. What is left is oneActive's selectList(cols) builds only the fixed fields id/username (+ display_name when PRAGMA lists it) and every in-file caller passes a fixed-literal whereSql; the param is bound.
+  "economy/wallet-clarity.js": 1,
   "economy/withdrawals.js": 1,
   "emergent/agent-drift-watch-cycle.js": 1,
   "emergent/environment-sensor.js": 2,

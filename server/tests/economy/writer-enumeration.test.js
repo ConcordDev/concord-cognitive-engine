@@ -73,8 +73,10 @@ describe("writer enumeration (Phase 1 slice 1)", () => {
     // Phase 3-2: recon-worker fraud-reserve writer -> 171 / 246.
     // Model-editor AI credits: conditional Sparks debit + refund
     // credit (users-balance-column x2, free-or-gameplay) -> 172 / 248.
-    assert.equal(WRITER_REGISTRY.length, 172);
-    assert.equal([...found.values()].reduce((a, b) => a + b, 0), 248);
+    // Admin-mint route removed (2027-01-01): routes.js executePurchase and
+    // mintCoins retired -> 170 / 246.
+    assert.equal(WRITER_REGISTRY.length, 170);
+    assert.equal([...found.values()].reduce((a, b) => a + b, 0), 246);
   });
 
   it("every entry carries a valid classification; key leak sites are present", () => {

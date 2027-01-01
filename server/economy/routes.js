@@ -157,74 +157,9 @@ export function registerEconomyRoutes(app, db, opts = {}) {
     }
   });
 
-  // ── Token Purchase (direct ledger mint, no Stripe) ─────────────────────────
-
-  app.post("/api/economy/buy", adminOnly, (req, res) => {
-    try {
-      // Admin-only token mint. The body field carries the TARGET id (who
-      // to mint for), not the actor — adminOnly middleware above already
-      // pins the actor to req.user. The body field and the actor field
-      // are read on two separate statements so CodeQL/Semgrep can
-      // distinguish target from actor (and so the ci.yml auth-bypass
-      // grep gate doesn't trip on the prior single-line shape).
-      // eslint-disable-next-line no-restricted-syntax -- safe: target-identifier; adminOnly enforces actor=admin
-      const targetUserId = req.body.user_id;
-      const userId = targetUserId || req.user?.id;
-      const amount = Math.round(parseFloat(req.body.amount) * 100) / 100;
-
-      if (!userId) return res.status(400).json({ ok: false, error: "missing_user_id" });
-      if (!Number.isFinite(amount) || amount <= 0) {
-        return res.status(400).json({ ok: false, error: "invalid_amount" });
-      }
-
-      const ctx = auditCtx(req);
-      const result = executePurchase(db, {
-        userId,
-        amount,
-        metadata: { source: req.body.source || "admin_api" },
-        requestId: ctx.requestId,
-        ip: ctx.ip,
-      });
-
-      if (!result.ok) return res.status(400).json(result);
-
-      // Mint coins in treasury to maintain 1:1 USD peg
-      const mintResult = mintCoins(db, {
-        amount,
-        userId,
-        refId: `admin_mint:${result.batchId}`,
-        requestId: ctx.requestId,
-        ip: ctx.ip,
-      });
-
-      if (!mintResult.ok) {
-        console.error("[economy] admin mintCoins failed:", mintResult.error);
-        economyAudit(db, {
-          action: "mint_coins_failed_after_admin_purchase",
-          userId,
-          amount,
-          details: { error: mintResult.error, batchId: result.batchId },
-          ...ctx,
-        });
-      }
-
-      economyAudit(db, {
-        action: "admin_token_mint",
-        userId,
-        amount,
-        txId: result.batchId,
-        ...ctx,
-      });
-
-      res.json(result);
-    } catch (err) {
-
-      log("error", "economy_purchase_failed", { error: err.message });
-
-      res.status(500).json({ ok: false, error: "purchase_failed" });
-
-    }
-  });
+  // POST /api/economy/buy is the Stripe checkout in server.js. An admin route
+  // here used to sit in front of it and mint coins nobody had paid for
+  // (removed 2027-01-01).
 
   // ── Transfer (user → user) ─────────────────────────────────────────────────
 
