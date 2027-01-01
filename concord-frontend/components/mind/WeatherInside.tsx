@@ -526,11 +526,6 @@ export function WeatherInside() {
         <span>Journal in Mind (Journal place) · Patterns in Calendar (reminder above) · Notes on your computer (summary download)</span>
         <span>Mind is not therapy. If things feel unsafe, use <strong>Get help now</strong> at the top of Mind.</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-55">
-        Not here, named: drafting/live presence (no such record), counters or scores, diagnosis or treatment claims,
-        people search or sending a summary to anyone, manifest label held for the Home pass. The standalone Affect
-        lens (ATS session state) is a different surface and is untouched.
-      </p>
     </section>
   );
 }

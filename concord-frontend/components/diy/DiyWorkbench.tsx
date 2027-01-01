@@ -953,11 +953,6 @@ export function DiyWorkbench() {
           <span><strong>Photos on your computer</strong> — step photos by URL only, no upload yet</span>
           <span><strong>Schedule in Calendar</strong> — in Done, confirmed + deduped</span>
         </p>
-        <p className="mt-1">
-          Not in the drawer yet, named: old library notebook items (projects/tools/materials/instructions/ideas/gallery DTUs),
-          workshop and showcase panels — unmounted, records preserved; photo uploads; retailer buy links (record only);
-          tool rental/buy price estimates; safety score or clear-to-start verdict; manifest label held for the Home pass.
-        </p>
       </footer>
     </div>
   );

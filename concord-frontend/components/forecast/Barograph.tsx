@@ -891,10 +891,7 @@ export default function Barograph() {
             Alerts in Calendar (Alerts room, server-confirmed and deduped). Link-only stops copy nothing automatically.
           </p>
           <p className="mt-1">
-            Not in the Barograph yet, named: ensemble member traces (this source publishes none here — the band is confidence decay, labelled),
-            push notifications, save-as-DTU/share dialogs and quick capture from the old lens (panels unmounted, records preserved),
-            pressure trace for the world model (it carries no pressure), and severe-weather warnings from any authority — alerts here are
-            your subscriptions against composed forecasts, not official warnings. Manifest label/tier held for the Home pass.
+            Alerts here are your own subscriptions against forecasts, not official severe-weather warnings.
           </p>
         </footer>
       </div>
