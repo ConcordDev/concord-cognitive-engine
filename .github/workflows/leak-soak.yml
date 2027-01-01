@@ -101,7 +101,7 @@ jobs:
           done
       - name: Upload samples
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: leak-soak-${{ github.run_id }}
           path: concord-frontend/test-results/leak-soak/
