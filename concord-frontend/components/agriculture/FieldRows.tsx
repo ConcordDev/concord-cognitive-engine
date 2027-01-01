@@ -1206,8 +1206,8 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
   selZones: Rec[]; selScouts: Rec[]; selCosts: Rec[]; selGreenness: Rec[]; selGrids: Rec[]; selImagery: Rec[];
   legacyFields: ReturnType<typeof useLensData<AgricultureArtifact>>; onSelect: (id: string) => void;
 }) {
-  const fieldForm = useForm({ name: '', acreage: '', currentCrop: '', soilType: '', lat: '', lng: '' });
-  const editForm = useForm({ name: '', acreage: '', currentCrop: '', soilType: '', lat: '', lng: '' });
+  const fieldForm = useForm({ name: '', acreage: '', currentCrop: '', soilType: '', ph: '', lat: '', lng: '' });
+  const editForm = useForm({ name: '', acreage: '', currentCrop: '', soilType: '', ph: '', lat: '', lng: '' });
   const [editingId, setEditingId] = useState<string | null>(null);
   const zoneForm = useForm({ name: '', areaAcres: '', productivityClass: 'medium', soilType: '' });
   const scoutForm = useForm({ note: '', category: 'pest', severity: 'medium' });
@@ -1226,15 +1226,16 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
           e.preventDefault();
           const res = await run('field-create', {
             name: fieldForm.form.name, acreage: optNum(fieldForm.form.acreage),
-            currentCrop: fieldForm.form.currentCrop, soilType: fieldForm.form.soilType,
+            currentCrop: fieldForm.form.currentCrop, soilType: fieldForm.form.soilType, ph: fieldForm.form.ph,
             lat: optNum(fieldForm.form.lat), lng: optNum(fieldForm.form.lng),
           }, `Field record saved: ${fieldForm.form.name}.`);
-          if (res?.field?.id) { onSelect(res.field.id); fieldForm.setForm({ name: '', acreage: '', currentCrop: '', soilType: '', lat: '', lng: '' }); }
+          if (res?.field?.id) { onSelect(res.field.id); fieldForm.setForm({ name: '', acreage: '', currentCrop: '', soilType: '', ph: '', lat: '', lng: '' }); }
         }}>
           <Lbl label="Field name"><input aria-label="New field name" className={inputCls} value={fieldForm.form.name} onChange={fieldForm.set('name')} required maxLength={60} placeholder="e.g. North 40" /></Lbl>
           <Lbl label="Acres"><input aria-label="New field acres" type="number" min="0" step="any" className={inputCls} value={fieldForm.form.acreage} onChange={fieldForm.set('acreage')} required /></Lbl>
           <Lbl label="Current crop"><input aria-label="New field crop" className={inputCls} value={fieldForm.form.currentCrop} onChange={fieldForm.set('currentCrop')} placeholder="corn, soybeans, wheat…" /></Lbl>
           <Lbl label="Soil type (recorded, optional)"><input aria-label="New field soil" className={inputCls} value={fieldForm.form.soilType} onChange={fieldForm.set('soilType')} placeholder="e.g. loam — blank stays unrecorded" /></Lbl>
+          <Lbl label="Soil pH (from a soil test, optional)"><input aria-label="New field soil pH" type="number" min="3" max="10" step="0.1" className={inputCls} value={fieldForm.form.ph} onChange={fieldForm.set('ph')} placeholder="e.g. 6.5" /></Lbl>
           <Lbl label="Latitude (optional)"><input aria-label="New field latitude" type="number" step="any" className={inputCls} value={fieldForm.form.lat} onChange={fieldForm.set('lat')} placeholder="For weather basis" /></Lbl>
           <Lbl label="Longitude (optional)"><input aria-label="New field longitude" type="number" step="any" className={inputCls} value={fieldForm.form.lng} onChange={fieldForm.set('lng')} /></Lbl>
           <button type="submit" disabled={busy} className={`${btnCls} col-span-2`}><Plus className="h-4 w-4" aria-hidden /> Add field record</button>
@@ -1244,12 +1245,12 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
             <li key={f.id} className="py-2 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button type="button" className="min-h-11 font-medium underline-offset-2 hover:underline" onClick={() => onSelect(f.id)}>
-                  {f.name} · {num(f.acreage, 1)} ac{f.currentCrop ? ` · ${f.currentCrop}` : ''}{f.lat != null && f.lng != null ? ` · ${num(f.lat, 3)}, ${num(f.lng, 3)}` : f.lat != null ? ` · lat ${num(f.lat, 3)} only, no longitude recorded` : f.lng != null ? ` · lng ${num(f.lng, 3)} only, no latitude recorded` : ' · no coordinates'}
+                  {f.name} · {num(f.acreage, 1)} ac{f.currentCrop ? ` · ${f.currentCrop}` : ''}{f.ph != null ? ` · pH ${f.ph}` : ''}{f.lat != null && f.lng != null ? ` · ${num(f.lat, 3)}, ${num(f.lng, 3)}` : f.lat != null ? ` · lat ${num(f.lat, 3)} only, no longitude recorded` : f.lng != null ? ` · lng ${num(f.lng, 3)} only, no latitude recorded` : ' · no coordinates'}
                 </button>
                 <span className="flex items-center gap-1">
                   <button type="button" className={btnCls} aria-label={`Edit ${f.name}`} onClick={() => {
                     setEditingId(editingId === f.id ? null : f.id);
-                    editForm.setForm({ name: f.name, acreage: String(f.acreage ?? ''), currentCrop: f.currentCrop || '', soilType: f.soilType || '', lat: f.lat ?? '', lng: f.lng ?? '' });
+                    editForm.setForm({ name: f.name, acreage: String(f.acreage ?? ''), currentCrop: f.currentCrop || '', soilType: f.soilType || '', ph: f.ph != null ? String(f.ph) : '', lat: f.lat ?? '', lng: f.lng ?? '' });
                   }}>Edit</button>
                   <ArmDelete label={`Delete field ${f.name}`}
                     consequence={`Delete ${f.name} and its zones, passes, prescriptions, plans, work orders, costs and scouting pins?`}
@@ -1261,7 +1262,7 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                   e.preventDefault();
                   const res = await run('field-update', {
                     id: f.id, name: editForm.form.name, acreage: optNum(editForm.form.acreage),
-                    currentCrop: editForm.form.currentCrop, soilType: editForm.form.soilType,
+                    currentCrop: editForm.form.currentCrop, soilType: editForm.form.soilType, ph: editForm.form.ph,
                     lat: editForm.form.lat === '' ? null : Number(editForm.form.lat),
                     lng: editForm.form.lng === '' ? null : Number(editForm.form.lng),
                   }, `${editForm.form.name} updated.`);
@@ -1271,6 +1272,7 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
                   <Lbl label="Acres"><input aria-label="Edit field acres" type="number" min="0" step="any" className={inputCls} value={editForm.form.acreage} onChange={editForm.set('acreage')} /></Lbl>
                   <Lbl label="Current crop"><input aria-label="Edit field crop" className={inputCls} value={editForm.form.currentCrop} onChange={editForm.set('currentCrop')} /></Lbl>
                   <Lbl label="Soil type"><input aria-label="Edit field soil" className={inputCls} value={editForm.form.soilType} onChange={editForm.set('soilType')} /></Lbl>
+                  <Lbl label="Soil pH (blank clears)"><input aria-label="Edit field soil pH" type="number" min="3" max="10" step="0.1" className={inputCls} value={editForm.form.ph} onChange={editForm.set('ph')} /></Lbl>
                   <Lbl label="Latitude (blank clears)"><input aria-label="Edit field latitude" type="number" step="any" className={inputCls} value={editForm.form.lat} onChange={editForm.set('lat')} /></Lbl>
                   <Lbl label="Longitude (blank clears)"><input aria-label="Edit field longitude" type="number" step="any" className={inputCls} value={editForm.form.lng} onChange={editForm.set('lng')} /></Lbl>
                   <button type="submit" disabled={busy} className={`${btnCls} col-span-2`}>Save field changes</button>

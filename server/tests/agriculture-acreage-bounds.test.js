@@ -71,3 +71,17 @@ describe("agriculture field-update acreage bounds (Q23)", () => {
     assert.equal(r.result.field.name, "North 41");
   });
 });
+
+describe("field soil pH", () => {
+  it("keeps a real pH, refuses one that isn't soil, and blank clears it", () => {
+    const made = call("field-create", { name: "South 20", acreage: 20, ph: "6.5" });
+    assert.equal(made.ok, true, JSON.stringify(made));
+    assert.equal(made.result.field.ph, 6.5);
+    assert.match(call("field-create", { name: "Bad", acreage: 5, ph: 15 }).error, /between 3 and 10/);
+    const id = made.result.field.id;
+    assert.match(call("field-update", { id, ph: 2 }).error, /between 3 and 10/);
+    assert.equal(call("field-list", {}).result.fields.find((f) => f.id === id).ph, 6.5);
+    assert.equal(call("field-update", { id, ph: "" }).ok, true);
+    assert.equal(call("field-list", {}).result.fields.find((f) => f.id === id).ph, null);
+  });
+});

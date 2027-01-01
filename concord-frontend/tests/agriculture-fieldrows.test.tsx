@@ -86,6 +86,18 @@ function populatedBoard() {
 
 beforeEach(() => { boardRef.current = emptyBoard(); boardRef.failReload = false; storeRef.isError = false; storeRef.refetch = vi.fn(); benchRef.defer = false; benchRef.resolvers = []; certRef.items = []; wxRef.defer = false; wxRef.weatherResolvers = []; wxRef.sprayResolvers = []; wxRef.weatherPayload = null; wxRef.sprayPayload = null; });
 
+describe('Agriculture field soil pH', () => {
+  it('a new field can carry its soil pH from a soil test', async () => {
+    const { lensRun } = await import('@/lib/api/client');
+    render(<FieldRows room="fields" onRoomChange={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('New field name'), { target: { value: 'North 40' } });
+    fireEvent.change(screen.getByLabelText('New field acres'), { target: { value: '40' } });
+    fireEvent.change(screen.getByLabelText('New field soil pH'), { target: { value: '6.5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add field record/ }));
+    await waitFor(() => expect((lensRun as unknown as { mock: { calls: Array<[{ action: string; input?: Record<string, unknown> }]> } }).mock.calls.some(([c]) => c.action === 'field-create' && c.input?.ph === '6.5')).toBe(true));
+  });
+});
+
 describe('Agriculture older field records', () => {
   it('an older field record can be deleted after a confirm', async () => {
     const remove = vi.fn(async () => ({}));
