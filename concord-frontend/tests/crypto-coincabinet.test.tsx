@@ -146,3 +146,10 @@ describe('Coin Cabinet', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); expect(await screen.findByRole('navigation', { name: 'Cabinet drawers' })).toBeInTheDocument();
   });
 });
+
+describe('crypto times', () => {
+  it('names the time zone on a price time', async () => {
+    const { moment } = await import('@/components/crypto/cabinet/kit');
+    expect(moment('2027-01-01T12:05:00Z')).toMatch(/(UTC|GMT|[A-Z]{2,5}T)/);
+  });
+});
