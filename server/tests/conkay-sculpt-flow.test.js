@@ -4,8 +4,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { up, down } from "../migrations/606_conkay_sculpts.js";
-import { designFromWords, readAnswer } from "../lib/conkay/sculpt/design.js";
-import { startSculpt, openSculpt, listSculpts, undoSculpt, removeSculpt, sculptExamples, sculptExample } from "../lib/conkay/sculpt/index.js";
+import { CHAT_MS, designFromWords, readAnswer } from "../lib/conkay/sculpt/design.js";
+import { STALE_S, startSculpt, openSculpt, listSculpts, undoSculpt, removeSculpt, sculptExamples, sculptExample } from "../lib/conkay/sculpt/index.js";
 import { makeInWorker, stopSculptWorker } from "../lib/conkay/sculpt/queue.js";
 import { readDesign } from "../lib/conkay/sculpt/make.js";
 import registerConkayDesign from "../domains/conkay-design.js";
@@ -63,6 +63,14 @@ test("a change that fails leaves the shape as it was, and says why", async () =>
   const o = (await openSculpt(db, { userId: "a", id: s.id })).sculpt; assert.equal(o.status, "ready"); assert.equal(o.title, "Cube"); assert.match(o.message, /can't reach/); assert.equal(o.versions, 0);
 });
 test("a first try that fails is kept as failed, with the reason", async () => { const db = fresh(), s = startSculpt(db, { userId: "a", words: "x", chat: model({ ok: false, error: "model unavailable" }).chat }); await s.done; const o = (await openSculpt(db, { userId: "a", id: s.id })).sculpt; assert.equal(o.status, "failed"); assert.match(o.message, /can't reach/); assert.equal(startSculpt(db, { userId: "a", id: s.id, words: "y" }).error, "nothing_to_change"); });
+test("a model that thinks for five minutes still gets its design made; one that never answers is stopped", async (c) => {
+  c.mock.timers.enable({ apis: ["setTimeout"] });
+  const turn = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
+  const slow = () => new Promise((r) => setTimeout(() => r({ ok: true, text: JSON.stringify(block([9, 9, 9])) }), 300_000));
+  const made = designFromWords({ words: "a block", chat: slow, rounds: 1, make: async () => ({ ok: true, faults: [], look: "a block" }) }); await turn(); c.mock.timers.tick(300_000); const r = await made; assert.equal(r.ok, true, r.message);
+  const never = designFromWords({ words: "a block", chat: () => new Promise(() => {}), rounds: 1 }); await turn(); c.mock.timers.tick(CHAT_MS); assert.equal((await never).error, "planner_timeout");
+  assert.ok(STALE_S * 1000 > CHAT_MS, "a shape mustn't be called stopped while its answer is still allowed to arrive");
+});
 test("one left working by a restart is called stopped, and doesn't block a new one", async () => { const db = fresh(); db.prepare("INSERT INTO conkay_sculpts (id, user_id, asked, status, step, updated_at) VALUES ('old', 'a', 'x', 'working', 'Designing it', unixepoch() - 3600)").run(); assert.equal((await openSculpt(db, { userId: "a", id: "old" })).sculpt.status, "stopped"); const s = startSculpt(db, { userId: "a", words: "y", chat: model(block([9, 9, 9])).chat }); assert.ok(s.ok); await s.done; });
 test("someone else's shape reads as not found everywhere", async () => {
   const db = fresh(), s = startSculpt(db, { userId: "a", words: "x", chat: model(block([20, 20, 20])).chat }); await s.done;

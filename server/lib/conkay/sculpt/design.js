@@ -11,7 +11,8 @@ import { makeInWorker } from "./queue.js";
 
 /** How many designs may be made, and how many answers asked for: one that can't be read costs an answer, not a try. */
 export const ROUNDS = 4, ANSWERS = 7;
-const CHAT_MS = 180_000;
+/** A model that thinks first needs minutes for one answer: cut off at three, most designs never arrived. */
+export const CHAT_MS = 600_000;
 const lines = (list) => list.map((f) => `- ${f}`).join("\n");
 
 /** Brackets that close something that isn't open are left out, and commas before a close: the commonest slips in a long answer. */

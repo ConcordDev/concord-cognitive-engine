@@ -8,14 +8,14 @@
 import crypto from "node:crypto";
 import logger from "../../../logger.js";
 import { defaultChat } from "../build/index.js";
-import { designFromWords } from "./design.js";
+import { designFromWords, CHAT_MS } from "./design.js";
 import { readDesign } from "./make.js";
 import { makeInWorker } from "./queue.js";
 import { EXAMPLES } from "./examples.js";
 
 const WORDS_MOST = 2000, KEEP_VERSIONS = 10, KEEP_MADE = 12, KEEP_SHAPES = 200;
-/** Longer than three rounds can take. Past this the server was restarted partway. */
-const STALE_S = 900;
+/** Longer than any one step can take, and every step writes the time. Past this the server was restarted partway. */
+export const STALE_S = CHAT_MS / 1000 + 300;
 const no = (error, message) => ({ ok: false, error, message });
 const parse = (s, or) => { try { return s ? JSON.parse(s) : or; } catch { return or; } };
 
@@ -59,7 +59,7 @@ export function startSculpt(db, { userId, words, id = null, chat = null, make = 
   const step = (s) => { db.prepare("UPDATE conkay_sculpts SET step = ?, updated_at = unixepoch() WHERE id = ? AND status = 'working'").run(s, sid); };
   const done = (async () => {
     let r;
-    try { r = await designFromWords({ words: text, previous, chat: chat || (await defaultChat({ db, userId, temperature: 0.6 })), make, onStep: step }); } catch (e) { logger.warn?.("conkay-sculpt", "make_failed", { error: e?.message }); r = no("make_failed", "Something went wrong while making it. Try again."); }
+    try { r = await designFromWords({ words: text, previous, chat: chat || (await defaultChat({ db, userId, temperature: 0.6, timeoutMs: CHAT_MS })), make, onStep: step }); } catch (e) { logger.warn?.("conkay-sculpt", "make_failed", { error: e?.message }); r = no("make_failed", "Something went wrong while making it. Try again."); }
     try {
       if (!r.ok) { db.prepare("UPDATE conkay_sculpts SET status = ?, step = '', message = ?, updated_at = unixepoch() WHERE id = ?").run(previous ? "ready" : "failed", r.message, sid); return r; }
       const row = mine(db, sid, userId); if (!row) return r; // removed while it was being made
