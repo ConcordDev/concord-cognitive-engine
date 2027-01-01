@@ -185,7 +185,7 @@ export function DiyWorkbench() {
   );
 
   return (
-    <div className="dw-root text-[color:var(--dw-ink)]">
+    <div className="dw-root rounded-2xl bg-[color:var(--dw-paper)] p-4 text-[color:var(--dw-ink)]">
       <header className="mb-3">
         <h2 className="text-2xl font-extrabold">Workshop</h2>
         <p className="mt-1 max-w-3xl text-sm text-[color:var(--dw-ink-2)]">
