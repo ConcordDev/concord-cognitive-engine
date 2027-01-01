@@ -148,3 +148,21 @@ describe("work brought in from Trades", () => {
     ok("je-reverse", { entryId: e.id, reason: "wrong account" }); assert.equal(ok("finance-import", { mapping: { Office: "acct_6000" } }).imported, 1);
   });
 });
+
+describe("undoing last year's entry", () => {
+  it("books the undo on the entry's own date, so the new year is untouched", () => {
+    const e = post("2026-12-25", [line("acct_6000", 254.5), line("acct_1000", 0, 254.5)]);
+    const undo = ok("je-reverse", { entryId: e.id, reason: "entered twice" }).entry;
+    assert.equal(undo.date, "2026-12-25");
+    const thisYear = ok("reports-summary", { start: "2027-01-01", end: "2027-12-31" });
+    assert.equal(JSON.stringify(thisYear).includes("254.5"), false, "nothing lands in 2027");
+  });
+  it("uses today when the entry's period is closed, and never dates an undo before its entry", () => {
+    const e = post("2026-01-05", [line("acct_6000", 10), line("acct_1000", 0, 10)]);
+    ok("period-close", { throughDate: "2026-06-30" });
+    assert.equal(ok("je-reverse", { entryId: e.id, reason: "wrong" }).entry.date, today);
+    const f = post(today, [line("acct_6000", 3), line("acct_1000", 0, 3)]);
+    refuse("je-reverse", { entryId: f.id, reason: "wrong", date: "2026-07-01" }, /before the entry it undoes/);
+  });
+});
+

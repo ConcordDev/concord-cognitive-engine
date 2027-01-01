@@ -39,8 +39,8 @@ export default function EntriesPage({ ov, fmt, act, busy, search, setSearch }: P
                           {e.reconciledTxnId && <span className={css.stamp} data-tone="good">Matches the bank</span>}
                           {!e.reversedBy && !e.reversalOf && !e.reconciledTxnId && !owned(e) && (
                             <Ask open="Undo" label="Why is it wrong?" confirm="Undo entry" required busy={busy} onDone={(reason) => act(async () => {
-                              const r = await run<{ entry: Entry }>('je-reverse', { entryId: e.id, reason, date: today() });
-                              return `${e.number} is undone by ${r.entry.number}. Both stay in the book.`;
+                              const r = await run<{ entry: Entry }>('je-reverse', { entryId: e.id, reason });
+                              return `${e.number} is undone by ${r.entry.number}, dated ${day(r.entry.date)}${r.entry.date === e.date ? ', the same day as the entry' : ' because that period is closed'}. Both stay in the book.`;
                             })} />
                           )}
                         </span>
