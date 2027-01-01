@@ -162,6 +162,7 @@ export function Loom() {
   const [runGoal, setRunGoal] = useState('');
   const [runSteps, setRunSteps] = useState<string[]>([]);
   // A plan the agent made from the goal: steps with their own inputs, shown before anything runs.
+  const [deletingRun, setDeletingRun] = useState('');
   const [plan, setPlan] = useState<{ tool: string; input: string; label: string; waits: boolean }[] | null>(null);
   const [schedForm, setSchedForm] = useState({ kind: 'interval', spec: '3600000', goal: '' });
   const [teamForm, setTeamForm] = useState({ name: '', worker: '' });
@@ -476,6 +477,15 @@ export function Loom() {
                     {r.status === 'waiting_approval' && (
                       <p className="mt-2 text-[12.5px] font-bold">A run is waiting for your approval above.</p>
                     )}
+                    {!['waiting_approval', 'running'].includes(r.status) && (deletingRun === r.id ? (
+                      <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+                        <span>Delete this run from the history?</span>
+                        <button type="button" className={ghost} disabled={busy} onClick={() => { setDeletingRun(''); void act(() => run('loom-run-delete', { runId: r.id })); }}>Delete run</button>
+                        <button type="button" className={ghost} onClick={() => setDeletingRun('')}>Keep</button>
+                      </p>
+                    ) : (
+                      <button type="button" className={`${ghost} mt-2`} aria-label={`Delete the run “${r.goal}”`} onClick={() => setDeletingRun(r.id)}>Delete</button>
+                    ))}
                   </li>
                 ))}
               </ul>

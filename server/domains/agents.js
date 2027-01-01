@@ -1939,6 +1939,22 @@ export default function registerAgentsActions(registerLensAction) {
     return { ok: true, result: { run, board: loomBoard(ctx, s, userId, run.agentId),
       note: "Stopped. Finished steps stay as they are; the rest will not run." } };
   });
+  /** Delete a finished run from the history. A run still going is stopped first. */
+  registerLensAction("agents", "loom-run-delete", (ctx, _a, params = {}) => {
+    const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aActor(ctx);
+    const runR = sId(params.runId, "Run id"); if (runR.error) return sErr(runR.error);
+    const runs = arr(s.runs, userId);
+    const at = runs.findIndex((r) => isObj(r) && r.id === runR.value);
+    if (at < 0) return { ok: false, error: "run not found" };
+    const run = runs[at];
+    if (["waiting_approval", "running"].includes(run.status)) {
+      return { ok: false, error: "run_in_progress", message: "That run is still going. Stop it first, then delete it." };
+    }
+    runs.splice(at, 1);
+    saveAgents();
+    return { ok: true, result: { deleted: run.id, board: loomBoard(ctx, s, userId, run.agentId), note: "Run deleted from the history." } };
+  });
   // Loom-respecting schedule fire: legacy fireSchedule runs fixed
   // tools bypassing warp threads/approvals/budget, so the Loom
   // never offers it. This starts a real loom run from the

@@ -43,3 +43,18 @@ describe("agents plan from the goal", () => {
     assert.deepEqual(parseLoomPlan('[{"tool":"summarize","input":""},{"tool":"rm","input":"x"}]', ["summarize"]), []);
   });
 });
+
+describe("agents run delete", () => {
+  it("deletes a finished run, refuses one still waiting, and only touches your own", async () => {
+    const agent = (await call("loom-agent-save", who, { name: "Filer", goal: "Find notes", tools: ["dtu_read", "dtu_create"], budgetTokens: 5000 })).result.agent;
+    const done = (await call("loom-run-start", who, { agentId: agent.id, goal: "Find notes", steps: [{ tool: "dtu_read", input: "crates" }] })).result.run;
+    const waiting = (await call("loom-run-start", who, { agentId: agent.id, goal: "Save a note", steps: [{ tool: "dtu_create", input: "a note" }] })).result.run;
+    assert.equal(waiting.status, "waiting_approval");
+    const other = { actor: { userId: "plan-b" }, userId: "plan-b" };
+    assert.equal((await call("loom-run-delete", other, { runId: done.id })).error, "run not found");
+    assert.equal((await call("loom-run-delete", who, { runId: waiting.id })).error, "run_in_progress");
+    const r = await call("loom-run-delete", who, { runId: done.id });
+    assert.equal(r.result.deleted, done.id);
+    assert.equal((await call("loom-board", who, {})).result.totalRuns, 1);
+  });
+});

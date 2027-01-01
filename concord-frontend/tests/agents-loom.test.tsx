@@ -99,6 +99,21 @@ describe('agents loom', () => {
     await vi.waitFor(() => expect(lensRun.mock.calls.find((c) => c[0]?.action === 'loom-run-start')?.[0].input.steps).toEqual([{ tool: 'dtu_read', input: 'Find notes about crates' }]));
   });
 
+  it('a finished run can be deleted after a second press; Keep cancels', async () => {
+    const finished = { ...BOARD.runs[0], id: 'run_done', status: 'completed', goal: 'Old run' };
+    const board = { ...BOARD, runs: [...BOARD.runs, finished] };
+    lensRun.mockImplementation(async (spec: any) => ({ data: { ok: true, result: spec?.action === 'loom-board' ? board : { note: 'Run deleted from the history.', board } } }));
+    render(<Loom />);
+    await screen.findByText(/Stopped here for your approval/);
+    fireEvent.click(screen.getByRole('button', { name: /^Runs/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete the run “Old run”' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(lensRun.mock.calls.some((c) => c[0]?.action === 'loom-run-delete')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete the run “Old run”' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
+    await vi.waitFor(() => expect(lensRun.mock.calls.find((c) => c[0]?.action === 'loom-run-delete')?.[0].input).toEqual({ runId: 'run_done' }));
+  });
+
   it('a finished step shows what it produced', async () => {
     render(<Loom />);
     fireEvent.click(await screen.findByText('Show what this step produced'));
