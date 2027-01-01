@@ -50,7 +50,7 @@ export default function MenuRoom({ b, act, busy, money, open: shown, pick: setSh
 
 /** Where the dish's food cost sits against the target mark. */
 function Gauge({ d }: { d: Dish }) {
-  if (d.foodCostPct == null) return <em className={css.unknown}>{d.price == null ? 'No price yet' : `Cost not known${d.unknownCostLines.length ? `: ${d.unknownCostLines.join(', ')}` : ''}`}</em>;
+  if (d.foodCostPct == null) return <em className={css.unknown}>{gaugeWords(d)}</em>;
   const top = Math.max(50, d.targetFoodCostPct * 1.5);
   return <em className={css.gauge} data-over={d.costStatus === 'over-target' || undefined}><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden><rect className={css.track} width="100" height="6" /><rect className={css.fill} width={Math.min(100, (d.foodCostPct / top) * 100)} height="6" /><rect className={css.mark} x={(d.targetFoodCostPct / top) * 100} width="1" height="6" /></svg>{Math.round(d.foodCostPct * 10) / 10}% food cost, aiming for {d.targetFoodCostPct}%</em>;
 }
@@ -131,4 +131,10 @@ function Editor({ b, start, act, busy, close }: { b: RoomProps['b']; start: Draf
       </form>
     </Card></div>
   );
+}
+
+/** What the menu row says when there is no food cost percentage: a known plate cost still shows. */
+export function gaugeWords(d: Pick<Dish, 'price' | 'plateCost' | 'unknownCostLines'>): string {
+  if (d.price == null) return d.plateCost != null ? `Costs ${d.plateCost.toFixed(2)} to make · no price yet` : 'No price yet';
+  return `Cost not known${d.unknownCostLines.length ? `: ${d.unknownCostLines.join(', ')}` : ''}`;
 }
