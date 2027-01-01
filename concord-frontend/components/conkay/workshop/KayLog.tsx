@@ -126,7 +126,7 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
               <li>t_w = 8 mm and re-run</li>
               <li>cantilever, 50 kN, A36</li>
               <li>make it lighter</li>
-              <li>save model · keep as DTU</li>
+              <li>save model · keep as a card</li>
             </ul>
           </div>
         )}

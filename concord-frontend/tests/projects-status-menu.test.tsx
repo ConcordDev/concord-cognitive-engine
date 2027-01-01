@@ -19,7 +19,7 @@ const facts: StatusFacts = {
   milestones: [{ id: 'm1', name: 'Beta', dueDate: '2026-11-01', status: 'open' }],
 };
 
-const save = () => screen.getByRole('button', { name: /Save report as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save report as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -132,6 +132,6 @@ describe('project status report handoff', () => {
   it('teaches the job when there is no project to report on', () => {
     render(<ProjectStatusMenu facts={{ ...facts, project: null }} />);
     expect(screen.getByText(/Pick a project to build a status report/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Save report as DTU/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save report as a card/i })).toBeNull();
   });
 });

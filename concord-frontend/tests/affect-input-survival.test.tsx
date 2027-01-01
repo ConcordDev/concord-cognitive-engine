@@ -114,7 +114,7 @@ describe('Affect S-AFF-6 — a typed DTU title survives caller re-renders (F10)'
     const { getByLabelText, getByPlaceholderText, rerender } = render(
       <SaveAsDtuButton apiSource="concord-affect" title="Snapshot — T1" content="body" />
     );
-    fireEvent.click(getByLabelText('Save as DTU'));
+    fireEvent.click(getByLabelText('Save as a card'));
     const titleInput = getByPlaceholderText('Descriptive title') as HTMLInputElement;
     expect(titleInput.value).toBe('Snapshot — T1');
     fireEvent.change(titleInput, { target: { value: 'My own title' } });

@@ -17,7 +17,7 @@ const dashboard: AnalyticsDashboardSummary = {
   savedFunnels: 1,
 };
 
-const save = () => screen.getByRole('button', { name: /Save dashboard as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save dashboard as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

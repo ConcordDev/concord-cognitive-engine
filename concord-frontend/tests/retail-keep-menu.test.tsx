@@ -21,7 +21,7 @@ const facts: RetailProductFacts = {
   },
 };
 
-const save = () => screen.getByRole('button', { name: /Save product as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save product as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

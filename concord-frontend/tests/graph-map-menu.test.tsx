@@ -14,7 +14,7 @@ const facts: GraphFacts = {
   metrics: { nodeCount: 1, edgeCount: 0, avgDegree: 0, mostConnected: null, isolatedNodes: 1 },
 };
 
-const save = () => screen.getByRole('button', { name: /Save map as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save map as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -125,6 +125,6 @@ describe('graph map report handoff', () => {
   it('teaches the job when there is no map to report on', () => {
     render(<GraphMapMenu facts={{ ...facts, map: null }} />);
     expect(screen.getByText(/Open a map to build a report/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Save map as DTU/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save map as a card/i })).toBeNull();
   });
 });

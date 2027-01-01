@@ -13,7 +13,7 @@ const RES: Record<string, unknown> = {
 };
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a), api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('@/store/ui', () => ({ useUIStore: (sel?: (s: unknown) => unknown) => { const s = { addToast: vi.fn() }; return sel ? sel(s) : s; } }));
-vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as DTU</button>, default: () => <button>Save as DTU</button> }));
+vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as a card</button>, default: () => <button>Save as a card</button> }));
 
 import { GhsaAdvisories } from '../GhsaAdvisories';
 

@@ -18,7 +18,7 @@ interface SavedDtuRow {
 
 /**
  * FIX-ar-016 — the caller's own Sketchfab saves, as library rows in the
- * lens. A Sketchfab "Save as DTU" minted a normal DTU (tagged
+ * lens. A Sketchfab "Save as a card" minted a normal DTU (tagged
  * 'sketchfab') that no surface listed afterwards: the button forgot
  * the id on reload and the save had no row the caller could open or
  * delete. This lists the caller's DTUs carrying the sketchfab tag

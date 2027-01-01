@@ -22,7 +22,7 @@ const job: TradesJob = {
   estimatedHours: 4,
 };
 
-const save = () => screen.getByRole('button', { name: /Save job as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save job as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

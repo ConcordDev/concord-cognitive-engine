@@ -72,7 +72,7 @@ describe('finance row handoff to the books', () => {
     const onPosted = vi.fn();
     render(<BooksPostMenu row={row} accounts={accounts} onPosted={onPosted} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save entry as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save entry as a card' }));
     await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     expect(screen.getByText(/No bank and no Concord Coin moved\./)).toBeTruthy();
 
@@ -105,7 +105,7 @@ describe('finance row handoff to the books', () => {
       return { data: { ok: false, result: null, error: 'DTU not found' } };
     });
     render(<BooksPostMenu row={row} accounts={accounts} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save entry as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save entry as a card' }));
     await waitFor(() => expect(screen.getByText(/could not be read back/)).toBeTruthy());
     expect(screen.queryByText(/^Saved as a private card/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Post to Books/i }));
@@ -119,7 +119,7 @@ describe('finance row handoff to the books', () => {
     });
     const onPosted = vi.fn();
     render(<BooksPostMenu row={row} accounts={accounts} onPosted={onPosted} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save entry as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save entry as a card' }));
     await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Post to Books/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Send this DTU to Books' }));

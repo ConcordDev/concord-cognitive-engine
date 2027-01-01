@@ -22,7 +22,7 @@ const lot: CryptoLot = {
   acquiredAt: '2026-10-05',
 };
 
-const save = () => screen.getByRole('button', { name: /Save lot as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save lot as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

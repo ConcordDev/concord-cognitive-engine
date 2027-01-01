@@ -256,17 +256,17 @@ export function DraftEditor({ draftId, onClose }: { draftId: string; onClose: ()
     const id = dtuRecordId(created.data || {});
     if (!created.data?.ok || !id) {
       setBusy(false);
-      setErr(created.data?.error || 'Save as DTU failed — the record store refused it.');
+      setErr(created.data?.error || 'Save as a card failed — the record store refused it.');
       return;
     }
     const rb = dtuReadBackCall(id);
     const back = await lensRun(rb.domain, rb.action, rb.input);
     setBusy(false);
     if (!dtuReadBackMatches(id, back.data || {})) {
-      setErr(`Saved as DTU ${id} but the read-back did not return it — check your DTU library before relying on it.`);
+      setErr(`Saved as a card ${id} but the read-back did not return it — check your DTU library before relying on it.`);
       return;
     }
-    setSaveNote(`Saved as DTU ${id} — a private snapshot of this draft in your DTU library. The draft itself is unchanged; saving again makes a new snapshot.`);
+    setSaveNote(`Saved as a card ${id} — a private snapshot of this draft in your DTU library. The draft itself is unchanged; saving again makes a new snapshot.`);
   };
 
   if (!draft) {
@@ -298,7 +298,7 @@ export function DraftEditor({ draftId, onClose }: { draftId: string; onClose: ()
         <div className="flex gap-2">
           <button onClick={() => void saveAsDtu()} disabled={busy}
             className="rounded border border-amber-700/60 px-3 py-1.5 text-sm text-amber-300 hover:bg-amber-500/10 disabled:opacity-50">
-            Save as DTU
+            Save as a card
           </button>
           <button onClick={playtest} disabled={busy}
             className="rounded bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-600 disabled:opacity-50">

@@ -289,7 +289,7 @@ export function MaterialActionMenu({ material, onClose }: { material: MaterialLi
               ) : (
                 <button type="button" onClick={actSpec} disabled={!!busy} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-500 text-black text-sm font-semibold hover:bg-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed">
                   {busy === 'spec' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                  Save spec as DTU
+                  Save spec as a card
                 </button>
               )}
             </div>

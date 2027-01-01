@@ -59,6 +59,6 @@ describe('experience build pins', () => {
   it('the Atlas save renders the full DTU ID from onSaved (S5/F7)', () => {
     expect(atlas).toContain('onSaved');
     expect(atlas).toContain('savedDtuId');
-    expect(atlas).toContain('Saved as DTU');
+    expect(atlas).toContain('Saved as a card');
   });
 });

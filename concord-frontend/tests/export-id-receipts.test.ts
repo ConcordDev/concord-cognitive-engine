@@ -23,7 +23,7 @@ describe('A9 — full-ID receipts', () => {
   });
 
   it('SaveAsDtuButton’s success state renders the full id', () => {
-    assert.match(saveBtn, /Saved as DTU <DtuId id=\{savedId\} \/>/);
+    assert.match(saveBtn, /Saved as a card <DtuId id=\{savedId\} \/>/);
   });
 
   it('Creative’s mint/publish receipts carry the full id, never the ellipsis form', () => {

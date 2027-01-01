@@ -271,7 +271,7 @@ async function fetchConkayFacts(): Promise<LensFactsResult> {
           });
         }
         facts.push({
-          label: 'Kept as DTU',
+          label: 'Kept as a card',
           value: s.dtuId ? String(s.dtuId) : 'Not kept — the current study has not been kept as a DTU.',
           source: STUDY_SOURCE,
         });

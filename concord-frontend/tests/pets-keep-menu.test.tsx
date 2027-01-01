@@ -26,7 +26,7 @@ const facts: PetsHealthFacts = {
   text: 'PET HEALTH RECORD — Mochi',
 };
 
-const save = () => screen.getByRole('button', { name: /Save record as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save record as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

@@ -37,7 +37,7 @@ describe('ProjectsKeepMenu', () => {
       return { data: { ok: false, error: 'unexpected' } };
     });
     renderMenu();
-    fireEvent.click(screen.getByRole('button', { name: 'Save project as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save project as a card' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as a private card in your Binder'));
     // F17: the verified save is written onto the project record.
     const noteCall = lensRunMock.mock.calls.find((c) => c[0] === 'projects' && c[1] === 'project-note-dtu-save');

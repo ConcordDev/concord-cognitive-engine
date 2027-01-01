@@ -96,7 +96,7 @@ export function StudyCards({ result, stale, status, onRun, onKeep, keeping, keep
         <div className="min-w-0">
           {result.dtuId ? (
             <>
-              <p className="text-sm font-medium text-slate-100">Kept as DTU</p>
+              <p className="text-sm font-medium text-slate-100">Kept as a card</p>
               <p className="truncate font-mono text-[11px] text-slate-400" title={result.dtuId}>{result.dtuId}</p>
             </>
           ) : (

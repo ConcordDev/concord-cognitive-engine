@@ -60,7 +60,7 @@ describe('event-timeline remainder', () => {
 
   it('S5: the OTD save shows its DTU ID in the panel', () => {
     assert.match(otd, /onSaved=\{setSavedDtuId\}/);
-    assert.match(otd, /Saved as DTU \{savedDtuId\}/);
+    assert.match(otd, /Saved as a card \{savedDtuId\}/);
   });
 
   it('F8: the OTD heading and count follow the category; labels are sections', () => {

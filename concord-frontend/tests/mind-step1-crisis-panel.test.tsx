@@ -1,5 +1,5 @@
 // Mind step 1: the hotline panel shows the last-checked date, "then press 1",
-// a valid tel: link, and no "Save as DTU" button on a hotline.
+// a valid tel: link, and no "Save as a card" button on a hotline.
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

@@ -1,5 +1,5 @@
 /**
- * Saved item actions — Save as DTU, then Draft in Thread.
+ * Saved item actions — Save as a card, then Draft in Thread.
  * The DTU payload is the item the card already loaded.
  */
 

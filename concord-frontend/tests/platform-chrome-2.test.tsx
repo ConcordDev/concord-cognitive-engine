@@ -97,13 +97,13 @@ describe("Chrome II Leg 2 — F16: the panel lists the platform store beside the
 });
 
 describe("Chrome II Leg 3 — F17 chrome half: the indicator reads the record, not the view", () => {
-  it("shows Saved as DTU from the server read, and still shows it after a remount (navigation)", async () => {
+  it("shows Saved as a card from the server read, and still shows it after a remount (navigation)", async () => {
     const qc = newQc();
     const first = render(wrap(qc, <SavedDtuIndicator domain="projects" artifactId="a1" />));
-    expect(await screen.findByText("Saved as DTU")).toBeTruthy();
+    expect(await screen.findByText("Saved as a card")).toBeTruthy();
     first.unmount();
     render(wrap(qc, <SavedDtuIndicator domain="projects" artifactId="a1" />));
-    expect(await screen.findByText("Saved as DTU")).toBeTruthy();
+    expect(await screen.findByText("Saved as a card")).toBeTruthy();
   });
 
   it("an artifact with no DTU link shows no saved claim", async () => {
@@ -113,7 +113,7 @@ describe("Chrome II Leg 3 — F17 chrome half: the indicator reads the record, n
     });
     render(wrap(newQc(), <SavedDtuIndicator domain="projects" artifactId="a2" />));
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByText("Saved as DTU")).toBeNull();
+    expect(screen.queryByText("Saved as a card")).toBeNull();
   });
 });
 

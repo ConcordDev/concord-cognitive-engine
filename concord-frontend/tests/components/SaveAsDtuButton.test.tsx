@@ -66,8 +66,8 @@ describe('SaveAsDtuButton', () => {
         content="Aspirin is an NSAID."
       />
     );
-    expect(screen.getByRole('button', { name: /Save as DTU/i })).toBeInTheDocument();
-    expect(screen.getByText('Save as DTU')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save as a card/i })).toBeInTheDocument();
+    expect(screen.getByText('Save as a card')).toBeInTheDocument();
   });
 
   it('renders icon-only in compact mode', () => {
@@ -79,8 +79,8 @@ describe('SaveAsDtuButton', () => {
         compact
       />
     );
-    expect(screen.queryByText('Save as DTU')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Save as DTU')).toBeInTheDocument();
+    expect(screen.queryByText('Save as a card')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Save as a card')).toBeInTheDocument();
   });
 
   it('saves immediately when confirm=false (one-tap save)', async () => {
@@ -98,7 +98,7 @@ describe('SaveAsDtuButton', () => {
         onSaved={onSaved}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const arg = create.mock.calls[0][0];
     expect(arg.source).toBe('noaa-tides');
@@ -119,7 +119,7 @@ describe('SaveAsDtuButton', () => {
         content="347 U.S. 483"
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     const titleInput = await screen.findByDisplayValue('Brown v. Board');
     fireEvent.change(titleInput, { target: { value: 'Brown v. Board (1954) — Notes' } });
     fireEvent.click(screen.getByRole('button', { name: /Save DTU/ }));
@@ -133,9 +133,9 @@ describe('SaveAsDtuButton', () => {
     renderWithQuery(
       <SaveAsDtuButton apiSource="foo" title="T" content="C" confirm={false} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /Saved as DTU/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Saved as a card/i })).toBeDisabled();
   });
 
   it('toasts error on failure', async () => {
@@ -143,7 +143,7 @@ describe('SaveAsDtuButton', () => {
     renderWithQuery(
       <SaveAsDtuButton apiSource="foo" title="T" content="C" confirm={false} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     await waitFor(() =>
       expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'boom' }))
     );
@@ -159,7 +159,7 @@ describe('SaveAsDtuButton', () => {
     renderWithQuery(
       <SaveAsDtuButton apiSource="courtlistener" title="T" content="C" confirm={false} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     await waitFor(() =>
       expect(addToast).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -186,7 +186,7 @@ describe('SaveAsDtuButton', () => {
         confirm
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     const titleInput = await screen.findByDisplayValue(clamped);
     expect((titleInput as HTMLInputElement).value.length).toBe(DTU_TITLE_MAX);
     expect((titleInput as HTMLInputElement).maxLength).toBe(DTU_TITLE_MAX);
@@ -202,7 +202,7 @@ describe('SaveAsDtuButton', () => {
     renderWithQuery(
       <SaveAsDtuButton apiSource="bulk" title="T" content="C" rawData={big} confirm={false} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     await waitFor(() => expect(create).toHaveBeenCalled());
     const snap = create.mock.calls[0][0].meta.rawSnapshot;
     expect(snap.length).toBeLessThanOrEqual(8100);
@@ -214,7 +214,7 @@ describe('SaveAsDtuButton', () => {
     renderWithQuery(
       <SaveAsDtuButton apiSource="foo" title="T" content="C" confirm={false} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Save as DTU/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as a card/i }));
     await waitFor(() =>
       expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'council_rejected' }))
     );

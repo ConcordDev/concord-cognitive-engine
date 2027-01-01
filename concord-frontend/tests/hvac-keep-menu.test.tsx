@@ -24,7 +24,7 @@ const facts: HvacLoadFacts = {
   },
 };
 
-const save = () => screen.getByRole('button', { name: /Save load as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save load as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

@@ -32,7 +32,7 @@ vi.mock('@/lib/api/client', () => ({
 }));
 
 vi.mock('@/components/dtu/SaveAsDtuButton', () => ({
-  SaveAsDtuButton: () => <button type="button">Save as DTU</button>,
+  SaveAsDtuButton: () => <button type="button">Save as a card</button>,
 }));
 
 import { PlatformGrowth } from '@/components/analytics/PlatformGrowth';

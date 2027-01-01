@@ -112,7 +112,7 @@ export function PetsKeepMenu({ facts, platform = 'x' }: Props) {
           disabled={busy !== null}
           className="rounded-md bg-teal-500/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-teal-500 disabled:opacity-50"
         >
-          {busy === 'save' ? 'Saving…' : 'Save record as DTU'}
+          {busy === 'save' ? 'Saving…' : 'Save record as a card'}
         </button>
         <button
           type="button"

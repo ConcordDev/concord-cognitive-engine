@@ -20,7 +20,7 @@ const obs: AstroObservation = {
   createdAt: '2026-10-05',
 };
 
-const save = () => screen.getByRole('button', { name: /Save observation as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save observation as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

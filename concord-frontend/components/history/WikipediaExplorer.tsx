@@ -13,7 +13,7 @@
  *   • 200ms-debounced opensearch typeahead with title + description rows
  *   • Two-column article view: hero image + lead + body, with infobox
  *     sidebar (cyan-500/20 ring) carrying description / page URL / lang
- *     and a "Save as DTU" affordance
+ *     and a "Save as a card" affordance
  *   • Three-tab On This Day: Events / Births / Deaths with date picker
  *     hero (prev/today/next chevrons + date input)
  *   • Save-as-DTU on every viewable surface with source: "wikipedia"

@@ -119,7 +119,7 @@ export function LegalMatterMenu({ facts, platform = 'x' }: Props) {
             disabled={busy !== null}
             className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
           >
-            {busy === 'save' ? 'Saving…' : 'Save matter as DTU'}
+            {busy === 'save' ? 'Saving…' : 'Save matter as a card'}
           </button>
           <button
             type="button"

@@ -96,7 +96,7 @@ export function BaseCampAlmanac() {
           />
         )}
       </header>
-      {savedDtuId && <p className="text-[11px] text-emerald-300">Saved as DTU {savedDtuId} — find it in your DTUs.</p>}
+      {savedDtuId && <p className="text-[11px] text-emerald-300">Saved as a card {savedDtuId} — find it in your DTUs.</p>}
       {camps.some(({ q }) => lookupMeta(q.data)?.stale) && <div className="rounded border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">Showing cached sunrise/sunset times for one or more camps — live source unavailable.</div>}
       <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         {camps.map(({ c, q }) => {

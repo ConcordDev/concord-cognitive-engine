@@ -27,7 +27,7 @@ const facts: HealthcareChartFacts = {
   encounters: [{ id: 'en1' }],
 };
 
-const save = () => screen.getByRole('button', { name: /Save summary as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save summary as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

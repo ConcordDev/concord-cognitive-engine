@@ -22,7 +22,7 @@ const item: CreatorContent = {
   revenue: 0,
 };
 
-const save = () => screen.getByRole('button', { name: /Save content as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save content as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

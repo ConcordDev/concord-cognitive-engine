@@ -1582,7 +1582,7 @@ export function WhiteboardStudio({
             <span className="text-[12px] font-medium text-zinc-200">{boardName(boardListItems.find((b) => String(b.id) === selectedWbId)?.title)}</span>
             <span className="tabular-nums">{elements.length} element{elements.length === 1 ? '' : 's'}</span>
             {stripInfo?.keptVersion ? (
-              <span>Kept as DTU - v{stripInfo.keptVersion}{stripInfo.keptAt ? ' - ' + new Date(stripInfo.keptAt).toLocaleString() : ''}</span>
+              <span>Kept as a card - v{stripInfo.keptVersion}{stripInfo.keptAt ? ' - ' + new Date(stripInfo.keptAt).toLocaleString() : ''}</span>
             ) : (
               <span>Not kept as a DTU yet</span>
             )}

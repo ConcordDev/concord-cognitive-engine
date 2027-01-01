@@ -24,7 +24,7 @@ export function KeepRecordActions({
   saveLabel = 'Save as a card',
 }: {
   record: KeptRecord | null;
-  /** Primary button. Saved and Paper item actions say "Save as DTU". */
+  /** Primary button. Saved and Paper item actions say "Save as a card". */
   saveLabel?: string;
 }) {
   const [dtuId, setDtuId] = useState('');

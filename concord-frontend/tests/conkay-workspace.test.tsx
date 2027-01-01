@@ -214,7 +214,7 @@ describe('ConKay workspace — study edits', () => {
     send('run fea');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save as a card' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Save as a card' }));
-    await waitFor(() => expect(screen.getByText('Kept as DTU')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Kept as a card')).toBeTruthy());
     expect(screen.getByText('dtu_k1')).toBeTruthy();
     const create = lensRun.mock.calls.find((c) => c[0] === 'dtu' && c[1] === 'create');
     expect(create?.[2]).toMatchObject({ source: 'conkay-workspace:beam-study', machine: { jobId: 'sim_1', pass: true } });

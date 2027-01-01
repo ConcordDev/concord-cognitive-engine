@@ -139,7 +139,7 @@ export function StudioKeepMenu({ project, platform = 'x' }: Props) {
           disabled={busy !== null}
           className="rounded-md bg-emerald-500/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
         >
-          {busy === 'save' ? 'Saving…' : 'Save project as DTU'}
+          {busy === 'save' ? 'Saving…' : 'Save project as a card'}
         </button>
         <button
           type="button"

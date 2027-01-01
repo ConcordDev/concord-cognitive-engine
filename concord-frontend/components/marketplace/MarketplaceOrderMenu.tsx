@@ -124,7 +124,7 @@ export function MarketplaceOrderMenu({ order }: { order: BuyerOrder }) {
           disabled={busy !== null}
           className="text-[11px] text-orange-300 hover:underline disabled:opacity-40"
         >
-          {busy === 'save' ? 'Saving receipt…' : 'Save receipt as DTU'}
+          {busy === 'save' ? 'Saving receipt…' : 'Save receipt as a card'}
         </button>
         {savedDtuId && (
           <button

@@ -21,7 +21,7 @@ const place: AtlasPlace = {
   savedAt: '2026-10-05',
 };
 
-const save = () => screen.getByRole('button', { name: /Save place as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save place as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

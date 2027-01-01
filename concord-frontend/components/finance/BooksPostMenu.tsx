@@ -143,7 +143,7 @@ export function BooksPostMenu({
           disabled={busy !== null}
           className="text-[10px] text-cyan-300 hover:text-cyan-200 disabled:opacity-40"
         >
-          {busy === 'save' ? 'Saving entry…' : 'Save entry as DTU'}
+          {busy === 'save' ? 'Saving entry…' : 'Save entry as a card'}
         </button>
         <button
           type="button"

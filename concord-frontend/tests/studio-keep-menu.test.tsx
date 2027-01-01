@@ -17,7 +17,7 @@ const project: StudioProject = {
   tracks: [{ id: 'trk_1', name: 'Lead', kind: 'synth', volume: 0.8, muted: false }],
 };
 
-const save = () => screen.getByRole('button', { name: /Save project as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save project as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 function mockStudioGet() {

@@ -16,7 +16,7 @@ const record: PreRegRecord = {
   outcome: { verdict: 'confirmed', pValue: 0.03, effectSize: 0.5, predictionConfirmed: true },
 };
 
-const save = () => screen.getByRole('button', { name: /Save as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

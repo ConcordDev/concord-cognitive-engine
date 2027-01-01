@@ -45,7 +45,7 @@ export function SavedDtuIndicator({
         data-testid="saved-dtu-indicator"
       >
         <CheckCircle2 className="w-3.5 h-3.5" />
-        Saved as DTU
+        Saved as a card
       </span>
     );
   }

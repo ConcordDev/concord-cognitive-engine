@@ -20,7 +20,7 @@ const facts: PhysicsFacts = {
   summary: { id: 'scene_001', name: 'Pendulum Lab', bodyCount: 1, constraintCount: 1, fluidCount: 0 },
 };
 
-const save = () => screen.getByRole('button', { name: /Save scene as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save scene as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

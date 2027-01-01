@@ -19,7 +19,7 @@ const facts: MatterFacts = {
   events: [{ id: 'evt1', title: 'Hearing', date: '2026-11-15', kind: 'hearing' }],
 };
 
-const save = () => screen.getByRole('button', { name: /Save matter as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save matter as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -130,6 +130,6 @@ describe('legal matter report handoff', () => {
   it('teaches the job when there is no matter to report on', () => {
     render(<LegalMatterMenu facts={{ ...facts, matter: null }} />);
     expect(screen.getByText(/Open a matter to build a report/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Save matter as DTU/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save matter as a card/i })).toBeNull();
   });
 });

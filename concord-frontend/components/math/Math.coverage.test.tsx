@@ -38,7 +38,7 @@ vi.mock('@/lib/public-lookup', () => ({
   carryLookupMeta: (_f: unknown, t: unknown) => t,
 }));
 vi.mock('@/components/common/LookupNotice', () => ({ LookupNotice: () => null }));
-vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as DTU</button>, default: () => <button>Save as DTU</button> }));
+vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as a card</button>, default: () => <button>Save as a card</button> }));
 vi.mock('@/components/dtu/ContentClassLicenseFields', () => ({ withContentLicense: (x: unknown) => x }));
 vi.mock('@/components/viz', () => ({ ChartKit: () => <div data-testid="chart" /> }));
 vi.mock('@/components/math/MathFormula', () => ({ MathFormula: ({ latex }: { latex: string }) => <span>{latex}</span> }));

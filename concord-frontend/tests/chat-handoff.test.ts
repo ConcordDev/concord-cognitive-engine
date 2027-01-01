@@ -53,7 +53,7 @@ describe('chat handoff sentences', () => {
   });
 
   it('names a DTU and a forum topic only when ids come back', () => {
-    expect(handoffOutcome('dtu', { ok: true, result: { dtu: { id: 'dtu_9' } } }).text).toBe('Saved as DTU dtu_9.');
+    expect(handoffOutcome('dtu', { ok: true, result: { dtu: { id: 'dtu_9' } } }).text).toBe('Saved as a card dtu_9.');
     expect(handoffOutcome('dtu', { ok: true, result: {} }).claimed).toBe(false);
     expect(handoffOutcome('forum', { ok: true, result: { topic: { id: 'top_3' } } }).text).toBe('Forum topic top_3 created.');
   });

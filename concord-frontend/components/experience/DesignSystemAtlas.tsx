@@ -73,7 +73,7 @@ export function DesignSystemAtlas() {
         </div>
       </header>
       {savedDtuId && (
-        <p className="text-[11px] text-cyan-300">Saved as DTU <code className="font-mono">{savedDtuId}</code> — find it by this exact ID in the Global Library.</p>
+        <p className="text-[11px] text-cyan-300">Saved as a card <code className="font-mono">{savedDtuId}</code> — find it by this exact ID in the Global Library.</p>
       )}
       {repos.isError && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">GitHub results unavailable right now — nothing is being shown in their place.</div>}
       {repos.data?.stale && !repos.isError && <div className="rounded border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">Showing cached GitHub results{repos.data.fetchedAt ? ` from ${new Date(repos.data.fetchedAt).toLocaleString()}` : ''} — live refresh is rate-limited.</div>}

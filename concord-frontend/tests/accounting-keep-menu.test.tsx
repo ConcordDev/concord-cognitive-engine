@@ -24,7 +24,7 @@ const facts: AccountingEntryFacts = {
   },
 };
 
-const save = () => screen.getByRole('button', { name: /Save entry as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save entry as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

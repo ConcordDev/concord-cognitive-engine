@@ -50,7 +50,7 @@ test("S-EJ-2: polar rows render dashes and the status; the save text follows", (
 
 test("S-EJ-3: the almanac consumes onSaved and displays the saved DTU's ID", () => {
   assert.match(almanac, /onSaved=\{setSavedDtuId\}/);
-  assert.match(almanac, /Saved as DTU \{savedDtuId\}/);
+  assert.match(almanac, /Saved as a card \{savedDtuId\}/);
 });
 
 test("S-EJ-1: the manifest declares the tier and the caption names both halves", () => {

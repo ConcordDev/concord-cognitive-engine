@@ -23,7 +23,7 @@ vi.mock('@/components/lens/LensShell', () => ({
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
 vi.mock('@/components/dtu/SaveAsDtuButton', () => ({
   SaveAsDtuButton: ({ title }: { title: string }) =>
-    React.createElement('button', { type: 'button' }, `Save as DTU: ${title}`),
+    React.createElement('button', { type: 'button' }, `Save as a card: ${title}`),
 }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useAuth', () => ({

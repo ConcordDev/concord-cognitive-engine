@@ -36,7 +36,7 @@ afterEach(() => cleanup());
 describe('SaveAsDtuButton receipt', () => {
   it('after save: Open links to the DTU and Delete undoes the save in two steps', async () => {
     renderButton();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save as DTU' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save as a card' })); });
     const open = await screen.findByRole('link', { name: /Open/ });
     expect(open.getAttribute('href')).toBe('/dtu/dtu_test123');
     const del = screen.getByRole('button', { name: 'Delete' });
@@ -46,7 +46,7 @@ describe('SaveAsDtuButton receipt', () => {
     await act(async () => { fireEvent.click(confirm); });
     expect(deleteMock).toHaveBeenCalledWith('dtu_test123');
     // The save is undone: the receipt is gone and saving is possible again.
-    expect(await screen.findByRole('button', { name: 'Save as DTU' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Save as a card' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Open/ })).toBeNull();
   });
 });

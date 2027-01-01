@@ -34,7 +34,7 @@ const board: WsBoard = {
   createdAt: '2026-10-05T00:00:00.000Z',
 };
 
-const save = () => screen.getByRole('button', { name: /Save board as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save board as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {

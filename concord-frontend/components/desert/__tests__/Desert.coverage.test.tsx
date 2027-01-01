@@ -16,7 +16,7 @@ const RES: Record<string, unknown> = {
   solarInstall: SOLAR,
 };
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(...a), api: { get: vi.fn(), post: vi.fn() } }));
-vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as DTU</button>, default: () => <button>Save as DTU</button> }));
+vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as a card</button>, default: () => <button>Save as a card</button> }));
 
 import { DesertWeatherWatch } from '../DesertWeatherWatch';
 import { SolarCalculator } from '../SolarCalculator';
