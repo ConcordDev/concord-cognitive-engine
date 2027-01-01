@@ -2695,12 +2695,13 @@ export const spellsPairingCode = (text) => PAIRING_START_RE.test(String(text || 
 /**
  * True when anything in the payload hides a pairing code that still works.
  * Many ordinary things look like a code: "Tuesday 5", "SUMMER25", a file id,
- * a username. Only the database knows a real one, so the shape check above
- * just picks what to look up. Without a database the shape has to do.
+ * a username. And a code of only letters, typed "jevt prqj", looks like words.
+ * Only the database knows a real one, so every stretch of text is looked up.
+ * The shape check above is used without a database, and on very long text.
  */
+const LOOKUP_CHARS = 20000;
 export function payloadCarriesLiveCode(db, payload, deps = {}) {
-  if (!payloadContainsPairingCode(payload)) return false;
-  if (!db) return true;
+  if (!db) return payloadContainsPairingCode(payload);
   ensureOpsSchema(db);
   const live = new Set(db.prepare("SELECT code_hash FROM ops_pairings WHERE redeemed_at IS NULL AND expires_at > ?").all(nowSec(deps)).map((r) => r.code_hash));
   if (!live.size) return false;
@@ -2715,7 +2716,7 @@ export function payloadCarriesLiveCode(db, payload, deps = {}) {
     if (nodes > 100000) return true; // too big to check fully: hold it back
     const item = stack.pop();
     if (typeof item === "string") {
-      if (containsPairingCodeText(item) && [item, ...decodedPairingVariants(item)].some(isLive)) return true;
+      if ((item.length <= LOOKUP_CHARS || containsPairingCodeText(item)) && [item, ...decodedPairingVariants(item)].some(isLive)) return true;
     } else if (item && typeof item === "object" && !seen.has(item)) {
       seen.add(item);
       for (const [key, value] of Object.entries(item)) stack.push(key, value);

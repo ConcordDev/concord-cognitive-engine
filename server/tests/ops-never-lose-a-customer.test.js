@@ -2,6 +2,7 @@
 // what it can't settle reaches the owner, and the owner's answer gets back to the right person.
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { openDesk } from "./lib/ops-desk-harness.js";
 
 const OWNER = 555, ANA = 901, BEN = 902;
@@ -223,11 +224,12 @@ describe("safer answers", () => {
     const { replies } = await d.send(ANA, "Charge my card 4111 1111 1111 1111 12/27 123, my ssn is 123-45-6789. Do you do boats?");
     assert.match(replies[0], /I blanked out the private number/);
     const seen = JSON.stringify([d.model.seen, d.calls]) + everything();
-    for (const secret of ["4111", "123-45-6789", "12/27"]) assert.equal(seen.includes(secret), false, secret);
+    for (const secret of ["4111 1111", "1111 1111", "11111111", "123-45-6789", "12/27"]) assert.equal(seen.includes(secret), false, secret);
     await d.send(OWNER, "1: use 5105 1051 0510 5100");
     assert.match(d.texts(ANA).at(-1), /use \[card number removed\]/);
     const only = await d.send(ANA, "4111111111111111");
     assert.match(only.replies[0], /^I blanked out/);
+    assert.equal((JSON.stringify([d.model.seen, d.calls]) + everything()).includes("11111111"), false);
   });
   it("answers the part it can and hands over the rest", async () => {
     d.model.reply = () => "A full detail is $180.\nHANDOFF";
@@ -265,6 +267,19 @@ describe("ordinary words aren't mistaken for a pairing code", () => {
       assert.equal(JSON.stringify([d.model.seen, d.to(OWNER)]).toUpperCase().replace(/[^A-Z0-9]/g, "").includes(code.replace("-", "")), false, text);
     }
     assert.equal(everything().toUpperCase().includes(code.replace("-", "")), false);
+  });
+  it("holds back every live code however it is typed, even one that reads like words", async () => {
+    const { business_id } = await d.shop({ name: "Second" });
+    const put = d.db.prepare("UPDATE ops_pairings SET code_hash = ? WHERE id = (SELECT id FROM ops_pairings WHERE business_id = ? ORDER BY created_at DESC LIMIT 1)");
+    await d.tool("pairing.issue", { business_id });
+    for (const code of ["JEVTPRQJ", "HKMNPQRS", "ABCDEFGH", "A2B3C4D5", "23456789"]) {
+      put.run(crypto.createHash("sha256").update(code).digest("hex"), business_id);
+      const [a, b] = [code.slice(0, 4), code.slice(4)];
+      for (const text of [`${a}-${b}`, `is it ${a} ${b} then`.toLowerCase(), `${a}${b}`.toLowerCase(), code.split("").join(" "), `${a}. ${b}`]) {
+        assert.equal(d.ops.payloadCarriesLiveCode(d.db, { message: { text } }), true, text);
+      }
+    }
+    assert.equal(d.ops.payloadCarriesLiveCode(d.db, { message: { text: "Is the shop open Tuesday at 5?" } }), false);
   });
 });
 
