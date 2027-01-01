@@ -23,7 +23,7 @@ const ROOMS = [['map', 'Map'], ['places', 'Places'], ['log', 'Field Log'], ['kit
 const intoView = (el: HTMLElement | null) => { const row = el?.parentElement; if (el && row && row.scrollWidth > row.clientWidth) row.scrollLeft = el.offsetLeft - row.offsetLeft - 20; };
 type Room = (typeof ROOMS)[number][0];
 
-function FindPlace({ onGo }: { onGo: (p: Point) => void }) {
+function FindPlace({ onGo }: { onGo: (p: Point, name: string) => void }) {
   const [q, setQ] = useState(''), [hits, setHits] = useState<{ displayName: string; latitude: number; longitude: number }[] | null>(null), [bad, setBad] = useState<string | null>(null);
   const go = async () => {
     if (!q.trim()) return;
@@ -34,7 +34,7 @@ function FindPlace({ onGo }: { onGo: (p: Point) => void }) {
   return (
     <form className={css.find} role="search" onSubmit={(e) => { e.preventDefault(); void go(); }}>
       <input aria-label="Find a town, park or address" placeholder="Find a town, park or address" value={q} onChange={(e) => setQ(e.target.value)} /><button type="submit">Find</button>
-      {(bad || !!hits?.length) && <div className={css.hits}>{bad && <p role="alert">{bad}</p>}{hits?.map((h) => <button key={h.displayName} type="button" onClick={() => { onGo({ lat: h.latitude, lon: h.longitude }); setHits(null); setQ(''); }}>{h.displayName}</button>)}</div>}
+      {(bad || !!hits?.length) && <div className={css.hits}>{bad && <p role="alert">{bad}</p>}{hits?.map((h) => <button key={h.displayName} type="button" onClick={() => { onGo({ lat: h.latitude, lon: h.longitude }, h.displayName.split(',')[0].trim()); setHits(null); setQ(''); }}>{h.displayName}</button>)}</div>}
     </form>
   );
 }
@@ -74,10 +74,12 @@ function PlaceCard({ earth, onEdit, onGone }: { earth: Earth; onEdit: () => void
 }
 
 function MapRoom({ earth, goTo, setGoTo, onLog }: { earth: Earth; goTo: Point | null; setGoTo: (p: Point | null) => void; onLog: () => void }) {
-  const [mode, setMode] = useState<'here' | 'new' | 'edit'>('here'), [placing, setPlacing] = useState(false), [pin, setPin] = useState<Point | null>(null);
+  const [mode, setMode] = useState<'here' | 'new' | 'edit'>('here'), [placing, setPlacing] = useState(false), [pin, setPin] = useState<Point | null>(null), [named, setNamed] = useState('');
   const cards = earth.now?.r?.cards;
   const gauges = useMemo(() => (cards?.river.ok ? cards.river.gauges : []), [cards]), quakes = useMemo(() => (cards?.quakes.ok ? cards.quakes.events : []), [cards]);
-  const close = () => { setMode('here'); setPlacing(false); setPin(null); };
+  const close = () => { setMode('here'); setPlacing(false); setPin(null); setNamed(''); };
+  // A search hit moves the map when it loads, and always fills the New place form, so it works without the 3D map.
+  const found = (p: Point, name: string) => { setGoTo(p); setPin(p); setNamed(name); setPlacing(false); if (mode !== 'edit') setMode('new'); };
   const side = useRef<HTMLDivElement>(null);
   // On a phone the button sits below the map, so bring the map to the finger.
   const dropPin = () => { side.current?.scrollIntoView?.({ block: 'nearest' }); setPlacing(true); if (mode === 'here') setMode('new'); };
@@ -85,11 +87,11 @@ function MapRoom({ earth, goTo, setGoTo, onLog }: { earth: Earth; goTo: Point | 
     <div className={css.mapRoom}>
       <div className={css.mapSide} ref={side}>
         <TopoMap stakes={earth.stakes} chosen={earth.chosen?.id ?? null} fresh={earth.tied} gauges={gauges} quakes={quakes} placing={placing} pin={pin} goTo={goTo} us={earth.units === 'us'} onPin={(p) => { setPin(p); setPlacing(false); if (mode === 'here') setMode('new'); }} onChoose={(id) => { close(); setGoTo(null); earth.choose(id); }} />
-        <FindPlace onGo={setGoTo} />
+        <FindPlace onGo={found} />
         {placing && <p className={css.placing} role="status">Tap the map where the place is. <button type="button" onClick={() => setPlacing(false)}>Cancel</button></p>}
       </div>
       <aside className={css.rail} aria-label="Chosen place">
-        {mode !== 'here' ? <div className={css.placeCard}><h2>{mode === 'edit' ? 'Change place' : 'New place'}</h2><PlaceForm earth={earth} place={mode === 'edit' ? earth.chosen! : undefined} pin={pin} onPin={(p) => { setPin(p); setGoTo(p); }} onDropPin={dropPin} onDone={() => { close(); setGoTo(null); }} onCancel={close} /></div>
+        {mode !== 'here' ? <div className={css.placeCard}><h2>{mode === 'edit' ? 'Change place' : 'New place'}</h2><PlaceForm earth={earth} place={mode === 'edit' ? earth.chosen! : undefined} pin={pin} named={mode === 'edit' ? undefined : named} onPin={(p) => { setPin(p); setGoTo(p); }} onDropPin={dropPin} onDone={() => { close(); setGoTo(null); }} onCancel={close} /></div>
           : earth.chosen ? <><PlaceCard earth={earth} onEdit={() => setMode('edit')} onGone={() => setGoTo(null)} /><div className={css.railTop}><h2>Now, here</h2><UnitSwitch earth={earth} /><button type="button" className={css.link} disabled={earth.asking} onClick={() => void earth.refresh()}>{earth.asking ? 'Reading' : 'Refresh'}</button></div><NowHere earth={earth} /></>
             : <div className={css.placeCard}><h2>{earth.places.length ? 'Pick a flag' : 'Flag your first place'}</h2><p>{earth.places.length ? 'Choose a flag on the map or from the list to see what is happening there.' : 'A creek, a trailhead, a stand of oak. See its weather, air, rivers, earthquakes and tides, and keep a log of every visit.'}</p>
               {!!earth.places.length && <ul className={css.pick}>{earth.places.map((p) => <li key={p.id}><button type="button" className={css.placeName} style={{ '--band': kitOf(p.data.kit).band } as React.CSSProperties} onClick={() => { setGoTo(null); earth.choose(p.id); }}><i />{nameOf(p)}</button></li>)}</ul>}</div>}

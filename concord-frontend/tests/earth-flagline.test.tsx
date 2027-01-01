@@ -145,6 +145,10 @@ describe('now, here', () => {
     render(<FlagLine />); type('Find a town, park or address', 'beacon'); fireEvent.click(screen.getByRole('button', { name: 'Find' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Beacon, New York' }));
     expect(s.map!.goTo).toEqual({ lat: 41.5, lon: -73.97 });
+    // The hit fills the New place form too, so it works without the 3D map.
+    expect(screen.getByLabelText('Place name')).toHaveValue('Beacon');
+    expect(screen.getByLabelText('Latitude')).toHaveValue('41.5');
+    expect(screen.getByLabelText('Longitude')).toHaveValue('-73.97');
     answers({}); type('Find a town, park or address', 'x'); fireEvent.click(screen.getByRole('button', { name: 'Find' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Place search did not answer');
   });

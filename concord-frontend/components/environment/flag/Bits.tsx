@@ -16,9 +16,11 @@ export function KitPick({ value, onChange }: { value?: KitId; onChange: (k: KitI
   return <fieldset className={css.kits}><legend>Kit</legend>{KITS.map((k) => <button key={k.id} type="button" aria-pressed={value === k.id} onClick={() => onChange(k.id)} style={{ '--band': k.band } as React.CSSProperties}><i />{k.label}</button>)}</fieldset>;
 }
 
-export function PlaceForm({ earth, place, pin, onPin, onDone, onCancel, onDropPin }: { earth: Earth; place?: Place; pin?: Point | null; onPin?: (p: Point | null) => void; onDone: (id: string) => void; onCancel?: () => void; onDropPin?: () => void }) {
+export function PlaceForm({ earth, place, pin, named, onPin, onDone, onCancel, onDropPin }: { earth: Earth; place?: Place; pin?: Point | null; named?: string; onPin?: (p: Point | null) => void; onDone: (id: string) => void; onCancel?: () => void; onDropPin?: () => void }) {
   const start = pointOf(place);
-  const [name, setName] = useState(place ? nameOf(place) : '');
+  const [name, setName] = useState(place ? nameOf(place) : (named ?? ''));
+  // A place found by search fills in its name, as a pin fills in the point.
+  useEffect(() => { if (named && !place) setName(named); }, [named, place]);
   const [kit, setKit] = useState<KitId>(place?.data.kit ?? 'air-water');
   const [lat, setLat] = useState(start ? String(start.lat) : ''), [lon, setLon] = useState(start ? String(start.lon) : '');
   const [notes, setNotes] = useState(place?.data.notes ?? '');
