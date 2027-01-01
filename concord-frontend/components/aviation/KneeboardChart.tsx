@@ -67,16 +67,37 @@ function fmtWhen(v: unknown): string {
   const d = n !== null ? new Date(n * 1000) : new Date(String(v));
   return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
-function ageWords(v: unknown): string {
-  if (!v) return '';
+function toMs(v: unknown): number {
+  if (v == null || v === '') return NaN;
   const n = typeof v === 'number' ? v : /^\d{10}$/.test(String(v)) ? Number(v) : null;
-  const t = n !== null ? n * 1000 : new Date(String(v)).getTime();
+  return n !== null ? n * 1000 : new Date(String(v)).getTime();
+}
+/**
+ * How old a METAR is, from its observation time. A report up to ten
+ * minutes ahead of this clock is clock drift, not the future.
+ */
+export function ageWords(v: unknown, now = Date.now()): string {
+  const t = toMs(v);
   if (!Number.isFinite(t)) return '';
-  const mins = Math.round((Date.now() - t) / 60000);
-  if (mins < 0) return 'timestamp is in the future — treat with caution';
+  const mins = Math.round((now - t) / 60000);
+  if (mins < -10) return 'time is ahead of this clock — check the raw report';
+  if (mins < 1) return 'just now';
   if (mins < 90) return `${mins} min old`;
   const hrs = Math.round(mins / 60);
   return hrs < 48 ? `${hrs} h old — stale for flight decisions` : `${Math.round(hrs / 24)} days old — stale`;
+}
+/**
+ * A TAF is current until its validity ends or a newer one is due
+ * (they are issued every 6 hours), so a 5-hour-old TAF is not stale.
+ */
+export function tafAgeWords(issued: unknown, validTo: unknown, now = Date.now()): string {
+  const t = toMs(issued);
+  if (!Number.isFinite(t)) return '';
+  const hrs = Math.max(0, Math.round((now - t) / 3600000));
+  const end = toMs(validTo);
+  if (Number.isFinite(end) && now > end) return 'validity ended — stale';
+  if (hrs > 7) return `${hrs} h old — a newer forecast should exist`;
+  return hrs < 1 ? 'issued within the hour' : `issued ${hrs} h ago`;
 }
 function num(v: unknown, digits = 0): string {
   const n = Number(v);
@@ -571,7 +592,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   <ul className="mt-2 space-y-2 text-sm">
                     {metars.reports.map((m: Rec) => (
                       <li key={m.icaoId} className="rounded-lg bg-[color:var(--kb-wash)] p-3">
-                        <span className="font-semibold">{m.icaoId}</span> <span className="text-[color:var(--kb-muted-2)]">{fmtWhen(m.reportTime)} · {ageWords(m.reportTime)}</span>
+                        <span className="font-semibold">{m.icaoId}</span> <span className="text-[color:var(--kb-muted-2)]">{fmtWhen(m.observedTime ?? m.reportTime)} · {ageWords(m.observedTime ?? m.reportTime)}</span>
                         <span className="block font-mono text-xs">{m.rawText}</span>
                         {m.invalidFields?.length ? <span className="block font-medium text-[color:var(--kb-amber-ink)]">Invalid source field(s) not read: {m.invalidFields.join(', ')}.</span> : null}
                       </li>
@@ -620,7 +641,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   <ul className="mt-3 space-y-2">
                     {metars.reports.map((m: Rec) => (
                       <li key={m.icaoId} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3 text-sm">
-                        <p><span className="font-semibold">{m.icaoId} METAR</span> <span className="text-[color:var(--kb-muted-2)]">reported {fmtWhen(m.reportTime)} · {ageWords(m.reportTime)} · source {metars.source}</span></p>
+                        <p><span className="font-semibold">{m.icaoId} METAR</span> <span className="text-[color:var(--kb-muted-2)]">observed {fmtWhen(m.observedTime ?? m.reportTime)} · {ageWords(m.observedTime ?? m.reportTime)} · source {metars.source}</span></p>
                         <p className="mt-1 font-mono text-xs">{m.rawText}</p>
                         <p className="mt-1 text-[color:var(--kb-muted-2)]">
                           Wind {m.windDir ?? '—'}° at {m.windSpd ?? '—'} kt{m.windGust ? ` gusting ${m.windGust}` : ''} · visibility {m.visibilityMi ?? '—'} mi · temp/dewpoint {m.tempC ?? '—'}°C / {m.dewpC ?? '—'}°C · altimeter {m.altim ?? '—'}
@@ -644,7 +665,7 @@ export default function KneeboardChart({ room, onRoomChange }: { room: Room; onR
                   <ul className="mt-3 space-y-2">
                     {tafs.forecasts.map((t: Rec) => (
                       <li key={t.icaoId} className="rounded-lg border border-[color:var(--kb-line)] bg-[color:var(--kb-card)] p-3 text-sm">
-                        <p><span className="font-semibold">{t.icaoId} TAF</span> <span className="text-[color:var(--kb-muted-2)]">issued {fmtWhen(t.issueTime)} · {ageWords(t.issueTime)} · valid {fmtWhen(t.validTimeFrom)} → {fmtWhen(t.validTimeTo)} · source {tafs.source}</span></p>
+                        <p><span className="font-semibold">{t.icaoId} TAF</span> <span className="text-[color:var(--kb-muted-2)]">issued {fmtWhen(t.issueTime)} · {tafAgeWords(t.issueTime, t.validTimeTo)} · valid {fmtWhen(t.validTimeFrom)} → {fmtWhen(t.validTimeTo)} · source {tafs.source}</span></p>
                         <p className="mt-1 font-mono text-xs">{t.rawText}</p>
                         {t.invalidFields?.length ? <p className="font-medium text-[color:var(--kb-amber-ink)]">Invalid source field(s) not read: {t.invalidFields.join(', ')} — that forecast window is not checked.</p> : null}
                       </li>
