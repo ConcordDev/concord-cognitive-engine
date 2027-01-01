@@ -93,6 +93,16 @@ describe('Estate Agent Window', () => {
     expect((screen.getByLabelText('Asking price') as HTMLInputElement).value).toBe('5');
   });
 
+  it('a home can be deleted from its sheet after a confirm, with what goes with it named', async () => {
+    await at(); press('Brick bungalow');
+    press('Delete Brick bungalow');
+    expect(sent('place-delete')).toEqual([]);
+    expect(screen.getByText(/photos, notes, viewings, offers and papers go with it/)).toBeTruthy();
+    press('Yes, delete Brick bungalow');
+    await waitFor(() => expect(sent('place-delete')).toEqual([{ id: 'p1' }]));
+    expect(await screen.findByText('Brick bungalow was deleted.')).toBeTruthy();
+  });
+
   it('search, filters and order change the cards; an old listing asks to be checked', async () => {
     await at();
     const cards = () => screen.getAllByRole('button', { pressed: true }).concat(screen.queryAllByRole('button', { pressed: false })).map((b) => b.getAttribute('aria-label')).filter((n) => n && /bungalow|Fishkill/.test(n));
