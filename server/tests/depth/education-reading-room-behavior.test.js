@@ -71,6 +71,14 @@ describe("a free course, start to certificate", () => {
     assert.deepEqual([listed.lessons, listed.minutes, listed.priceCC, listed.creator.name, listed.learners], [2, 20, 0, "ada_rr", 0]);
   });
 
+  it("a draft course can be deleted by its creator; a published one cannot", async () => {
+    const draft = ok(await run("rr-course-save", { title: "TEST draft to delete" }, ada)).course;
+    assert.match((await run("rr-course-delete", { id: draft.id }, ben)).error, /course not found/);
+    assert.deepEqual(ok(await run("rr-course-delete", { id: draft.id }, ada)), { id: draft.id, deleted: true });
+    assert.match((await run("rr-studio", { id: draft.id }, ada)).error, /course not found/);
+    assert.match((await run("rr-course-delete", { id: course.id }, ada)).error, /off the shelf first/);
+  });
+
   it("only the creator edits the course, and nobody can set its rating", async () => {
     assert.match((await run("rr-lesson-save", { courseId: course.id, title: "Sneaky", body: "x" }, ben)).error, /course not found/);
     assert.match((await run("rr-course-save", { id: course.id, title: "Mine now" }, ben)).error, /course not found/);

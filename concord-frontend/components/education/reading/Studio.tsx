@@ -61,6 +61,7 @@ export function StudioDesk({ id, onBack, onPreview, onToast }: { id: string; onB
   // while a save is in flight never drops you into the wrong lesson.
   const [editing, setEditing] = useState<string | null>(null);
   const [newSeq, setNewSeq] = useState(0);
+  const [askDelete, setAskDelete] = useState(false);
   const load = useCallback(async () => {
     const r = await rx<StudioData>('rr-studio', { id });
     if (!r.ok) { setError(r.error); return; }
@@ -89,7 +90,15 @@ export function StudioDesk({ id, onBack, onPreview, onToast }: { id: string; onB
         {published
           ? <button type="button" className="rr-btn rr-btn-room h-8" onClick={() => publish(false)} data-testid="rr-unpublish">Take off the shelf</button>
           : <button type="button" className="rr-btn rr-btn-lamp h-8" onClick={() => publish(true)} data-testid="rr-publish">Publish{c.priceCC > 0 ? ` for ${cc(c.priceCC)}` : ' free'}</button>}
+        {!published && !askDelete && <button type="button" className="rr-btn rr-btn-ghost rr-btn-danger h-8" onClick={() => setAskDelete(true)}><Trash2 className="h-4 w-4" /> Delete draft</button>}
       </div>
+      {askDelete && (
+        <div role="group" aria-label="Delete this draft?" className="mt-2 flex flex-wrap items-center gap-2 text-[13.5px] text-[#f0e6cc]">
+          <span>Delete “{c.title}” and its {data.lessons.length} {data.lessons.length === 1 ? 'lesson' : 'lessons'}? This can&apos;t be undone.</span>
+          <button type="button" className="rr-btn rr-btn-ghost rr-btn-danger h-8" onClick={async () => { const r = await rx('rr-course-delete', { id }); setAskDelete(false); if (!r.ok) { onToast(r.error || 'Not deleted.'); return; } onToast('Draft deleted.'); onBack(); }}>Delete</button>
+          <button type="button" className="rr-btn rr-btn-room h-8" onClick={() => setAskDelete(false)}>Keep it</button>
+        </div>
+      )}
       <div role="tablist" aria-label="Course desk" className="mt-4 flex gap-1">
         {(['page', 'lessons', 'learners'] as Pane[]).map((p) => <button key={p} type="button" role="tab" aria-selected={pane === p} className="rr-room" aria-current={pane === p ? 'page' : undefined} onClick={() => setPane(p)} data-testid={`rr-pane-${p}`}>{p === 'page' ? 'Title page' : p === 'lessons' ? `Lessons (${data.lessons.length})` : 'Learners'}</button>)}
       </div>
