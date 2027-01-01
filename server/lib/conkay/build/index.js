@@ -112,14 +112,15 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
       settleStopped = String(e?.message || e);
     }
   }
-  let report = buildReport(opened.session, { text, plan: { ...plan, ir } });
+  const told = { ...plan, ir, assumptions: [...(plan?.assumptions || []), ...(ready.joined || [])] };
+  let report = buildReport(opened.session, { text, plan: told });
   // The real solids in CalculiX, once the quick checks pass: a design that already fails goes back to Kay first.
   if (settle && report.verdict !== "fails" && report.verdict !== "mismatch") {
     const deepLeft = deadlineMs > 0 ? deadlineMs - Date.now() - 5_000 : deepMs;
     const deep = deepLeft <= 0
       ? { status: "not_run", reason: "deadline exceeded before the solid stress check", frames: [], rows: [] }
       : await solidStress(opened.session, { timeoutMs: Math.min(deepMs, deepLeft), onStart: () => stage("solid", {}) }).catch((e) => ({ status: "not_run", reason: `the solid stress check failed: ${e.message}`, frames: [], rows: [] }));
-    if (deep) report = buildReport(opened.session, { text, plan: { ...plan, ir }, deep });
+    if (deep) report = buildReport(opened.session, { text, plan: told, deep });
   }
   if (typeof settleStopped === "string" && settleStopped) {
     report.gaps.push({ target: "solvers", targetName: "Solver settle", reason: `partial: ${settleStopped}` });

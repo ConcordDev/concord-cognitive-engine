@@ -33,6 +33,7 @@ export function buildIssues(report) {
     if (g.layout) {
       issues.push({ kind: "layout", text: `${g.targetName} (${g.target}) ${g.reason}`,
         fix: g.layout === "loose" ? "Move it so its faces meet the part it mounts to, or add the bracket, bolt or member that holds it."
+          : g.layout === "unjoined" ? "End it on a joint the other part's member also names, or move that joint onto the other part's centre line."
           : g.layout === "unplaced" ? "Give it a position." : "Move it to the face it mounts on." });
     } else if (PLAN_FAULT.test(g.reason || "")) {
       issues.push({ kind: "unsolved", text: `${g.targetName} (${g.target}): ${g.reason}`,

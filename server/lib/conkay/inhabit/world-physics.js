@@ -22,6 +22,7 @@ import { parseAmount } from "../units/universal.js";
 import { canonicalStringify, sha256Hex } from "../nextgen/store.js";
 import { buildSpawnManifest, classifyVerdict } from "./manifest.js";
 import { checkPlan } from "../build/planner.js";
+import { joinFrames } from "../build/joints.js";
 import { solveDesignSnapshot, verdictFromSession } from "./solve.js";
 import { spawnArtifact } from "./spawn.js";
 import { GAME_LOAD_LABEL } from "./stress.js";
@@ -290,7 +291,9 @@ export async function runWorldPhysicsCheck({ ir: planned, designId, name = null,
     return { status: "couldnt", scenario, reason: `couldn't check: ${snap.message || snap.error}`,
       animation: null, gameLoad: gameLoadBadge(), envelopeM: null, manifest: null, manifestHash: null };
   }
-  const derivedLoad = deriveScenarioLoad(ir, scenario, inputs, snap.envelopeM);
+  // The load goes on the whole member; joints that lie on it split it, and the load with it, afterwards.
+  const derivedLoad = deriveScenarioLoad(ready.unjoined, scenario, inputs, snap.envelopeM);
+  if (derivedLoad.ok) derivedLoad.ir = joinFrames(derivedLoad.ir).ir;
   if (!derivedLoad.ok) {
     return { status: "couldnt", scenario, stated: derivedLoad.stated || null,
       reason: derivedLoad.reason || derivedLoad.message || "couldn't check",

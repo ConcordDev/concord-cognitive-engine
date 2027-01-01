@@ -11,10 +11,14 @@ import { scanAmounts, parseUnit, formatAmount, siSymbol } from "../units/univers
 import { listParameters, memberLengthMismatches } from "./edit.js";
 import { buildGate } from "./gate.js";
 import { framePoses, layoutFindings } from "./place.js";
+import { idleParts, looseEnds } from "./joints.js";
 
 // "mismatch" outranks fail: the checker modelled something other than the
 // stated part, so even its failures are about the wrong thing (gate.js).
 const RANK = { mismatch: 4, fail: 3, warn: 2, pass: 1, unchecked: 0 };
+
+/** The frame member a check line is about, or null. */
+const memberOf = (check) => /:\s*(?:panel\s+)?([A-Za-z0-9_.-]+)\s+(?:von Mises|thin-wall|shear)/.exec(check || "")?.[1] ?? null;
 
 /**
  * Worst check per part (node id), for colouring the 3D model. A check on a
@@ -29,7 +33,7 @@ export function partStatuses(graph, checked, gaps, mismatchParts = []) {
   for (const n of graph.nodes.values()) for (const m of n.props?.frameModel?.members || []) if (m.part) memberPart.set(`${n.id}|${m.id}`, m.part);
   for (const c of checked) {
     const s = c.pass ? (c.status === "WARN" ? "warn" : "pass") : "fail";
-    const member = /:\s*(?:panel\s+)?([A-Za-z0-9_.-]+)\s+(?:von Mises|thin-wall|shear)/.exec(c.check || "")?.[1];
+    const member = memberOf(c.check);
     const viaMember = member ? memberPart.get(`${c.target}|${member}`) : null;
     if (c.part) bump(c.part, s);
     else if (viaMember) { bump(viaMember, s); c.part = viaMember; }
@@ -127,7 +131,11 @@ export function buildReport(session, { text = "", plan = {}, deep = null } = {})
       gaps.push({ ...base, reason: String(e.reason || e.error || "not computed"), needs: /needs? (.+)$/i.exec(String(e.reason || ""))?.[1] || null });
       continue;
     }
-    const margins = Array.isArray(e.margins) ? e.margins : [];
+    const every = Array.isArray(e.margins) ? e.margins : [];
+    // A frame part no load reaches was not tested, whatever its 0 % says.
+    const idle = e.solver?.id === "structure.frame" ? idleParts(graph.node(e.target)?.props?.frameModel, e.outputs) : { members: new Set(), parts: [] };
+    for (const p of idle.parts) gaps.push({ ...base, target: graph.node(p) ? p : e.target, targetName: nameOf(p), idle: true, reason: "carries nothing in any load checked, so its strength wasn't tested" });
+    const margins = idle.members.size ? every.filter((m) => !idle.members.has(memberOf(m.check))) : every;
     if (margins.length) {
       for (const m of margins) {
         const ok = Number(m.demand) <= Number(m.capacity);
@@ -168,6 +176,7 @@ export function buildReport(session, { text = "", plan = {}, deep = null } = {})
   for (const l of layout.loose) gaps.push({ target: l.ids[0], targetName: l.names.slice(0, 4).join(", ") + (l.names.length > 4 ? ` and ${l.names.length - 4} more` : ""), layout: "loose", reason: `not attached to anything: the nearest part is ${l.nearest}, ${show(l.gap, "m", prefs)} away` });
   for (const s of layout.stacked) gaps.push({ target: s.id, targetName: s.name, layout: "unplaced", reason: "has no position, so it is drawn at the origin" });
   for (const b of layout.buried) gaps.push({ target: b.id, targetName: b.name, layout: "buried", reason: `is drawn ${show(b.depth, "m", prefs)} inside ${b.inside}` });
+  for (const j of looseEnds(graph.nodes)) gaps.push({ target: j.part ?? j.frame, targetName: nameOf(j.part ?? j.frame), layout: "unjoined", reason: `ends inside ${nameOf(j.touches)} but isn't joined to it in the frame check (joint ${j.joint} is ${show(j.off, "m", prefs)} off its centre line), so no load passes between them there` });
   // The gate: built geometry/mass vs the stated spec, the independent
   // recompute vs the solver outputs, and checker geometry
   // vs the part. A mismatch is the verdict, however the checks came out —

@@ -16,6 +16,7 @@ import { placeOnJoints } from "./place.js";
 import { selectFamilies, catalogueText } from "./catalogue.js";
 import { composeCatalogueText } from "../compose/chain.js";
 import { normalizePlan } from "./normalize.js";
+import { joinFrames } from "./joints.js";
 import { softenDesignIR, formatIrErrors, canonicalMaterial } from "../compiler/soften-ir.js";
 import { DesignGraph } from "../graph/design-graph.js";
 import { parseAmount } from "../units/universal.js";
@@ -331,11 +332,14 @@ export function checkPlan(rawIr) {
   const norm = normalizePlan({ design: { id: "build", name: "build" }, ...rawIr });
   if (norm.errors.length) return { ok: false, errors: norm.errors };
   const soft = softenDesignIR(norm.ir);
-  const built = DesignGraph.fromIR(soft.ir);
+  // Parts that meet are joined in the frame check too, or a brace could touch a post, carry nothing and pass.
+  const joined = joinFrames(soft.ir);
+  const built = DesignGraph.fromIR(joined.ir);
   if (!built.ok) return { ok: false, errors: built.errors, warnings: soft.warnings };
   // Frame parts sit on their joints from here on, so mass, clearance, the 3D view and STEP agree with the frame solver.
   // `source` keeps the plan as written (the person's units); `ir` is what the solvers read.
-  return { ok: true, ir: placeOnJoints(soft.ir).ir, source: { design: { id: "build", name: "build" }, edges: [], loadCases: [], requirements: [], ...rawIr }, warnings: [...soft.warnings, ...(built.warnings || [])] };
+  // `unjoined` is the same plan before joints on a member's line split it, and `joined` says where that was done.
+  return { ok: true, ir: placeOnJoints(joined.ir).ir, unjoined: placeOnJoints(soft.ir).ir, joined: joined.notes, source: { design: { id: "build", name: "build" }, edges: [], loadCases: [], requirements: [], ...rawIr }, warnings: [...soft.warnings, ...(built.warnings || [])] };
 }
 
 /**
