@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
-const h = vi.hoisted(() => ({ failBoard: false, calls: [] as any[] }));
+const h = vi.hoisted(() => ({ failBoard: false, empty: false, calls: [] as any[] }));
 
 const board = {
   viewer: { signedIn: true },
@@ -49,6 +49,7 @@ vi.mock('@/lib/api/client', () => ({
     if (spec.action === 'nightwatch-board' && h.failBoard) {
       return { data: { ok: false, error: 'watch store offline' } };
     }
+    if (spec.action === 'nightwatch-board' && h.empty) return { data: { ok: true, result: { ...board, counts: {}, needs: [], incidents: [], assets: [], cameras: [] } } };
     if (spec.action === 'nightwatch-board') return { data: { ok: true, result: board } };
     if (spec.action === 'playbook-list') {
       return { data: { ok: true, result: { playbooks: [{ id: 'physical', name: 'Physical security', stepCount: 2 }] } } };
@@ -61,6 +62,7 @@ import NightWatchDesk from '@/components/security/NightWatchDesk';
 
 beforeEach(() => {
   h.failBoard = false;
+  h.empty = false;
   h.calls = [];
 });
 
@@ -118,5 +120,12 @@ describe('Security Night Watch Desk', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Tonight at a glance')).toBeInTheDocument();
     expect(h.calls.filter((c) => c.action === 'nightwatch-board')).toHaveLength(2);
+  });
+  it('an empty desk leads with one action instead of a wall of zeros', async () => {
+    h.empty = true;
+    render(<NightWatchDesk />);
+    expect(await screen.findByTestId('nw-start')).toHaveTextContent('Start your watch desk');
+    expect(screen.queryByText('Tonight at a glance')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add an asset' }));
   });
 });

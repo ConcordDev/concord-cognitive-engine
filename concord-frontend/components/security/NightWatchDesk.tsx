@@ -177,6 +177,7 @@ export default function NightWatchDesk() {
   const filteredNeeds = needs.filter((n) => !needsSearch
     || `${n.label} ${n.detail}`.toLowerCase().includes(needsSearch.toLowerCase()));
   const shownNeeds = filteredNeeds.slice(0, 5);
+  const nothingOnFile = !(counts.openIncidents || counts.assets || counts.openVulns || counts.checkpointsTotal || counts.badgeEvents || counts.cameras);
   const phaseText = useMemo(() => Object.entries(counts.incidentsByPhase ?? {})
     .map(([p, n]) => `${n} ${p}`).join(' + '), [counts.incidentsByPhase]);
   const sevText = useMemo(() => {
@@ -248,6 +249,14 @@ export default function NightWatchDesk() {
       {room === 'Dashboard' && (
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[300px_minmax(0,1fr)_330px]">
           <div className="space-y-4">
+            {nothingOnFile ? (
+              <div className={darkCardCls} data-testid="nw-start">
+                <h3 className="text-[19px] font-bold">Start your watch desk</h3>
+                <p className="mt-2 text-[14px]">Add the first thing you look after, a building, a server or a door, and the desk fills in from there.</p>
+                <button type="button" className={`${darkBtnCls} mt-3`} onClick={() => setRoom('Assets')}>Add an asset</button>
+                <p className="mt-3 text-[12.5px] text-[color:var(--nw-dim)]">Or log an incident, set up a patrol round, or import badge events from their rooms.</p>
+              </div>
+            ) : (
             <div className={darkCardCls}>
               <h3 className="text-[19px] font-bold">Tonight at a glance</h3>
               <dl className="mt-3 space-y-3 text-[14px]">
@@ -258,11 +267,12 @@ export default function NightWatchDesk() {
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Open vulnerabilities:</span><span className="font-serif text-[27px] leading-none">{counts.openVulns ?? 0}</span></dt>
                   <dd className="text-[12.5px] text-[color:var(--nw-dim)]">{sevText} = {counts.openVulns ?? 0} · {counts.openKev ?? 0} known-exploited (KEV flag on file)</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Patrol checkpoints:</span><span className="font-serif text-[23px] leading-none">{counts.checkpointsClocked ?? 0} of {counts.checkpointsTotal ?? 0}</span></dt>
-                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">clocked across {counts.patrols ?? 0} round(s); unclocked checkpoints stay pending, never inked in</dd></div>
+                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">clocked across {counts.patrols ?? 0} round(s)</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Access anomalies to review:</span><span className="font-serif text-[27px] leading-none">{counts.anomalies ?? 0}</span></dt>
                   <dd className="text-[12.5px] text-[color:var(--nw-dim)]">from {counts.badgeEvents ?? 0} badge event(s) on file</dd></div>
               </dl>
             </div>
+            )}
             <div className={darkCardCls}>
               <h3 className="text-[18px] font-bold">Needs a person</h3>
               <label className={labelCls} htmlFor="nw-needs-search">Search needs</label>
@@ -275,7 +285,7 @@ export default function NightWatchDesk() {
                     <p className="text-[12.5px] text-[color:var(--nw-dim)]">{n.kind} · {n.detail}</p>
                   </div>
                 ))}
-                {filteredNeeds.length === 0 ? <p className="text-[13.5px] text-[color:var(--nw-dim)]">Nothing needs a person right now. That is a statement about your records, not a guarantee about the world.</p> : null}
+                {filteredNeeds.length === 0 ? <p className="text-[13.5px] text-[color:var(--nw-dim)]">Nothing on file needs a person right now.</p> : null}
                 {filteredNeeds.length > shownNeeds.length ? (
                   <p className="text-[13px] font-bold text-[color:var(--nw-dim)]">+{filteredNeeds.length - shownNeeds.length} more — search to narrow ({shownNeeds.length} of {filteredNeeds.length} shown)</p>
                 ) : null}
