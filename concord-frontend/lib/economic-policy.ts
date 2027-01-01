@@ -1,6 +1,6 @@
 /**
  * Display mirror of server/economy/policy-registry.js (policy
- * economy-policy-2026-12-31-v2). The server registry
+ * economy-policy-2027-01-01-v3). The server registry
  * is the single source and settlement truth; these constants exist so
  * frontend quotes equal settlement before/without a server payload.
  * Pinned against the registry by
@@ -8,7 +8,7 @@
  * A parameter change is a new policy version on the server first.
  */
 export const ECONOMIC_POLICY_MIRROR = {
-  policyVersion: 'economy-policy-2026-12-31-v2',
+  policyVersion: 'economy-policy-2027-01-01-v3',
   marketplaceRate: 0.06, // 6% flat total, every rail; creator keeps 94%
   creatorShareRate: 0.94,
   transferRate: 0, // typed circulation 0%; plain P2P disabled at launch

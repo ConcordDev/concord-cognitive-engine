@@ -49,7 +49,7 @@ function fakeStripe(events) {
 }
 const checkout = (id, user = "buyer1", coins = 100) => ({
   id, type: "checkout.session.completed", livemode: false,
-  data: { object: { id: `cs_${id}`, payment_intent: `pi_${id}`, status: "complete", mode: "payment", livemode: false, payment_status: "paid", currency: "usd", amount_total: 10000,
+  data: { object: { id: `cs_${id}`, payment_intent: `pi_${id}`, status: "complete", mode: "payment", livemode: false, payment_status: "paid", currency: "usd", amount_total: 10340,
     metadata: { purpose: "TOKEN_PURCHASE", userId: user, tokens: String(coins) } } },
 });
 

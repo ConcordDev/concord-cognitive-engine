@@ -6,6 +6,7 @@ import { randomUUID, createHash } from "crypto";
 import { executePurchase } from "./transfer.js";
 import { assertMoneyMovementAllowed } from "./money-gate.js";
 import { PLATFORM_ACCOUNT_ID, minWithdrawCoins } from "./fees.js";
+import { depositChargeCents } from "./policy-registry.js";
 import { recordTransactionBatch, generateTxId, appendLedgerStatus, compensatingEntriesFor } from "./ledger.js";
 import { economyAudit } from "./audit.js";
 import { log } from "../logger.js";
@@ -249,6 +250,8 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
 
   // 1 coin = $1.
   const priceInCents = tokens * CENTS_PER_COIN;
+  // The card covers its own processing, so the coins stay fully backed.
+  const chargeCents = depositChargeCents(priceInCents);
 
   // Per-request idempotency key for THIS create call. A fresh nonce each call
   // is intentional: two deliberate purchases of the same token amount must each
@@ -272,6 +275,13 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
             name: `${tokens} Concord Tokens`,
           },
           unit_amount: priceInCents,
+        },
+        quantity: 1,
+      }, {
+        price_data: {
+          currency: "usd",
+          product_data: { name: "Card processing & service fee" },
+          unit_amount: chargeCents - priceInCents,
         },
         quantity: 1,
       }],
@@ -302,7 +312,7 @@ export async function createCheckoutSession(db, { userId, tokens, requestId, ip 
       action: "checkout_session_created",
       userId,
       amount: tokens,
-      details: { sessionId: session.id, priceInCents },
+      details: { sessionId: session.id, priceInCents, chargeCents },
       requestId,
       ip,
     });
@@ -514,7 +524,8 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
         // Settlement is fail-closed on every payment field: an absent
         // payment_status/currency/amount_total is not paid/usd/full,
         // and the session metadata alone is not payment.
-        const expectedCents = tokenCount * CENTS_PER_COIN;
+        const expectedCoinCents = tokenCount * CENTS_PER_COIN;
+        const expectedCents = tokenCount > 0 ? depositChargeCents(expectedCoinCents) : 0;
         const paymentIntentId = typeof session.payment_intent === "string" && session.payment_intent
           ? session.payment_intent
           : typeof session.payment_intent?.id === "string" && session.payment_intent.id
@@ -633,6 +644,22 @@ export async function handleWebhook(db, { rawBody, signature, requestId, ip }) {
             });
             return { ok: false, error: err.message === "mint_failed" ? "mint_failed" : "token_credit_failed", detail: err.detail };
           }
+      // A card that costs more than the standard rate (a foreign one, say)
+      // can return less cash than the coins are worth. The buyer paid the
+      // stated price and keeps every coin; the gap is flagged for the owner.
+      const shortCents = expectedCoinCents - cash.cents;
+      if (!result.idempotent && shortCents > 0) {
+        economyAudit(db, {
+          action: "deposit_reserve_shortfall",
+          userId,
+          amount: shortCents / 100,
+          details: {
+            stripeSessionId: session.id, chargedCents: amountCents,
+            stripeFeeCents: cash.feeCents, cashReceivedCents: cash.cents, needsReview: true,
+          },
+          requestId, ip,
+        });
+      }
       if (!result.alreadyFulfilled) {
         log("info", "economy", "checkout_complete", { tokenCount, userId, purchaseSource });
         economyAudit(db, {

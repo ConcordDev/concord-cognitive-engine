@@ -158,13 +158,10 @@ export function executeMarketplacePurchase(db, { buyerId, sellerId, amount, list
 }
 
 /**
- * FENCED (named reason, Phase 2b-1): token purchase / deposit is not
- * a canonical type — the deposit fee is a candidate, not approved
- * (policy-registry depositCandidate, never settled at). Legacy
- * legacy 1.46% labelled in fees.js; new checkouts money-gated,
- * settlement carve-out only.
- * Execute a token purchase (external money → tokens).
- * No sender — tokens are minted to the buyer, with a fee to platform.
+ * Execute a token purchase (external money -> tokens). No sender: the buyer
+ * is credited every coin they bought. No fee leaves the coins; card costs are
+ * added to the card charge (depositChargeCents in policy-registry.js).
+ * New checkouts are money-gated; settlement of a paid one is carved out.
  */
 export function executePurchase(db, { userId, amount, metadata = {}, refId, requestId, ip, internalCarveout }) {
   // Coin buying / admin mint gate (slice 5). Carve-out: settlement of an
@@ -191,7 +188,7 @@ export function executePurchase(db, { userId, amount, metadata = {}, refId, requ
   const batchId = generateTxId();
 
   const entries = [
-    // Credit: buyer gets net tokens
+    // Credit: the buyer gets every coin they bought
     {
       id: generateTxId(),
       type: "TOKEN_PURCHASE",
@@ -207,24 +204,6 @@ export function executePurchase(db, { userId, amount, metadata = {}, refId, requ
       ip,
     },
   ];
-
-  // Fee to platform
-  if (fee > 0) {
-    entries.push({
-      id: generateTxId(),
-      type: "FEE",
-      from: null,
-      to: PLATFORM_ACCOUNT_ID,
-      amount: fee,
-      fee: 0,
-      net: fee,
-      status: "complete",
-      refId,
-      metadata: { ...metadata, batchId, role: "fee", sourceType: "TOKEN_PURCHASE" },
-      requestId,
-      ip,
-    });
-  }
 
   const doPurchase = db.transaction(() => {
     if (refId) {

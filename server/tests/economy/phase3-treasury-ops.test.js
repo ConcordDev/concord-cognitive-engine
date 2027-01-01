@@ -85,7 +85,7 @@ describe("phase3-1 treasury ops", () => {
     });
     assert.equal(d.grossFeeCents, 100000);
     assert.equal(d.distributableCents, 70000);
-    assert.equal(d.policyVersion, "economy-policy-2026-12-31-v2");
+    assert.equal(d.policyVersion, "economy-policy-2027-01-01-v3");
   });
 
   it("allocation idempotent + bounded; replay writes nothing", () => {

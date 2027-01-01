@@ -101,7 +101,7 @@ function checkoutEvent(id, session = {}, eventPatch = {}) {
         livemode: false,
         payment_status: "paid",
         currency: "usd",
-        amount_total: 2000,
+        amount_total: 2101, // $20 of coins: ceil((2000 + 10 + 30) / 0.971)
         metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer1", tokens: "20", source: "web" },
         ...session,
       },
@@ -130,6 +130,8 @@ describe("checkout creation (mocked Stripe)", () => {
     const { params, opts } = calls.sessions[0];
     assert.equal(params.line_items[0].price_data.unit_amount, 2000);
     assert.equal(params.line_items[0].price_data.currency, "usd");
+    assert.equal(params.line_items[1].price_data.unit_amount, 101);
+    assert.equal(params.line_items[1].price_data.currency, "usd");
     assert.equal(params.metadata.userId, "buyer1");
     assert.ok(opts.idempotencyKey, "idempotency key rides the request options");
     assert.match(params.success_url, /\/lenses\/billing\?success=true/);
@@ -194,18 +196,19 @@ describe("webhook fulfillment + signature verification", () => {
 describe("mismatch refusals — metadata is never trusted alone", () => {
   const cases = [
     ["underpaid amount_total", { amount_total: 500 }],
+    ["paid for the coins but not the card fee", { amount_total: 2000 }],
     ["missing amount_total", { amount_total: undefined }],
     ["wrong currency", { currency: "eur" }],
     ["missing currency", { currency: undefined }],
     ["missing payment_status", { payment_status: undefined }],
-    ["overpaid amount_total by one cent", { amount_total: 2001 }],
-    ["overpaid amount_total 100x", { amount_total: 200000 }],
+    ["overpaid amount_total by one cent", { amount_total: 2102 }],
+    ["overpaid amount_total 100x", { amount_total: 210100 }],
     ["tokens not a strict integer", { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer1", tokens: "20abc" } }],
-    ["tokens below the $5 minimum", { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer1", tokens: "3" }, amount_total: 300 }],
+    ["tokens below the $5 minimum", { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer1", tokens: "3" }, amount_total: 351 }],
     ["cross-account: recorded session belongs to someone else",
       { metadata: { purpose: "TOKEN_PURCHASE", userId: "attacker", tokens: "20" } }],
     ["recorded session coins disagree with metadata",
-      { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer1", tokens: "25" }, amount_total: 2500 }],
+      { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer1", tokens: "25" }, amount_total: 2616 }],
     ["session not complete", { status: "open" }],
     ["missing session status", { status: undefined }],
     ["session mode not payment", { mode: "subscription" }],
@@ -250,10 +253,11 @@ describe("mismatch refusals — metadata is never trusted alone", () => {
     assert.equal(refusalAudits().length, 1);
   });
 
-  it("exact amount_total fulfills; there is no gross-up on the create side", async () => {
+  it("the total checkout asked for is the total that fulfills", async () => {
     await createCheckoutSession(db, { userId: "buyer1", tokens: 20 });
-    assert.equal(calls.sessions[0].params.line_items[0].price_data.unit_amount, 2000);
-    const r = await handleWebhook(db, signed(checkoutEvent("evt_exact_amount", { amount_total: 2000 })));
+    const asked = calls.sessions[0].params.line_items.reduce((sum, l) => sum + l.price_data.unit_amount * l.quantity, 0);
+    assert.equal(asked, 2101);
+    const r = await handleWebhook(db, signed(checkoutEvent("evt_exact_amount", { amount_total: asked })));
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(getTreasuryState(db).total_coins, 20);
   });

@@ -171,7 +171,7 @@ describe("money-gate", () => {
 
   it("fee figures match the policy registry", () => {
     assert.equal(MARKETPLACE_FEE_RATE, 0.06);
-    assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate
+    assert.equal(FEES.TOKEN_PURCHASE, 0); // 1:1; card costs go on the card charge
     assert.equal(FEES.TRANSFER, 0);
     assert.equal(FEES.WITHDRAWAL, 0.01);
     assert.equal(FEES.MARKETPLACE_PURCHASE, 0.06);

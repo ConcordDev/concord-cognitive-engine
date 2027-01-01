@@ -122,7 +122,7 @@ If you're operating a federation peer, these must match across instances or roya
 If you run an instance and other people use it:
 
 - **Marketplace fee** (5%) accumulates in your treasury wallet, not Anthropic's, not Concord-Inc's. There is no Concord-Inc.
-- **Token purchase fee** (1.46%) on Stripe → Concord Coin: also yours.
+- **Coin deposits** are 1:1. The card pays processing plus a 10¢ service fee on top; the 10¢ stays in the reserve behind the coins.
 - Storage / compute costs are yours.
 - You set your own ToS, your own moderation, your own deplatforming policy.
 
