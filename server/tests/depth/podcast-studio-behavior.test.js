@@ -74,8 +74,17 @@ describe("feed addresses use the public host, never the proxy's", () => {
     }
   });
   it("a feed served through the proxy carries no 127.0.0.1 link", () => {
-    const xml = buildShowFeed({ episodes: new Map() }, { id: "show_x", title: "T" }, originFor(req("127.0.0.1:5050")));
-    assert.doesNotMatch(xml, /127\.0\.0\.1/);
+    const saved = { o: process.env.CONCORD_PUBLIC_ORIGIN, f: process.env.FRONTEND_URL };
+    delete process.env.CONCORD_PUBLIC_ORIGIN;
+    process.env.FRONTEND_URL = "https://concord-os.org";
+    try {
+      const xml = buildShowFeed({ episodes: new Map() }, { id: "show_x", title: "T" }, originFor(req("127.0.0.1:5050")));
+      assert.doesNotMatch(xml, /127\.0\.0\.1/);
+      assert.match(xml, /https:\/\/concord-os\.org\/api\/podcast\/shows\/show_x\/feed\.xml/);
+    } finally {
+      if (saved.o == null) delete process.env.CONCORD_PUBLIC_ORIGIN; else process.env.CONCORD_PUBLIC_ORIGIN = saved.o;
+      if (saved.f == null) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = saved.f;
+    }
   });
 });
 
