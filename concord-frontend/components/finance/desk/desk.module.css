@@ -350,6 +350,7 @@ p.receiptMore { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12
 .calc { min-width: 0; padding: 14px 18px 18px; background: var(--card); display: flex; flex-direction: column; gap: 11px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px 12px; align-items: end; }
 .grid > button { justify-self: start; }
+@media (max-width: 560px) { .grid { grid-template-columns: 1fr 1fr; } }
 .debts { grid-column: 1 / -1; display: grid; gap: 10px; }
 .debts legend { color: var(--ink); }
 .answer { display: grid; gap: 7px; padding: 11px 13px; border-left: 3px solid #47735a; background: #f2ecd9; font-size: 14.5px; }
