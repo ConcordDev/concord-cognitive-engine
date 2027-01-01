@@ -1372,6 +1372,7 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
     const m600 = await import("../migrations/600_ops_web_chat.js");
     const m601 = await import("../migrations/601_ops_owner_assistant.js");
     const m607 = await import("../migrations/607_ops_bookings.js");
+    const m608 = await import("../migrations/608_ops_papers.js");
     const fresh = new Database(":memory:");
     const opsTables = () => fresh.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ops_%' ORDER BY name",
@@ -1379,8 +1380,9 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
     m590.up(fresh);
     assert.ok(opsTables().includes("ops_checkout_sessions"));
     assert.ok(opsTables().includes("ops_checkout_locks"));
-    // Downs run in reverse order: 607 owns bookings, 601 the owner's assistant, 600
+    // Downs run in reverse order: 608 owns quotes and bills, 607 bookings, 601 the owner's assistant, 600
     // website photos, 599 customer records, 593 customer routes, 592 the lock table, 590 the rest.
+    m608.down(fresh);
     m607.down(fresh);
     m601.down(fresh);
     m600.down(fresh);

@@ -319,7 +319,7 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.booking.configure",
-    description: "Let the business's agent take bookings. Give services with their length in minutes, then mode: ask (the owner says yes to each), auto (booked at once) or off. Returns what is still missing, if anything. Fields left out stay as they are.",
+    description: "Let the business's agent take bookings. Give services with their length in minutes, then mode: ask (the owner says yes to each), auto (booked at once) or off. Also how customers pay, when bills are due, the review link, and follow-ups with quiet leads. Returns what is still missing, if anything. Fields left out stay as they are; null clears.",
     domain: "ops", macro: "booking.configure", opsTool: true, requiresAuth: true,
     inputSchema: {
       business_id: z.string(), mode: z.enum(["off", "ask", "auto"]).optional(),
@@ -329,6 +329,10 @@ const EXPOSED_TOOLS = [
       gap_minutes: z.number().int().optional().describe("Travel or clean-up time after each job"),
       notice_minutes: z.number().int().optional().describe("The soonest someone can book, counted from now"),
       days_ahead: z.number().int().optional(),
+      how_to_pay: z.string().nullable().optional().describe("Written on each bill, like: cash or Venmo @shine. Never a card or bank number"),
+      payment_due_days: z.number().int().optional().describe("Days until a bill is due, 0 to 90"),
+      review_link: z.string().nullable().optional().describe("An https page. Each customer is asked once, the day after a finished job"),
+      follow_up: z.enum(["off", "ask", "auto"]).optional().describe("Write to quiet leads after 1, 3 and 7 days: ask has the owner say yes to each round"),
     },
   },
   {

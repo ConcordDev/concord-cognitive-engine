@@ -19,11 +19,11 @@ const nowSec = (deps) => Math.floor(nowMs(deps) / 1000);
 const DRAFT_FOR = 2 * 3600;
 const MOST_AT_ONCE = 3; // bookings one customer can have coming up
 
-const todayAt = (business, deps) => localNow(business.config.timezone, nowMs(deps)).day;
-const shopName = (business) => business.config?.branded_name || business.name;
+export const todayAt = (business, deps) => localNow(business.config.timezone, nowMs(deps)).day;
+export const shopName = (business) => business.config?.branded_name || business.name;
 export const sayLength = (m) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hour${m < 120 ? "" : "s"}${m % 60 ? ` ${m % 60} minutes` : ""}`);
 /** "Thursday, January 7 at 2 PM", always with the date, so a misread day is seen. */
-const sayWhen = (b, today) => `${b.day === today ? "today, " : b.day === addDays(today, 1) ? "tomorrow, " : ""}${sayDay(b.day, today)} at ${sayTime(b.minute)}`;
+export const sayWhen = (b, today) => `${b.day === today ? "today, " : b.day === addDays(today, 1) ? "tomorrow, " : ""}${sayDay(b.day, today)} at ${sayTime(b.minute)}`;
 const sayJob = (b, today) => `${b.service}, ${sayWhen(b, today)}`;
 const listed = (items, last = "or") => (items.length > 1 ? `${items.slice(0, -1).join(", ")} ${last} ${items.at(-1)}` : items[0] || "");
 
@@ -41,20 +41,20 @@ function keepDraft(db, business, customer, draft, deps) {
 
 // ── Telling people ──────────────────────────────────────────────────────────
 
-const tellOwner = (db, business, text, { ref = null, buttons = null } = {}, deps = {}) => {
+export const tellOwner = (db, business, text, { ref = null, buttons = null, about = ref && `booking:${ref}` } = {}, deps = {}) => {
   const to = ownerOf(db, business.business_id);
-  if (to) enqueue(db, { business_id: business.business_id, to, about: ref && `booking:${ref}`, payload: { text: `${business.name}\n\n${text}`, ...(buttons ? { buttons } : {}) } }, deps);
+  if (to) enqueue(db, { business_id: business.business_id, to, about, payload: { text: `${business.name}\n\n${text}`, ...(buttons ? { buttons } : {}) } }, deps);
   return !!to;
 };
 /** Write to the customer a booking belongs to. False when there is nobody to write to. */
-function tellCustomer(db, business, b, text, deps) {
+export function tellCustomer(db, business, b, text, deps, role = "agent") {
   const customer = b.customer_id && db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(b.customer_id);
   if (!customer) return false;
   enqueue(db, { business_id: business.business_id, customer_id: customer.customer_id, to: customer.identity, payload: { text } }, deps);
-  saveMessage(db, customer, "agent", text, {}, deps);
+  saveMessage(db, customer, role, text, {}, deps);
   return true;
 }
-const whoIs = (b) => [b.name || "A customer", b.phone, b.email].filter(Boolean).join(", ");
+export const whoIs = (b) => [b.name || "A customer", b.phone, b.email].filter(Boolean).join(", ");
 const yesNo = (ref) => [["Yes", `ops:b:y:${ref}`], ["No", `ops:b:n:${ref}`]];
 
 // ── The customer's side ─────────────────────────────────────────────────────
@@ -249,7 +249,7 @@ function decide(db, business, ref, yes, deps) {
     return yes ? `Booked B${old ? old.ref : ref}: ${b.name || "a customer"}, ${sayJob(r.booking, today)}. ${reached}` : `Okay, I turned B${ref} down. ${reached}`;
   }).immediate();
 }
-function reachNote(db, b, who) {
+export function reachNote(db, b, who) {
   const c = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(b.customer_id);
   return isVisitor(c?.identity) ? `They're on your website's chat, so they'll see it when they look there. To be sure, use ${[c.phone, c.email].filter(Boolean).join(" or ") || "the number they gave"}.` : `I'm telling ${who} now.`;
 }

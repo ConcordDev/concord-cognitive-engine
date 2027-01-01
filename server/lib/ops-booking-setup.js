@@ -5,6 +5,8 @@ import { ownerOf } from "./ops-escalations.js";
 import { dropService, missingForBooking, rulesOf, saveService, servicesOf, setRules } from "./ops-booking.js";
 import { bookingList, sayLength } from "./ops-booking-talk.js";
 import { namedServices } from "./ops-booking-read.js";
+import { paidRules, setPaidRules } from "./ops-papers.js";
+import { blankSensitive } from "./ops-safe-text.js";
 
 const TIME = "(?:(\\d+(?:\\.\\d+)?|an?|one|two|three|four|half an?)\\s*(?:-\\s*)?(hours?|hrs?|h|minutes?|mins?|m)\\b(?:\\s*(?:and\\s*)?(\\d{1,2}|a half)\\s*(?:minutes?|mins?|m)?\\b)?)";
 const N = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, "half a": 0.5, "half an": 0.5 };
@@ -83,19 +85,22 @@ export function bookingSetup(db, business, text, deps = {}) {
 }
 
 /** For an operator's tool: set any of it, and hear what is still missing. */
-export function configureBooking(db, business, { mode, services, drop_services, jobs_at_once, gap_minutes, notice_minutes, days_ahead }, deps = {}) {
+export function configureBooking(db, business, { mode, services, drop_services, jobs_at_once, gap_minutes, notice_minutes, days_ahead, how_to_pay, payment_due_days, review_link, follow_up }, deps = {}) {
   const id = business.business_id;
   try {
     return db.transaction(() => {
       for (const s of services || []) if (!saveService(db, id, s, deps)) throw new Error("invalid_service");
       for (const name of drop_services || []) { const hit = servicesOf(db, id).find((s) => s.name.toLowerCase() === String(name).trim().toLowerCase()); if (hit) dropService(db, id, hit.service_id); }
       if (!setRules(db, id, { mode, places: jobs_at_once, gap_min: gap_minutes, notice_min: notice_minutes, ahead_days: days_ahead }, deps)) throw new Error("invalid_rules");
+      if (how_to_pay && blankSensitive(how_to_pay).removed.length) throw new Error("invalid_payment");
+      if (!setPaidRules(db, id, { how_to_pay, due_days: payment_due_days, review_url: review_link, follow: follow_up }, deps)) throw new Error("invalid_payment");
+      const paid = paidRules(db, id);
       const r = rulesOf(db, id), missing = missingForBooking(db, business);
       if (r.mode === "ask" && !ownerOf(db, id)) missing.push("owner_not_paired");
-      return { ok: true, mode: r.mode, taking_bookings: r.mode !== "off" && !missing.length, missing, services: servicesOf(db, id).map(({ name, minutes, price }) => ({ name, minutes, price })), jobs_at_once: r.places, gap_minutes: r.gap_min, notice_minutes: r.notice_min, days_ahead: r.ahead_days };
+      return { ok: true, mode: r.mode, taking_bookings: r.mode !== "off" && !missing.length, missing, services: servicesOf(db, id).map(({ name, minutes, price }) => ({ name, minutes, price })), jobs_at_once: r.places, gap_minutes: r.gap_min, notice_minutes: r.notice_min, days_ahead: r.ahead_days, how_to_pay: paid.how_to_pay, payment_due_days: paid.due_days, review_link: paid.review_url, follow_up: paid.follow };
     }).immediate();
   } catch (err) {
-    if (!/^invalid_(?:service|rules)$/.test(err.message)) throw err;
-    return { ok: false, error: err.message, message: err.message === "invalid_service" ? "A service needs a name and minutes from 5 to 1440, and a shop can have 40." : "mode is off, ask or auto; jobs_at_once 1-20; gap_minutes 0-240; notice_minutes 0-20160; days_ahead 1-365." };
+    if (!/^invalid_(?:service|rules|payment)$/.test(err.message)) throw err;
+    return { ok: false, error: err.message, message: err.message === "invalid_payment" ? "how_to_pay is 2 to 300 letters with no card or bank number; payment_due_days 0-90; review_link is an https page; follow_up is off, ask or auto." : err.message === "invalid_service" ? "A service needs a name and minutes from 5 to 1440, and a shop can have 40." : "mode is off, ask or auto; jobs_at_once 1-20; gap_minutes 0-240; notice_minutes 0-20160; days_ahead 1-365." };
   }
 }

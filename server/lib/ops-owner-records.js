@@ -6,6 +6,7 @@ import { LABEL, nameOf, quoted, waitingCount, waitingQuestions } from "./ops-esc
 import { kindOf } from "./ops-safe-text.js";
 import { bookingsOn, servicesOf } from "./ops-booking.js";
 import { bookedBy, shopBookings } from "./ops-shop-bookings.js";
+import { paperLines } from "./ops-papers-talk.js";
 import { businessClock } from "./ops-special-days.js";
 
 const DAY = 86400;
@@ -168,7 +169,7 @@ export function morningBrief(db, business, deps, { first = false } = {}) {
   const leads = openLeads(db, business, deps, { since }).rows;
   const missed = noAnswer(db, id, since).filter((r) => r.status !== "open");
   const reminders = db.prepare("SELECT body, due_at FROM ops_reminders WHERE business_id = ? AND status = 'waiting' AND due_at >= ? AND due_at < ? ORDER BY due_at LIMIT 10").all(id, now, secondsAt(tz, addDays(today, 1), 0));
-  const changes = (clock?.changes || []).slice(0, 2);
+  const changes = (clock?.changes || []).slice(0, 2), papers = paperLines(db, business, deps);
   const who = (r) => { const c = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(r.customer_id); return `#${r.ref} ${LABEL[r.kind] || LABEL.question}, ${nameOf(c)}, ${ago(r.created_at, now)}: ${quoted(r.question, 100)}`; };
 
   const parts = [
@@ -177,9 +178,10 @@ export function morningBrief(db, business, deps, { first = false } = {}) {
     jobs.state === "ok" ? (jobs.lines.length ? `Today's jobs: ${jobs.lines.length}\n${jobs.lines.slice(0, 15).join("\n")}${jobs.lines.length > 15 ? `\nand ${jobs.lines.length - 15} more` : ""}` : "No jobs booked today.")
       : jobs.state === "unreadable" ? "I couldn't read your booking page, so today's jobs are missing here." : first ? NO_CALENDAR : "",
     leads.length ? `New leads since yesterday: ${leads.length}\n${leads.slice(0, 5).map((l) => `${nameOf(l.customer)}: ${quoted(l.asked, 100)}`).join("\n")}${leads.length > 5 ? `\nand ${leads.length - 5} more` : ""}` : "",
+    papers,
     missed.length ? `I had no answer to:\n${listNoAnswer(missed, 3)}` : "",
     reminders.length ? `Your reminders today:\n${reminders.map((r) => `${sayTime(localNow(tz, r.due_at * 1000).minute)} ${r.body}`).join("\n")}` : "",
     changes.length ? `Changed hours: ${changes.join(" ")}` : "",
   ];
-  return { text: parts.filter(Boolean).join("\n\n"), empty: !total && !jobs.lines.length && jobs.state !== "unreadable" && !leads.length && !missed.length && !reminders.length };
+  return { text: parts.filter(Boolean).join("\n\n"), empty: !total && !jobs.lines.length && jobs.state !== "unreadable" && !leads.length && !missed.length && !reminders.length && !papers };
 }

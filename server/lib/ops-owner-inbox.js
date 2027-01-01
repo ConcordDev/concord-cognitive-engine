@@ -7,6 +7,7 @@ import { blankSensitive, withoutContact } from "./ops-safe-text.js";
 import { ownerMessage } from "./ops-agent-wording.js";
 import { nameOf, waitingQuestions } from "./ops-escalations.js";
 import { ownerBooking } from "./ops-booking-talk.js";
+import { ownerPapers } from "./ops-papers-talk.js";
 import { bookingSetup } from "./ops-booking-setup.js";
 import { asksSomething, ownerAnswered, ownerRequest, ownerTapped } from "./ops-owner-assistant.js";
 
@@ -30,6 +31,15 @@ Bookings
 "bookings" to see them, "yes B12" or "no B12"
 "move B12 to Friday at 3", "cancel B12", "on my way to B12"
 "booking settings"
+
+Getting paid
+"quote Ana: full detail $180, clay bar $60"
+"B12 done", and I show you the bill before it goes out
+"bills", "quotes", "paid I4", "Ana paid"
+"people pay by cash or Venmo @shine"
+"our review link is https://..."
+"start follow up, but ask me first"
+"payment settings"
 
 You
 "what's on today?"
@@ -96,8 +106,9 @@ export async function ownerMessageReply(db, { business, identity, text, replyTo 
   const said = String(text || "").trim();
   const from = { db, business, identity, addKnowledge, write };
   if (!file) {
-    const booking = ownerBooking(db, business, { text: said, tap, replyTo, asking: asksSomething(from, deps) }, deps);
-    if (booking) return booking;
+    const heard = { text: said, tap, replyTo, asking: asksSomething(from, deps), toCustomer: !!replyTo && byAlert(db, id, replyTo).length > 0 };
+    const settled = ownerPapers(db, business, heard, deps) || ownerBooking(db, business, heard, deps);
+    if (settled) return settled;
   }
   if (tap) return ownerTapped(from, tap, deps);
   if (replyTo && (said || file)) {

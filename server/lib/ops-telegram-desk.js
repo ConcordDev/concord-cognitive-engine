@@ -11,6 +11,8 @@ import { blankSensitive } from "./ops-safe-text.js";
 import { flushAlerts } from "./ops-escalations.js";
 import { deliver, flushOutbox } from "./ops-outbox.js";
 import { bookingClock } from "./ops-booking-talk.js";
+import { chaseClock } from "./ops-chase.js";
+import { papersClock } from "./ops-papers-talk.js";
 import { queueDue } from "./ops-owner-reminders.js";
 import { answerStranded } from "./ops-web-chat.js";
 
@@ -116,6 +118,8 @@ export function createTelegramDesk({ getDb, opsDeps = {} }) {
     const eachMinute = Math.abs(now - lastAlerts) >= 60_000;
     try { queueDue(db, { toBusiness: publicBusiness, active: customerBusinessActive, briefs: eachMinute }, deps); } catch (err) { logger.error("channels", "Reminders or morning briefs failed", { error: err.message }); }
     try { bookingClock(db, { toBusiness: publicBusiness, active: customerBusinessActive }, deps); } catch (err) { logger.error("channels", "Booking reminders failed", { error: err.message }); }
+    try { papersClock(db, { toBusiness: publicBusiness, active: customerBusinessActive }, deps); } catch (err) { logger.error("channels", "Bill reminders failed", { error: err.message }); }
+    if (eachMinute) { try { chaseClock(db, { toBusiness: publicBusiness, active: customerBusinessActive }, deps); } catch (err) { logger.error("channels", "Follow-ups failed", { error: err.message }); } }
     await flushOutbox(db, deps);
     if (eachMinute) { lastAlerts = now; await flushAlerts(db, publicBusiness, deps); }
     if (now - lastClean >= 6 * 3600_000) { lastClean = now; cleanClientRecords(db, deps); }

@@ -32,6 +32,7 @@ import { ensureClientRecordsSchema, customerFor, findCustomer, forgetCustomer, n
 import { alertOwner, inOrder, openQuestion } from "./ops-escalations.js";
 import { ownerMessageReply } from "./ops-owner-inbox.js";
 import { bookingTurn } from "./ops-booking-talk.js";
+import { paperTurn } from "./ops-papers-talk.js";
 import { configureBooking } from "./ops-booking-setup.js";
 import { blankedNotice, followUpsStopped, forgottenReceipt, mediaReply, passedOn, wantsForgetting, wantsNoFollowUp } from "./ops-agent-wording.js";
 import { servicesMoneyLive } from "../economy/services-money.js";
@@ -3115,7 +3116,8 @@ async function answerCustomer(db, row, identity, rawText, deps, { name = null, m
   else if (wantsNoFollowUp(question) || (followed && /^\W*(?:no|nope|no,? thanks?|no,? thank you|not interested|no gracias|non merci)\W*$/i.test(question))) {
     if (roomToday) db.prepare("UPDATE ops_customers SET no_follow_up = 1 WHERE customer_id = ?").run(customer.customer_id);
     result = say(followUpsStopped(language, business.config?.branded_name || business.name));
-  } else if ((result = bookingTurn(db, { business, customer, text: question, language }, deps))) result = say(applyNeverSay(result, business.config?.never_say || []), { source: "booking" });
+  } else if ((result = paperTurn(db, { business, customer, text: question, language }, deps))) result = say(result, { source: "papers" });
+  else if ((result = bookingTurn(db, { business, customer, text: question, language }, deps))) result = say(applyNeverSay(result, business.config?.never_say || []), { source: "booking" });
   else if ((result = notTheirPrice(db, row, business, question))) result = say(result);
   else result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, opts);
 
@@ -3179,7 +3181,7 @@ const OPS_ARG_SPECS = {
   },
   "concord.ops.booking.configure": {
     required: { business_id: "string" },
-    optional: { mode: "booking-mode", services: "service-array", drop_services: "string-array", jobs_at_once: "int", gap_minutes: "int", notice_minutes: "int", days_ahead: "int" },
+    optional: { mode: "booking-mode", services: "service-array", drop_services: "string-array", jobs_at_once: "int", gap_minutes: "int", notice_minutes: "int", days_ahead: "int", how_to_pay: "nullable-string", payment_due_days: "int", review_link: "nullable-string", follow_up: "booking-mode" },
   },
   "concord.ops.agent.test": { required: { business_id: "string", question: "string" } },
   "concord.ops.checkout.link": {
