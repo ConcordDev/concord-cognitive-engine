@@ -196,7 +196,7 @@ export default function EstateBox() {
     <aside className="space-y-4">
       <section className={cardCls} aria-label="Assets at a glance">
         <h3 className="font-serif text-lg text-[color:var(--eb-ink)]">Assets at a glance</h3>
-        <p className="text-xs text-[color:var(--eb-muted)]">Counts only — no values shown. A different aggregate from documents.</p>
+        <p className="text-xs text-[color:var(--eb-muted)]">Counts only, no values.</p>
         {Object.keys(ov.assetsByCategory).length === 0
           ? <p className="mt-2 text-sm text-[color:var(--eb-muted)]">No assets recorded yet.</p>
           : <ul className="mt-2 space-y-1 text-sm text-[color:var(--eb-ink)]">{Object.entries(ov.assetsByCategory).map(([c, v]) => (
@@ -205,7 +205,7 @@ export default function EstateBox() {
       </section>
       <section className={cardCls} aria-label="Executors summary">
         <h3 className="font-serif text-lg text-[color:var(--eb-ink)]">Executors</h3>
-        <p className="text-xs text-[color:var(--eb-muted)]">Names stay private — aggregate here.</p>
+        
         {ov.executors.length === 0
           ? <p className="mt-2 text-sm text-[color:var(--eb-muted)]">No executor recorded yet.</p>
           : <ul className="mt-2 space-y-1 text-sm text-[color:var(--eb-ink)]">{ov.executors.map((x, i) => (
@@ -274,7 +274,7 @@ export default function EstateBox() {
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor="box-search">Search documents</label>
                 <input id="box-search" className={`${inputCls} max-w-sm`} placeholder="Search documents…" value={search} onChange={(e) => { setSearch(e.target.value); setSelectedId(null); }} />
-                <span className="text-sm text-[color:var(--eb-muted)]">Showing {filteredDocs.length} of {ov.documentTotal} documents. Missing items are separate and never counted in lanes.</span>
+                <span className="text-sm text-[color:var(--eb-muted)]">Showing {filteredDocs.length} of {ov.documentTotal} documents. Missing items are listed on their own.</span>
                 <button type="button" className={`${primaryCls} ml-auto`} onClick={() => setShowDocForm((s) => !s)}>+ Add document</button>
               </div>
 
@@ -668,7 +668,6 @@ export default function EstateBox() {
           <p className="mt-2">{ov.sealedEnvelopeSummary
             ? 'A sealed-envelope summary (metadata only) has been sent to this box from Death Insurance. Sealed wishes text never transfers here.'
             : 'Sealed wishes in Death Insurance is a link only here — no sealed summary has been sent to this box, and sealed text never transfers.'}</p>
-          <p className="mt-1">Paid heir slots and locks are off, because Concord does not take payments.</p>
         </footer>
       </div>
     </div>

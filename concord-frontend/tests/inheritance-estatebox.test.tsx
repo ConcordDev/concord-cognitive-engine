@@ -60,6 +60,7 @@ describe('Estate Box', () => {
     for (const l of ['Gathered', 'Needs a check', 'Signed and recorded', 'Stored safely']) expect(getByText(l)).toBeTruthy();
     expect(getByText(/Missing: executor contact sheet/)).toBeTruthy();
     expect(getByText(/not counted in lane totals/)).toBeTruthy();
+    expect(queryByText(/aggregate here|A different aggregate|never counted in lanes|Paid heir slots/)).toBeNull();
     expect(getByText(/This is not legal advice\. Nothing moves or is paid here/)).toBeTruthy();
     expect(getByText(/Version 2 — recorded/)).toBeTruthy();
     expect(queryByText(/\$|CC\b|payout|buy|sell/i)).toBeNull();
