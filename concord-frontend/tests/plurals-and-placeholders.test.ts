@@ -13,4 +13,7 @@ describe('no test-looking placeholders or "1 frames" counts', () => {
     expect(read('components/fashion/CleanersRail.tsx')).not.toMatch(/\{item\.timesWorn\} wears/);
     expect(read('components/fashion/CleanersRail.tsx')).not.toMatch(/\{agg\.pieces\} pieces/);
   });
+  it('Daily browse explains where entries come from', () => {
+    expect(read('components/daily/FiveYearDiary.tsx')).toContain('Everything you write on Today shows up here to browse.');
+  });
 });
