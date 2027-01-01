@@ -54,15 +54,18 @@ describe('opening the Atelier', () => {
     await waitFor(() => expect(screen.getByTestId('art-canvas').textContent).toBe('art_new'));
   });
 
-  it('a first visit stretches a fresh canvas rather than showing an empty room', async () => {
+  it('a first visit offers a fresh canvas and makes one only when asked', async () => {
     let made = false;
     route({
-      'artwork-list': () => ({ artworks: made ? [piece('art_first', 'First study')] : [] }),
+      'artwork-list': () => ({ artworks: made ? [piece('art_first', 'Untitled study')] : [] }),
       'artwork-create': () => { made = true; return { artwork: { id: 'art_first' } }; },
     });
     render(<Atelier />);
+    const start = await screen.findByRole('button', { name: 'Start a new piece' });
+    expect(lensRun).not.toHaveBeenCalledWith('art', 'artwork-create', expect.anything());
+    fireEvent.click(start);
     await waitFor(() => expect(screen.getByTestId('art-canvas').textContent).toBe('art_first'));
-    expect(lensRun).toHaveBeenCalledWith('art', 'artwork-create', expect.objectContaining({ title: 'First study' }));
+    expect(lensRun).toHaveBeenCalledWith('art', 'artwork-create', expect.objectContaining({ title: 'Untitled study' }));
   });
 });
 
