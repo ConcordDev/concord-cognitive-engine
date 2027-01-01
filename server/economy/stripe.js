@@ -22,7 +22,7 @@ import { earnedCoversWithdrawal } from "./withdrawals.js";
 import { moneyLive } from "./money-gate.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { evaluateDepositControl, riskHoldFor } from "./recon-worker.js";
-import { handleOperatorSaleEvent, settleForUser } from "./operator-sales.js";
+import { handleOperatorSaleEvent, settleForUser, settleWaitingSales } from "./operator-sales.js";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -147,6 +147,13 @@ async function settleOperatorShares(db, stripeClient, userId) {
     // Still recorded as waiting; the next sale or the admin command retries.
     console.error("[economy] operator_share_settle_failed:", err.message);
   }
+}
+
+/** Send operators the shares whose hold has ended. Run hourly; does nothing while money is off. */
+export async function settleDueOperatorSales(db) {
+  if (!moneyLive()) return { ok: true, skipped: "money_off" };
+  const stripeClient = await getStripe();
+  return stripeClient ? settleWaitingSales(db, stripeClient) : { ok: true, skipped: "stripe_not_configured" };
 }
 
 /**
