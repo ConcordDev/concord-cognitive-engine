@@ -143,7 +143,7 @@ export function cleanClientRecords(db, deps = {}) {
   const now = sec(deps);
   const drop = (sql, before) => db.prepare(sql).run(before).changes;
   return {
-    ops_messages: drop("DELETE FROM ops_messages WHERE rowid IN (SELECT rowid FROM ops_messages WHERE created_at < ? LIMIT 2000)", now - days("OPS_CUSTOMER_MESSAGES_DAYS", 180)),
+    ops_messages: drop("DELETE FROM ops_messages WHERE rowid IN (SELECT rowid FROM ops_messages WHERE created_at < ? LIMIT 2000)", now - days("OPS_CUSTOMER_MESSAGES_DAYS", 90)),
     ops_customers: drop("DELETE FROM ops_customers WHERE rowid IN (SELECT rowid FROM ops_customers WHERE last_seen < ? LIMIT 2000)", now - days("OPS_CUSTOMER_RECORDS_DAYS", 730)),
     ops_inbox: drop("DELETE FROM ops_inbox WHERE rowid IN (SELECT rowid FROM ops_inbox WHERE done_at IS NOT NULL AND done_at < ? LIMIT 2000)", now - 7 * 86400),
     ops_outbox: drop("DELETE FROM ops_outbox WHERE rowid IN (SELECT rowid FROM ops_outbox WHERE status != 'waiting' AND finished_at < ? LIMIT 2000)", now - 30 * 86400),

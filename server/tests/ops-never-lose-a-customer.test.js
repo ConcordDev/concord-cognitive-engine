@@ -53,7 +53,7 @@ describe("it remembers", () => {
   });
   it("drops messages and people past their keep date, and nothing newer", async () => {
     await d.send(ANA, "Do you do boats?");
-    d.later(181 * 86400);
+    d.later(91 * 86400);
     await d.send(ANA, "Do you do vans?");
     await d.desk.tick();
     assert.deepEqual(d.db.prepare("SELECT body FROM ops_messages WHERE role = 'customer'").all().map((m) => m.body), ["Do you do vans?"]);
