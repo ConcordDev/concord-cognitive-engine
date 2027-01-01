@@ -92,8 +92,8 @@ describe('vault submission keep', () => {
     expect(record?.body).toContain('the actual text of the piece');
     expect(record?.body).not.toMatch(/lorem|placeholder|Untitled/i);
 
-    fireEvent.click(view.getByRole('button', { name: 'Keep as DTU' }));
-    expect(await view.findByText(/Saved as private DTU dtu_vault_1\./)).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Save as a card' }));
+    expect(await view.findByText(/Saved as a private card in your Binder\./)).toBeTruthy();
 
     const created = lensRun.mock.calls.find((c) => c[0] === 'dtu' && c[1] === 'create');
     expect(created?.[2]).toEqual(recordDtuCall(record)?.input);
@@ -112,9 +112,9 @@ describe('vault submission keep', () => {
     const view = render(<VaultPage />);
     expect(await view.findByTestId('vault-hall')).toHaveTextContent('Public tape');
     fireEvent.click(view.getByRole('button', { name: /Public tape/ }));
-    expect(view.queryByRole('button', { name: 'Keep as DTU' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Save as a card' })).toBeNull();
     // Keep only appears once the user's own submission is opened.
     fireEvent.click(await view.findByRole('button', { name: /Night tape/ }));
-    await waitFor(() => expect(view.queryByRole('button', { name: 'Keep as DTU' })).not.toBeNull());
+    await waitFor(() => expect(view.queryByRole('button', { name: 'Save as a card' })).not.toBeNull());
   });
 });

@@ -54,7 +54,7 @@ describe('hvac load report handoff', () => {
 
     render(<HvacKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_h1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Drafted in Thread as th_1, citing dtu_h1\. Not posted\./)).toBeTruthy());
@@ -101,7 +101,7 @@ describe('hvac load report handoff', () => {
 
     render(<HvacKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_h1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Not drafted\. cited DTU not found: dtu_h1/)).toBeTruthy());
   });
@@ -119,7 +119,7 @@ describe('hvac load report handoff', () => {
 
     render(<HvacKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_h1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeTruthy());
   });
 });

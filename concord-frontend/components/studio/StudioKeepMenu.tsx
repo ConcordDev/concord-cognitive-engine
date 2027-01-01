@@ -92,7 +92,7 @@ export function StudioKeepMenu({ project, platform = 'x' }: Props) {
         return;
       }
       setDtuId(id);
-      setNote(`Saved as private DTU ${id}. Nothing was published.`);
+      setNote(`Saved as a private card in your Binder. Nothing was published.`);
     } catch (err) {
       setNote(`Not saved. ${err instanceof Error ? err.message : 'Save failed.'}`);
     } finally {

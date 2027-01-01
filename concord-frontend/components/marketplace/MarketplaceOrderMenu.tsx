@@ -84,7 +84,7 @@ export function MarketplaceOrderMenu({ order }: { order: BuyerOrder }) {
         return;
       }
       setSavedDtuId(id);
-      setNote(`Saved as private DTU ${id}. No card was charged.`);
+      setNote(`Saved as a private card in your Binder. No card was charged.`);
     } catch (err) {
       setSavedDtuId(null);
       setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);

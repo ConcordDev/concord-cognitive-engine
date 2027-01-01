@@ -38,7 +38,7 @@ describe('PostKeepMenu', () => {
     });
     render(<PostKeepMenu post={post} viewerId="user_a" />);
     fireEvent.click(screen.getByRole('button', { name: 'Save as private DTU' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as private DTU dtu_9.'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as a private card in your Binder'));
     fireEvent.click(screen.getByRole('button', { name: 'Send this DTU to Thread' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sent DTU dtu_9 to Thread as draft th_9. Not posted.'));
     expect(screen.getByRole('link', { name: 'Open Thread draft th_9' })).toHaveAttribute('href', '/lenses/thread');

@@ -52,7 +52,7 @@ describe('crypto lot handoff', () => {
 
     render(<CryptoKeepMenu lot={lot} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_k1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Drafted in Thread as th_1, citing dtu_k1\. Not posted\./)).toBeTruthy());
@@ -112,7 +112,7 @@ describe('crypto lot handoff', () => {
 
     render(<CryptoKeepMenu lot={lot} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_k1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeDisabled());
     expect(screen.getByText(/Drafted in Thread as th_9/)).toBeTruthy();
   });
