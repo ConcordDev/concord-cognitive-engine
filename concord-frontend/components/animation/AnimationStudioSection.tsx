@@ -179,7 +179,7 @@ export function AnimationStudioSection({ onOpenScreening }: { onOpenScreening?: 
                     <div className="flex items-center justify-between px-2.5 py-1.5">
                       <div className="min-w-0">
                         <p className="text-xs text-[var(--lt-graphite,#f4f4f5)] truncate">{a.title}</p>
-                        <p className="text-[10px] text-[var(--lt-muted,#a1a1aa)]">{a.frameCount} frames · {a.fps} fps</p>
+                        <p className="text-[10px] text-[var(--lt-muted,#a1a1aa)]">{a.frameCount} {a.frameCount === 1 ? 'frame' : 'frames'} · {a.fps} fps</p>
                       </div>
                       {confirmDeleteId === a.id ? (
                         <button type="button" onClick={() => del(a.id)} className="text-[11px] font-semibold text-[var(--lt-bad,#fb7185)] shrink-0">Delete?</button>

@@ -211,7 +211,7 @@ export default function CleanersRail() {
             </span>
             <span className="block truncate text-sm font-extrabold">{item.name}</span>
             <span className="block text-[11px] capitalize text-[color:var(--cr-muted)]">
-              {item.color ? `${item.color} · ` : ''}{item.category} · {item.timesWorn} wears
+              {item.color ? `${item.color} · ` : ''}{item.category} · {item.timesWorn} {item.timesWorn === 1 ? 'wear' : 'wears'}
               {item.costPerWear != null ? ` · ${money(item.costPerWear)}/wear` : ''}
             </span>
             {item.railLend && <span className="block text-[11px] text-[color:var(--cr-muted)]">To {item.railLend.person}{item.railLend.returnDate ? ` · back ${item.railLend.returnDate}` : ''}</span>}
@@ -226,7 +226,7 @@ export default function CleanersRail() {
       <span aria-hidden="true" className="h-4 w-4 rounded" style={{ backgroundColor: garmentColor(item) }} />
       <strong>{item.name}</strong>
       <span className={chip}>{item.stateLabel}</span>
-      <span className="text-xs capitalize text-[color:var(--cr-muted)]">{item.category} · {item.timesWorn} wears{item.lastWorn ? ` · last ${item.lastWorn}` : ' · never worn'}</span>
+      <span className="text-xs capitalize text-[color:var(--cr-muted)]">{item.category} · {item.timesWorn} {item.timesWorn === 1 ? 'wear' : 'wears'}{item.lastWorn ? ` · last ${item.lastWorn}` : ' · never worn'}</span>
     </p>
   );
 
@@ -248,7 +248,7 @@ export default function CleanersRail() {
             </button>
           ))}
           <span className="ml-auto hidden items-center text-xs text-[color:var(--cr-muted)] sm:flex">
-            {agg.pieces} pieces · {agg.byState.clean} clean · {agg.wornToday} worn today
+            {agg.pieces} {agg.pieces === 1 ? 'piece' : 'pieces'} · {agg.byState.clean} clean · {agg.wornToday} worn today
           </span>
         </nav>
         {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
@@ -262,8 +262,8 @@ export default function CleanersRail() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-end gap-3">
                 <h2 className="text-3xl font-extrabold">
-                  {agg.pieces} pieces <span className="text-[color:var(--cr-muted)]">·</span> {agg.byState.clean} clean{' '}
-                  <span className="text-[color:var(--cr-muted)]">·</span> {wornThisWeek} wears this week
+                  {agg.pieces} {agg.pieces === 1 ? 'piece' : 'pieces'} <span className="text-[color:var(--cr-muted)]">·</span> {agg.byState.clean} clean{' '}
+                  <span className="text-[color:var(--cr-muted)]">·</span> {wornThisWeek} {wornThisWeek === 1 ? 'wear' : 'wears'} this week
                 </h2>
                 <span className="ml-auto w-full sm:w-72">
                   <label className={labelCls} htmlFor="rail-search">Search pieces, tags, state</label>
@@ -317,7 +317,7 @@ export default function CleanersRail() {
                     </span>
                   </span>
                   <p className="mt-1 text-sm">
-                    {selected.timesWorn} wears{selected.lastWorn ? ` · last worn ${selected.lastWorn}` : ' · never worn'}
+                    {selected.timesWorn} {selected.timesWorn === 1 ? 'wear' : 'wears'}{selected.lastWorn ? ` · last worn ${selected.lastWorn}` : ' · never worn'}
                     {selected.cost > 0 ? ` · cost ${money(selected.cost)}` : ' · cost not stated'}
                     {selected.costPerWear != null ? ` · ${money(selected.costPerWear)} per wear (cost ÷ wears)` : ''}
                     {selected.railLend ? ` · lent to ${selected.railLend.person} since ${selected.railLend.since}${selected.railLend.returnDate ? `, back by ${selected.railLend.returnDate}` : ''}` : ''}

@@ -644,7 +644,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             <div className="min-w-0 space-y-4">
               <Section title="Record an incident" sub="Coordinates optional — without them the incident lists in triage but never pins and nearest-unit will not guess">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Lbl label="Summary"><input aria-label="Incident summary" className={inputCls} placeholder="TEST structure fire report" value={incForm.summary} onChange={(e) => setIncForm({ ...incForm, summary: e.target.value })} /></Lbl>
+                  <Lbl label="Summary"><input aria-label="Incident summary" className={inputCls} placeholder="e.g. Kitchen fire, smoke showing" value={incForm.summary} onChange={(e) => setIncForm({ ...incForm, summary: e.target.value })} /></Lbl>
                   <Lbl label="Kind">
                     <select aria-label="Incident kind" className={inputCls} value={incForm.kind} onChange={(e) => setIncForm({ ...incForm, kind: e.target.value })}>
                       {['medical', 'fire', 'police', 'rescue', 'hazmat', 'traffic', 'other'].map((k) => <option key={k} value={k}>{k}</option>)}
@@ -659,7 +659,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                       <option value="5">P5 — Non-urgent (Low)</option>
                     </select>
                   </Lbl>
-                  <Lbl label="Location as reported"><input aria-label="Incident location" className={inputCls} placeholder="TEST corner of Main and 1st" value={incForm.location} onChange={(e) => setIncForm({ ...incForm, location: e.target.value })} /></Lbl>
+                  <Lbl label="Location as reported"><input aria-label="Incident location" className={inputCls} placeholder="e.g. corner of Main and 1st" value={incForm.location} onChange={(e) => setIncForm({ ...incForm, location: e.target.value })} /></Lbl>
                   <Lbl label="Latitude (optional)"><input aria-label="Incident latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.700" value={incForm.lat} onChange={(e) => setIncForm({ ...incForm, lat: e.target.value })} /></Lbl>
                   <Lbl label="Longitude (optional)"><input aria-label="Incident longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.900" value={incForm.lng} onChange={(e) => setIncForm({ ...incForm, lng: e.target.value })} /></Lbl>
                 </div>
@@ -789,13 +789,13 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             </Section>
             <Section title="Add a unit" sub="Kind drives nearest-unit fitness: medical→ambulance, fire→engine/ladder, police/traffic→patrol, rescue→rescue, hazmat→hazmat">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Lbl label="Unit name / call sign"><input aria-label="Unit name" className={inputCls} placeholder="TEST Amb 1" value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} /></Lbl>
+                <Lbl label="Unit name / call sign"><input aria-label="Unit name" className={inputCls} placeholder="e.g. Amb 1" value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} /></Lbl>
                 <Lbl label="Kind">
                   <select aria-label="Unit kind" className={inputCls} value={unitForm.kind} onChange={(e) => setUnitForm({ ...unitForm, kind: e.target.value })}>
                     {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
                 </Lbl>
-                <Lbl label="Station"><input aria-label="Unit station" className={inputCls} placeholder="TEST Station 1" value={unitForm.station} onChange={(e) => setUnitForm({ ...unitForm, station: e.target.value })} /></Lbl>
+                <Lbl label="Station"><input aria-label="Unit station" className={inputCls} placeholder="e.g. Station 1" value={unitForm.station} onChange={(e) => setUnitForm({ ...unitForm, station: e.target.value })} /></Lbl>
                 <Lbl label="Latitude (optional)"><input aria-label="Unit latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.710" value={unitForm.lat} onChange={(e) => setUnitForm({ ...unitForm, lat: e.target.value })} /></Lbl>
                 <Lbl label="Longitude (optional)"><input aria-label="Unit longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.910" value={unitForm.lng} onChange={(e) => setUnitForm({ ...unitForm, lng: e.target.value })} /></Lbl>
               </div>
@@ -968,7 +968,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   </ul>
                 ) : <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">You belong to no agencies yet. Create one to share a board with a crew, or join an open agency by id.</p>}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Lbl label="New agency name"><input aria-label="New agency name" className={inputCls} placeholder="TEST Volunteer Fire Co" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} /></Lbl>
+                  <Lbl label="New agency name"><input aria-label="New agency name" className={inputCls} placeholder="e.g. Volunteer Fire Co" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} /></Lbl>
                   <Lbl label="New agency listing">
                     <select aria-label="New agency listing" className={inputCls} value={agencyForm.visibility} onChange={(e) => setAgencyForm({ ...agencyForm, visibility: e.target.value })}>
                       <option value="private">Private — join by invitation only (join-by-id refused)</option>
@@ -1088,7 +1088,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   <>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <Lbl label="Target agency id"><input aria-label="Mutual aid target agency id" className={inputCls} placeholder="Consenting agency id" value={agencyForm.targetOrgId} onChange={(e) => setAgencyForm({ ...agencyForm, targetOrgId: e.target.value })} /></Lbl>
-                      <Lbl label="Share note"><input aria-label="Mutual aid share note" className={inputCls} placeholder="TEST request: one engine" value={agencyForm.shareNote} onChange={(e) => setAgencyForm({ ...agencyForm, shareNote: e.target.value })} /></Lbl>
+                      <Lbl label="Share note"><input aria-label="Mutual aid share note" className={inputCls} placeholder="e.g. request: one engine" value={agencyForm.shareNote} onChange={(e) => setAgencyForm({ ...agencyForm, shareNote: e.target.value })} /></Lbl>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button type="button" className={btnCls} disabled={busy || !selected || !agencyForm.targetOrgId.trim()} onClick={async () => {
