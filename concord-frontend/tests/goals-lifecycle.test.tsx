@@ -81,6 +81,28 @@ beforeEach(() => {
   };
 });
 
+describe('goal steps', () => {
+  it('each step says whether it is ticked, and ticking saves the new percent', async () => {
+    renderWithClient(<GoalsListPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /Ship it/ }));
+    expect((await screen.findByRole('checkbox', { name: /Step A/ })).getAttribute('aria-checked')).toBe('true');
+    const b = screen.getByRole('checkbox', { name: /Step B/ });
+    expect(b.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(b);
+    await waitFor(() => expect(stores.goal.update).toHaveBeenCalled());
+    const [, payload] = (stores.goal.update as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(payload.data.subtasks.map((x: { done: boolean }) => x.done)).toEqual([true, true]);
+    expect(payload.data.progress).toBe(1);
+  });
+  it('a step that fails to save says so', async () => {
+    stores.goal = goalStore({ update: vi.fn(async () => { throw new Error('offline'); }) });
+    renderWithClient(<GoalsListPanel />);
+    fireEvent.click(screen.getByRole('button', { name: /Ship it/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Step B/ }));
+    expect(await screen.findByText(/That step did not save/)).toBeTruthy();
+  });
+});
+
 describe('personal goal lifecycle (F1)', () => {
   it('edit saves the new title and keeps step completion', async () => {
     renderWithClient(<GoalsListPanel />);

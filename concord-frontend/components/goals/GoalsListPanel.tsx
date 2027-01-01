@@ -49,6 +49,7 @@ export function GoalsListPanel({ openCreateNonce, listQuery, onClearListQuery }:
   const [undoGoal, setUndoGoal] = useState<{ title: string; data: Record<string, unknown> } | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [formError, setFormError] = useState('');
+  const [stepError, setStepError] = useState('');
   const [draftEpoch, setDraftEpoch] = useState(0);
   const [showFocusPicker, setShowFocusPicker] = useState(false);
 
@@ -168,7 +169,9 @@ export function GoalsListPanel({ openCreateNonce, listQuery, onClearListQuery }:
     );
     const doneCount = updated.filter((st) => st.done).length;
     const progress = updated.length > 0 ? Math.round((doneCount / updated.length) * 100) / 100 : 0;
-    updateGoalItem(goalId, { data: { ...goal, subtasks: updated, progress } as unknown as Record<string, unknown> }).catch((err) => console.error('Failed to update goal subtask:', err instanceof Error ? err.message : err));
+    setStepError('');
+    updateGoalItem(goalId, { data: { ...goal, subtasks: updated, progress } as unknown as Record<string, unknown> })
+      .catch(() => setStepError('That step did not save, so it is shown as it was. Try again.'));
   };
 
   const completeGoalItem = (goalId: string) => {
@@ -497,13 +500,14 @@ export function GoalsListPanel({ openCreateNonce, listQuery, onClearListQuery }:
                       </p>
                     )}
                     {goal.subtasks.map((st) => (
-                      <button key={st.id} type="button" onClick={() => toggleSubtask(goal.id, st.id)} className="group flex w-full items-center gap-2 text-left text-[14px]">
+                      <button key={st.id} type="button" role="checkbox" aria-checked={!!st.done} onClick={() => toggleSubtask(goal.id, st.id)} className="group flex w-full items-center gap-2 text-left text-[14px]">
                         <span className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border transition-colors ${st.done ? 'border-teal-400 bg-teal-400/20 text-teal-300' : 'border-zinc-600 group-hover:border-zinc-400'}`}>
                           {st.done && <CheckCircle2 className="h-3 w-3" />}
                         </span>
                         <span className={st.done ? 'text-zinc-500 line-through' : 'text-zinc-300'}>{st.label}</span>
                       </button>
                     ))}
+                    {stepError && <p role="alert" className="text-[13px] text-rose-400">{stepError}</p>}
                     {goal.subtasks.length === 0 && <p className="text-[13px] text-zinc-500">No steps yet — progress moves when steps are checked off.</p>}
                     {goal.status === 'active' && (
                       <button type="button" onClick={() => completeGoalItem(goal.id)} className="mt-2 rounded-lg border border-teal-400/30 px-3 py-1.5 text-[13px] text-teal-300 hover:bg-teal-400/10">
