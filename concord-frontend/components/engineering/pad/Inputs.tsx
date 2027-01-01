@@ -48,6 +48,14 @@ export function Inputs({ pad, onCheck }: { pad: Pad; onCheck: () => void }) {
   return (
     <form className={css.rail} aria-label="Sheet inputs" onSubmit={(e) => { e.preventDefault(); onCheck(); }}>
       <div className={css.railBody}>
+        {pad.loading && <p className={css.hint} role="status">Opening your saved sheets…</p>}
+        {pad.opened && !pad.loading && (
+          <p className={css.hint} role="status">
+            Opened your saved sheet “{pad.opened.name}”{pad.opened.count > 1 ? ` and ${pad.opened.count - 1} more` : ''}. Its values are in every box below.{' '}
+            <button type="button" className={css.quiet} onClick={() => { pad.add(); pad.dismissOpened(); }}>Start a clean sheet</button>
+          </p>
+        )}
+        <fieldset disabled={pad.loading} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} aria-busy={pad.loading || undefined}>
         <div className={css.units} role="group" aria-label="Units for this pad">
           {(['si', 'us'] as const).map((s) => <button key={s} type="button" aria-pressed={system === s} onClick={() => pad.changeSystem(s)}>{s === 'si' ? 'Metric' : 'US'}</button>)}
         </div>
@@ -91,10 +99,11 @@ export function Inputs({ pad, onCheck }: { pad: Pad; onCheck: () => void }) {
             <Pick pad={pad} k="boltGrade" label="Grade"><option value="">Choose</option><option value="a307">A307</option><option value="a325">A325</option><option value="a490">A490</option></Pick>
             <Pick pad={pad} k="boltPlanes" label="Shear planes"><option value="">Choose</option><option value="single">Single</option><option value="double">Double</option></Pick></div>
         </details>
+        </fieldset>
       </div>
       <div className={css.railFoot}>
         {pad.problem && !pad.problem.field && <p className={css.fieldBad} role="alert">{pad.problem.text}</p>}
-        <button type="submit" className={css.run} disabled={!!busy}>{busy === 'check' ? 'Checking…' : 'Run check'} <kbd>Enter</kbd></button>
+        <button type="submit" className={css.run} disabled={!!busy || pad.loading}>{busy === 'check' ? 'Checking…' : 'Run check'} <kbd>Enter</kbd></button>
         <p className={css.hint}>Uses only what you typed. No hidden defaults.</p>
       </div>
     </form>
