@@ -27,6 +27,11 @@ const ROOMS: { id: Room; label: string }[] = [
 // Petrol, the one primary colour, from the Herbarium tokens (herbarium.css).
 const PETROL = 'var(--hb-accent)';
 const BLOCK_TYPES = ['paragraph', 'heading1', 'heading2', 'heading3', 'bulleted_list', 'numbered_list', 'todo', 'code', 'quote', 'callout', 'divider', 'toggle', 'table', 'embed'];
+export const BLOCK_WORDS: Record<string, string> = {
+  paragraph: 'Text', heading1: 'Heading 1', heading2: 'Heading 2', heading3: 'Heading 3', bulleted_list: 'Bulleted list',
+  numbered_list: 'Numbered list', todo: 'To-do', code: 'Code', quote: 'Quote', callout: 'Callout', divider: 'Divider',
+  toggle: 'Toggle', table: 'Table', embed: 'Embed',
+};
 
 // Every call is an inlineError spec — refusals render in words on the
 // page, the shell never toasts a raw error code.
@@ -567,7 +572,7 @@ export default function Herbarium() {
                           <label className="sr-only" htmlFor={`block-type-${i}`}>Block {i + 1} type</label>
                           <select id={`block-type-${i}`} aria-label={`Block ${i + 1} type`} className="min-h-11 rounded border border-transparent bg-transparent px-1 py-1.5 font-mono text-xs uppercase tracking-wider text-[color:var(--hb-muted)] hover:border-[color:var(--hb-rule-strong)]"
                             value={b.type} onChange={(e) => updateBlock(i, { type: e.target.value, data: b.data || {} })}>
-                            {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                            {BLOCK_TYPES.map((t) => <option key={t} value={t}>{BLOCK_WORDS[t] || t}</option>)}
                           </select>
                           {b.type === 'todo' && (
                             <label className="flex items-center gap-2 text-sm">
@@ -645,7 +650,7 @@ export default function Herbarium() {
                       <label className="sr-only" htmlFor="new-block-type">New block type</label>
                       <select id="new-block-type" aria-label="New block type" className="min-h-11 rounded border border-[color:var(--hb-muted)] bg-[color:var(--hb-ink-3)] px-2 py-1.5 text-sm text-[color:var(--hb-on-accent)]"
                         value={newBlockType} onChange={(e) => setNewBlockType(e.target.value)}>
-                        {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                        {BLOCK_TYPES.map((t) => <option key={t} value={t}>{BLOCK_WORDS[t] || t}</option>)}
                       </select>
                     </span>
                     <button type="button" className="rounded border border-[color:var(--hb-cabinet)] px-3 py-2 text-sm font-bold"
