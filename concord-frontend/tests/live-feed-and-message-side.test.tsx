@@ -30,9 +30,9 @@ describe('the live wire', () => {
     expect(within(top).getByText('What happened')).toBeTruthy(); expect(within(top).getByText('just now')).toBeTruthy(); expect(top.querySelector('img')).toBeTruthy();
     expect(screen.getByText(/3h ago/)).toBeTruthy(); expect(screen.getByText(/2d ago/)).toBeTruthy();
   });
-  it('says offline when it is, and keeps to the limit', () => {
+  it('shows no offline badge beside stories, and keeps to the limit', () => {
     render(<LiveFeed domain="something-new" heroFirst={false} limit={2} articles={[story('a', DAY), story('b', DAY), story('c', DAY)]} />);
-    expect(screen.getByText('offline')).toBeTruthy(); expect(screen.getByText('Live Wire')).toBeTruthy(); expect(screen.queryByText(/Top story/)).toBeNull();
+    expect(screen.queryByText('offline')).toBeNull(); expect(screen.getByText('Live Wire')).toBeTruthy(); expect(screen.queryByText(/Top story/)).toBeNull();
     expect(screen.getAllByRole('article')).toHaveLength(2); expect(screen.queryByText('c')).toBeNull();
   });
   it('a story with no link is plain words, and a date it cannot read is shown as it came', () => {
