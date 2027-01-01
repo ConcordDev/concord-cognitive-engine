@@ -1,6 +1,7 @@
 // What a client's agent remembers about each customer: who they are, how to reach them, and
 // what was said. Card and ID numbers are blanked before anything here is written.
 import crypto from "node:crypto";
+import { BOOKING_SCHEMA } from "./ops-booking.js";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS ops_customers (
@@ -121,6 +122,7 @@ const days = (name, fallback) => {
 /** Called by ensureOpsSchema. Adds the tables, and the columns that tie a question to a person. */
 export function ensureClientRecordsSchema(db) {
   db.exec(SCHEMA);
+  db.exec(BOOKING_SCHEMA);
   const has = new Set(db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name));
   if (!has.has("ref")) db.exec("ALTER TABLE ops_escalations ADD COLUMN ref INTEGER");
   if (!has.has("customer_id")) db.exec("ALTER TABLE ops_escalations ADD COLUMN customer_id TEXT");
@@ -129,6 +131,10 @@ export function ensureClientRecordsSchema(db) {
   if (!has.has("answer")) db.exec("ALTER TABLE ops_escalations ADD COLUMN answer TEXT");
   if (!has.has("closed_at")) db.exec("ALTER TABLE ops_escalations ADD COLUMN closed_at INTEGER");
   if (!has.has("alert_message_id")) db.exec("ALTER TABLE ops_escalations ADD COLUMN alert_message_id TEXT");
+  const out = new Set(db.prepare("PRAGMA table_info(ops_outbox)").all().map((c) => c.name));
+  // What a message was about, and its number in the chat, so a reply to it finds its way back.
+  if (!out.has("about")) db.exec("ALTER TABLE ops_outbox ADD COLUMN about TEXT");
+  if (!out.has("sent_id")) db.exec("ALTER TABLE ops_outbox ADD COLUMN sent_id TEXT");
   const known = new Set(db.prepare("PRAGMA table_info(ops_customers)").all().map((c) => c.name));
   if (!known.has("booked_at")) db.exec("ALTER TABLE ops_customers ADD COLUMN booked_at INTEGER");
   if (!known.has("followed_up_at")) db.exec("ALTER TABLE ops_customers ADD COLUMN followed_up_at INTEGER");
@@ -221,6 +227,9 @@ export function forgetCustomer(db, businessId, identity) {
     db.prepare("DELETE FROM ops_files WHERE business_id = ? AND identity = ?").run(businessId, identity);
     db.prepare("DELETE FROM ops_customer_routes WHERE identity = ? AND business_id = ?").run(identity, businessId);
     db.prepare("UPDATE ops_audit SET actor_id = NULL WHERE actor_id = ? AND business_id = ?").run(identity, businessId);
+    db.prepare("DELETE FROM ops_booking_drafts WHERE customer_id = ?").run(customer.customer_id);
+    // The shop keeps the time it set aside, without whose it was.
+    db.prepare("UPDATE ops_bookings SET customer_id = NULL, name = NULL, phone = NULL, email = NULL, note = NULL WHERE customer_id = ?").run(customer.customer_id);
     db.prepare("DELETE FROM ops_customers WHERE customer_id = ?").run(customer.customer_id);
     return changes;
   })();
@@ -239,6 +248,9 @@ export function cleanClientRecords(db, deps = {}) {
     ops_files: drop("DELETE FROM ops_files WHERE rowid IN (SELECT rowid FROM ops_files WHERE created_at < ? LIMIT 200)", now - 30 * 86400),
     ops_owner_asks: drop("DELETE FROM ops_owner_asks WHERE rowid IN (SELECT rowid FROM ops_owner_asks WHERE created_at < ? LIMIT 2000)", now - 30 * 86400),
     ops_reminders: drop("DELETE FROM ops_reminders WHERE rowid IN (SELECT rowid FROM ops_reminders WHERE status != 'waiting' AND done_at < ? LIMIT 2000)", now - 30 * 86400),
+    ops_bookings: drop("DELETE FROM ops_bookings WHERE rowid IN (SELECT rowid FROM ops_bookings WHERE start_at < ? LIMIT 2000)", now - days("OPS_CUSTOMER_RECORDS_DAYS", 730)),
+    ops_booking_drafts: drop("DELETE FROM ops_booking_drafts WHERE rowid IN (SELECT rowid FROM ops_booking_drafts WHERE updated_at < ? LIMIT 2000)", now - 86400),
+    ops_booking_cells: drop("DELETE FROM ops_booking_cells WHERE (business_id, place, cell) IN (SELECT business_id, place, cell FROM ops_booking_cells WHERE booking_id IN (SELECT booking_id FROM ops_bookings WHERE end_at < ?) LIMIT 5000)", now - 7 * 86400),
     ops_special_days: drop("DELETE FROM ops_special_days WHERE rowid IN (SELECT rowid FROM ops_special_days WHERE day < date(?, 'unixepoch') LIMIT 2000)", now - 30 * 86400),
   };
 }

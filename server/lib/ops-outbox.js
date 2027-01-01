@@ -22,7 +22,11 @@ async function tryOne(db, id, deps) {
   let result;
   try { result = await deps.transmit(row.recipient, JSON.parse(row.payload_json)); } catch (err) { result = { ok: false, error: err?.message }; }
   const done = (status, error = null) => db.prepare("UPDATE ops_outbox SET status = ?, finished_at = ?, error = ?, payload_json = '{}', recipient = '' WHERE id = ?").run(status, sec(deps), error, id);
-  if (result?.ok) { done("sent"); return { state: "sent", message_id: result.result?.message_id ?? null }; }
+  if (result?.ok) {
+    done("sent");
+    if (row.about) db.prepare("UPDATE ops_outbox SET sent_id = ? WHERE id = ?").run(String(result.result?.message_id ?? ""), id);
+    return { state: "sent", message_id: result.result?.message_id ?? null };
+  }
   const error = String(result?.description || result?.error || "send_failed").slice(0, 200);
   const wait = retryIn(result, row.tries);
   if (wait === null || sec(deps) - row.created_at > GIVE_UP_AFTER) { done("failed", error); return { state: "failed", error }; }
@@ -39,11 +43,14 @@ async function tryOne(db, id, deps) {
 export const deliver = async (db, item, deps) => tryOne(db, enqueue(db, item, deps), deps);
 
 /** Write a message down for the next flush, a few seconds away. Returns its number. */
-export function enqueue(db, { business_id, customer_id = null, to, payload }, deps) {
+export function enqueue(db, { business_id, customer_id = null, to, payload, about = null }, deps) {
   const now = sec(deps);
-  return db.prepare("INSERT INTO ops_outbox (business_id, customer_id, recipient, payload_json, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(business_id, customer_id, to, JSON.stringify(payload), now, now).lastInsertRowid;
+  return db.prepare("INSERT INTO ops_outbox (business_id, customer_id, recipient, payload_json, about, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(business_id, customer_id, to, JSON.stringify(payload), about, now, now).lastInsertRowid;
 }
+
+/** What a message in this shop's chat with `to` was about, from its number there. */
+export const aboutMessage = (db, businessId, sentId) => db.prepare("SELECT about FROM ops_outbox WHERE business_id = ? AND sent_id = ? AND about IS NOT NULL ORDER BY id DESC LIMIT 1").get(businessId, String(sentId))?.about || null;
 
 /** Try everything that is due, oldest first. After a failure the same person's later messages wait too. */
 export async function flushOutbox(db, deps, { limit = 50 } = {}) {
