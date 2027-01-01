@@ -166,7 +166,7 @@ export default function HistoryLensPage() {
         <div role="tabpanel" aria-label={GROUPS.find((g) => g.id === group)?.label}>
           {group === 'timelines' && (
             <div className="space-y-4">
-              <p className="text-xs text-gray-400">{GROUPS[0].description}. Auto-build a full timeline from any Wikipedia article via the Import tab, or start from scratch.</p>
+              <p className="text-xs text-gray-400">{GROUPS[0].description}. Build a whole timeline from any Wikipedia article with the import box below, or start from scratch.</p>
               <TimelineBuilder />
             </div>
           )}

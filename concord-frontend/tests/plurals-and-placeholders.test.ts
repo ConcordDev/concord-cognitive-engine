@@ -59,4 +59,10 @@ describe('Experience and Writing say what they are', () => {
     expect(src).not.toMatch(/server-side by the CAS|server-persisted/);
     expect(src).toContain('Your saved answers.');
   });
+  it('History points to the import box that exists; Construction tiles in sentence case', () => {
+    expect(read('app/lenses/history/page.tsx')).not.toMatch(/via the Import tab/);
+    const c = read('components/construction/ProjectRegistryPanel.tsx');
+    expect(c).toContain("'Active projects'");
+    expect(c).not.toMatch(/'Budget Total'/);
+  });
 });
