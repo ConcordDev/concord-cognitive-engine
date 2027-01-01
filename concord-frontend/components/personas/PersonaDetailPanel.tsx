@@ -112,7 +112,7 @@ export function PersonaDetailPanel({
       exampleDialogue: persona.exampleDialogue || [],
     });
     if (r.ok) {
-      flash(`Remix created — "${persona.name} (remix)" is in your My Personas, yours to edit.`);
+      flash(`Remix created — "${persona.name} (remix)" is in My personas, yours to edit.`);
       onChanged();
     } else flash(`Failed: ${r.error}`);
   };

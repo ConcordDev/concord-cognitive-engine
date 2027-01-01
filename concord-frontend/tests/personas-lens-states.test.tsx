@@ -184,7 +184,7 @@ describe('personas lens — NPC Packaging tab (findings 11-13: read fields off .
       return mineOk([]);
     });
     const { getByText } = render(<PersonasPage />);
-    await act(async () => { fireEvent.click(getByText('NPC Packaging')); });
+    await act(async () => { fireEvent.click(getByText('Game characters')); });
     await waitFor(() => expect(getByText('tully_vex')).toBeInTheDocument());
     expect(() => getByText('No NPC packages yet.')).toThrow();
   });
@@ -196,7 +196,7 @@ describe('personas lens — NPC Packaging tab (findings 11-13: read fields off .
       return mineOk([]);
     });
     const { getByText } = render(<PersonasPage />);
-    await act(async () => { fireEvent.click(getByText('NPC Packaging')); });
+    await act(async () => { fireEvent.click(getByText('Game characters')); });
     await waitFor(() => expect(getByText('No NPC packages yet.')).toBeInTheDocument());
   });
 
@@ -208,7 +208,7 @@ describe('personas lens — NPC Packaging tab (findings 11-13: read fields off .
       return mineOk([]);
     });
     const { getByText, getByPlaceholderText } = render(<PersonasPage />);
-    await act(async () => { fireEvent.click(getByText('NPC Packaging')); });
+    await act(async () => { fireEvent.click(getByText('Game characters')); });
     await waitFor(() => expect(getByText('No NPC packages yet.')).toBeInTheDocument());
 
     fireEvent.change(getByPlaceholderText('NPC id (e.g. tully_vex)'), { target: { value: 'tully_vex' } });
@@ -227,7 +227,7 @@ describe('personas lens — NPC Packaging tab (findings 11-13: read fields off .
       return mineOk([]);
     });
     const { getByText, getByPlaceholderText } = render(<PersonasPage />);
-    await act(async () => { fireEvent.click(getByText('NPC Packaging')); });
+    await act(async () => { fireEvent.click(getByText('Game characters')); });
     await waitFor(() => expect(getByText('No NPC packages yet.')).toBeInTheDocument());
 
     fireEvent.change(getByPlaceholderText('DTU id'), { target: { value: 'npc_persona:tully_vex:deadbeef' } });
@@ -246,7 +246,7 @@ describe('personas lens — NPC Packaging tab (findings 11-13: read fields off .
       return mineOk([]);
     });
     const { getByText, getByPlaceholderText } = render(<PersonasPage />);
-    await act(async () => { fireEvent.click(getByText('NPC Packaging')); });
+    await act(async () => { fireEvent.click(getByText('Game characters')); });
     await waitFor(() => expect(getByText('No NPC packages yet.')).toBeInTheDocument());
 
     fireEvent.change(getByPlaceholderText('NPC id (e.g. tully_vex)'), { target: { value: 'ghost_npc' } });

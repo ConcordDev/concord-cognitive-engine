@@ -144,10 +144,10 @@ export default function PersonasPage() {
   };
 
   const TABS: Array<{ id: Tab; label: string; hint: string; icon: typeof UserRound }> = [
-    { id: 'mine', label: 'My Personas', hint: 'g m', icon: UserRound },
+    { id: 'mine', label: 'My personas', hint: 'g m', icon: UserRound },
     { id: 'browse', label: 'Marketplace', hint: 'g b', icon: Store },
     { id: 'create', label: 'Create', hint: 'g c', icon: Wand2 },
-    { id: 'npc', label: 'NPC Packaging', hint: 'g n', icon: Package },
+    { id: 'npc', label: 'Game characters', hint: 'g n', icon: Package },
   ];
 
   // Discoverable, keyboard-first navigation (Linear-style). Registered in the
@@ -155,11 +155,11 @@ export default function PersonasPage() {
   // a kbd chip on each tab surfaces the same binding without reading source.
   const goTab = (t: Tab) => { setTab(t); setSelectedId(null); setEditing(null); setCreating(false); };
   useLensCommand([
-    { id: 'tab-mine', keys: 'g m', description: 'Go to My Personas', category: 'navigation', action: () => goTab('mine') },
+    { id: 'tab-mine', keys: 'g m', description: 'Go to My personas', category: 'navigation', action: () => goTab('mine') },
     { id: 'tab-browse', keys: 'g b', description: 'Go to Marketplace', category: 'navigation', action: () => goTab('browse') },
     { id: 'tab-create', keys: 'g c', description: 'Author a new persona', category: 'navigation', action: () => { goTab('create'); setCreating(true); } },
     { id: 'new-persona', keys: 'n', description: 'New persona', category: 'actions', action: () => { setTab('create'); setSelectedId(null); setEditing(null); setCreating(true); } },
-    { id: 'tab-npc', keys: 'g n', description: 'Go to NPC Packaging', category: 'navigation', action: () => goTab('npc') },
+    { id: 'tab-npc', keys: 'g n', description: 'Go to Game characters', category: 'navigation', action: () => goTab('npc') },
   ], { lensId: 'personas' });
 
   const startPersona = () => { goTab('create'); setCreating(true); };
@@ -197,7 +197,6 @@ export default function PersonasPage() {
               >
                 <Icon className="h-3.5 w-3.5" />
                 {t.label}
-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{t.hint}</kbd>
               </button>
             );
           })}

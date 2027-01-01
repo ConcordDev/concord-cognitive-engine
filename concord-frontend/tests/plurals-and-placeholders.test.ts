@@ -99,4 +99,9 @@ describe('Experience and Writing say what they are', () => {
     expect(src).not.toMatch(/\{d\.timesWorn\} wears/);
     expect(read('components/fashion/FashionCalendarPanel.tsx')).not.toMatch(/\{entries\.length\} wears/);
   });
+  it('Personas tabs read plainly, with no key hints on them', () => {
+    const src = read('app/lenses/personas/page.tsx');
+    expect(src).toContain("label: 'Game characters'");
+    expect(src).not.toContain('>{t.hint}</kbd>');
+  });
 });
