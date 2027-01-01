@@ -84,7 +84,9 @@ describe('My Health', () => {
     const { container } = render(<MyHealth onOpenChart={() => {}} />);
     fireEvent.click(await screen.findByText('Check my list'));
     expect(await screen.findByText(/NSAIDs increase bleeding risk/)).toBeTruthy();
-    expect(screen.getByText(/Review with a pharmacist/)).toBeTruthy();
+    expect(screen.getByText(/Review with a pharmacist:/)).toBeTruthy();
+    expect(screen.getByText('1 pair to review with a pharmacist')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('What the labels say about your list'));
     expect(container.innerHTML).not.toMatch(/emerald|green|#86efac/);
   });
 

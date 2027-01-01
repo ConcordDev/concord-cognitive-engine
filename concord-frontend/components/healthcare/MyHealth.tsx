@@ -258,13 +258,14 @@ function PersonDay({ person, onOpenChart, onNotice, onRemoved }: { person: Perso
     return true;
   }
 
+  const checkRef = useRef<HTMLDivElement | null>(null);
   async function checkList(names: string[] = meds.map((m) => m.name)) {
     setChecking(true); setCheck(null);
     try {
       const r = await lensRun('pharmacy', 'drugInteractionCheck', { medications: names });
       const d = r.data as { ok?: boolean; error?: string; result?: CheckResult };
       if (d?.ok === false || !d.result) onNotice({ text: d?.error || 'Could not read the FDA labels. Try again.', tone: 'error' });
-      else setCheck(d.result);
+      else { setCheck(d.result); requestAnimationFrame(() => { checkRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); checkRef.current?.focus({ preventScroll: true }); }); }
     } catch { onNotice({ text: 'Could not read the FDA labels. Try again.', tone: 'error' }); }
     finally { setChecking(false); }
   }
@@ -336,7 +337,8 @@ function PersonDay({ person, onOpenChart, onNotice, onRemoved }: { person: Perso
           </div>
         ))}
         {check && (
-          <div className="mt-3 space-y-2" aria-live="polite">
+          <div ref={checkRef} tabIndex={-1} className="mt-3 space-y-2 outline-none" aria-live="polite" aria-label="What the labels say about your list">
+            <p className="text-sm font-semibold">{check.interactions.length ? `${check.interactions.length} ${check.interactions.length === 1 ? 'pair' : 'pairs'} to review with a pharmacist` : 'No interactions found on the labels for this list'}</p>
             {check.interactions.map((ix, i) => (
               <div key={i} className="rounded border border-amber-700/50 bg-amber-950/30 p-2 text-xs text-amber-100">
                 <strong>Review with a pharmacist:</strong> {ix.drug1} + {ix.drug2}. The {ix.labelName} label says: &ldquo;{ix.sentence}&rdquo;{ix.labelDate ? ` (label dated ${ix.labelDate})` : ''}
