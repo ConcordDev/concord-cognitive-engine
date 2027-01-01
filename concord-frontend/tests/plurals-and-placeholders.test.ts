@@ -46,4 +46,7 @@ describe('Experience and Writing say what they are', () => {
     const at = src.indexOf("setNotice('Entry deleted.')");
     expect(src.lastIndexOf('setEntries((list) => list.filter((x) => x.id !== e.id))', at)).toBeGreaterThan(src.lastIndexOf('const remove = async', at));
   });
+  it('Podcast names the episode form in sentence case', () => {
+    expect(read('components/podcast/CreateEpisodePanel.tsx')).toContain('<Plus className="w-4 h-4" /> New episode</h2>');
+  });
 });
