@@ -86,7 +86,7 @@ jobs:
           semgrep --config=.semgrep.yml --error --severity=ERROR .
       - name: Upload Semgrep findings
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: semgrep-results
           path: semgrep-results.json
@@ -234,7 +234,7 @@ jobs:
 
       - name: Upload SBOM
         if: always() && matrix.scan.id == 'sbom'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: audit/sbom.json
