@@ -1669,11 +1669,12 @@ export class NPCSimulator {
     await settleInBatches(autonomousAgents, (a) => a._maybeGenerateQuests());
 
     // Faction coordination: enemy NPCs strategize together + leader gear enforcement
-    await this._tickFactionCoordination(autonomousAgents, cachedPlayers.length > 0);
+    const watched = cachedPlayers.length > 0 && this._watched();
+    await this._tickFactionCoordination(autonomousAgents, watched);
 
     // One conscious character at a time reconsiders what they want, and only while a player is here. This used to
     // ask the model for every one of them on every tick, in empty worlds too.
-    if (cachedPlayers.length) await consciousAgents.find((a) => nowMs - (a.goals?.find((g) => g?.updatedAt)?.updatedAt || 0) >= DIRECTIVE_EVERY_MS && nowMs - (a._askedAt || 0) >= DIRECTIVE_EVERY_MS && (a._askedAt = nowMs))?.tickConscious();
+    if (watched) await consciousAgents.find((a) => nowMs - (a.goals?.find((g) => g?.updatedAt)?.updatedAt || 0) >= DIRECTIVE_EVERY_MS && nowMs - (a._askedAt || 0) >= DIRECTIVE_EVERY_MS && (a._askedAt = nowMs))?.tickConscious();
 
     // NPCs who chose to socialize this tick talk to someone nearby.
     await this._tickNPCConversations(livingAgents, consciousAgents);
@@ -2011,8 +2012,8 @@ export class NPCSimulator {
 
   _watched() {
     if (getWorldUserCount(this.worldId) > 0 || Date.now() - (this._arrivalAt || 0) < ARRIVAL_COUNTS_MS) return true;
-    // A world in its own process has no live presence, only the visit log.
-    try { return !!_prep(this._db, "SELECT 1 FROM world_visits WHERE world_id = ? AND departed_at IS NULL LIMIT 1").get(this.worldId); } catch { return true; }
+    // A world in its own process has no live presence, only the visit log. Some visits were never closed, so a day is the most one counts for.
+    try { return !!_prep(this._db, "SELECT 1 FROM world_visits WHERE world_id = ? AND departed_at IS NULL AND arrived_at > ? LIMIT 1").get(this.worldId, Math.floor(Date.now() / 1000) - 86_400); } catch { return true; }
   }
 
   /** @param {number} [delayMs] wait before the first round, so many worlds don't tick together */
