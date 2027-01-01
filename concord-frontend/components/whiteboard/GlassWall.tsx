@@ -194,7 +194,7 @@ export default function GlassWall() {
   const tally = detail?.tally;
   const winnerId = tally?.winner?.elementId || '';
 
-  if (loading) return <div className="gw min-h-full p-6 text-sm" style={glass} role="status">Wiping the glass wall…</div>;
+  if (loading) return <div className="gw min-h-full p-6 text-sm" style={glass} role="status">Opening your boards…</div>;
   if (!board) return (
     <div className="gw min-h-full p-6 text-sm" style={glass}>
       <p role="alert">{error || 'The glass wall could not load.'}</p>
