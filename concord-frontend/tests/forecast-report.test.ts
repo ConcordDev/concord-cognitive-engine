@@ -113,3 +113,11 @@ describe('forecast report', () => {
     expect(body).toContain('Nothing was published by saving this');
   });
 });
+import { humanId } from '@/components/forecast/Barograph';
+describe('forecast ids in words', () => {
+  it('turns world ids into words', () => {
+    expect(humanId('scholars_guild')).toBe('Scholars guild');
+    expect(humanId('anti_sovereign_movement')).toBe('Anti sovereign movement');
+    expect(humanId(null)).toBe('');
+  });
+});

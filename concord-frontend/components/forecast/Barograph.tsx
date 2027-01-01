@@ -71,6 +71,9 @@ const btnLink = 'inline-flex min-h-10 items-center text-xs font-medium text-[col
 const chip = 'rounded-sm border border-[color:var(--bo-line)] bg-[color:var(--bo-paper)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[color:var(--bo-ink-3)]';
 const clockLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'AM' : 'PM'}`;
 
+/** scholars_guild → Scholars guild, for ids shown to people. */
+export const humanId = (v: unknown) => { const t = String(v ?? '').replace(/[_-]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+
 export default function Barograph() {
   const [room, setRoom] = useState<Room>('real');
   const [worldInput, setWorldInput] = useState('concordia-hub');
@@ -418,7 +421,7 @@ export default function Barograph() {
                     </ul>
                   ) : <p className="mt-2 text-sm text-[color:var(--bo-ink-3)]">No forward events in the composed window.</p>}
                   {forecast?.factions?.length > 0 && (
-                    <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Faction outlook: {forecast.factions.map((f: any) => `${f.id} → ${f.predicted_kind}`).join(' · ')}</p>
+                    <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Faction outlook: {forecast.factions.map((f: any) => `${humanId(f.name || f.id)}: ${humanId(f.predicted_kind)}`).join(' · ')}</p>
                   )}
                 </div>
               </div>
