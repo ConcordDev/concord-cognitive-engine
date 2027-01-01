@@ -192,7 +192,7 @@ export function SharedComputersPanel() {
             className="mt-1 block min-h-10 w-56 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100" />
         </label>
         <button type="button" disabled={!name.trim() || busy === 'pair'} onClick={() => void addComputer()}
-          className={cn(btn, 'bg-teal-600 text-white hover:bg-teal-500')}>
+          className={cn(btn, 'bg-teal-700 text-white hover:bg-teal-600')}>
           <Plus className="h-4 w-4" /> Add my computer
         </button>
       </div>
@@ -272,7 +272,7 @@ export function SharedComputersPanel() {
         ))}
         <button type="button" disabled={busy === 'enqueue' || live.length === 0}
           onClick={() => void queueJob()}
-          className={cn(btn, 'bg-teal-600 text-white hover:bg-teal-500')}>
+          className={cn(btn, 'bg-teal-700 text-white hover:bg-teal-600')}>
           Queue for my computer
         </button>
       </div>

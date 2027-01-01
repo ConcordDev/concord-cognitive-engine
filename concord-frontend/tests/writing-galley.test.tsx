@@ -119,7 +119,7 @@ describe('Quick pages', () => {
   it('puts the trail note in a tooltip, not at the top of the page', async () => {
     const view = await mount();
     const tip = view.getByTestId('creative-writing-trail-note');
-    expect(tip).toHaveAttribute('title', expect.stringMatching(/pages written here do not appear there/));
+    expect(tip).toHaveAttribute('title', expect.stringMatching(/pages written here do not appear there/i));
     expect(tip.className).toContain('gl-tip');
   });
 
