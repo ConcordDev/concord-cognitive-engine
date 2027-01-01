@@ -17,7 +17,7 @@
 // The component is domain-aware: the accent color, "Live Wire" label,
 // and empty-state copy adapt per domain.
 
-import { ExternalLink, Clock, Wifi, WifiOff } from 'lucide-react';
+import { ExternalLink, Clock, Wifi } from 'lucide-react';
 
 export interface LiveFeedArticle {
   source: string;
@@ -110,7 +110,13 @@ export default function LiveFeed({
   className = '',
 }: LiveFeedProps) {
   const meta = DOMAIN_META[domain] || { accent: 'border-zinc-400/30 text-zinc-300', label: 'Live Wire', emptyTip: 'Realtime feed connecting…' };
-  const list = (articles || []).slice(0, limit);
+  // One story shows once, even when it is filed under several categories.
+  const seen = new Set<string>();
+  const list = (articles || []).filter((a) => {
+    const key = (a.link || a.title || '').trim().toLowerCase();
+    if (!key || seen.has(key)) return !key;
+    seen.add(key); return true;
+  }).slice(0, limit);
   const hero = heroFirst ? list[0] : null;
   const rest = heroFirst ? list.slice(1) : list;
 
@@ -128,12 +134,7 @@ export default function LiveFeed({
               <Wifi className="w-3 h-3 animate-pulse" />
               <span>live</span>
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
-              <WifiOff className="w-3 h-3" />
-              <span>offline</span>
-            </span>
-          )}
+          ) : null /* Stories are on screen with their time; an offline badge over them would contradict it. */}
         </div>
         {lastUpdated && (
           <span className="text-[10px] text-zinc-400 inline-flex items-center gap-1">
