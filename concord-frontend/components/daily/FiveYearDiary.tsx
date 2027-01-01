@@ -271,6 +271,8 @@ export default function FiveYearDiary() {
     const r = await diaryRun('entry-delete', { id: e.id });
     if (!r.data?.ok) { setError(diaryWords(r.data?.error, 'Could not delete.')); return; }
     if (editId === e.id) resetEditor(true);
+    // Take it off the page as the notice appears, not a reload later.
+    setEntries((list) => list.filter((x) => x.id !== e.id));
     setNotice('Entry deleted.');
     await refresh();
   };

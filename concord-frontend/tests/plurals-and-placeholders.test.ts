@@ -41,4 +41,9 @@ describe('Experience and Writing say what they are', () => {
   it('Database query help names GROUP BY, which the engine runs', () => {
     expect(read('components/database/CardIndex.tsx')).toContain('WHERE / GROUP BY / ORDER BY');
   });
+  it('Daily takes a deleted entry off the page as it says Entry deleted', () => {
+    const src = read('components/daily/FiveYearDiary.tsx');
+    const at = src.indexOf("setNotice('Entry deleted.')");
+    expect(src.lastIndexOf('setEntries((list) => list.filter((x) => x.id !== e.id))', at)).toBeGreaterThan(src.lastIndexOf('const remove = async', at));
+  });
 });
