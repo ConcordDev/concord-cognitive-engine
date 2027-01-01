@@ -5,6 +5,7 @@ import { customerBusinessActive, ensureOpsSchema, publicBusiness } from "./ops-p
 import { blankSensitive } from "./ops-safe-text.js";
 import { ownerOf } from "./ops-escalations.js";
 import { enqueue } from "./ops-outbox.js";
+import { bookingsOn, rulesOf } from "./ops-booking.js";
 import { changedHours } from "./ops-special-days.js";
 
 const MARK = "booking"; // in ops_outbox.customer_id, to count them
@@ -34,6 +35,14 @@ export function bookingAlerts(db, shop, token) {
 export function shopDay(db, { shop, token }, date) {
   const business = linked(db, shop, token);
   return business && changedHours(db, business.business_id, date);
+}
+
+/** Times already taken through the shop's chat on this day, as [from, to] in minutes, with how many jobs fit at once. */
+export function shopBusy(db, { shop, token }, date) {
+  const business = linked(db, shop, token);
+  if (!business) return { busy: [], places: 1 };
+  const { gap_min, places } = rulesOf(db, business.business_id);
+  return { busy: bookingsOn(db, business.business_id, [date]).map((b) => [b.minute - gap_min, b.minute + b.minutes + gap_min]), places };
 }
 
 const clock = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };

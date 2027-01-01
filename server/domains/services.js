@@ -6,7 +6,7 @@ import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 import { payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { onlyServicesLive } from "../economy/services-money.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
-import { bookingAlerts, shopDay, shopSlug, tellShopOfBooking } from "../lib/ops-booking-alert.js";
+import { bookingAlerts, shopBusy, shopDay, shopSlug, tellShopOfBooking } from "../lib/ops-booking-alert.js";
 export default function registerServicesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("services", "scheduleOptimize", (ctx, artifact, _params) => {
@@ -1371,7 +1371,12 @@ export default function registerServicesActions(registerLensAction) {
     if (day?.closed) return { slots: [], closed: true };
     const open = day ? hhmmFromMins(day.open) : link.open, close = day ? hhmmFromMins(Math.min(day.close, 1439)) : link.close;
     const { slots } = svcFreeSlots(s, ownerId, { date, duration, open, close, staff: link.staff.length ? link.staff : undefined });
-    return { slots: day ? slots.filter((x) => minsFromHHMM(x.time) >= day.open && minsFromHHMM(x.time) + duration <= day.close) : slots, closed: false };
+    const inHours = day ? slots.filter((x) => minsFromHHMM(x.time) >= day.open && minsFromHHMM(x.time) + duration <= day.close) : slots;
+    // Times taken through the shop's chat agent aren't free here either.
+    const { busy, places } = link.shop ? shopBusy(globalThis._concordDB, link, date) : { busy: [], places: 1 };
+    const mine = svcList(s.bookings, ownerId).filter((b) => b.date === date && b.status !== "cancelled").map((b) => [b.startMin, b.startMin + b.duration]);
+    const over = (list, t) => list.filter(([a, b]) => t < b && t + duration > a).length;
+    return { slots: inHours.filter((x) => { const t = minsFromHHMM(x.time), chat = over(busy, t); return !chat || chat + over(mine, t) < places; }), closed: false };
   }
   const linkView = (l) => ({
     businessName: l.businessName, services: l.services, staff: l.staff, open: l.open, close: l.close,

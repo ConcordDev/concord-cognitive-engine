@@ -318,6 +318,20 @@ const EXPOSED_TOOLS = [
     },
   },
   {
+    name: "concord.ops.booking.configure",
+    description: "Let the business's agent take bookings. Give services with their length in minutes, then mode: ask (the owner says yes to each), auto (booked at once) or off. Returns what is still missing, if anything. Fields left out stay as they are.",
+    domain: "ops", macro: "booking.configure", opsTool: true, requiresAuth: true,
+    inputSchema: {
+      business_id: z.string(), mode: z.enum(["off", "ask", "auto"]).optional(),
+      services: z.array(z.object({ name: z.string(), minutes: z.number().int(), price: z.string().optional().describe("As customers see it, like $180") })).optional(),
+      drop_services: z.array(z.string()).optional().describe("Names to stop offering"),
+      jobs_at_once: z.number().int().optional().describe("Bays, chairs or crews working side by side"),
+      gap_minutes: z.number().int().optional().describe("Travel or clean-up time after each job"),
+      notice_minutes: z.number().int().optional().describe("The soonest someone can book, counted from now"),
+      days_ahead: z.number().int().optional(),
+    },
+  },
+  {
     name: "concord.ops.knowledge.add",
     description: "Add knowledge from exactly one of text, an https URL, or a file payload.",
     domain: "ops", macro: "knowledge.add", opsTool: true, requiresAuth: true,
