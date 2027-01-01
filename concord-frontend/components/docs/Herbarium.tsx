@@ -4,13 +4,13 @@
  * Docs — The Herbarium (approved look 2026-12-22). Archival white /
  * cabinet grey, petrol sole primary action. Signature: a version slip
  * pastes only on a server-confirmed snapshot; a loan tag appears only
- * from real share state. Explicit save only — no autosave claim. Share
+ * from real share state. Edits save on their own after a short pause. Share
  * links are read-only even when the recorded role says edit; invites
  * are a list that grants and notifies nothing. The earlier tools are
  * in the Library room (DocsTools.tsx).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
@@ -161,6 +161,27 @@ export default function Herbarium() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  // Autosave: three quiet seconds after the last edit, the open page saves
+  // itself. The draft stays as typed; only the saved record is refreshed.
+  const openPage = useRef(selectedPageId);
+  openPage.current = selectedPageId;
+  const [autoSaved, setAutoSaved] = useState(false);
+  useEffect(() => {
+    if (!dirty || busy || !selectedPageId || !draftTitle.trim()) return;
+    const id = selectedPageId, title = draftTitle, blocks = draftBlocks;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          await run('herb-page-save', { id, title, blocks });
+          if (openPage.current === id) await loadDetail(id, true);
+          setAutoSaved(true);
+        } catch (e: any) { setError(`Autosave did not go through. Press Save page to try again. ${String(e.message || e)}`); }
+      })();
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [dirty, busy, selectedPageId, draftTitle, draftBlocks, loadDetail]);
+  useEffect(() => { if (dirty) setAutoSaved(false); }, [dirty]);
+
   // Unsaved wording is never dropped silently. Instead of a browser dialog,
   // the page asks in place: keep editing (the default), or discard and go on.
   const [sentTodos, setSentTodos] = useState<Record<string, boolean>>({});
@@ -222,7 +243,7 @@ export default function Herbarium() {
   const nextStep = agg.pages === 0
     ? 'Next: create your first page — form-first, no silent Untitled pages.'
     : dirty
-      ? 'Next: save this page. Unsaved edits are only in this editor — no autosave is claimed.'
+      ? 'Saving your edits. They save on their own a few seconds after you stop typing.'
       : inbox.length > 0
         ? `Next: file ${inbox.length} capture${inbox.length === 1 ? '' : 's'} from the inbox into a page.`
         : agg.openTodos > 0
@@ -560,8 +581,8 @@ export default function Herbarium() {
                     value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
                   <p className="mt-2 text-sm">
                     {dirty
-                      ? <span className="font-bold text-[color:var(--hb-warn-ink)]">Unsaved edits in this editor — not stored yet. No autosave is claimed.</span>
-                      : <span className="text-[color:var(--hb-muted)]">Saved state matches the server record. Edit, then Save page.</span>}
+                      ? <span className="font-bold text-[color:var(--hb-warn-ink)]">Unsaved edits. They save on their own in a few seconds, or press Save page.</span>
+                      : <span className="text-[color:var(--hb-muted)]">{autoSaved ? 'Saved.' : 'All changes saved.'}</span>}
                   </p>
 
                   <div className="mt-5 space-y-3">
@@ -1243,7 +1264,7 @@ export default function Herbarium() {
             <Link className="underline" href="/lenses/education">Read in Reading Room</Link> (link only) ·{' '}
             Files on your computer via the herbarium export in Spaces. Calendar page-review transfer is in Spaces and deduped.
           </p>
-          <p className="mt-2">Not available yet: photo and scan uploads into captures, editing through a share link, invite emails and autosave.</p>
+          <p className="mt-2">Not available yet: photo and scan uploads into captures, editing through a share link, and invite emails.</p>
         </footer>
       </div>
     </div>

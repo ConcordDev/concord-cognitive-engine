@@ -1756,7 +1756,7 @@ export default function registerDocsActions(registerLensAction) {
         sharedPages: pageViews.filter((p) => p.visibility !== "private").length,
         basis: "Pages/spaces/databases/captures count your records; database rows sum rows across databases; captures split inbox vs filed into a page; todos/comments sum page blocks and open comment records; shared pages count pages whose visibility is not private. Invite counts are list entries, not people with access.",
       },
-      note: "A version slip pastes only when you save a version and the server confirms the snapshot. A loan tag appears only from real share state. Saving a page is explicit — no autosave is claimed.",
+      note: "A version slip pastes only when you save a version and the server confirms the snapshot. A loan tag appears only from real share state. Edits save on their own a few seconds after you stop typing.",
     };
   }
   function herbDetail(ctx, pageId) {
