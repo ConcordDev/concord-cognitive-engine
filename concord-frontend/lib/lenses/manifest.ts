@@ -2581,7 +2581,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'astronomy',
-    label: 'Astronomy',
+    label: 'Sky',
     artifacts: ['star', 'planet', 'constellation', 'observation', 'catalog'],
     macros: { list: 'lens.astronomy.list', get: 'lens.astronomy.get', create: 'lens.astronomy.create', update: 'lens.astronomy.update', delete: 'lens.astronomy.delete', run: 'lens.astronomy.run', export: 'lens.astronomy.export' },
     exports: ['json', 'csv', 'pdf'],
@@ -3639,7 +3639,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'linguistics',
-    label: 'Linguistics',
+    label: 'Language',
     artifacts: ['corpus', 'analysis', 'grammar', 'phoneme', 'translation'],
     macros: { list: 'lens.linguistics.list', get: 'lens.linguistics.get', create: 'lens.linguistics.create', update: 'lens.linguistics.update', delete: 'lens.linguistics.delete', run: 'lens.linguistics.run', export: 'lens.linguistics.export' },
     exports: ['json', 'csv', 'pdf'],

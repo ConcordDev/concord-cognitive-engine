@@ -2627,7 +2627,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   // ── Unregistered Knowledge & Science Lenses ────────────────────
   {
     id: 'astronomy',
-    name: 'Astronomy',
+    name: 'Sky',
     icon: Orbit,
     description: 'Astronomy & celestial observation',
     category: 'science',
@@ -2667,7 +2667,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'linguistics',
-    name: 'Linguistics',
+    name: 'Language',
     icon: Globe,
     description: 'Language analysis & translation',
     category: 'knowledge',
