@@ -27,6 +27,7 @@ export const TIP_FEE_RATE = FEES.TRANSFER;
 import { getMediaDTU, setMediaSaleTerms, grantMediaEntitlement } from "../lib/media-dtu.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { parseTranscript, toVtt } from "../lib/podcast-transcript.js";
+import { resolveFrontendUrl } from "../lib/frontend-url.js";
 
 export const PREVIEW_SEC = 90;              // what a non-supporter hears of a supporters-only episode
 export const MAX_PASS_PRICE = 500;
@@ -162,12 +163,31 @@ export function buildShowFeed(s, show, origin) {
   ].filter((l) => l !== null).join("\n");
 }
 
-/** Origin for absolute URLs in the feed: the configured public origin, else the request's. */
-function originFor(req) {
+// Hosts a podcast app outside this machine can never reach: loopback,
+// private networks, link-local and bare names. Behind the reverse proxy
+// the request's Host is 127.0.0.1:5050, which must never reach a feed.
+function isPrivateHost(host) {
+  const h = String(host || "").toLowerCase().replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+  if (!h || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (!h.includes(".") && !h.includes(":")) return true;
+  if (h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return h.includes(":");
+  const m = h.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 127 || a === 10 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/**
+ * Origin for absolute URLs in the feed: the configured public origin,
+ * else the request's host when the public can reach it, else the
+ * site's public address. Never a loopback or private address.
+ */
+export function originFor(req) {
   const env = String(process.env.CONCORD_PUBLIC_ORIGIN || "").trim().replace(/\/+$/, "");
-  if (/^https?:\/\/[^/\s]+$/.test(env)) return env;
-  const host = String(req.get("host") || "").replace(/[^A-Za-z0-9.:[\]-]/g, "");
-  return `${req.protocol === "https" ? "https" : "http"}://${host || "localhost"}`;
+  if (/^https?:\/\/[^/\s]+$/.test(env) && !isPrivateHost(env.replace(/^https?:\/\//, ""))) return env;
+  const host = String(req?.get?.("host") || "").replace(/[^A-Za-z0-9.:[\]-]/g, "");
+  if (host && !isPrivateHost(host)) return `${req.protocol === "https" ? "https" : "http"}://${host}`;
+  return resolveFrontendUrl({ mode: "public" });
 }
 
 /** GET /api/podcast/shows/:id/feed.xml and GET /api/podcast/episodes/:id/transcript.vtt (public). */
