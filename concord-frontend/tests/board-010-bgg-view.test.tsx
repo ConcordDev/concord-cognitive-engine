@@ -74,10 +74,10 @@ describe('the views switcher', () => {
     });
     render(<CorkWall />);
     await screen.findByTestId('cork-wall');
-    await screen.findByRole('tab', { name: /BGG/ });
+    await screen.findByRole('tab', { name: /Board games/ });
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Wall 1', 'Timeline 2', 'Table 3', 'BGG 4']);
-    fireEvent.click(screen.getByRole('tab', { name: /BGG/ }));
+    expect(tabs.map((t) => t.textContent)).toEqual(['Wall 1', 'Timeline 2', 'Table 3', 'Board games 4']);
+    fireEvent.click(screen.getByRole('tab', { name: /Board games/ }));
     expect(await screen.findByTestId('cw-bgg')).toBeTruthy();
     expect(await screen.findAllByTestId('cw-bgg-game')).toHaveLength(2);
   });
