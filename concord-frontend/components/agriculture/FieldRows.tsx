@@ -595,7 +595,7 @@ export default function FieldRows({ room, onRoomChange }: { room: Room; onRoomCh
                   <h2 className="text-lg font-semibold">Fields</h2>
                   <p className="text-sm text-[color:var(--fr-muted)]">
                     {c.fields} field{c.fields === 1 ? '' : 's'} · {num(c.totalAcres, 1)} acres recorded
-                    {legacyFields.isError ? ' · legacy field records could not be loaded (count unknown)' : legacyFields.items.length ? ` · plus ${legacyFields.items.length} legacy field record${legacyFields.items.length === 1 ? '' : 's'} (separate basis, below)` : ''}
+                    {legacyFields.isError ? ' · legacy field records could not be loaded (count unknown)' : legacyFields.items.length ? ` · plus ${legacyFields.items.length} older field record${legacyFields.items.length === 1 ? '' : 's'}, below` : ''}
                   </p>
                   <div className="relative mt-3">
                     <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[color:var(--fr-faint)]" aria-hidden />
@@ -1288,10 +1288,16 @@ function FieldDesk({ board, selected, busy, run, bench, benchRun, selZones, selS
         )}
         {legacyFields.items.length > 0 && (
           <div className="mt-3 rounded-lg bg-[color:var(--fr-amber-wash)] p-3 text-sm text-[color:var(--fr-amber-ink)]">
-            <p className="font-medium">{legacyFields.items.length} legacy field record{legacyFields.items.length === 1 ? '' : 's'} (generic artifact basis)</p>
-            <p>These older records are preserved and listed here, but they are not summed into the map or acreage totals — the two bases can describe the same ground. Re-enter a legacy field above to bring it onto the map basis.</p>
-            <ul className="mt-1 list-disc pl-5">
-              {legacyFields.items.map((x) => <li key={x.id}>{x.data.name || x.title}{x.data.acreage ? ` · ${x.data.acreage} ac` : ''}{x.data.currentCrop ? ` · ${x.data.currentCrop}` : ''}</li>)}
+            <p className="font-medium">{legacyFields.items.length} older field record{legacyFields.items.length === 1 ? '' : 's'}</p>
+            <p>These were saved before the map. They aren&apos;t on the map or in the acreage totals. Add the field again above to put it on the map, then delete the old one here.</p>
+            <ul className="mt-1 space-y-1">
+              {legacyFields.items.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{x.data.name || x.title}{x.data.acreage ? ` · ${x.data.acreage} ac` : ''}{x.data.currentCrop ? ` · ${x.data.currentCrop}` : ''}</span>
+                  <ArmDelete label={`Delete older record ${x.data.name || x.title}`} consequence={`Delete the older record ${x.data.name || x.title}?`}
+                    onConfirm={() => void legacyFields.remove(x.id)} />
+                </li>
+              ))}
             </ul>
           </div>
         )}

@@ -1,11 +1,12 @@
 /** Field Rows: schematic honesty, draft state, no invented telemetry/imagery. */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 
 const boardRef = vi.hoisted(() => ({ current: null as unknown, failReload: false }));
 const storeRef = vi.hoisted(() => ({ isError: false, refetch: null as null | ReturnType<typeof vi.fn> }));
 const benchRef = vi.hoisted(() => ({ defer: false, resolvers: [] as Array<() => void> }));
 const certRef = vi.hoisted(() => ({ items: [] as unknown[] }));
+const legacyRef = vi.hoisted(() => ({ items: [] as unknown[], remove: null as null | ((id: string) => Promise<unknown>) }));
 const wxRef = vi.hoisted(() => ({ defer: false, weatherResolvers: [] as Array<() => void>, sprayResolvers: [] as Array<() => void>, weatherPayload: null as unknown, sprayPayload: null as unknown }));
 vi.mock('@/lib/api/client', () => ({
   lensRun: vi.fn(async (spec: { action: string }) => {
@@ -37,9 +38,9 @@ vi.mock('@/lib/api/client', () => ({
 }));
 vi.mock('@/lib/hooks/use-lens-data', () => ({
   useLensData: (_domain: string, type: string) => ({
-    items: type === 'Certification' ? certRef.items : [], total: 0, isLoading: false, isError: storeRef.isError, isSample: false,
+    items: type === 'Certification' ? certRef.items : type === 'Field' ? legacyRef.items : [], total: 0, isLoading: false, isError: storeRef.isError, isSample: false,
     create: vi.fn(async () => ({})), update: vi.fn(async () => ({})),
-    remove: vi.fn(async () => ({})), refetch: storeRef.refetch ?? vi.fn(),
+    remove: type === 'Field' && legacyRef.remove ? legacyRef.remove : vi.fn(async () => ({})), refetch: storeRef.refetch ?? vi.fn(),
   }),
 }));
 
@@ -84,6 +85,21 @@ function populatedBoard() {
 }
 
 beforeEach(() => { boardRef.current = emptyBoard(); boardRef.failReload = false; storeRef.isError = false; storeRef.refetch = vi.fn(); benchRef.defer = false; benchRef.resolvers = []; certRef.items = []; wxRef.defer = false; wxRef.weatherResolvers = []; wxRef.sprayResolvers = []; wxRef.weatherPayload = null; wxRef.sprayPayload = null; });
+
+describe('Agriculture older field records', () => {
+  it('an older field record can be deleted after a confirm', async () => {
+    const remove = vi.fn(async () => ({}));
+    legacyRef.items = [{ id: 'old1', title: 'TEST north plot', data: { name: 'TEST north plot', acreage: 4 } }];
+    legacyRef.remove = remove;
+    render(<FieldRows room="fields" onRoomChange={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete older record TEST north plot' }));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete older record TEST north plot' }));
+    expect(remove).toHaveBeenCalledWith('old1');
+    expect(screen.queryByText(/generic artifact basis/)).toBeNull();
+    legacyRef.items = []; legacyRef.remove = null;
+  });
+});
 
 describe('Agriculture Field Rows', () => {
   it('empty state is honest: rooms once, schematic labelled, no invented farm', async () => {
