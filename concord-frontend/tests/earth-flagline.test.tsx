@@ -275,6 +275,16 @@ describe('the other rooms', () => {
 });
 
 describe('MapView without WebGL', () => {
+  it('deletes a place from the Places list after asking', async () => {
+    s.places = [creek];
+    render(<FlagLine />); room('Places');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(s.remove).not.toHaveBeenCalled();
+    expect(screen.getByText(/Delete TEST creek\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(s.remove).toHaveBeenCalledWith('p1'));
+    expect(await screen.findByText('Place deleted.')).toBeInTheDocument();
+  });
   it('lists the places instead of crashing', () => {
     render(<MapView markers={[{ lat: 41.65, lng: -73.91, label: 'TEST creek', popup: 'Air & water' }]} />);
     expect(screen.getByTestId('mapview-fallback')).toBeInTheDocument();

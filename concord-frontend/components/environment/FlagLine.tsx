@@ -104,7 +104,7 @@ function MapRoom({ earth, goTo, setGoTo, onLog }: { earth: Earth; goTo: Point | 
 }
 
 function PlacesRoom({ earth, onShow }: { earth: Earth; onShow: (p: Place) => void }) {
-  const [q, setQ] = useState(''), [kit, setKit] = useState(''), [sort, setSort] = useState<'name' | 'visit' | 'new'>('name'), [editing, setEditing] = useState<string | null>(null), [said, setSaid] = useState<string | null>(null);
+  const [q, setQ] = useState(''), [kit, setKit] = useState(''), [sort, setSort] = useState<'name' | 'visit' | 'new'>('name'), [editing, setEditing] = useState<string | null>(null), [said, setSaid] = useState<string | null>(null), [asking, setAsking] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const last = (p: Place) => earth.visits.find((v) => v.data.placeId === p.id)?.data.date ?? '';
   const rows = earth.places.filter((p) => (!kit || p.data.kit === kit) && `${nameOf(p)} ${p.data.notes ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
@@ -132,7 +132,9 @@ function PlacesRoom({ earth, onShow }: { earth: Earth; onShow: (p: Place) => voi
           {editing === p.id ? <PlaceForm earth={earth} place={p} onDone={() => setEditing(null)} onCancel={() => setEditing(null)} /> : <>
             <div><h2 className={css.placeName}>{nameOf(p)}</h2><p className={css.mono}>{showPoint(pointOf(p))}</p>{p.data.notes && <p>{p.data.notes}</p>}</div>
             <Tape tied={!!last(p)}>{last(p) ? showDay(last(p)) : 'No visits yet'}</Tape>
-            <div className={css.row}><button type="button" className={css.link} onClick={() => onShow(p)}>Open on the map</button><button type="button" className={css.link} onClick={() => setEditing(p.id)}>Change</button></div></>}
+            {asking === p.id
+              ? <div className={css.row}><span>Delete {nameOf(p)}? Its visits stay in the Field Log.</span><button type="button" className={css.danger} onClick={() => earth.removePlace(p.id).then(() => { setAsking(null); setSaid('Place deleted.'); }, () => { setAsking(null); setSaid('It could not be deleted. Try again.'); })}>Delete</button><button type="button" className={css.link} onClick={() => setAsking(null)}>Keep it</button></div>
+              : <div className={css.row}><button type="button" className={css.link} onClick={() => onShow(p)}>Open on the map</button><button type="button" className={css.link} onClick={() => setEditing(p.id)}>Change</button><button type="button" className={css.link} onClick={() => setAsking(p.id)}>Delete</button></div>}</>}
         </li>)}{!rows.length && <li className={css.none}>{earth.places.length ? 'No place matches.' : 'No places yet. Add one here, drop a pin on the map, or import a GPX or GeoJSON file.'}</li>}</ul><RoomMap earth={earth} /></div>
         <div className={css.card}><h2>New place</h2><PlaceForm key={earth.places.length} earth={earth} onDone={() => setSaid('Place saved.')} /></div>
       </div>
