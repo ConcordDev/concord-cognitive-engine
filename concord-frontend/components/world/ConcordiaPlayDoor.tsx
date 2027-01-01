@@ -43,21 +43,9 @@ export default function ConcordiaPlayDoor() {
         <div>
           <div className="text-[10px] uppercase tracking-widest text-amber-400/80">Play Concordia</div>
           <p className="mt-1 text-xs leading-relaxed text-zinc-200">
-            This lens is the OS world surface — DTUs, presence, stations. When a
-            Unity WebGL export exists, Concordia loads in-page at{' '}
-            <code className="font-mono text-[10px] text-amber-200">/unity-client/</code>
-            {' '}over <code className="font-mono text-[10px] text-zinc-400">/unity-ws</code>.
-            When it does not, the viewport stays empty with reason{' '}
-            <code className="font-mono text-[10px] text-amber-200">unity_web_export_not_built</code>
-            {' '}— it does not fall back to Three.js.             The Editor at{' '}
-            <code className="font-mono text-[10px] text-amber-200">
-              apps/concordia-living-world/unity-client/
-            </code>
-            {' '}is the standalone AAA client against the live kernel. Status and
-            the honest download door live at{' '}
-            <code className="font-mono text-[10px] text-amber-200">/download/concordia</code>
-            . Godot remains the
-            parity native path on <code className="font-mono text-[10px] text-zinc-400">/godot-ws</code>.
+            This page is Concordia&apos;s map: your cards, who is around, and the stations. The full 3D game runs in the
+            Concordia app, which you can get from the{' '}
+            <a href="/download/concordia" className="underline text-amber-200">download page</a>.
           </p>
         </div>
         <button
