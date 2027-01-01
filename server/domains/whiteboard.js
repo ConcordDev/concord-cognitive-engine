@@ -3021,6 +3021,20 @@ export default function registerWhiteboardActions(registerLensAction) {
     return { ok: true, result: { restored: board.id, note: `"${board.title}" restored from trash whole.` } };
   });
 
+  /** Delete a trashed board for good. Only from trash, and only with its exact title typed. */
+  registerLensAction("whiteboard", "glass-purge", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const mine = s.boards.get(userId);
+    const board = mine?.get(String(params.id || ""));
+    if (!board) return { ok: false, error: "board not found" };
+    if (!board.deletedAt) return { ok: false, error: "Move the board to trash first; only trashed boards can be deleted for good." };
+    if (typeof params.confirmTitle !== "string" || params.confirmTitle !== board.title) return { ok: false, error: "Type the exact board title to delete it for good. Nothing was deleted." };
+    mine.delete(board.id);
+    saveWhiteboardState();
+    return { ok: true, result: { purged: board.id, note: `"${board.title}" is deleted for good, with its elements, votes and versions. Shared copies are separate and unchanged.` } };
+  });
+
   registerLensAction("whiteboard", "glass-search", (ctx, _a, params = {}) => {
     const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = wbActor(ctx);

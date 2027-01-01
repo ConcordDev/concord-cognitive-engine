@@ -124,6 +124,7 @@ export default function GlassWall() {
   const strokeRef = useRef<Pt[] | null>(null);
   const [liveStroke, setLiveStroke] = useState<Pt[] | null>(null);
 
+  const [purgeId, setPurgeId] = useState('');
   const dirtyRef = useRef(false);
   const loadDetail = useCallback(async (id: string, preserveDraft = false) => {
     if (!id) { setDetail(null); return null; }
@@ -796,6 +797,15 @@ export default function GlassWall() {
                     <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                       <strong>{b.title}</strong> <span className="text-xs text-[color:var(--gw-muted)]">{b.elementCount} elements · trashed {String(b.deletedAt || '').slice(0, 10)}</span>
                       <button type="button" disabled={busy} className={`${btnQuiet} ml-auto`} onClick={() => act('glass-restore', { id: b.id }, selectedId)}>Restore board</button>
+                      {purgeId === b.id ? (
+                        <>
+                          <span className="text-xs">Delete “{b.title}” for good? This cannot be undone.</span>
+                          <button type="button" disabled={busy} className={btnQuiet} onClick={() => { setPurgeId(''); void act('glass-purge', { id: b.id, confirmTitle: b.title }, selectedId); }}>Delete forever</button>
+                          <button type="button" className={btnQuiet} onClick={() => setPurgeId('')}>Keep it</button>
+                        </>
+                      ) : (
+                        <button type="button" disabled={busy} className={btnQuiet} aria-label={`Delete ${b.title} for good`} onClick={() => setPurgeId(b.id)}>Delete for good</button>
+                      )}
                     </p>
                   ))}
                 </div>

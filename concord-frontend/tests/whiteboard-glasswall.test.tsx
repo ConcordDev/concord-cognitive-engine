@@ -116,6 +116,19 @@ describe('Whiteboard Glass Wall', () => {
     expect(screen.getByLabelText('Board title')).toHaveValue('Onboarding ideas, autosaved');
   });
 
+  it('a trashed board can be deleted for good after a second press', async () => {
+    const trashed = { ...boardView, id: 'board9', title: 'Old retro', deletedAt: '2026-12-30T10:00:00Z' };
+    const withTrash = { ...board, trash: [trashed] };
+    lensRunMock.mockImplementation((spec: any) => Promise.resolve({ data: { ok: true, result: spec?.action === 'glass-detail' ? detail : withTrash } }));
+    render(<GlassWall />);
+    await screen.findByText(/All changes saved/);
+    fireEvent.click(screen.getByRole('button', { name: /^Boards/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Old retro for good' }));
+    expect(lensRunMock.mock.calls.some(([spec]: any[]) => spec?.action === 'glass-purge')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete forever' }));
+    await waitFor(() => expect(lensRunMock.mock.calls.find(([spec]: any[]) => spec?.action === 'glass-purge')?.[0].input).toEqual({ id: 'board9', confirmTitle: 'Old retro' }));
+  });
+
   it('a tap with the pen draws nothing', async () => {
     render(<GlassWall />);
     await screen.findByText(/1 boards · 3 elements · 2 stickies/);

@@ -528,3 +528,14 @@ test("pass3 P2: id-less legacy stroke + duplicate-id legacy pair rename via deta
   raw = (await call(A, "board-load", { id: saved.board.id })).result.board;
   assert.deepEqual(raw.scene.elements.slice(0, 3), legacyEls.slice(0, 3));
 });
+
+test("a trashed board can be deleted for good, only from trash and with its exact title", async () => {
+  const board = (await call(A, "glass-create", { title: "Purge me board" })).result.board;
+  assert.match((await call(A, "glass-purge", { id: board.id, confirmTitle: "Purge me board" })).error, /trash first/);
+  await call(A, "glass-delete", { id: board.id, confirmTitle: "Purge me board" });
+  assert.equal((await call(B, "glass-purge", { id: board.id, confirmTitle: "Purge me board" })).error, "board not found");
+  assert.match((await call(A, "glass-purge", { id: board.id, confirmTitle: "wrong" })).error, /exact board title/);
+  const gone = await call(A, "glass-purge", { id: board.id, confirmTitle: "Purge me board" });
+  assert.equal(gone.result.purged, board.id);
+  assert.equal((await call(A, "glass-restore", { id: board.id })).error, "board not found");
+});
