@@ -1126,7 +1126,7 @@ export function RmsCadConsole() {
     <div className="rounded-lg border border-blue-500/20 bg-zinc-950/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-blue-500/10 pb-2">
         <ShieldAlert className="h-4 w-4 text-blue-400" />
-        <h3 className="text-sm font-semibold text-white">RMS / CAD Console</h3>
+        <h3 className="text-sm font-semibold text-white">Records and dispatch</h3>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
           dispatch · evidence · roster · mapping · warrants · reports · booking
         </span>

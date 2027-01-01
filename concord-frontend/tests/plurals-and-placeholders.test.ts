@@ -17,3 +17,12 @@ describe('no test-looking placeholders or "1 frames" counts', () => {
     expect(read('components/daily/FiveYearDiary.tsx')).toContain('Everything you write on Today shows up here to browse.');
   });
 });
+
+describe('plain names for rooms and headings', () => {
+  it('Voice, Sky and Law enforcement use plain words', () => {
+    expect(read('components/voice/Spectrograph.tsx')).not.toContain('SOUND SPECTROGRAPH');
+    expect(read('app/lenses/law-enforcement/page.tsx')).toContain("label: 'Records and dispatch'");
+    expect(read('components/law-enforcement/CaseManagementPanel.tsx')).not.toContain('RMS/CAD Console');
+    expect(read('components/astronomy/Dome.tsx')).not.toContain('never claims a position');
+  });
+});

@@ -28,7 +28,7 @@ type ModeTab = 'Overview' | 'Cases' | 'Console' | 'Analysis' | 'Field Notes';
 const MODE_TABS: { id: ModeTab; icon: typeof LayoutDashboard; label: string; hint: string }[] = [
   { id: 'Overview', icon: LayoutDashboard, label: 'Overview', hint: 'Calls, units, roster, evidence, warrants, reports, bookings' },
   { id: 'Cases', icon: FolderOpen, label: 'Cases', hint: 'Case lifecycle with linked reports, evidence, bookings and warrants' },
-  { id: 'Console', icon: Radio, label: 'RMS / CAD Console', hint: 'Dispatch, chain-of-custody, roster, crime map, warrants, reports, booking' },
+  { id: 'Console', icon: Radio, label: 'Records and dispatch', hint: 'Dispatch, chain-of-custody, roster, crime map, warrants, reports, booking' },
   { id: 'Analysis', icon: Sparkles, label: 'Quick Analysis', hint: 'Case strength, patrol allocation, crime stats, incident report' },
   { id: 'Field Notes', icon: Newspaper, label: 'Field Notes', hint: 'Live law-enforcement community pulse' },
 ];

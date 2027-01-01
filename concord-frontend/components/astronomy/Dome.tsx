@@ -828,7 +828,7 @@ export function Dome() {
         <span>Calendar plan in Planner · Files via log export · Darkroom/Local/Marketplace link-only, not counted</span>
         <span>{board.note}</span>
       </footer>
-      <p className="mt-1 text-[12px] opacity-65">The built-in Messier list has no coordinates, so it never claims a position in the sky.</p>
+      <p className="mt-1 text-[12px] opacity-65">The Messier list here names each object but not where it sits in the sky.</p>
     </section>
   );
 }

@@ -471,7 +471,7 @@ export function CaseManagementPanel() {
                 </div>
               )}
               {linked && (linked.reports.length + linked.evidence.length + linked.bookings.length + linked.warrants.length === 0) && (
-                <p className="text-[10px] text-zinc-500">No reports, evidence, bookings, or warrants filed against this case number yet — file one with the same Case Number ({selected.caseNumber}) in the RMS/CAD Console or Quick Analysis tab to link it.</p>
+                <p className="text-[10px] text-zinc-500">No reports, evidence, bookings, or warrants filed against this case number yet — file one with the same Case Number ({selected.caseNumber}) in Records and dispatch or Quick analysis to link it.</p>
               )}
             </div>
           )}

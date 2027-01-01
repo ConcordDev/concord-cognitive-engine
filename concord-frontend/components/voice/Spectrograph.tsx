@@ -532,7 +532,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
       <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
         <div className="rounded-t-xl bg-[color:var(--sp-bar)] px-4 py-2.5 text-[color:var(--sp-bar-ink)]">
           <span className="flex flex-wrap items-center gap-3">
-            <strong className="tracking-wide">SOUND SPECTROGRAPH</strong>
+            <strong className="tracking-wide">Sound spectrograph</strong>
             <span className="text-xs text-[color:var(--sp-bar-ink-2)]">{recordings.length} strip{recordings.length === 1 ? '' : 's'} · {recordings.filter((r) => r.hasAudio).length} with stored audio · {(board?.sharedWithMe || []).length} shared with you</span>
             <button type="button" className={`${btnMain} ml-auto`} style={{ backgroundColor: CHART }} onClick={() => setRoom('record')}>
               ● Record
