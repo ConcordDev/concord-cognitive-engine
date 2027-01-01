@@ -70,6 +70,10 @@ describe('ReleasePage', () => {
     expect(screen.getByText('June')).toBeTruthy();
     expect(screen.getByText('Paper Moons (Dusk Mix)')).toBeTruthy();
     expect(screen.getByText('E')).toBeTruthy();
+    // Details read plainly: a written-out date and no internal id.
+    expect(screen.getByText('Nov 19, 2026')).toBeTruthy();
+    expect(screen.queryByText('dtu_rel')).toBeNull();
+    expect(screen.queryByText('Release DTU')).toBeNull();
   });
 
   it('binds checkout to the displayed version and rejects mismatched receipts', async () => {
