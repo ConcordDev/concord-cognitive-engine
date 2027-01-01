@@ -9,9 +9,10 @@ export default function Marquee({ top, name, under, lit, setting, children }: { 
   return (
     <section className={css.marquee} data-lit={lit || undefined} data-setting={setting || undefined} aria-label={lit ? 'The sign is lit' : 'The sign is dark'}>
       <div className={css.board}>
-        <p><Letters text={top} from={0} /></p>
-        <h1 aria-label={name} data-long={name.length > 26 || undefined}><span aria-hidden="true"><Letters text={name} from={top.length} /></span></h1>
-        {under && <p><Letters text={under} from={top.length + name.length} /></p>}
+        {/* The lit letters are decoration; each line also carries its words once, for screen readers and search. */}
+        <p><span className="sr-only">{top}</span><span aria-hidden="true"><Letters text={top} from={0} /></span></p>
+        <h1 data-long={name.length > 26 || undefined}><span className="sr-only">{name}</span><span aria-hidden="true"><Letters text={name} from={top.length} /></span></h1>
+        {under && <p><span className="sr-only">{under}</span><span aria-hidden="true"><Letters text={under} from={top.length + name.length} /></span></p>}
         {children}
       </div>
     </section>

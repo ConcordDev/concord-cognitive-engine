@@ -86,7 +86,7 @@
 .board h1[data-long] { font-size: clamp(23px, 3.3vw, 42px); }
 .board p { font-size: clamp(15px, 1.35vw, 19px); font-weight: 700; letter-spacing: 0.02em; }
 .board span { display: inline-block; }
-.board h1 > span { display: inline; }
+.board h1 > span, .board p > span { display: inline; }
 .board i { font-style: normal; display: inline-block; text-shadow: 0 1px 0 #fff6, 0 2px 2px rgb(0 0 0 / 0.28); }
 .marquee[data-setting] .board i { animation: set 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.35) both; }
 @keyframes set { from { opacity: 0; transform: translateY(-26px) rotate(-7deg); } }
