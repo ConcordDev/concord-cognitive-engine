@@ -11,7 +11,7 @@
 
 import { classifyAmenable } from "../proof-gate.js";
 
-const UNITS = "(?:GPa|MPa|kPa|Pa|psi|ksi|kN|MN|N|lbf|kg|g|mm|cm|km|m|ft|in|K|°C|°F|kW|MW|W|kJ|MJ|J|Hz|kHz|V|kV|A|mA|ohms?|Ω|m/s|%)";
+const UNITS = "(?:degrees?\\s*(?:C|F|Celsius|Fahrenheit)|Celsius|Fahrenheit|°\\s?[CF]|C|F|m/s²|m/s\\^2|GPa|MPa|kPa|Pa|psi|ksi|kN|MN|N|lbf|kg|g|mm|cm|km|m|ft|in|K|°C|°F|kW|MW|W|kJ|MJ|J|Hz|kHz|V|kV|A|mA|ohms?|Ω|m/s|%)";
 const QUANTITY = new RegExp(`-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\s*${UNITS}(?![A-Za-z])`);
 const ARITH = /(-?\d+(?:\.\d+)?(?:\s*[-+*/^×÷]\s*-?\d+(?:\.\d+)?)+)\s*=\s*(-?\d+(?:\.\d+)?)/;
 const DTU_ID = /\bdtu_[a-z0-9_]{6,}\b/gi;
