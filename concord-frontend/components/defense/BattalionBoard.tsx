@@ -396,11 +396,13 @@ export default function BattalionBoard({ room, onRoomChange }: { room: Room; onR
             </div>
 
             <div className="min-w-0 space-y-4">
-              <Section title="Unit readiness" sub="Overall is the unweighted mean of pillars that have records; missing pillars are excluded and named">
+              <Section title="Unit readiness" sub="Overall is the plain average of the pillars that have records, once at least two do; missing pillars are named">
                 <div className="grid min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
                   <div>
                     <p className="text-3xl font-bold leading-tight xl:text-4xl">{board.readiness.overallWords}</p>
-                    <p className="mt-1 text-lg text-[color:var(--db-ink-2)]">{board.readiness.overallPct === null ? 'No percentage derived' : `${board.readiness.overallPct}% overall`}</p>
+                    <p className="mt-1 text-lg text-[color:var(--db-ink-2)]">{board.readiness.overallPct === null
+                      ? (board.readiness.ratedPillars.length ? 'Needs records in at least two pillars for an overall figure' : 'No percentage derived')
+                      : `${board.readiness.overallPct}% across ${board.readiness.ratedPillars.length} of ${board.readiness.pillarCount ?? 4} pillars`}</p>
                     <p className="mt-2 text-sm text-[color:var(--db-muted)]">
                       Basis: {board.readiness.ratedPillars.length ? `rated pillars ${board.readiness.ratedPillars.join(', ')}` : 'no rated pillars'}
                       {board.readiness.unratedPillars.length ? `; not rated (no records): ${board.readiness.unratedPillars.join(', ')}` : ''}.

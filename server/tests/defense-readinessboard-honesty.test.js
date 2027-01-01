@@ -252,3 +252,23 @@ describe("defense readiness board honesty", () => {
     assert.equal(fail.error, "USAspending unavailable");
   });
 });
+
+describe("defense overall readiness needs more than one pillar", () => {
+  it("one vehicle alone reads partial, not 100% overall", () => {
+    const ctx = { actor: { userId: "def-one" }, userId: "def-one" };
+    call("asset-upsert", ctx, { designation: "TEST Truck", type: "vehicle", status: "operational", readiness: 100 });
+    const b = call("readiness-board", ctx).result;
+    assert.equal(b.readiness.pillars.equipment.pct, 100);
+    assert.equal(b.readiness.overallPct, null);
+    assert.equal(b.readiness.overallWords, "Partial: 1 of 4 rated");
+  });
+  it("two pillars give a figure that says it is partial; 100% reads Ready", () => {
+    const ctx = { actor: { userId: "def-two" }, userId: "def-two" };
+    call("asset-upsert", ctx, { designation: "TEST Truck", type: "vehicle", status: "operational", readiness: 100 });
+    call("personnel-upsert", ctx, { name: "TEST Pat", rank: "SGT", role: "11B Infantry", availability: "available" });
+    const b = call("readiness-board", ctx).result;
+    assert.equal(b.readiness.overallPct, 100);
+    assert.equal(b.readiness.overallWords, "Ready (partial: 2 of 4 rated)");
+  });
+});
+
