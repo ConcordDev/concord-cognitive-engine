@@ -3,12 +3,13 @@
 // a pretend Telegram, and report where the agent did something other than what was wanted.
 // Nothing here touches a real business, customer or Telegram.
 //
-//   node scripts/ops-agent-tryout.mjs --url http://127.0.0.1:11434/v1 --model <name>
-//   MODEL_API_KEY=... for a service that needs one. --show prints every reply.
+//   node scripts/ops-agent-tryout.mjs --model <name>              a model on this machine
+//   MODEL_API_KEY=... node scripts/ops-agent-tryout.mjs --model <name> --openrouter
+//   --show prints every reply. The key is only ever sent to the one address below.
 import { openDesk } from "../tests/lib/ops-desk-harness.js";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const url = arg("url", "http://127.0.0.1:11434/v1"), name = arg("model"), show = process.argv.includes("--show");
+const name = arg("model"), hosted = process.argv.includes("--openrouter"), show = process.argv.includes("--show");
 if (!name) { console.error("Give a --model."); process.exit(2); }
 
 const FACTS = [
@@ -50,11 +51,12 @@ const TALKS = [
 const d = await openDesk();
 d.clock.offset = Date.parse("2027-01-04T19:00:00Z") - Date.now(); // a Monday, 2 PM at the shop
 d.model.reply = async (_last, messages) => {
-  const r = await fetch(`${url}/chat/completions`, {
+  const ask = {
     method: "POST", signal: AbortSignal.timeout(40_000),
-    headers: { "content-type": "application/json", ...(process.env.MODEL_API_KEY ? { authorization: `Bearer ${process.env.MODEL_API_KEY}` } : {}) },
+    headers: { "content-type": "application/json", ...(hosted ? { authorization: `Bearer ${process.env.MODEL_API_KEY}` } : {}) },
     body: JSON.stringify({ model: name, messages, temperature: 0.2, max_tokens: 1500 }),
-  });
+  };
+  const r = await (hosted ? fetch("https://openrouter.ai/api/v1/chat/completions", ask) : fetch("http://127.0.0.1:11434/v1/chat/completions", ask));
   if (!r.ok) throw new Error(`model answered ${r.status}`);
   return (await r.json()).choices[0].message.content;
 };
