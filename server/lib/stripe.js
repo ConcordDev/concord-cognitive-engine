@@ -122,11 +122,27 @@ export function estimateStripeFeeCents(amountCents) {
 // Stripe account (Stripe Connect), never Concord's. They are destination
 // charges: on_behalf_of + transfer_data[destination] make the owner the
 // merchant of record and send them the funds; application_fee_amount
-// recovers Stripe's processing cost so Concord does not pay it out of pocket.
-// Concord takes no cut of lens payments (LENS_PLATFORM_FEE_RATE = 0); adding
-// one is a fee change and needs governance approval.
+// recovers Stripe's processing cost so Concord does not pay it out of pocket,
+// plus Concord's 2% (ruled by the owner 2027-01-01). Concord takes nothing
+// from a healthcare or government payment. Changing either needs the owner.
 
-export const LENS_PLATFORM_FEE_RATE = 0;
+export const LENS_PLATFORM_FEE_RATE = 0.02;
+
+/** Stripe merchant category codes Concord takes no share from. */
+export const NO_FEE_BUSINESS_CODES = Object.freeze({
+  healthcare: Object.freeze([
+    "4119", // ambulance services
+    "5912", // pharmacies
+    "5975", // hearing aids
+    "5976", // orthopedic goods, prosthetic devices
+    "8011", "8021", "8031", "8041", "8042", "8043", "8049", // doctors, dentists, osteopaths, chiropractors, optometrists, opticians, podiatrists
+    "8050", "8062", "8071", "8099", // nursing care, hospitals, medical and dental labs, other health practitioners
+  ]),
+  government: Object.freeze([
+    "9211", "9222", "9223", "9311", "9399", "9402", "9405", // courts, fines, bail, taxes, other government, postal, intra-government
+  ]),
+});
+const NO_FEE_CODES = new Set(Object.values(NO_FEE_BUSINESS_CODES).flat());
 export const PAYEE_NOT_CONNECTED = "payee_not_connected";
 export const PAYEE_NOT_CONNECTED_MESSAGE =
   "Card payments go straight to your own Stripe account. Connect Stripe in Billing first; no charge was made.";
@@ -153,10 +169,36 @@ export function payeeConnectedAccount(dbOrCtx, userId) {
   }
 }
 
-/** Form fields that make a PaymentIntent or Invoice a destination charge to `accountId`. */
-export function destinationChargeFields(accountId, amountCents) {
+/**
+ * Concord's share of a card payment to `accountId`: 2%, or 0 for a healthcare
+ * or government business. The kind of business is what Stripe has on file
+ * (stripe_connected_accounts.business_mcc, written whenever Stripe describes
+ * the account). When it is not known the share is 0, so a clinic is never
+ * charged by mistake.
+ */
+export function shopFeeRate(dbOrCtx, accountId) {
+  const db = typeof dbOrCtx?.prepare === "function"
+    ? dbOrCtx
+    : (dbOrCtx?.db || globalThis._concordSTATE?.db || null);
+  if (!db || !accountId) return 0;
+  try {
+    const code = db.prepare(
+      "SELECT business_mcc FROM stripe_connected_accounts WHERE stripe_account_id = ?",
+    ).get(String(accountId))?.business_mcc;
+    return !code || NO_FEE_CODES.has(String(code)) ? 0 : LENS_PLATFORM_FEE_RATE;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Form fields that make a PaymentIntent or Invoice a destination charge to
+ * `accountId`. `feeRate` is Concord's share, from shopFeeRate; government
+ * payments leave it out and Concord only recovers Stripe's own cost.
+ */
+export function destinationChargeFields(accountId, amountCents, feeRate = 0) {
   const cents = Math.round(Number(amountCents) || 0);
-  const fee = Math.min(cents, estimateStripeFeeCents(cents) + Math.round(cents * LENS_PLATFORM_FEE_RATE));
+  const fee = Math.min(cents, estimateStripeFeeCents(cents) + Math.round(cents * feeRate));
   return {
     on_behalf_of: accountId,
     "transfer_data[destination]": accountId,

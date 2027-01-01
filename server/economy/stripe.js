@@ -131,6 +131,10 @@ export function applyConnectAccountState(db, accountId, account, source) {
     "SELECT user_id, onboarding_complete FROM stripe_connected_accounts WHERE stripe_account_id = ?",
   ).get(accountId);
   if (!row) return null;
+  // The kind of business decides Concord's share of its card payments
+  // (lib/stripe.js#shopFeeRate).
+  const mcc = account?.business_profile?.mcc;
+  if (mcc) db.prepare("UPDATE stripe_connected_accounts SET business_mcc = ? WHERE stripe_account_id = ?").run(String(mcc), accountId);
   const ready = accountReadyForPayouts(account);
   if (ready !== Boolean(row.onboarding_complete)) {
     setOnboardingComplete(db, row.user_id, ready);

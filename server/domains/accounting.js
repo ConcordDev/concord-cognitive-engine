@@ -6,7 +6,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { requireOwner } from "../lib/lens-authz.js";
 import { getErApiLatest, ERAPI_ATTRIBUTION, ERAPI_ATTRIBUTION_URL } from "../lib/market-feed-sources.js";
 import { assertPayable } from "../lib/money-guards.js";
-import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { stripeSecretKey, payeeConnectedAccount, shopFeeRate, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { onlyServicesLive } from "../economy/services-money.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
@@ -1627,7 +1627,7 @@ function seedDefaultCoA(userId, s) {
         days_until_due: "30",
         "metadata[concord_user_id]": userId,
         "metadata[concord_invoice_id]": inv.id,
-        ...destinationChargeFields(payee, amountCents),
+        ...destinationChargeFields(payee, amountCents, shopFeeRate(ctx, payee)),
       });
 
       // 4. Finalize so the URL is live
