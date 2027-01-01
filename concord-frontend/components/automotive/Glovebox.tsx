@@ -1281,7 +1281,7 @@ export default function Glovebox() {
                     <p className="mt-2"><strong>Reference guidance:</strong> {dtc.repairGuidance}</p>
                     <p className="mt-1"><strong>Urgency (reference):</strong> {dtc.urgency}</p>
                     {dtc.estimatedCost && (
-                      <p className="mt-1 text-[color:var(--gx-muted)]">Reference cost range: {JSON.stringify(dtc.estimatedCost)} — not a quote; a shop diagnosis decides.</p>
+                      <p className="mt-1 text-[color:var(--gx-muted)]">Reference cost range: {costWords(dtc.estimatedCost)} — not a quote; a shop diagnosis decides.</p>
                     )}
                   </div>
                 )}
@@ -1611,4 +1611,14 @@ export default function Glovebox() {
       </div>
     </div>
   );
+}
+
+/** A reference cost as people read it, never wrapped in quote marks. */
+export function costWords(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (v && typeof v === 'object' && 'min' in v && 'max' in v) {
+    const o = v as { min: number; max: number };
+    return `$${Number(o.min).toLocaleString('en-US')}–$${Number(o.max).toLocaleString('en-US')}`;
+  }
+  return v == null ? '' : String(v);
 }
