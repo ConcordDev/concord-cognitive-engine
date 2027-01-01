@@ -216,6 +216,7 @@ export function MindMapBuilder() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [newMap, setNewMap] = useState('');
+  const [askDelete, setAskDelete] = useState<string | null>(null);
   const [addParent, setAddParent] = useState<Record<string, string>>({});
   const [linkFrom, setLinkFrom] = useState('');
   const [linkTo, setLinkTo] = useState('');
@@ -287,7 +288,7 @@ export function MindMapBuilder() {
     if (r.data?.ok) await open(r.data.result?.map.id);
   }
   async function deleteMap(id: string) {
-    if (!confirm('Delete this map?')) return;
+    setAskDelete(null);
     await lensRun('graph', 'map-delete', { id });
     if (active?.id === id) { setActive(null); setMetrics(null); }
     await refresh();
@@ -452,7 +453,15 @@ export function MindMapBuilder() {
               className={cn('px-2.5 py-1 text-xs rounded-lg border', active?.id === m.id ? 'bg-[rgba(216,183,102,0.14)] border-[rgba(216,183,102,0.35)] text-[var(--sk-gold-2,#a5f3fc)]' : 'bg-zinc-900/60 border-zinc-800 text-zinc-300 hover:border-zinc-700')}>
               {m.title} <span className="text-zinc-600">{m.nodeCount}</span>
             </button>
-            <button aria-label="Delete" onClick={() => deleteMap(m.id)} className="opacity-0 group-hover:opacity-100 text-rose-400"><Trash2 className="w-3 h-3" /></button>
+            {askDelete === m.id ? (
+              <span role="group" aria-label={`Delete ${m.title}?`} className="inline-flex items-center gap-1 text-xs">
+                <span className="text-rose-300">Delete {m.title}?</span>
+                <button type="button" onClick={() => void deleteMap(m.id)} className="text-rose-400 underline">Delete</button>
+                <button type="button" onClick={() => setAskDelete(null)} className="text-zinc-400 underline">Keep it</button>
+              </span>
+            ) : (
+              <button aria-label="Delete map" title={`Delete ${m.title}`} onClick={() => setAskDelete(m.id)} className="opacity-60 focus:opacity-100 group-hover:opacity-100 text-rose-400"><Trash2 className="w-3 h-3" /></button>
+            )}
           </span>
         ))}
         <input value={newMap} onChange={e => setNewMap(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void createMap(); }}

@@ -6,7 +6,7 @@
  * (orphans) view, undo after delete, and edge label/type editing.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 interface FNode { id: string; label: string; notes: string; central: boolean; props?: Record<string, unknown> }
 interface FEdge { id: string; from: string; to: string; label: string; type?: string }
@@ -150,6 +150,17 @@ describe('MindMapBuilder rework flows', () => {
     seq = 0;
     seed();
     lensRunMock.mockClear();
+  });
+
+  it('asks on the page before deleting a map', async () => {
+    await openSeeded();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    fireEvent.click(screen.getByTitle('Delete Systems'));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(lensRunMock.mock.calls.some((c) => c[1] === 'map-delete')).toBe(false);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Delete Systems?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(lensRunMock.mock.calls.some((c) => c[1] === 'map-delete')).toBe(true));
+    confirmSpy.mockRestore();
   });
 
   it('renames the active map through map-update', async () => {
