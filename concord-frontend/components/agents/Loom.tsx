@@ -5,8 +5,8 @@
  * run hero: one row per confirmed step, shuttle stopped mid-row at the
  * approval step, dropped thread with reason pinned. Rooms once: Agents
  * · Runs · Schedules · Teams · Characters. Cobalt sole primary, never
- * for links. Warp threads = allowed tools (unthreaded cannot be used).
- * Bobbin budget = estimated tokens against a user cap, no invented
+ * for links. Each agent may use only its allowed tools.
+ * Token limit = estimated tokens against a user cap, no invented
  * currency. Approvals before writes, stop visible. No masthead, no
  * unverified "all systems" status, schedule words agree with enabled
  * flag. The earlier tools are in the Workshop room (AgentsTools.tsx).
@@ -22,8 +22,8 @@ type Tab = (typeof TABS)[number];
 const COBALT = 'var(--lm-cobalt)';
 const ROW_COLORS = ['var(--lm-yarn-1)', 'var(--lm-yarn-2)', 'var(--lm-yarn-3)', 'var(--lm-yarn-4)', 'var(--lm-yarn-5)'];
 const STATUS_WORDS: Record<string, string> = {
-  ok: 'Woven', waiting_approval: 'Waiting for your yes', pending: 'Not woven yet',
-  dropped: 'Dropped thread', error: 'Dropped thread', not_connected: 'Not connected',
+  ok: 'Done', waiting_approval: 'Waiting for your yes', pending: 'Not run yet',
+  dropped: 'Stopped', error: 'Failed', not_connected: 'Not connected',
 };
 
 function humaniseLoomError(raw: unknown): string {
@@ -38,6 +38,52 @@ async function run(action: string, input: Record<string, unknown> = {}) {
   const payload = d.result ?? d;
   if (payload?.ok === false) throw new Error(humaniseLoomError(payload.message || payload.error));
   return payload;
+}
+
+const toolName = (tools: any[] | undefined, id: string) => tools?.find((x: any) => x.name === id)?.label || id.replace(/_/g, ' ');
+
+function StepOutput({ output }: { output: any }) {
+  if (!output) return null;
+  return (
+    <details className="w-full pt-1 text-[13px]">
+      <summary className="cursor-pointer font-extrabold">Show what this step produced</summary>
+      <div className="mt-2 space-y-2 rounded-xl bg-[color:var(--lm-card)] p-3">
+        {output.text && <p className="whitespace-pre-wrap leading-relaxed">{output.text}</p>}
+        {Array.isArray(output.results) && output.results.length > 0 && (
+          <ul className="space-y-1.5">
+            {output.results.map((x: any, k: number) => (
+              <li key={k}>
+                {x.url ? <a href={x.url} target="_blank" rel="noreferrer noopener" className="font-bold underline">{x.title}</a> : <span className="font-bold">{x.title}</span>}
+                {x.snippet && <span className="block opacity-75">{x.snippet}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {Array.isArray(output.cards) && (output.cards.length
+          ? <ul className="list-disc pl-5">{output.cards.map((c: any) => <li key={c.id}><span className="font-bold">{c.title}</span>{c.summary ? ` · ${c.summary}` : ''}</li>)}</ul>
+          : <p>None of your cards matched.</p>)}
+        {output.saved && <p>Saved the card “{output.saved.title}”.</p>}
+      </div>
+    </details>
+  );
+}
+
+function WritePreview({ preview }: { preview: any }) {
+  if (!preview) return null;
+  return (
+    <div className="w-full rounded-xl border-2 border-[color:var(--lm-frame-ink)] bg-[color:var(--lm-card)] p-3 text-[13.5px]" role="group" aria-label="What approving will do">
+      <p className="font-extrabold">If you approve: {preview.action}</p>
+      <dl className="mt-2 space-y-1.5">
+        {(preview.fields || []).map((f: any) => (
+          <div key={f.label}>
+            <dt className="text-[12px] font-extrabold opacity-70">{f.label}</dt>
+            <dd className="max-h-48 overflow-auto whitespace-pre-wrap break-words">{f.value || '(empty)'}</dd>
+          </div>
+        ))}
+      </dl>
+      {preview.note && <p className="mt-2 text-[12.5px] opacity-75">{preview.note}</p>}
+    </div>
+  );
 }
 
 function ClothRun({ run: r, busy, onDecide, onStop, reason, setReason }: { run: any; busy: boolean; onDecide: (d: string) => void; onStop: () => void; reason: string; setReason: (v: string) => void }) {
@@ -65,22 +111,24 @@ function ClothRun({ run: r, busy, onDecide, onStop, reason, setReason }: { run: 
               borderBottom: st.status === 'waiting_approval' ? `3px dashed ${COBALT}` : undefined,
             }}>
             <span className="w-7 text-[12px] font-black opacity-60">{st.index}</span>
-            <span className="font-mono text-[13.5px] font-bold">{st.tool}</span>
+            <span className="text-[13.5px] font-bold">{st.label || st.tool}</span>
             <span className="rounded-full bg-[color:var(--lm-row)] px-2 py-0.5 text-[11px] font-extrabold">{STATUS_WORDS[st.status] || String(st.status).replace(/_/g, ' ')}</span>
-            {st.status === 'waiting_approval' && <span aria-hidden="true" className="rounded-full px-3 py-1 text-[12px] font-black text-[color:var(--lm-on-wood)]" style={{ backgroundColor: 'var(--lm-wood)' }}>◆ shuttle stopped ◆</span>}
+            {st.status === 'waiting_approval' && <span aria-hidden="true" className="rounded-full px-3 py-1 text-[12px] font-black text-[color:var(--lm-on-wood)]" style={{ backgroundColor: 'var(--lm-wood)' }}>Needs your approval</span>}
             <span className="min-w-0 flex-1 text-[13px] opacity-80">
-              {st.status === 'waiting_approval' && 'Shuttle stopped here — this step writes, so it waits for your approval. Later steps have not run.'}
-              {st.status === 'pending' && 'Not woven yet — waits behind the step above.'}
-              {st.status === 'dropped' && <>Thread dropped — reason pinned: {st.reason || st.error}</>}
+              {st.status === 'waiting_approval' && 'Stopped here for your approval. Later steps have not run.'}
+              {st.status === 'pending' && 'Not run yet. It waits for the step above.'}
+              {st.status === 'dropped' && <>Stopped: {st.reason || st.error}</>}
               {st.status === 'ok' && (st.outputSummary || 'Step confirmed.')}
-              {(st.status === 'error' || st.status === 'not_connected') && <>Dropped thread: {st.reason || st.error}</>}
+              {(st.status === 'error' || st.status === 'not_connected') && <>Failed: {st.reason || st.error}</>}
             </span>
             <span className="text-[11.5px] opacity-55">{st.tokens ? `${st.tokens} est. tokens` : ''}{st.latencyMs ? ` · ${st.latencyMs}ms` : ''}</span>
+            {st.status === 'ok' && <StepOutput output={st.output} />}
+            {st.status === 'waiting_approval' && <WritePreview preview={st.preview} />}
             {st.status === 'waiting_approval' && (
               <span className="flex w-full flex-wrap items-center gap-2 pt-1">
                 <button type="button" disabled={busy} onClick={() => onDecide('approve')}
                   className="min-h-11 rounded-full px-5 py-2 text-[14.5px] font-extrabold text-[color:var(--lm-on-cobalt)] disabled:opacity-50" style={{ backgroundColor: COBALT }}>
-                  Approve this write
+                  Approve
                 </button>
                 <input aria-label="Reject reason" value={reason} onChange={(e) => setReason(e.target.value)}
                   placeholder="Reason if you drop this thread"
@@ -175,13 +223,13 @@ export function Loom() {
   ) : (
     <div className={`${panel} text-center`}>
       <p className="font-extrabold">The cloth is empty — no run rows yet.</p>
-      <p className="text-sm opacity-75">A row is woven only for a confirmed step. Thread an agent, then start a run in Runs.</p>
+      <p className="text-sm opacity-75">Create an agent, then start a run in Runs.</p>
     </div>
   );
   const bobbin = sel && (
     <div className={panel}>
       <p className="flex items-baseline justify-between gap-2">
-        <strong className="text-[16px]">Bobbin budget — {sel.name}</strong>
+        <strong className="text-[16px]">Token limit for {sel.name}</strong>
         <span className="text-[12px] font-bold opacity-65">estimated tokens</span>
       </p>
       {sel.budget.capTokens != null ? (
@@ -189,12 +237,12 @@ export function Loom() {
           <div className="mt-2 flex items-center gap-1.5" aria-hidden="true">
             <span className="h-7 w-2.5 shrink-0 rounded bg-[color:var(--lm-wood)]" />
             <div className="h-5 flex-1 overflow-hidden rounded-sm border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-field)]" role="img"
-              aria-label={`Bobbin ${sel.budget.usedTokens} of ${sel.budget.capTokens} estimated tokens used`}>
+              aria-label={`${sel.budget.usedTokens} of ${sel.budget.capTokens} estimated tokens used`}>
               <div className="h-full" style={{ width: `${Math.max(sel.budget.pctUsed, sel.budget.usedTokens ? 2 : 0)}%`, backgroundColor: COBALT, backgroundImage: 'repeating-linear-gradient(90deg, var(--lm-sheen) 0 2px, transparent 2px 6px)' }} />
             </div>
             <span className="h-7 w-2.5 shrink-0 rounded bg-[color:var(--lm-wood)]" />
           </div>
-          <p className="mt-1.5 text-[13px]">{sel.budget.usedTokens} / {sel.budget.capTokens} est. tokens · {sel.budget.remainingTokens} left on the bobbin</p>
+          <p className="mt-1.5 text-[13px]">{sel.budget.usedTokens} / {sel.budget.capTokens} est. tokens · {sel.budget.remainingTokens} left</p>
         </>
       ) : <p className="mt-1 text-[13.5px]">No cap set for this agent.</p>}
       <p className="mt-1 text-[12.5px] opacity-70">{sel.budget.wording}</p>
@@ -245,7 +293,7 @@ export function Loom() {
                 <span className="text-[13px] font-bold opacity-70">{board.totalAgents} total · {shownAgents.length} shown{board.totalAgents > shownAgents.length ? ` · +${board.totalAgents - shownAgents.length} more — search to narrow` : ''}</span>
                 <input aria-label="Search agents" className={`${input} ml-auto max-w-[240px]`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search agents" />
               </div>
-              {board.totalAgents === 0 && <p className="mt-3 text-sm opacity-75">No agents threaded yet. Name one on the right and choose its warp threads — unthreaded tools cannot be used.</p>}
+              {board.totalAgents === 0 && <p className="mt-3 text-sm opacity-75">No agents yet. Name one on the right and pick the tools it may use.</p>}
               <ul className="mt-3 space-y-2">
                 {shownAgents.slice(0, 8).map((a: any) => (
                   <li key={a.id} className="rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] px-3 py-2.5"
@@ -276,10 +324,10 @@ export function Loom() {
                       </span>
                     </p>
                     <p className="mt-1 text-[13px] opacity-75">{a.goal || 'No goal recorded.'}</p>
-                    <p className="mt-1.5 flex flex-wrap gap-1" aria-label={`Warp threads for ${a.name}`}>
+                    <p className="mt-1.5 flex flex-wrap gap-1" aria-label={`Allowed tools for ${a.name}`}>
                       {a.tools.length ? a.tools.map((t: string) => (
-                        <span key={t} className="rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_35%,transparent)] bg-[color:var(--lm-card)] px-2.5 py-0.5 font-mono text-[11.5px] font-bold">{t}</span>
-                      )) : <span className="text-[12.5px] font-bold">No warp threads — cannot use any tool.</span>}
+                        <span key={t} className="rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_35%,transparent)] bg-[color:var(--lm-card)] px-2.5 py-0.5 text-[11.5px] font-bold">{toolName(board.tools, t)}</span>
+                      )) : <span className="text-[12.5px] font-bold">No tools allowed, so it can only answer in writing.</span>}
                     </p>
                   </li>
                 ))}
@@ -320,26 +368,26 @@ export function Loom() {
                 <input aria-label="Character label" className={input} value={form.character} onChange={(e) => setForm({ ...form, character: e.target.value })} placeholder="Character label, e.g. careful filer" />
                 <textarea aria-label="Agent goal" className={input} rows={2} value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} placeholder="Goal — what should it work toward?" />
                 <fieldset>
-                  <legend className="text-sm font-extrabold">Warp threads — allowed tools</legend>
+                  <legend className="text-sm font-extrabold">Allowed tools</legend>
                   <p className="text-[12px] opacity-65">Unthreaded cannot be used. Write/io threads stop for approval before they run.</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {board.tools.map((t: any) => (
                       <button key={t.name} type="button" aria-pressed={form.tools.includes(t.name)}
                         title={`${t.kind}${t.live ? '' : ' · not connected'}${t.scope ? ` · ${t.scope}` : ''}`}
                         onClick={() => setForm({ ...form, tools: form.tools.includes(t.name) ? form.tools.filter((x) => x !== t.name) : [...form.tools, t.name] })}
-                        className="min-h-11 rounded-full border-2 px-3 py-1.5 font-mono text-[12px] font-bold"
+                        className="min-h-11 rounded-full border-2 px-3 py-1.5 text-[12px] font-bold"
                         style={form.tools.includes(t.name)
                           ? { borderColor: COBALT, backgroundColor: 'var(--lm-cobalt-soft)' }
                           : { borderColor: 'var(--lm-line-strong)', opacity: t.live ? 1 : 0.55 }}>
-                        {form.tools.includes(t.name) ? '✓ ' : ''}{t.name}{t.live ? '' : ' · not connected'}
+                        {form.tools.includes(t.name) ? '✓ ' : ''}{t.label || t.name}{t.live ? '' : ' · not connected'}
                       </button>
                     ))}
                   </div>
                 </fieldset>
-                <label className="block text-sm font-extrabold">Bobbin cap (estimated tokens)
+                <label className="block text-sm font-extrabold">Token limit (estimated)
                   <input aria-label="Budget tokens" type="number" min="1" step="1" className={`${input} mt-1`} value={form.budgetTokens} onChange={(e) => setForm({ ...form, budgetTokens: e.target.value })} />
                 </label>
-                <button type="submit" disabled={busy} className={waitingRun ? ghost : primary} style={waitingRun ? undefined : { backgroundColor: COBALT }}>Thread agent</button>
+                <button type="submit" disabled={busy} className={waitingRun ? ghost : primary} style={waitingRun ? undefined : { backgroundColor: COBALT }}>Create agent</button>
               </div>
             </form>
           </div>
@@ -355,7 +403,7 @@ export function Loom() {
               {!sel && <p className="mt-2 text-sm opacity-75">Thread an agent first in Agents.</p>}
               {sel && (
                 <>
-                  <p className="text-[13px] opacity-75">Steps run in order from its warp threads. Read/compute steps weave immediately; write/io steps stop the shuttle for approval. A dropped thread keeps its reason pinned.</p>
+                  <p className="text-[13px] opacity-75">Steps run in order. Steps that only read or work things out run at once. Anything that saves or sends stops and waits for your approval, and shows exactly what it will do.</p>
                   <input aria-label="Run goal" className={`${input} mt-3`} value={runGoal} onChange={(e) => setRunGoal(e.target.value)} placeholder={sel.goal || 'Run goal'} />
                   <p className="mt-3 text-sm font-extrabold">Step sequence</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -365,7 +413,7 @@ export function Loom() {
                         + {t}
                       </button>
                     ))}
-                    {sel.tools.length === 0 && <span className="text-[13px] font-bold">No warp threads — this agent cannot run any tool.</span>}
+                    {sel.tools.length === 0 && <span className="text-[13px] font-bold">No tools allowed for this agent.</span>}
                   </div>
                   <p className="mt-2 min-h-[24px] font-mono text-[13px]">
                     {runSteps.length ? runSteps.map((t, i) => `${i + 1}. ${t}`).join('  →  ') : 'No steps picked — starting uses each threaded tool once, in thread order.'}
@@ -399,13 +447,13 @@ export function Loom() {
                     <p className="text-[12.5px] opacity-70">{r.stepCount} steps · {r.totalTokens} est. tokens{r.stoppedReason ? ` · ${r.stoppedReason}` : ''}</p>
                     <p className="mt-1 flex flex-wrap gap-1">
                       {r.steps.map((st: any) => (
-                        <span key={st.index} className="rounded-full bg-[color:var(--lm-bg)] px-2 py-0.5 font-mono text-[11px] font-bold">
-                          {st.index} {st.tool}: {String(st.status).replace(/_/g, ' ')}
+                        <span key={st.index} className="rounded-full bg-[color:var(--lm-bg)] px-2 py-0.5 text-[11px] font-bold">
+                          {st.index} {st.label || st.tool}: {STATUS_WORDS[st.status] || String(st.status).replace(/_/g, ' ')}
                         </span>
                       ))}
                     </p>
                     {r.status === 'waiting_approval' && (
-                      <p className="mt-2 text-[12.5px] font-bold">Shuttle stopped on the cloth above — approve, drop the thread, or stop it there. One approval control, never two.</p>
+                      <p className="mt-2 text-[12.5px] font-bold">A run is waiting for your approval above.</p>
                     )}
                   </li>
                 ))}
@@ -420,7 +468,7 @@ export function Loom() {
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div className={panel}>
             <h3 className="text-[18px] font-black">Schedules</h3>
-            <p className="text-[13px] opacity-70">Active/Paused words agree with the enabled flag. Firing starts a loom run from the agent's warp threads — writes stop for approval, bobbin cap applies. Nothing fires on its own from this room; the legacy fixed-tool fire is not offered because it bypassed threads and approvals.</p>
+            <p className="text-[13px] opacity-70">Running a schedule starts a run with the agent's allowed tools. Anything that saves or sends still waits for your approval, and the token limit still applies.</p>
             {board.schedules.length === 0 && <p className="mt-2 text-sm opacity-75">No schedules yet.</p>}
             {board.schedules.map((s: any) => (
               <div key={s.id} className="mt-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] px-3 py-2.5">
@@ -485,7 +533,7 @@ export function Loom() {
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div className={panel}>
             <h3 className="text-[18px] font-black">Teams</h3>
-            <p className="text-[13px] opacity-70">{board.graphs.length} team{board.graphs.length === 1 ? '' : 's'}. Running a team starts one loom run per member from its own warp threads — writes stop for approval. A member who is not a threaded agent refuses the whole run; the legacy fixed-tool team run is not offered because it bypassed threads and approvals.</p>
+            <p className="text-[13px] opacity-70">{board.graphs.length} team{board.graphs.length === 1 ? '' : 's'}. Running a team starts one run per member with that member's own tools. Anything that saves or sends waits for your approval.</p>
             {board.graphs.length === 0 && <p className="mt-2 text-sm opacity-75">No teams yet. Weave one on the right.</p>}
             {board.graphs.map((g: any) => (
               <div key={g.id} className="mt-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] px-3 py-2.5">
@@ -518,7 +566,7 @@ export function Loom() {
                 ],
                 edges: [{ from: 'orch', to: 'work', label: 'delegates' }],
               });
-              return { ...res, note: `Team “${res.graph.name}” woven: ${sel.name} delegates to ${workerName}.` };
+              return { ...res, note: `Team “${res.graph.name}” saved: ${sel.name} hands work to ${workerName}.` };
             });
             if (r) setTeamForm({ name: '', worker: '' });
           }}>
@@ -526,12 +574,12 @@ export function Loom() {
             <div className="mt-3 space-y-2">
               <input aria-label="Team name" required className={input} value={teamForm.name} onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })} placeholder="Team name" />
               <input aria-label="Worker label" className={input} value={teamForm.worker} onChange={(e) => setTeamForm({ ...teamForm, worker: e.target.value })} placeholder="Worker label" />
-              <p className="text-[12.5px] opacity-65">Orchestrator: {sel ? sel.name : 'thread an agent first'}. Each member runs its own warp threads; write steps stop at the shuttle for approval.</p>
+              <p className="text-[12.5px] opacity-65">Lead agent: {sel ? sel.name : 'create an agent first'}. Each member uses its own tools, and saving or sending waits for your approval.</p>
               <button type="submit" disabled={busy || !sel} className={primary} style={{ backgroundColor: COBALT }}>Save team</button>
             </div>
             <div className="mt-5 border-t border-[color:color-mix(in_srgb,var(--lm-frame-ink)_15%,transparent)] pt-4">
               <h3 className="text-[16px] font-black">Export / import the loom</h3>
-              <p className="text-[12.5px] opacity-70">Agents with warp threads, schedules and teams. Runs and approvals do not travel; importing twice dedupes.</p>
+              <p className="text-[12.5px] opacity-70">Agents with their tools, schedules and teams. Runs and approvals are not included, and importing the same file twice adds nothing new.</p>
               <p className="mt-2 flex gap-2">
                 <button type="button" disabled={busy} className={ghost}
                   onClick={async () => {
@@ -565,7 +613,7 @@ export function Loom() {
       {tab === 'Characters' && (
         <div className="mt-4">
           <div className={panel}>
-            <h3 className="text-[19px] font-black">Characters — woven labels</h3>
+            <h3 className="text-[19px] font-black">Characters</h3>
             <p className="text-[13px] opacity-70">Templates are starting characters with real tool threads. Importing one threads a dormant agent you can rename; install counts are your own imports. Model names on templates are labels from the template record — runs use Concord's self-hosted/BYOK brains and say so when unavailable.</p>
             <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {board.templates.map((t: any, i: number) => (
@@ -574,8 +622,8 @@ export function Loom() {
                   <p className="mt-1 min-h-[40px] text-[13px] opacity-80">{t.description}</p>
                   <p className="flex flex-wrap gap-1">
                     {t.tools.map((tool: string) => (
-                      <span key={tool} className="rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-card)] px-2 py-0.5 font-mono text-[11px] font-bold">
-                        {tool}{board.tools.find((x: any) => x.name === tool)?.live ? '' : ' · not connected'}
+                      <span key={tool} className="rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-card)] px-2 py-0.5 text-[11px] font-bold">
+                        {toolName(board.tools, tool)}{board.tools.find((x: any) => x.name === tool)?.live ? '' : ' · not connected'}
                       </span>
                     ))}
                   </p>

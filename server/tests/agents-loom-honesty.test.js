@@ -338,7 +338,7 @@ describe("agents loom audit-17 pass2", () => {
     assert.equal(counter.n, 0, "executor must not be called for unthreaded tool");
     assert.equal(decided.result.run.status, "halted");
     assert.equal(decided.result.run.steps[0].status, "dropped");
-    assert.match(decided.result.run.steps[0].reason, /not threaded|unthreaded/i);
+    assert.match(decided.result.run.steps[0].reason, /not allowed/i);
     assert.equal(decided.result.run.steps[1].status, "pending");
   });
   it("P1 warp rechecked at approve: deleted while waiting, no fallback synthesis", async () => {
@@ -364,7 +364,7 @@ describe("agents loom audit-17 pass2", () => {
     assert.equal(counter.n, 0);
     assert.equal(decided.result.run.status, "halted");
     assert.equal(decided.result.run.steps[0].status, "dropped");
-    assert.match(decided.result.run.steps[0].reason, /not threaded|unthreaded/i);
+    assert.match(decided.result.run.steps[0].reason, /not allowed/i);
     assert.equal(decided.result.run.steps[1].status, "pending");
   });
   it("P2 identical schedule and team dedupe; changed ones do not", async () => {
@@ -630,5 +630,48 @@ describe("agents loom audit-17 pass4", () => {
     assert.equal(res.result.confirmed, false, "deleted agent reminder never confirmed: " + JSON.stringify(res.result));
     const s = globalThis._concordSTATE.agentsLens;
     assert.equal([...(s.loomReceipts?.keys() || [])].filter((k) => k.includes(agent.id)).length, 0, "no receipt written after delete");
+  });
+});
+
+describe("agents loom: approvals show what they approve", () => {
+  it("a waiting write shows the exact card it will save, and approving saves that card", async () => {
+    const created = [];
+    globalThis.__concordLensActions = new Map();
+    const ctx = { ...A, runMacro: async (domain, name, input) => {
+      if (domain === "dtu" && name === "create") { created.push(input); return { ok: true, dtu: { id: "dtu_preview_1", title: input.title } }; }
+      return { ok: false, error: "not in this test" };
+    } };
+    const agent = (await call("loom-agent-save", A, {
+      name: "Previewer TEST", goal: "Save a note", tools: ["dtu_create"], budgetTokens: 5000,
+    })).result.agent;
+    const started = (await call("loom-run-start", ctx, { agentId: agent.id, goal: "Save a note", steps: [{ tool: "dtu_create", input: "Pallet sizes" }] })).result;
+    assert.equal(started.run.status, "waiting_approval");
+    const step = started.board.runs[0].steps[0];
+    assert.equal(step.label, "Save a new card");
+    assert.equal(step.preview.action, "Save this card to your Binder");
+    assert.deepEqual(step.preview.fields.map((f) => [f.label, f.value]), [["Title", "Pallet sizes"], ["Text", "Pallet sizes"]]);
+    const board = (await call("loom-board", A, {})).result;
+    assert.equal(board.runs[0].steps[0].preview.fields[0].value, "Pallet sizes", "the board shows the same preview");
+    assert.ok(board.tools.every((t) => typeof t.label === "string" && !/_/.test(t.label)), "every tool has a plain name");
+    assert.doesNotMatch(board.note, /warp|bobbin|shuttle/i);
+    await call("loom-step-decide", ctx, { runId: started.run.id, decision: "approve" });
+    assert.equal(created.length, 1, "approving runs the previewed save once");
+    assert.equal(created[0].title, "Pallet sizes");
+    assert.equal(created[0].human.summary, "Pallet sizes");
+  });
+
+  it("a web search waits with the search words shown; a read step shows its output", async () => {
+    const agent = (await call("loom-agent-save", A, {
+      name: "Reader TEST", goal: "Look up crates", tools: ["dtu_read", "web_search"], budgetTokens: 5000,
+    })).result.agent;
+    const r = (await call("loom-run-start", A, { agentId: agent.id, goal: "crates", steps: [
+      { tool: "dtu_read", input: "crates" }, { tool: "web_search", input: "standard pallet size" },
+    ] })).result;
+    const [read, search] = r.board.runs[0].steps;
+    assert.equal(read.status, "ok");
+    assert.deepEqual(read.output, { cards: [] }, "a read with no matches says so instead of nothing");
+    assert.equal(search.status, "waiting_approval");
+    assert.equal(search.preview.fields[0].value, "standard pallet size");
+    assert.match(search.preview.note, /leave Concord/);
   });
 });

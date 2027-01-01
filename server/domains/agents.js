@@ -240,6 +240,63 @@ export default function registerAgentsActions(registerLensAction) {
   function toolMeta(name) {
     return TOOL_CATALOG[name] || { kind: "compute", live: false };
   }
+  // Plain names for each tool, shown to people instead of the ids.
+  const TOOL_LABELS = {
+    web_search: "Search the web", dtu_create: "Save a new card", dtu_read: "Look in your cards",
+    summarize: "Summarize", conkay_solver: "Run a Concord solver", classify: "Sort into groups",
+    text_generate: "Write text", dtu_update: "Change a card", db_query: "Query a database",
+    graph_check: "Check the knowledge map", metric_read: "Read a metric", alert_send: "Send an alert",
+    code_execute: "Run a command on your computer", file_read: "Read a file on your computer",
+    file_write: "Write a file on your computer",
+  };
+  const toolLabel = (name) => TOOL_LABELS[name] || String(name || "Step").replace(/_/g, " ");
+  // The exact call a write/io step will make once approved. Built from
+  // the same inputs runTool uses, so what is shown is what runs.
+  const dtuCreateParams = (stepInput, context) => ({
+    title: String(stepInput || "").slice(0, 120),
+    summary: String(context || "").slice(0, 1500) || String(stepInput || ""),
+  });
+  function writePreview(toolName, stepInput, context) {
+    const input = String(stepInput || "");
+    if (toolName === "dtu_create") {
+      const p = dtuCreateParams(input, context);
+      return { action: "Save this card to your Binder", fields: [
+        { label: "Title", value: p.title },
+        { label: "Text", value: p.summary },
+      ] };
+    }
+    if (toolName === "web_search") {
+      return { action: "Send this search to the web search service", fields: [
+        { label: "Search for", value: input },
+      ], note: "The search words leave Concord. Nothing is saved." };
+    }
+    if (toolName === "code_execute") {
+      return { action: "Run this on your paired computer", fields: [{ label: "Command", value: input }] };
+    }
+    if (toolName === "file_write") {
+      return { action: "Write this file on your computer", fields: [{ label: "File and contents", value: input }] };
+    }
+    return { action: toolLabel(toolName), fields: [{ label: "Input", value: input }] };
+  }
+  // What a finished step produced, readable without the raw record.
+  function stepOutputView(output) {
+    if (!isObj(output)) return null;
+    const view = {};
+    if (typeof output.text === "string" && output.text) view.text = output.text.slice(0, 6000);
+    if (Array.isArray(output.results)) {
+      view.results = output.results.filter(isObj).slice(0, 8).map((x) => ({
+        title: String(x.title || x.url || "Result").slice(0, 200),
+        url: typeof x.url === "string" && /^https:\/\//.test(x.url) ? x.url : null,
+        snippet: String(x.snippet || "").slice(0, 400),
+      }));
+    }
+    if (Array.isArray(output.dtus)) {
+      view.cards = output.dtus.filter(isObj).slice(0, 8).map((x) => ({ id: x.id, title: String(x.title || "(untitled)").slice(0, 200), summary: String(x.summary || "").slice(0, 300) }));
+    }
+    if (typeof output.dtuId === "string" && output.dtuId) view.saved = { id: output.dtuId, title: String(output.title || "").slice(0, 200) };
+    if (output.mode) view.solver = { mode: String(output.mode) };
+    return Object.keys(view).length ? view : null;
+  }
   // Rough token estimate (chars / 4) for budget accounting; always labelled
   // as an estimate in run records.
   const estTokens = (...parts) => Math.ceil(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p ?? ""))).join("").length / 4);
@@ -319,7 +376,7 @@ export default function registerAgentsActions(registerLensAction) {
         if (typeof runMacro !== "function") return done(false, { error: "tool runtime unavailable" });
         const call = toolName === "web_search"
           ? { tool: "web_search", params: { query: stepInput, limit: 5 } }
-          : { tool: "create_dtu", params: { title: stepInput.slice(0, 120), summary: context.slice(0, 1500) || stepInput } };
+          : { tool: "create_dtu", params: dtuCreateParams(stepInput, context) };
         const r = await executeToolCall(ctx, runMacro, lensActions, call);
         if (!r?.ok) return done(false, { error: r?.error || `${toolName} failed` });
         const { tool: _t, ok: _o, ...rest } = r;
@@ -1422,8 +1479,8 @@ export default function registerAgentsActions(registerLensAction) {
       pctUsed: cap ? Math.min(100, Math.round((used / cap) * 100)) : null,
       enforce: true, unit: "estimated tokens",
       wording: cap != null
-        ? `${used} of ${cap} estimated tokens reserved on this bobbin. Each step reserves its estimated input/context tokens (chars/4) before it runs and halts before a step that would take the bobbin past cap; no currency is charged here — brains are self-hosted or bring-your-own-key.`
-        : "No bobbin cap set. Set a token cap and a step that would take the bobbin past it halts before running. No currency is charged here.",
+        ? `${used} of ${cap} estimated tokens used. A step that would go past the limit stops before it runs. No money is charged here.`
+        : "No token limit set. Set one and a step that would go past it stops before it runs. No money is charged here.",
     };
   }
   // Board reads never mutate stored records: legacy junk is
@@ -1443,7 +1500,7 @@ export default function registerAgentsActions(registerLensAction) {
       const tools = Array.isArray(a.tools) ? a.tools : [];
       if (!Array.isArray(a.tools) && a.tools != null) issues.push(`Warp threads for “${a.name}” are not a list — shown as none, stored record unchanged.`);
       for (const tool of tools) {
-        if (typeof tool !== "string") { issues.push(`A warp thread on “${a.name}” is not a tool name — excluded from counts, stored record unchanged.`); continue; }
+        if (typeof tool !== "string") { issues.push(`A tool on “${a.name}” is not a known tool name — excluded from counts, stored record unchanged.`); continue; }
         toolCounts[tool] = (toolCounts[tool] || 0) + 1;
       }
     }
@@ -1489,9 +1546,15 @@ export default function registerAgentsActions(registerLensAction) {
           tokens: validCount(st.tokens) ?? 0, latencyMs: validCount(st.latencyMs) ?? 0,
           ...(typeof st.error === "string" ? { error: st.error } : {}),
           ...(typeof st.reason === "string" ? { reason: st.reason } : {}),
+          label: toolLabel(st.tool),
+          ...(st.status === "waiting_approval" && isObj(st.preview) ? { preview: st.preview } : {}),
+          ...(st.status === "waiting_approval" && !isObj(st.preview) ? { preview: writePreview(st.tool, st.input, stepMaterial(steps.slice(0, i))) } : {}),
+          output: st.status === "ok" ? stepOutputView(st.output) : null,
           outputSummary: isObj(st.output) ? aClean(
             typeof st.output.text === "string" ? st.output.text
-            : (Array.isArray(st.output.dtus) ? `${validCount(st.output.found) ?? st.output.dtus.length} of your DTUs matched` : "")
+            : (Array.isArray(st.output.dtus) ? `${validCount(st.output.found) ?? st.output.dtus.length} of your cards matched` : "")
+            || (Array.isArray(st.output.results) ? `${st.output.results.length} web results` : "")
+            || (typeof st.output.dtuId === "string" ? `Saved the card “${String(st.output.title || "").slice(0, 120)}”` : "")
             || (st.output.mode ? `solver mode ${st.output.mode}` : "step output recorded"), 240) : null,
         })),
       };
@@ -1509,13 +1572,13 @@ export default function registerAgentsActions(registerLensAction) {
       templates: AGENT_TEMPLATES.map((tpl) => ({ ...tpl, installs: validCount(installs.get(tpl.id)) ?? 0 })),
       taskDefinitions: arr(s.taskDefinitions, userId).filter(isObj),
       tools: Object.entries(TOOL_CATALOG).map(([name, meta]) => ({
-        name, kind: meta.kind, live: meta.live,
+        name, label: toolLabel(name), kind: meta.kind, live: meta.live,
         ...(meta.requires ? { requires: meta.requires, scope: meta.scope,
           connected: meta.requires === "browser-folder-grant" ? tier1Connected || tier2.connected : tier2.execConnected } : {}),
       })),
       runs: boardRuns,
       selected,
-      note: "Warp threads are allowed tools — unthreaded cannot be used. The shuttle stops before every write for your approval; a dropped thread keeps its reason pinned. Bobbin budget counts estimated tokens against your cap, no currency — self-hosted or bring-your-own-key. A run row exists only for a confirmed step.",
+      note: "Each agent uses only the tools you allow. Anything that saves or sends stops for your approval and shows exactly what it will do. Token counts are estimates against the limit you set, with no currency.",
     };
   }
   registerLensAction("agents", "loom-board", (ctx, _a, params = {}) => {
@@ -1558,7 +1621,7 @@ export default function registerAgentsActions(registerLensAction) {
           && (a.budgetTokens ?? null) === fields.budgetTokens
           && (a.importedFrom || null) === (impR.value || null));
         if (identical) {return { ok: true, result: { agent: identical, deduped: true, board: loomBoard(ctx, s, userId, identical.id),
-          note: `“${identical.name}” is already threaded exactly like that — no duplicate made.` } };}
+          note: `“${identical.name}” is already set up exactly like that, so nothing new was made.` } };}
         agent = { id: aId("loom"), createdAt: new Date().toISOString() };
         agents.unshift(agent);
       }
@@ -1586,7 +1649,7 @@ export default function registerAgentsActions(registerLensAction) {
       }
       saveAgents();
       return { ok: true, result: { agent, board: loomBoard(ctx, s, userId, agent.id),
-        note: `“${agent.name}” threaded with ${fields.tools.length} warp thread${fields.tools.length === 1 ? "" : "s"}: ${fields.tools.join(", ") || "none — it cannot use any tool"}. Unthreaded tools cannot be used.` } };
+        note: `“${agent.name}” saved with ${fields.tools.length} allowed tool${fields.tools.length === 1 ? "" : "s"}: ${fields.tools.map(toolLabel).join(", ") || "none, so it can only answer in writing"}.` } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
   registerLensAction("agents", "loom-agent-delete", (ctx, _a, params = {}) => {
@@ -1622,7 +1685,7 @@ export default function registerAgentsActions(registerLensAction) {
     }
     saveAgents();
     return { ok: true, result: { deleted: removed.id, board: loomBoard(ctx, s, userId),
-      note: `Removed “${removed.name}” from the loom with its bobbin, guidance thread, ${schedBefore - s.schedules.get(userId).length} schedule(s) and ${nodesRemoved} team seat(s). Its recorded runs stay in Runs.` } };
+      note: `Removed “${removed.name}” with its token limit, notes, ${schedBefore - s.schedules.get(userId).length} schedule(s) and ${nodesRemoved} team seat(s). Its recorded runs stay in Runs.` } };
   });
   // Advance a loom run until it completes, halts, or stops at a
   // write/io step waiting for approval. Steps run strictly in order.
@@ -1646,8 +1709,8 @@ export default function registerAgentsActions(registerLensAction) {
       if (!liveAgent || !liveTools.includes(step.tool)) {
         step.status = "dropped";
         step.reason = !liveAgent
-          ? `${step.tool} cannot run — its agent was deleted from the loom while this run waited, so no warp thread authorises it`
-          : `${step.tool} is not threaded for “${liveAgent.name}” — unthreaded tools cannot be used, approval does not thread them`;
+          ? `${toolLabel(step.tool)} did not run because its agent was deleted while this run waited`
+          : `${toolLabel(step.tool)} is not allowed for “${liveAgent.name}”, so it did not run. Approving a step does not allow a tool`;
         run.status = "halted";
         run.stoppedReason = `step ${step.index} (${step.tool}) dropped: ${step.reason}`;
         run.finishedAt = new Date().toISOString();
@@ -1665,13 +1728,14 @@ export default function registerAgentsActions(registerLensAction) {
       const usedTokens = validCount(budget?.tokensUsed) ?? 0;
       if (cap != null && usedTokens + reservedTokens > cap) {
         run.status = "halted";
-        run.stoppedReason = `token_budget_exceeded — bobbin cap ${cap} would be passed by this step (${usedTokens} used + ${reservedTokens} estimated), halted before running it`;
+        run.stoppedReason = `Token budget reached: this step would pass the limit of ${cap} (${usedTokens} used + about ${reservedTokens} more), so it stopped before running`;
         run.finishedAt = new Date().toISOString();
         break;
       }
       const meta = toolMeta(step.tool);
       if ((meta.kind === "write" || meta.kind === "io") && !step.approved) {
         step.status = "waiting_approval";
+        step.preview = writePreview(step.tool, step.input, context);
         run.status = "waiting_approval";
         break;
       }
@@ -1743,13 +1807,13 @@ export default function registerAgentsActions(registerLensAction) {
       if (Array.isArray(params.steps) && params.steps.length > 20) return sErr("A run can have at most 20 steps — nothing started");
       const requested = Array.isArray(params.steps) && params.steps.length
         ? params.steps : agentTools.map((tool) => ({ tool, input: goal }));
-      if (!requested.length) return { ok: false, error: "no_steps", message: "Thread at least one tool or give the run a step — an unthreaded agent cannot weave." };
+      if (!requested.length) return { ok: false, error: "no_steps", message: "Allow at least one tool or give the run a step." };
       for (const st of requested) {
         if (!isObj(st) || typeof st.tool !== "string") return sErr("Each run step needs a tool name — nothing started");
         if (st.input != null && (typeof st.input !== "string" || st.input.length > 2000)) return sErr("Step input must be text up to 2000 characters — nothing started");
         if (!agentTools.includes(st.tool)) {
           return { ok: false, error: "tool_not_threaded",
-            message: `${st.tool} is not threaded for “${agent.name}” — unthreaded tools cannot be used. Thread it in Agents first.` };
+            message: `${toolLabel(st.tool)} is not allowed for “${agent.name}”. Allow it in Agents first.` };
         }
       }
       // Identical double-submit while the shuttle waits dedupes.
@@ -1757,7 +1821,7 @@ export default function registerAgentsActions(registerLensAction) {
         && r.status === "waiting_approval" && r.goal === goal
         && JSON.stringify((r.steps || []).map((x) => [x.tool, x.input])) === JSON.stringify(requested.map((x) => [x.tool, x.input || goal])));
       if (waitingTwin) {return { ok: true, result: { run: waitingTwin, deduped: true, board: loomBoard(ctx, s, userId, agent.id),
-        note: "That exact run is already waiting at the shuttle — no duplicate started." } };}
+        note: "That exact run is already waiting for your approval, so no second one started." } };}
       const run = {
         id: aId("run"), agentId: agent.id, agentName: agent.name, goal,
         status: "running", stoppedReason: null, trigger: "loom",
@@ -1775,9 +1839,9 @@ export default function registerAgentsActions(registerLensAction) {
       await loomAdvance(ctx, s, userId, run, agent);
       return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent.id),
         note: run.status === "waiting_approval"
-          ? "Shuttle stopped mid-row: the next step writes, so it waits for your approval. Later steps have not run."
+          ? "The next step saves or sends, so it waits for your approval. Later steps have not run."
           : run.status === "halted" ? `Run halted — ${run.stoppedReason}.`
-          : `Run ${run.status}: ${run.steps.filter((st) => st.status === "ok").length} of ${run.steps.length} steps woven.` } };
+          : `Run ${run.status}: ${run.steps.filter((st) => st.status === "ok").length} of ${run.steps.length} steps done.` } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
   registerLensAction("agents", "loom-step-decide", async (ctx, _a, params = {}) => {
@@ -1812,9 +1876,9 @@ export default function registerAgentsActions(registerLensAction) {
       await loomAdvance(ctx, s, userId, run, agent || { id: run.agentId, name: run.agentName, tools: [] });
       return { ok: true, result: { run, board: loomBoard(ctx, s, userId, agent?.id),
         note: step.status === "dropped"
-          ? `Not woven — ${step.reason}. Later steps did not run.`
+          ? `Not done: ${step.reason}. Later steps did not run.`
           : run.status === "waiting_approval"
-          ? "Approved step woven; shuttle stopped again at the next write."
+          ? "Approved and done. The next step that saves or sends is waiting for you."
           : `Approved — run ${run.status}.` } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
@@ -1833,7 +1897,7 @@ export default function registerAgentsActions(registerLensAction) {
     run.finishedAt = new Date().toISOString();
     saveAgents();
     return { ok: true, result: { run, board: loomBoard(ctx, s, userId, run.agentId),
-      note: "Stopped. Woven rows stay woven; remaining threads are dropped with the reason pinned." } };
+      note: "Stopped. Finished steps stay as they are; the rest will not run." } };
   });
   // Loom-respecting schedule fire: legacy fireSchedule runs fixed
   // tools bypassing warp threads/approvals/budget, so the Loom
@@ -1849,9 +1913,9 @@ export default function registerAgentsActions(registerLensAction) {
       if (!schedule) return { ok: false, error: "schedule not found" };
       if (schedule.enabled !== true) return { ok: false, error: "schedule_paused", message: "That schedule is Paused — activate it before firing. Nothing ran." };
       const agent = loomAgents(s, userId).find((a) => isObj(a) && a.id === schedule.agentId);
-      if (!agent) return { ok: false, error: "agent_not_threaded", message: "That schedule's agent is not on the loom — thread it first. Nothing ran." };
+      if (!agent) return { ok: false, error: "agent_not_threaded", message: "That schedule's agent no longer exists. Nothing ran." };
       const agentTools = (Array.isArray(agent.tools) ? agent.tools : []).filter((x) => typeof x === "string" && Object.prototype.hasOwnProperty.call(TOOL_CATALOG, x));
-      if (!agentTools.length) return { ok: false, error: "no_steps", message: `“${agent.name}” has no warp threads — it cannot use any tool. Nothing ran.` };
+      if (!agentTools.length) return { ok: false, error: "no_steps", message: `“${agent.name}” has no allowed tools. Nothing ran.` };
       const goal = (typeof schedule.goal === "string" ? schedule.goal.slice(0, 500) : "") || (typeof agent.goal === "string" ? agent.goal : "") || "Scheduled run";
       const run = {
         id: aId("run"), agentId: agent.id, agentName: agent.name, goal,
@@ -1870,8 +1934,8 @@ export default function registerAgentsActions(registerLensAction) {
       saveAgents();
       return { ok: true, result: { run, schedule, board: loomBoard(ctx, s, userId, agent.id),
         note: run.status === "waiting_approval"
-          ? `Fired — loom run recorded and the shuttle stopped at the first write for approval. Warp threads and bobbin cap applied.`
-          : `Fired — loom run recorded as ${run.status}. Warp threads and bobbin cap applied.` } };
+          ? `Started. The run stopped at the first step that saves or sends, for your approval.`
+          : `Started. The run is ${String(run.status).replace(/_/g, " ")}.` } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
   // Loom-respecting team run: legacy runGraph dispatches fixed
@@ -1894,10 +1958,10 @@ export default function registerAgentsActions(registerLensAction) {
         if (!isObj(node)) return { ok: false, error: "a team member record is not readable — nothing ran" };
         const agent = agents.find((a) => isObj(a) && a.id === node.agentId);
         if (!agent) {return { ok: false, error: "agent_not_threaded",
-          message: `“${typeof node.label === "string" ? node.label : "A member"}” is not a threaded loom agent — nothing ran. Thread it in Agents and rebuild the team.` };}
+          message: `“${typeof node.label === "string" ? node.label : "A member"}” is not a threaded loom agent any more (no such agent), so nothing ran. Create it in Agents and rebuild the team.` };}
         const agentTools = (Array.isArray(agent.tools) ? agent.tools : []).filter((x) => typeof x === "string" && Object.prototype.hasOwnProperty.call(TOOL_CATALOG, x));
         if (!agentTools.length) {return { ok: false, error: "no_steps",
-          message: `“${agent.name}” has no warp threads — nothing ran.` };}
+          message: `“${agent.name}” has no allowed tools, so nothing ran.` };}
         members.push({ node, agent, agentTools });
       }
       if (!members.length) return { ok: false, error: "team has no members — nothing ran." };
@@ -1921,7 +1985,7 @@ export default function registerAgentsActions(registerLensAction) {
       }
       const waiting = teamRuns.filter((r) => r.status === "waiting_approval").length;
       return { ok: true, result: { runs: teamRuns, board: loomBoard(ctx, s, userId, members[0].agent.id),
-        note: `Team run recorded: ${teamRuns.length} loom run${teamRuns.length === 1 ? "" : "s"} from threaded tools${waiting ? `, ${waiting} stopped at the shuttle for approval` : ""}. Warp threads, approvals and bobbin caps applied per agent.` } };
+        note: `Team run recorded: ${teamRuns.length} loom run${teamRuns.length === 1 ? "" : "s"} ${waiting ? `, ${waiting} waiting for your approval` : ""}. Each agent used only its allowed tools and token limit.` } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
   // Export rebuilds validated fields only — legacy junk and any
@@ -2000,7 +2064,7 @@ export default function registerAgentsActions(registerLensAction) {
       agents, schedules, graphs,
     };
     return { ok: true, result: { filename: "loom-export.json", content: JSON.stringify(payload, null, 2), skipped,
-      note: `Loom exported — agents with their warp threads, schedules and teams. Runs and approvals stay here.${skipped ? ` Skipped ${skipped} legacy record(s) that cannot travel (reserved name or invalid fields) — stored records unchanged, and this export reimports cleanly.` : ""}` } };
+      note: `Exported your agents with their tools, schedules and teams. Runs and approvals stay here.${skipped ? ` Skipped ${skipped} legacy record(s) that cannot travel (reserved name or invalid fields) — stored records unchanged, and this export reimports cleanly.` : ""}` } };
   });
   // Import: nested strict, caps, reserved ids refuse whole,
   // unknown references refuse whole — validated fully before any
@@ -2034,7 +2098,7 @@ export default function registerAgentsActions(registerLensAction) {
         const charR = sStr(src.character, 80, "Imported character"); if (charR.error) return sErr(charR.error);
         const goalR = sStr(src.goal, 500, "Imported goal"); if (goalR.error) return sErr(goalR.error);
         const toolsR = validateTools(src.tools); if (toolsR.error) return sErr(toolsR.error + " — nothing was imported");
-        const budgetR = sInt(src.budgetTokens, "Imported bobbin cap", 1, 10_000_000); if (budgetR.error) return sErr(budgetR.error);
+        const budgetR = sInt(src.budgetTokens, "Imported token limit", 1, 10_000_000); if (budgetR.error) return sErr(budgetR.error);
         const impR = sId(src.importedFrom, "Imported-from", false); if (impR.error) return sErr(impR.error);
         cleanAgents.push({ srcId: idR.value || null, name: nameR.value, character: charR.value || null,
           goal: goalR.value || null, tools: toolsR.value, budgetTokens: budgetR.value, importedFrom: impR.value || null });
@@ -2136,7 +2200,7 @@ export default function registerAgentsActions(registerLensAction) {
       return { ok: true, result: { deduped: anything === 0 && (deduped + schedulesDeduped + graphsDeduped) > 0,
         imported, skipped: deduped, schedulesImported, graphsImported,
         board: loomBoard(ctx, s, userId, agents.find(isObj)?.id),
-        note: anything ? `Imported ${imported} agent${imported === 1 ? "" : "s"} with warp threads intact, ${schedulesImported} schedule${schedulesImported === 1 ? "" : "s"} (Paused — activate when you mean it) and ${graphsImported} team${graphsImported === 1 ? "" : "s"}; ${deduped} agent${deduped === 1 ? "" : "s"} already here. Runs, budget spend and approvals did not travel.`
+        note: anything ? `Imported ${imported} agent${imported === 1 ? "" : "s"} with their tools, ${schedulesImported} schedule${schedulesImported === 1 ? "" : "s"} (Paused — activate when you mean it) and ${graphsImported} team${graphsImported === 1 ? "" : "s"}; ${deduped} agent${deduped === 1 ? "" : "s"} already here. Runs, budget spend and approvals did not travel.`
           : "Already imported — no duplicates made." } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
@@ -2258,7 +2322,7 @@ export default function registerAgentsActions(registerLensAction) {
       if (!liveAgent()) return { ok: true, result: { confirmed: false, deduped: false, note: `A reminder was created in Calendar for ${date} at ${time}, but the agent was deleted from the loom while it was being made, so no receipt was kept here and it is not confirmed. Delete it in Calendar if you do not want it.` } };
       s.loomReceipts.set(key, { eventId: calEventId, marker, at: new Date().toISOString() });
       saveAgents();
-      return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date} at ${time}. It approves nothing — writes still stop at the shuttle.` } };
+      return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date} at ${time}. It approves nothing; saving and sending still wait for you.` } };
     });
   });
 
@@ -2276,7 +2340,7 @@ export default function registerAgentsActions(registerLensAction) {
         return {
           id: a.id, type: "agents-loom-agent", title: a.name,
           createdAt: a.createdAt, updatedAt: a.updatedAt,
-          content: `${a.name} — ${tools.length} warp threads, ${agentRuns.length} recorded runs, ${agentRuns.filter((r) => r.status === "waiting_approval").length} waiting for approval. Approvals before writes; no autonomous-send claim.`,
+          content: `${a.name} — ${tools.length} allowed tools, ${agentRuns.length} recorded runs, ${agentRuns.filter((r) => r.status === "waiting_approval").length} waiting for approval. Approvals before writes; no autonomous-send claim.`,
           data: { title: a.name, toolCount: tools.length, runCount: agentRuns.length,
             waitingCount: agentRuns.filter((r) => r.status === "waiting_approval").length,
             createdAt: a.createdAt, updatedAt: a.updatedAt },
