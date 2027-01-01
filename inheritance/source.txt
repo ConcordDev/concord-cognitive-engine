@@ -1,5 +1,5 @@
-run: https://github.com/ConcordDev/concord-cognitive-engine/actions/runs/53164718715
-commit: 9b6b8c32a0769187694a23b7e9fadd65867ed7f1
-branch: claude/hr-local-time-delete
-pr: 3667
-finished: 2027-01-01T22:12:00Z
+run: https://github.com/ConcordDev/concord-cognitive-engine/actions/runs/53165897225
+commit: d9c8aa6c824d72e9748a1f5f9c873e5b8dacc1f9
+branch: claude/household-overdue-count
+pr: 3674
+finished: 2027-01-01T22:50:41Z
