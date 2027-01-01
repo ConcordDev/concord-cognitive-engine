@@ -10,7 +10,7 @@ defineLensShots({
     // One real agent threaded on the server, so the loom has a row.
     await page.getByLabel('Agent name').fill('E2E screenshot sorter');
     await page.getByLabel('Agent goal').fill('Sort my notes by topic');
-    await page.getByRole('button', { name: 'Thread agent' }).click();
+    await page.getByRole('button', { name: 'Create agent' }).click();
     await expect(page.getByText('E2E screenshot sorter').first()).toBeVisible({ timeout: 15_000 });
   },
 });

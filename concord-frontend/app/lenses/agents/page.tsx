@@ -42,7 +42,7 @@ export default function AgentsLensPage() {
       <NorthStarFrame
         lensId="agents"
         crumb="Agents"
-        subtitle="Warp threads are allowed tools — the shuttle stops before every write"
+        subtitle="Agents do steps for you. Anything that saves or sends waits for your approval."
       >
         <div className="mb-3 flex items-center justify-end gap-3">
           <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
