@@ -3725,7 +3725,7 @@ const _THROTTLE_HEAP_LIMIT = 3 * 1024 * 1024 * 1024;
 // a secondary copy (NODE_APP_INSTANCE != 0) leaves them to the primary. The
 // in-memory cache sweeps (shadow_dtu_cleanup, index_reconciliation) keep running
 // on every copy, since each copy has its own caches.
-const _PRIMARY_ONLY_INTERVALS = new Set(["attachment_cleanup", "reminder_cleanup", "analytics_snapshots", "global_marketplace_heartbeat", "integrity_check", "lens_sync", "initiative_proactive_tick"]);
+const _PRIMARY_ONLY_INTERVALS = new Set(["attachment_cleanup", "reminder_cleanup", "analytics_snapshots", "global_marketplace_heartbeat", "integrity_check", "lens_sync", "initiative_proactive_tick", "operator_sale_payouts"]);
 function throttledInterval(fn, ms, name) {
   if (_PRIMARY_ONLY_INTERVALS.has(name) && skipOnSecondary(name, structuredLog)) return null;
   const staggerDelay = _nextStaggerDelay();
@@ -66871,6 +66871,10 @@ function cleanupReminders() {
 
 // Run cleanup every 6 hours
 throttledInterval(cleanupReminders, 6 * 60 * 60 * 1000, "reminder_cleanup");
+
+// Operators' shares wait out a refund hold; each hour, send the ones now due.
+// Sends nothing while money is off.
+throttledInterval(async () => (await import("./economy/stripe.js")).settleDueOperatorSales(db), 60 * 60 * 1000, "operator_sale_payouts");
 
 function createReminder(ctx, dtuId, reminderAt, message = null) {
   const ownerId = viewerIdFromCtx(ctx);
