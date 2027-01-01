@@ -8,9 +8,11 @@ import { barOf, gymPlates } from './plates';
 import css from './platform.module.css';
 
 const ALL: Record<Unit, number[]> = { kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5], lb: [55, 45, 35, 25, 10, 5, 2.5, 1.25] };
-/** Asked once and never guessed from where somebody seems to be. */
+/** The browser's language sets the first pick (US English starts on pounds and miles); the person still chooses. */
+const usesUsUnits = () => typeof navigator !== 'undefined' && /^en-(US|LR|MM)$/i.test(navigator.language || '');
+/** Asked once; the starting pick follows the browser's language, never where somebody seems to be. */
 export function FirstChoice({ act, busy, onSample }: RoomProps & { onSample: () => void }) {
-  const [unit, setUnit] = useState<Unit>('kg'), [dist, setDist] = useState<'km' | 'mi'>('km');
+  const [unit, setUnit] = useState<Unit>(() => (usesUsUnits() ? 'lb' : 'kg')), [dist, setDist] = useState<'km' | 'mi'>(() => (usesUsUnits() ? 'mi' : 'km'));
   return (
     <section className={css.oak} aria-label="Before you start"><div className={css.first}>
       <h1>First, your numbers</h1><p>Weights in</p><div className={css.choice}>{(['kg', 'lb'] as const).map((u) => <button key={u} type="button" aria-pressed={unit === u} onClick={() => setUnit(u)}>{u === 'kg' ? 'Kilograms' : 'Pounds'}</button>)}</div>
