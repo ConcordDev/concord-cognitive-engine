@@ -110,7 +110,7 @@ describe('Battalion Board', () => {
     }
     expect(screen.getByText(/Planning aid — not an official command system\. Do not enter classified information/)).toBeTruthy();
     expect(screen.getAllByText('Stretched').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/56% overall/)).toBeTruthy();
+    expect(screen.getByText(/56% across 4 of 4 pillars/)).toBeTruthy();
     expect(screen.getByText(/3 available of 4 personnel records/)).toBeTruthy();
     expect(screen.getByText(/1 operational\/deployed of 2 in-service equipment records/)).toBeTruthy();
     expect(screen.getAllByText(/3 assigned \/ 4 authorized/).length).toBeGreaterThanOrEqual(1);
