@@ -64,7 +64,7 @@ export default function MathLensPage() {
       <NorthStarFrame
         lensId="math"
         crumb="Math"
-        subtitle="Computer algebra, plot and solve on the same engine as the macros"
+        subtitle="Solve, simplify and graph math, with the steps shown"
         actions={
           <>
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />

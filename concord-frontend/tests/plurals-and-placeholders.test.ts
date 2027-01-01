@@ -32,4 +32,10 @@ describe('Experience and Writing say what they are', () => {
     expect(read('app/lenses/experience/page.tsx')).toContain('Your career portfolio and resume');
     expect(read('components/creative-writing/CreativeWritingSection.tsx')).not.toContain('Manuscript Studio');
   });
+  it('Pharmacy and Math open with plain words, not build notes', () => {
+    expect(read('components/pharmacy/PharmacyOverview.tsx')).toContain('Save a drug lookup as a card and ask questions about your medicines.');
+    expect(read('components/pharmacy/PharmacyOverview.tsx')).not.toMatch(/DM it, publish a public brief/);
+    expect(read('app/lenses/math/page.tsx')).toContain('Solve, simplify and graph math, with the steps shown');
+    expect(read('app/lenses/math/page.tsx')).not.toMatch(/same engine as the macros/);
+  });
 });

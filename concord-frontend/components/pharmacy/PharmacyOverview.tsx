@@ -81,7 +81,7 @@ export function PharmacyOverview({ onNavigate }: { onNavigate: (id: DestinationI
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <NavCard icon={Pill} title="My Meds" desc="Medications, dose schedule, reminders, refills, prices, adherence, health log." onClick={() => onNavigate('meds')} />
         <NavCard icon={HeartPulse} title="Drug Reference & Safety" desc="FDA labels, adverse events, interaction checks, formulary & inventory tools." onClick={() => onNavigate('reference')} />
-        <NavCard icon={Bell} title="Rx Bench" desc="Save a lookup as a DTU, DM it, publish a public brief, or get agent counseling." onClick={() => onNavigate('bench')} />
+        <NavCard icon={Bell} title="Rx Bench" desc="Save a drug lookup as a card and ask questions about your medicines." onClick={() => onNavigate('bench')} />
       </div>
 
       <LensFeedButton domain="pharmacy" label="Recent FDA drug recalls" />
