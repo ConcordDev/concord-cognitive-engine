@@ -17,6 +17,7 @@
 // FULFILLED purchase (or the seller, or the commissioner of an accepted
 // commission) every time.
 
+import { isConsolidationMade } from "../lib/consolidation-title-cleanup.js";
 import { createHash } from "node:crypto";
 import {
   createListing, getListing, purchaseListing, delistListing, updateListingPrice,
@@ -85,7 +86,25 @@ export function unsellableReason(d, userId) {
   if (!owner || owner !== userId) return "not_owner";
   if (d.meta?.purchasedFrom) return "bought_copy";
   if (d.machine?.kind === "royalty_record" || d.meta?.type === "royalty_record") return "system_record";
+  if (isAutoRecord(d)) return "system_record";
   return null;
+}
+
+const AUTO_KINDS = new Set(["chat_output", "lens_exhaust", "royalty_record"]);
+/**
+ * Records the system writes on its own: saved chat answers, lens activity
+ * logs and consolidation roll-ups. The Binder leaves these out, so
+ * Consign does too; they are not things a member made to sell.
+ */
+export function isAutoRecord(d) {
+  if (!d || typeof d !== "object") return false;
+  if (AUTO_KINDS.has(String(d.machine?.kind || ""))) return true;
+  if (d.tier === "shadow") return true;
+  if (typeof d.id === "string" && d.id.startsWith("dtu_lens_")) return true;
+  if (typeof d.title === "string" && d.title.startsWith("Lens:")) return true;
+  const from = d.meta?.createdFrom;
+  if (from === "dtu-auto-sync" || from === "integrity-repair") return true;
+  return isConsolidationMade(d);
 }
 
 const arr = (v) => (Array.isArray(v) ? v : []);
