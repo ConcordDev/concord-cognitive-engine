@@ -59,7 +59,7 @@ describe('cognition card', () => {
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CognitionLens />);
     expect(await view.findByText('No questions logged yet.')).toBeInTheDocument();
-    expect(view.getByRole('heading', { name: 'Cognition' })).toBeInTheDocument();
+    expect(view.getByRole('heading', { name: 'Mind of Concord' })).toBeInTheDocument();
     expect(view.getByRole('button', { name: 'Log a question' })).toBeEnabled();
     expect(view.getAllByTestId('cg-rule')).toHaveLength(3);
     expect(view.container.querySelector('input')).toBeNull();
@@ -161,7 +161,7 @@ describe('cognition card', () => {
     authUser.current = { username: 'alex' };
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CognitionLens />);
-    expect(await view.findByRole('heading', { name: 'Cognition' })).toBeInTheDocument();
+    expect(await view.findByRole('heading', { name: 'Mind of Concord' })).toBeInTheDocument();
     expect(await view.findByText('No questions logged yet.')).toBeInTheDocument();
   });
 

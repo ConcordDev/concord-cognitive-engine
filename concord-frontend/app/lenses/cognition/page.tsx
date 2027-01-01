@@ -310,7 +310,7 @@ export default function CognitionPage() {
   return (
     <LensShell lensId="cognition" asMain={false}>
       <div data-lens-theme="cognition" className="relative min-h-full bg-black px-8 pb-28 pt-6">
-        <h1 className="mb-2 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Cognition</h1>
+        <h1 className="mb-2 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Mind of Concord</h1>
         <p className="mb-5 text-[15px] text-zinc-400">Questions you&apos;re carrying, kept in one place. This is your log — nothing here answers for you; you keep the question until you settle it.</p>
 
         <section
