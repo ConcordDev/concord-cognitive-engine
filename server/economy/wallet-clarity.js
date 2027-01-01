@@ -132,31 +132,14 @@ export function coerceTransferRecipient(db, raw) {
 }
 
 /**
- * Test credit is allowed when the process is not production, or when the
- * account row itself is flagged (role `test`, or is_test_account = 1 when
- * that column exists). A production account with neither flag is refused.
- * The caller's JWT role is not consulted — the users row is the flag.
+ * Test credit is coin nobody paid for, so it exists only on a developer's
+ * machine and in tests. It is refused everywhere else, for every account: a
+ * test flag on the account does not open it, and a server that doesn't say
+ * what it is (NODE_ENV unset) counts as the live one.
  */
-export function testCreditDecision({ nodeEnv, role, isTestAccount }) {
-  if (nodeEnv !== "production") return { ok: true };
-  if (role === "test" || isTestAccount === true) return { ok: true };
+export function testCreditDecision({ nodeEnv }) {
+  if (nodeEnv === "development" || nodeEnv === "test") return { ok: true };
   return { ok: false, error: "test_credit_unavailable" };
-}
-
-export function loadAccountTestFlag(db, userId) {
-  const cols = userColumns(db);
-  if (!userId || !cols.has("id")) return { found: false, role: null, isTestAccount: false };
-  const fields = ["role"];
-  if (cols.has("is_test_account")) fields.push("is_test_account");
-  let row = null;
-  try {
-    row = db.prepare(`SELECT ${fields.join(", ")} FROM users WHERE id = ?`).get(userId);
-  } catch {
-    return { found: false, role: null, isTestAccount: false };
-  }
-  if (!row) return { found: false, role: null, isTestAccount: false };
-  const flaggedCol = cols.has("is_test_account") && Number(row.is_test_account) === 1;
-  return { found: true, role: row.role || null, isTestAccount: flaggedCol };
 }
 
 function testCreditGrantCount(db, userId) {
@@ -182,12 +165,7 @@ function testCreditGrantCount(db, userId) {
  */
 export function grantTestCredit(db, { userId, nodeEnv, requestId, ip }) {
   if (!userId) return { ok: false, status: 401, error: "unauthorized" };
-  const flag = loadAccountTestFlag(db, userId);
-  const decision = testCreditDecision({
-    nodeEnv,
-    role: flag.role,
-    isTestAccount: flag.isTestAccount,
-  });
+  const decision = testCreditDecision({ nodeEnv });
   if (!decision.ok) {
     return { ok: false, status: 403, error: "test_credit_unavailable" };
   }
@@ -225,12 +203,7 @@ export function grantTestCredit(db, { userId, nodeEnv, requestId, ip }) {
 
 export function testCreditAvailability(db, { userId, nodeEnv }) {
   if (!userId) return { ok: false, status: 401, error: "unauthorized", available: false };
-  const flag = loadAccountTestFlag(db, userId);
-  const decision = testCreditDecision({
-    nodeEnv,
-    role: flag.role,
-    isTestAccount: flag.isTestAccount,
-  });
+  const decision = testCreditDecision({ nodeEnv });
   return {
     ok: true,
     status: 200,

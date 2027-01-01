@@ -6,10 +6,9 @@
  * through. Unknown handles and unknown emails share one body, and the
  * email address is never returned.
  *
- * Test credit mints only when NODE_ENV is not production, or the users
- * row is flagged (role = 'test' or is_test_account = 1). A production
- * account with neither flag cannot mint, including by naming another
- * user or an amount in the body.
+ * Test credit mints only when NODE_ENV says development or test. Nobody can
+ * mint it anywhere else, including a flagged test account, and including by
+ * naming another user or an amount in the body.
  *
  * Run: node --test server/tests/economy/wallet-clarity.test.js
  */
@@ -275,32 +274,20 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.deepEqual(probe.json, { ok: true, available: false, gross: null });
   });
 
-  it("production allows test credit when the users.role is test", async () => {
-    process.env.NODE_ENV = "production";
-    const { status, json } = await hit(base, "/api/economy/test-credit", {
-      method: "POST",
-      user: "user_role_test",
-      role: "member",
-      body: {},
-    });
-    assert.equal(status, 200);
-    assert.equal(json.ok, true);
-    assert.equal(json.gross, TEST_CREDIT_GROSS);
-    assert.equal(json.net, 98.54);
-    assert.equal(getBalance(db, "user_role_test").balance, 98.54);
-  });
-
-  it("production allows test credit when is_test_account is set", async () => {
-    process.env.NODE_ENV = "production";
-    const { status, json } = await hit(base, "/api/economy/test-credit", {
-      method: "POST",
-      user: "user_flagged",
-      body: { amount: 5000 },
-    });
-    assert.equal(status, 200);
-    assert.equal(json.ok, true);
-    assert.equal(json.gross, TEST_CREDIT_GROSS);
-    assert.equal(getBalance(db, "user_flagged").balance, 98.54);
+  it("production refuses test credit to test accounts too, and so does a server that doesn't say what it is", async () => {
+    const before = ledgerCount(db);
+    for (const env of ["production", "staging", undefined]) {
+      if (env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = env;
+      for (const user of ["user_role_test", "user_flagged"]) {
+        const { status, json } = await hit(base, "/api/economy/test-credit", { method: "POST", user, role: "test", body: {} });
+        assert.equal(status, 403, `${env} ${user}`);
+        assert.deepEqual(json, { ok: false, error: "test_credit_unavailable" });
+        const probe = await hit(base, "/api/economy/test-credit", { user });
+        assert.deepEqual(probe.json, { ok: true, available: false, gross: null });
+        assert.equal(getBalance(db, user).balance, 0);
+      }
+    }
+    assert.equal(ledgerCount(db), before);
   });
 
   it("non-production allows a normal account to grant test credit to itself only", async () => {
