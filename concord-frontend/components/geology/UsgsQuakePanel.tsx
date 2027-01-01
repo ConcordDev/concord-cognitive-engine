@@ -102,11 +102,11 @@ export function UsgsQuakePanel({ className, minMagnitude = 2.5 }: { className?: 
         <Activity className="w-4 h-4 text-amber-400" aria-hidden="true" />
         <h3 className="text-sm font-medium text-zinc-100 flex-1">USGS · Earthquakes (24h)</h3>
         {/* The provenance badge follows the fetch state: a failed feed is
-            labelled unavailable, never REAL — the walk found 'REAL data'
+            labelled unavailable, never REAL — the walk found 'Live source'
             sitting over a 'USGS unreachable' panel with zero events. */}
         {error
           ? <span className="text-[10px] text-rose-400 font-mono">FEED UNAVAILABLE</span>
-          : <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>}
+          : <span className="text-[10px] text-emerald-400 font-mono">Live source</span>}
         <label className="text-[10px] text-zinc-400 flex items-center gap-1">
           ≥M
           <select

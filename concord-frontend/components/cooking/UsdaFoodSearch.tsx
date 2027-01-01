@@ -118,7 +118,7 @@ export function UsdaFoodSearch({ domain = 'cooking', className, onSelect }: Usda
       <header className="flex items-center gap-2 px-3 py-2 border-b border-zinc-800/80 bg-zinc-900/40">
         <Apple className="w-4 h-4 text-lime-300" aria-hidden="true" />
         <h3 className="text-sm font-medium text-zinc-100 flex-1">USDA · FoodData Central</h3>
-        <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        <span className="text-[10px] text-emerald-400 font-mono">Live source</span>
         {usingDemoKey && (
           <span className="text-[10px] text-amber-400 font-mono" title="Set USDA_API_KEY env for production">DEMO_KEY</span>
         )}

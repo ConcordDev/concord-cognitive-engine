@@ -82,7 +82,7 @@ export function BreweryPanel({ domain, className }: BreweryPanelProps) {
       <header className="flex items-center gap-2 px-3 py-2 border-b border-lattice-border/80 bg-lattice-surface/40">
         <Beer className="w-4 h-4 text-amber-300" aria-hidden="true" />
         <h3 className="text-sm font-medium text-white flex-1">Open Brewery DB · US breweries</h3>
-        <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        <span className="text-[10px] text-emerald-400 font-mono">Live source</span>
         <button
           type="button"
           onClick={() => void fetchData(city)}

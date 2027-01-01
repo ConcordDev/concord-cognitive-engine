@@ -97,7 +97,7 @@ export function ArxivPanel({ domain, title, limit = 15, className }: ArxivPanelP
         {error ? (
           <span className="text-[10px] text-rose-400 font-mono">feed unavailable</span>
         ) : papers.length > 0 ? (
-          <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+          <span className="text-[10px] text-emerald-400 font-mono">Live source</span>
         ) : (
           <span className="text-[10px] text-zinc-400 font-mono">{loading ? 'loading…' : 'no papers'}</span>
         )}

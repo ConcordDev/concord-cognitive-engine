@@ -92,7 +92,7 @@ export function DatamusePanel({ domain, className }: DatamusePanelProps) {
       <header className="flex items-center gap-2 px-3 py-2 border-b border-zinc-800/80 bg-zinc-900/40">
         <Pilcrow className="w-4 h-4 text-fuchsia-300" aria-hidden="true" />
         <h2 className="text-sm font-medium text-zinc-100 flex-1">Datamuse · word relationships</h2>
-        <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        <span className="text-[10px] text-emerald-400 font-mono">Live source</span>
         <button
           type="button"
           onClick={() => void fetchData(word, kind)}

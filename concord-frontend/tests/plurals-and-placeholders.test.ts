@@ -109,4 +109,9 @@ describe('Experience and Writing say what they are', () => {
       expect(read(f)).not.toMatch(/>All (Statuses|Types|Categories|Priorities)</);
     }
   });
+  it('live sources are badged in plain words', () => {
+    for (const f of ['components/chem/PubChemPanel.tsx', 'components/global/WorldBankPanel.tsx', 'components/history/WikipediaOnThisDayPanel.tsx']) {
+      expect(read(f)).not.toContain('REAL data<');
+    }
+  });
 });

@@ -86,7 +86,7 @@ export function WikipediaSearchPanel({ domain, title, initialQuery = '', classNa
         <h2 className="text-sm font-medium text-zinc-100 flex-1">
           {title || `Wikipedia · ${domain}`}
         </h2>
-        <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        <span className="text-[10px] text-emerald-400 font-mono">Live source</span>
         {/* FIX-desert-003: the refresh control was a 24px icon button —
             below the 40px touch target. */}
         <button
