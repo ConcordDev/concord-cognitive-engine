@@ -446,6 +446,20 @@ export function MeetingHall() {
               )}
             </div>
 
+            {!board.viewer.isMember ? (
+              <section className={panel} aria-label="File a proposal">
+                <h3 className="text-[18px] font-black">File a proposal</h3>
+                <p className="mt-1 text-sm">Members file proposals and vote on them. Joining also counts you toward quorum.</p>
+                <button type="button" disabled={busy || !board.viewer.signedIn} className={`${primary} mt-3`} style={{ backgroundColor: PLUM }}
+                  onClick={() => void act(async () => {
+                    const res = await run('member-join');
+                    return { ...res, note: `Joined the council — ${res.total} members. You can file a proposal now.` };
+                  })}>
+                  Join council
+                </button>
+                {!board.viewer.signedIn && <p className="mt-2 text-sm">Sign in to join.</p>}
+              </section>
+            ) : (
             <form className={panel} onSubmit={async (e) => {
               e.preventDefault();
               const r = await act(async () => {
@@ -462,9 +476,6 @@ export function MeetingHall() {
               }
             }}>
               <h3 className="text-[18px] font-black">File a proposal</h3>
-              {!board.viewer.isMember && (
-                <p className="mt-1 text-sm font-bold">Members only. <button type="button" className="underline" onClick={() => setTab('Members')}>Join in Members</button> — authoring is not a join.</p>
-              )}
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <input aria-label="Proposal title" required className={`${input} col-span-2`} value={proposalForm.title}
                   onChange={(e) => setProposalForm({ ...proposalForm, title: e.target.value })} placeholder="Proposal title" />
@@ -485,10 +496,11 @@ export function MeetingHall() {
                 <input aria-label="Proposal tags" className={`${input} col-span-2`} value={proposalForm.tags}
                   onChange={(e) => setProposalForm({ ...proposalForm, tags: e.target.value })} placeholder="Tags, comma separated" />
               </div>
-              <button type="submit" disabled={busy || !board.viewer.isMember} className={`${primary} mt-3`} style={{ backgroundColor: PLUM }}>
+              <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: PLUM }}>
                 File private draft
               </button>
             </form>
+            )}
           </div>
         </div>
       )}

@@ -4,6 +4,7 @@
 // closed stacks revealed, no invented districts/names.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { within as withinQ, waitFor } from '@testing-library/react';
 
 const lensRun = vi.fn();
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
@@ -136,6 +137,19 @@ describe('council meeting hall hardening (lens 21)', () => {
     expect(await screen.findByText(/Join the council to schedule a meeting/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Schedule meeting/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByLabelText('Quorum threshold').getAttribute('min')).toBe('1');
+  });
+  it('a non-member sees one Join action where the proposal form would be, not a disabled form', async () => {
+    const guest = { ...BOARD, viewer: { signedIn: true, isMember: false } };
+    lensRun.mockImplementation(async (spec: { action?: string } | string, action?: string) => {
+      const a = typeof spec === 'string' ? action : spec.action;
+      if (a === 'member-join') return { data: { ok: true, result: { total: 2 } } };
+      return { data: { ok: true, result: guest } };
+    });
+    render(<MeetingHall />);
+    const box = await screen.findByRole('region', { name: 'File a proposal' });
+    expect(screen.queryByLabelText('Proposal title')).toBeNull();
+    fireEvent.click(withinQ(box).getByRole('button', { name: 'Join council' }));
+    await waitFor(() => expect(lensRun.mock.calls.some((c) => (typeof c[0] === 'string' ? c[1] : c[0]?.action) === 'member-join')).toBe(true));
   });
   it('dirty proposal form guards navigation', async () => {
     render(<MeetingHall />);
