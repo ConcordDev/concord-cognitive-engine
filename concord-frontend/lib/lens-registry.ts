@@ -1855,7 +1855,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'environment',
-    name: 'Environment',
+    name: 'Earth',
     icon: TreePine,
     description: 'Environmental & outdoors',
     category: 'superlens',

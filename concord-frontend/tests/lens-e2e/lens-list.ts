@@ -59,7 +59,7 @@ export const SMOKE_LENSES = [
   { id: 'energy', name: 'Energy', path: '/lenses/energy' },
   { id: 'engineering', name: 'Engineering', path: '/lenses/engineering' },
   { id: 'entity', name: 'Entity', path: '/lenses/entity' },
-  { id: 'environment', name: 'Environment', path: '/lenses/environment' },
+  { id: 'environment', name: 'Earth', path: '/lenses/environment' },
   { id: 'ethics', name: 'Ethics', path: '/lenses/ethics' },
   { id: 'events', name: 'Events', path: '/lenses/events' },
   { id: 'experience', name: 'Experience', path: '/lenses/experience' },
