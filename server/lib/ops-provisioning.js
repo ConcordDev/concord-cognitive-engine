@@ -15,6 +15,8 @@
 // Money stays off unless CONCORD_MONEY_LIVE=1: checkout then returns a
 // hosted-checkout URL (card details never touch this server); while
 // off it returns payments_not_enabled and never contacts the provider.
+// CONCORD_SERVICES_MONEY_LIVE=1 opens checkout for named services only;
+// preconfigured plans and their add-ons still need CONCORD_MONEY_LIVE.
 
 import crypto from "node:crypto";
 import net from "node:net";
@@ -22,6 +24,7 @@ import { qrSvgDataUrl } from "./qr-svg.js";
 import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./ssrf-guard.js";
 import { reserveAiSpend } from "./ops-ai-budget.js";
 import { buildServiceOrder, OPS_SALE_PURPOSE } from "../economy/operator-sales.js";
+import { servicesMoneyLive } from "../economy/services-money.js";
 
 export const OPS_SCOPE = "ops:provision";
 export const OPS_KEY_PREFIX = "cops_";
@@ -1355,6 +1358,11 @@ function moneyLive(deps) {
     : process.env.CONCORD_MONEY_LIVE === "1";
 }
 
+/** Is checkout open for a named service, whatever the global switch says? */
+function servicesLive(deps) {
+  return deps.servicesMoneyLive !== undefined ? !!deps.servicesMoneyLive : servicesMoneyLive();
+}
+
 // Per-business checkout serialization: checkout.link and status both
 // refresh/expire/mint against the provider, and two interleaved calls
 // could each see "no open link" and mint two payable sessions (or one
@@ -1722,7 +1730,9 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
  * watch list so a late settlement still lands.
  * Once any session is paid, remaining open sessions are expired so
  * the business cannot be charged twice. Money off means the provider
- * is never contacted. Returns { paid, pending, mismatch, incomplete,
+ * is never contacted. With only services on, a link left over from a
+ * preconfigured plan is still read and closed: the client could pay it
+ * as well as the new one. Returns { paid, pending, mismatch, incomplete,
  * expireFailed, checked, totalOpen }.
  */
 async function refreshCheckoutSessions(db, row, deps) {
@@ -1732,7 +1742,7 @@ async function refreshCheckoutSessions(db, row, deps) {
     mismatch: false, incomplete: false, expireFailed: false,
     checked: 0, totalOpen: 0,
   };
-  if (!moneyLive(deps)) return result;
+  if (!moneyLive(deps) && !servicesLive(deps)) return result;
   let stripe;
   try { stripe = await resolveStripe(deps); } catch { return result; }
   if (!stripe?.checkout?.sessions?.retrieve) return result;
@@ -1849,10 +1859,11 @@ async function checkoutLink(db, actor, args, deps) {
 async function checkoutLinkLocked(db, actor, args, deps) {
   let row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
-  if (!moneyLive(deps)) return fail("payments_not_enabled");
+  const namedService = args.service !== undefined;
+  if (!moneyLive(deps) && !(namedService && servicesLive(deps))) return fail("payments_not_enabled");
   // Either a named service at the operator's own price (minimum enforced
   // in buildServiceOrder), or a preconfigured plan. Never a mix.
-  const order = args.service === undefined ? null : buildServiceOrder(args, deps);
+  const order = namedService ? buildServiceOrder(args, deps) : null;
   if (order && !order.ok) return fail(order.error);
   if (order && (args.plan !== undefined || args.add_ons !== undefined || args.addons !== undefined)) {
     return fail("choose_service_or_plan");

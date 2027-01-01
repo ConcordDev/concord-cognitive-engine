@@ -4,6 +4,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { finiteOrNull, badNumber } from "../lib/finite-input.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { onlyServicesLive } from "../economy/services-money.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 
 // Cap on a single gift card's face value (USD).
@@ -1417,7 +1418,7 @@ export default function registerRetailActions(registerLensAction) {
     const cart = s.carts.get(userId)?.get(cartId);
     if (!cart) return { ok: false, error: "cart not found" };
     if (cart.lines.length === 0) return { ok: false, error: "cart is empty" };
-    if (!stripeSecretKey()) {
+    if (!stripeSecretKey() || onlyServicesLive()) {
       return { ok: false, error: CARD_UNAVAILABLE };
     }
     const { rate: taxRate, source: taxRateSource } = resolveTaxRate(s, userId, params);
