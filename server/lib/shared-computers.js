@@ -388,8 +388,9 @@ const cleanName = (name) => {
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // 31 symbols, no look-alikes
 function mintCode() {
   // 12 symbols from 31 ≈ 59 bits — comfortably over the 40-bit floor.
-  const bytes = crypto.randomBytes(12);
-  const chars = [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]);
+  // randomInt draws each symbol uniformly (a byte modulo 31 favours the
+  // first eight symbols and lowers the real entropy).
+  const chars = Array.from({ length: 12 }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]);
   return `${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8).join("")}`;
 }
 const normalizeCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");

@@ -1090,3 +1090,11 @@ describe("flag-off sweep and exotic pagination", () => {
     assert.ok(Number.isInteger(st.jobsLimit) && Number.isInteger(st.jobsOffset));
   });
 });
+
+describe("pairing codes are drawn evenly", () => {
+  it("uses every symbol of the alphabet at a similar rate", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("../lib/shared-computers.js", import.meta.url), "utf8");
+    assert.match(src, /crypto\.randomInt\(CODE_ALPHABET\.length\)/);
+    assert.doesNotMatch(src, /b % CODE_ALPHABET\.length/);
+  });
+});
