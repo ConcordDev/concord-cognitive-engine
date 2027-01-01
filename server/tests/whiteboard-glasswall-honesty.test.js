@@ -35,7 +35,7 @@ test("empty board aggregate, create duplicate refused, template scaffold named, 
   const empty = (await call(A, "glass-board")).result;
   assert.equal(empty.aggregate.boards, 0);
   assert.match(empty.note, /Dots appear only when a vote is recorded/);
-  assert.match(empty.note, /no autosave/i);
+  assert.match(empty.note, /save on their own a few seconds/i);
   const created = (await call(A, "glass-create", { title: "Onboarding ideas" })).result;
   assert.equal(created.board.elementCount, 0);
   assert.equal((await call(A, "glass-create", { title: "onboarding ideas" })).ok, false);
@@ -64,7 +64,7 @@ test("explicit save validates elements, dirty honesty, counts by lane/kind", asy
   assert.equal(saved.elementCount, 3);
   assert.equal(saved.stickyCount, 2);
   assert.match(saved.note, /Saved on the server/);
-  assert.match(saved.note, /no autosave/i);
+  assert.match(saved.note, /save on their own a few seconds/i);
   const detail = (await call(A, "glass-detail", { id: board.id })).result;
   assert.equal(detail.board.elements.filter((e) => e.lane === "clean").length, 1);
   assert.equal(detail.versions.length, 0);
