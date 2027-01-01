@@ -253,7 +253,7 @@ describe('ConKay workspace — agent and reopen', () => {
     const before = lensRun.mock.calls.filter((c) => c[1] === 'beamStudy-get').length;
     send('why does a deeper section reduce the bending stress?');
     await waitFor(() => expect(within(convo()).getByText('A deeper section raises I faster than c.')).toBeTruthy());
-    expect(within(convo()).getByText('ran engineering.beamStudy')).toBeTruthy();
+    expect(within(convo()).getByText('used engineering beamStudy')).toBeTruthy();
     await waitFor(() => expect(lensRun.mock.calls.filter((c) => c[1] === 'beamStudy-get').length).toBe(before + 1));
   });
 
