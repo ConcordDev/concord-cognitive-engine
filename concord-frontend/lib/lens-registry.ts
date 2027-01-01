@@ -2419,7 +2419,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'mining',
-    name: 'Mining',
+    name: 'Mine',
     icon: Hammer,
     description: 'Mining operations & exploration',
     category: 'superlens',

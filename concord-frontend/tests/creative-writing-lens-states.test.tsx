@@ -51,7 +51,7 @@ describe('creative writing page', () => {
     const view = render(<CreativeWritingPage />);
     fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     const bodyField = await view.findByTestId('creative-writing-body-input');
-    expect(view.getByRole('heading', { name: 'Creative Writing' })).toBeInTheDocument();
+    expect(view.getByRole('heading', { name: 'Writing' })).toBeInTheDocument();
     expect(view.getByTestId('creative-writing-title')).toBeInTheDocument();
     expect(bodyField).toBeInTheDocument();
     expect(bodyField).toHaveFocus();
@@ -145,7 +145,7 @@ describe('creative writing page', () => {
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CreativeWritingPage />);
     fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
-    expect(await view.findByRole('heading', { name: 'Creative Writing' })).toBeInTheDocument();
+    expect(await view.findByRole('heading', { name: 'Writing' })).toBeInTheDocument();
     expect(await view.findByTestId('creative-writing-body-input')).toBeInTheDocument();
   });
 

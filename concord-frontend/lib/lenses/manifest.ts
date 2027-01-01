@@ -3837,7 +3837,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'mining',
-    label: 'Mining',
+    label: 'Mine',
     artifacts: ['deposit', 'extraction', 'survey', 'safety', 'yield'],
     macros: { list: 'lens.mining.list', get: 'lens.mining.get', create: 'lens.mining.create', update: 'lens.mining.update', delete: 'lens.mining.delete', run: 'lens.mining.run', export: 'lens.mining.export' },
     exports: ['json', 'csv', 'pdf'],

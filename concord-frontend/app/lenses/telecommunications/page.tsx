@@ -101,7 +101,7 @@ export default function TelecommunicationsLensPage() {
       <DepthBadge lensId="telecommunications" size="sm" className="ml-2" />
       <NorthStarFrame
         lensId="telecommunications"
-        crumb="Telecommunications"
+        crumb="Telecom"
         subtitle="RF network planning, spectrum allocation, outage and SLA tracking, and NOC ops"
         actions={
           <>
