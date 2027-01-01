@@ -102,7 +102,7 @@ export default function TelecommunicationsLensPage() {
       <NorthStarFrame
         lensId="telecommunications"
         crumb="Telecom"
-        subtitle="RF network planning, spectrum allocation, outage and SLA tracking, and NOC ops"
+        subtitle="Plan cell sites and coverage, manage spectrum, and track outages"
         actions={
           <>
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
