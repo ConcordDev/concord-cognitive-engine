@@ -23,6 +23,15 @@ import { lensRun } from '@/lib/api/client';
 import { EmergencyServicesTools } from './EmergencyServicesTools';
 import './dispatchboard.css';
 
+/** How long something has waited, in words a dispatcher reads at a glance. */
+export function waitWords(min: number): string {
+  const m = Math.max(0, Math.round(Number(min) || 0));
+  if (m < 60) return `${m} min`;
+  if (m < 1440) { const h = Math.floor(m / 60), r = m % 60; return r ? `${h} h ${r} min` : `${h} h`; }
+  const d = Math.floor(m / 1440);
+  return `${d} ${d === 1 ? 'day' : 'days'}`;
+}
+
 export const ROOMS = [
   ['board', 'Board'], ['incidents', 'Incidents'], ['units', 'Units'],
   ['triage', 'Triage'], ['timeline', 'Timeline'], ['readiness', 'Readiness'],
@@ -215,7 +224,7 @@ function BoardMap({ board, selected, nearest, onSelect }: {
               stroke={selected?.id === i.id ? BLUE : '#475569'} strokeWidth={selected?.id === i.id ? 2.6 : 1.6} />
             <text x={x(Number(i.lng))} y={y(Number(i.lat)) + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="#334155">P{i.priority}</text>
             <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) - 2} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="12" fontWeight="600" fill="#1e293b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.summary.slice(0, 34)}</text>
-            <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) + 12} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="10" fill="#64748b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.statusWords} · waiting {i.ageMinutes} min</text>
+            <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) + 12} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="10" fill="#64748b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.statusWords} · waiting {waitWords(i.ageMinutes)}</text>
             <title>{`Select incident ${i.summary}`}</title>
           </g>
         ))}
@@ -420,7 +429,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
         <span className="font-semibold">{i.summary}</span>
         <span className="ml-2 text-sm text-[color:var(--ps-muted-2)]">{i.priorityLabel} · {i.band} · {i.kind}</span>
         <span className="block text-sm text-[color:var(--ps-muted-2)]">
-          {i.statusWords} · waiting {i.ageMinutes} min
+          {i.statusWords} · waiting {waitWords(i.ageMinutes)}
           {i.assignedUnitId ? ` · unit ${unitName(i.assignedUnitId) || 'record removed'}` : ' · unassigned'}
           {i.hasPosition ? ` · pinned ${Number(i.lat).toFixed(3)}, ${Number(i.lng).toFixed(3)}` : ' · no position recorded'}
         </span>
@@ -480,7 +489,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
         {board.alerts.length ? (
           <p className="mb-3 flex items-start gap-2 rounded-xl border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] px-4 py-3 text-sm text-[color:var(--ps-amber-ink)]" role="alert">
             <Siren className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>{board.alerts.length} high-priority incident(s) unassigned: {board.alerts.map((a) => `${a.summary} (${a.level}, waiting ${a.ageMinutes} min${a.boardRuleBreach ? ', board-rule breach: P1/P2 unassigned over 5 min' : ''})`).join('; ')}. Board rule, not an official SLA.</span>
+            <span>{board.alerts.length} high-priority incident(s) unassigned: {board.alerts.map((a) => `${a.summary} (${a.level}, waiting ${waitWords(a.ageMinutes)}${a.boardRuleBreach ? ', board-rule breach: P1/P2 unassigned over 5 min' : ''})`).join('; ')}. Board rule, not an official SLA.</span>
           </p>
         ) : null}
 
@@ -501,7 +510,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                       <button type="button" aria-label={`Select queued incident ${q.summary}`} onClick={() => setSelectedId(q.id)}
                         className={`min-h-11 w-full rounded-lg border p-3 text-left ${selected?.id === q.id ? 'border-[color:var(--ps-blue)] bg-[color:var(--ps-blue-wash)]' : 'border-[color:var(--ps-line)] bg-[color:var(--ps-card)]'}`}>
                         <span className="font-semibold">#{idx + 1} {q.summary}</span>
-                        <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · score {q.dispatchScore}</span>
+                        <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {waitWords(q.ageMinutes)} · score {q.dispatchScore}</span>
                         <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.statusWords}{q.waitingUnassigned ? ' · unassigned' : ` · unit ${unitName(q.assignedUnitId) || 'assigned'}`}{q.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned > 5 min)' : ''}</span>
                       </button>
                     </li>
@@ -519,7 +528,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             <div className="min-w-0 space-y-4">
               <BoardMap board={board} selected={selected} nearest={nearest} onSelect={setSelectedId} />
               {selected ? (
-                <Section title={`Selected: ${selected.summary}`} sub={`${selected.priorityLabel} · ${selected.kind} · ${selected.statusWords} · waiting ${selected.ageMinutes} min`}>
+                <Section title={`Selected: ${selected.summary}`} sub={`${selected.priorityLabel} · ${selected.kind} · ${selected.statusWords} · waiting ${waitWords(selected.ageMinutes)}`}>
                   <div className="text-sm text-[color:var(--ps-ink-3)]">
                     {selected.location ? <p>Location as recorded: {selected.location}</p> : <p>No location text recorded.</p>}
                     <p>{selected.hasPosition ? `Position recorded: ${Number(selected.lat).toFixed(4)}, ${Number(selected.lng).toFixed(4)} (operator-entered, not live GPS).` : 'No position recorded — nearest-unit cannot rank and no pin is guessed. Add coordinates when the incident is created, or dispatch manually from the Incidents room.'}</p>
@@ -807,7 +816,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                     <li key={q.id} className="rounded-lg border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-3 text-sm">
                       <button type="button" className="min-h-11 w-full text-left" aria-label={`Select triage incident ${q.summary}`} onClick={() => { setSelectedId(q.id); onRoomChange('board'); }}>
                         <span className="font-semibold">#{idx + 1} {q.summary}</span>
-                        <span className="block text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · dispatch score {q.dispatchScore} = (6−{q.priority})×20 + min(40, {q.ageMinutes}) + {q.waitingUnassigned ? 25 : 0}</span>
+                        <span className="block text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {waitWords(q.ageMinutes)} · dispatch score {q.dispatchScore} = (6−{q.priority})×20 + min(40, {q.ageMinutes}) + {q.waitingUnassigned ? 25 : 0}</span>
                         <span className="block text-[color:var(--ps-muted-2)]">{q.statusWords}{q.boardRuleBreach ? ' · board-rule breach: P1/P2 unassigned over 5 minutes (board rule, not an official SLA)' : ''}</span>
                       </button>
                     </li>
@@ -936,7 +945,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   <ul className="space-y-2 text-sm">
                     {board.alerts.map((a) => (
                       <li key={a.incidentId} className="rounded-lg border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] p-3">
-                        <strong>{a.level}:</strong> {a.summary} · waiting {a.ageMinutes} min
+                        <strong>{a.level}:</strong> {a.summary} · waiting {waitWords(a.ageMinutes)}
                         {a.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned over 5 minutes — this board\u2019s rule, not an official SLA)' : ''}
                       </li>
                     ))}
