@@ -439,7 +439,7 @@ function QuickAdd({ quick, setQuick, preview, setPreview, doPreview, confirmAdd,
           </p>
           <div className="mt-3 flex gap-2">
             <button type="button" disabled={busy || !preview.content.trim() || !!preview.invalidDate} onClick={confirmAdd}
-              className="min-h-[44px] rounded-lg bg-[color:var(--tk-accent)] px-5 font-medium text-[color:var(--tk-on-accent)] disabled:opacity-50">Confirm and file</button>
+              className="min-h-[44px] rounded-lg bg-[color:var(--tk-accent)] px-5 font-medium text-[color:var(--tk-on-accent)] disabled:opacity-50">{busy ? "Working…" : "Confirm and file"}</button>
             <button type="button" onClick={() => { setPreview(null); setQuick(''); onDiscard?.(); }} className="min-h-[44px] rounded-lg border border-[color:var(--tk-rule-strong)] px-4">Discard preview</button>
           </div>
         </div>

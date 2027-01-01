@@ -74,4 +74,7 @@ describe('Experience and Writing say what they are', () => {
     expect(src).toMatch(/order-1 mx-auto w-full max-w-2xl space-y-4 sm:order-2" data-testid="mind-checkin-block"/);
     expect(src).toMatch(/order-2 sm:order-1"><CairnScene/);
   });
+  it('Productivity says it is working while Confirm and file waits', () => {
+    expect(read('components/productivity/TicklerFile.tsx')).toContain('{busy ? "Working…" : "Confirm and file"}');
+  });
 });
