@@ -9,6 +9,6 @@ defineLensShots({
   prepare: async (page) => {
     // Open the Register, the teacher's ledger, for a fresh account.
     await page.getByTestId('rr-nav-register').click();
-    await expect(page.getByRole('navigation', { name: 'Register rooms' }).or(page.getByText(/register/i).first())).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('navigation', { name: 'Register rooms' })).toBeVisible({ timeout: 15_000 });
   },
 });

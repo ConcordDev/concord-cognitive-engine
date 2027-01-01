@@ -26,9 +26,12 @@
 // numeric block below pins both: a computed report stays finite, and a poisoned
 // journal post is rejected.
 
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import registerAccountingActions from "../domains/accounting.js";
+// A fixed day, so dates earlier "this year" or "this month" are always in the past.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-08-20T12:00:00Z") });
+
 
 const ACTIONS = new Map();
 function registerLensAction(domain, name, fn) {

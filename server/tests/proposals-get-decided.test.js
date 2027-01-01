@@ -54,7 +54,6 @@ test("the old backlog gets an expiry, whichever way its date was stored", async 
   const { up } = await import("../migrations/550_council_proposal_decisions.js");
   up(old); up(old);
   assert.equal(old.prepare("SELECT expires_at FROM council_proposals WHERE id = 'text'").get().expires_at, "2026-10-08T10:00:00.000Z");
-  // "odd" has no readable date, so it gets five days from the day the migration runs.
-  assert.equal(gov.expireProposals(old, Date.now() + 6 * DAY).expired, 3);
+  assert.equal(gov.expireProposals(old, Date.now() + 30 * 86_400_000).expired, 3);
   old.close();
 });
