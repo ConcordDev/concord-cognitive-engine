@@ -46,6 +46,18 @@ describe("the founder's screens", () => {
       }
     });
 
+    it("checks again on every route that changes something, not only at the front", async () => {
+      const posts = f.router.stack.filter((l) => l.route?.methods.post).map((l) => l.route);
+      assert.ok(posts.length >= 7);
+      const sly = f.person("sly", "admin");
+      for (const r of posts) {
+        const res = { code: 200, set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; } };
+        let through = false;
+        r.stack[0].handle({ user: sly, authMethod: "cookie", body: {}, query: {}, params: {} }, res, () => { through = true; });
+        assert.equal(through, false, r.path);
+        assert.equal(res.code, 403, r.path);
+      }
+    });
     it("turns away the founder's own keys and tokens: only a person signed in on a page gets in", async () => {
       for (const [method, extra] of [["apiKey", {}], ["jwt", {}], ["writerKey", {}], ["cookie", { limitedKey: true }]]) {
         f.as(boss, method, extra);

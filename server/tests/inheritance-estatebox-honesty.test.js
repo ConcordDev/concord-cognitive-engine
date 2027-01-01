@@ -142,14 +142,15 @@ describe("estate box — review reminder + timeline + export", () => {
   });
 
   it("timeline is real recorded events in order; export has provenance, no values", () => {
-    call("box_add_document", A, { name: "TEST doc", source: "Scanned copy", value: 777 });
+    // Long enough that a random id or a timestamp can't contain it by chance ("777" did, now and then).
+    call("box_add_document", A, { name: "TEST doc", source: "Scanned copy", value: 7770123456789 });
     call("box_record_wishes", A, { body: "TEST body" });
     const o = call("box_overview", A).result;
     assert.equal(o.timeline.length >= 2, true);
     assert.equal(o.timeline.every((e, i, arr) => i === 0 || arr[i - 1].time <= e.time), true);
     const ex = call("box_export", A).result;
     assert.match(ex.json, /provenance/);
-    assert.equal(ex.json.includes("777"), false);
+    assert.equal(/7,?770,?123,?456,?789/.test(ex.json + ex.csv), false);
     assert.match(ex.csv, /document/);
   });
 });

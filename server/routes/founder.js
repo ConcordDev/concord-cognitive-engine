@@ -40,7 +40,9 @@ export default function createFounderRouter({
   const system = async () => systemReport(db, { backupDir, dataDir, live: live(), stripeOn: !!(await stripe()), env, now: now() });
   const people = (req) => usersReport(db, { tz: zone(req.query.tz), now: now(), recentSessions });
 
-  router.use(founderOnly(() => db, env));
+  // The whole door is shut to everyone else, and every route that changes something checks again for itself.
+  const requireOwner = founderOnly(() => db, env);
+  router.use(requireOwner);
 
   router.get("/me", answer((req) => ({ ok: true, name: req.user.username, devices: devices(db, req.user.id), two_step: twoStepOn(db, req.user.id) })));
 
@@ -72,15 +74,15 @@ export default function createFounderRouter({
   // ── The founder's own list ────────────────────────────────────────────────
   const mine = (req) => ({ userId: req.user.id, now: now() });
   router.get("/todos", answer((req) => ({ ok: true, todos: listTodos(db, mine(req)) })));
-  router.post("/todos", answer((req) => addTodo(db, { ...mine(req), text: req.body?.text })));
-  router.post("/todos/:id", answer((req) => changeTodo(db, { ...mine(req), id: req.params.id, done: req.body?.done, removed: req.body?.removed })));
+  router.post("/todos", requireOwner, answer((req) => addTodo(db, { ...mine(req), text: req.body?.text })));
+  router.post("/todos/:id", requireOwner, answer((req) => changeTodo(db, { ...mine(req), id: req.params.id, done: req.body?.done, removed: req.body?.removed })));
 
   // ── Changing something ────────────────────────────────────────────────────
   const noted = (req, what, r, extra = {}) => auditLog("founder", what, { userId: req.user.id, ip: req.ip, userAgent: req.headers["user-agent"], ok: !!r.ok, ...(r.ok ? {} : { error: r.error }), ...extra });
 
-  router.post("/ask", answer((req) => ask(ctxOf(req), String(req.body?.action || ""), req.body?.input)));
-  router.post("/cancel", answer((req) => cancel(ctxOf(req), req.body?.ask_id)));
-  router.post("/approve", answer(async (req) => {
+  router.post("/ask", requireOwner, answer((req) => ask(ctxOf(req), String(req.body?.action || ""), req.body?.input)));
+  router.post("/cancel", requireOwner, answer((req) => cancel(ctxOf(req), req.body?.ask_id)));
+  router.post("/approve", requireOwner, answer(async (req) => {
     const r = await approve(ctxOf(req), req.body?.ask_id, req.body?.credential);
     noted(req, "action", r, { ask: String(req.body?.ask_id || "").slice(0, 64) });
     return r;
@@ -88,7 +90,7 @@ export default function createFounderRouter({
 
   // ── Setting up Touch ID ───────────────────────────────────────────────────
   let tries = { count: 0, since: 0 };
-  router.post("/device/start", answer(async (req) => {
+  router.post("/device/start", requireOwner, answer(async (req) => {
     const { password, code, ticket } = req.body || {};
     const first = !devices(db, req.user.id).length;
     let proved = false;
@@ -106,7 +108,7 @@ export default function createFounderRouter({
     noted(req, "device_start", r);
     return r;
   }));
-  router.post("/device/finish", answer((req) => {
+  router.post("/device/finish", requireOwner, answer((req) => {
     const r = finishDevice(ctxOf(req), req.body?.ask_id, req.body?.credential, req.body?.name);
     noted(req, "device_added", r);
     return r;
