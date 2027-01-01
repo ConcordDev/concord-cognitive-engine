@@ -5,7 +5,7 @@
 // As with bookings: a change and the message that tells someone about it are written in one step.
 import { kindOf } from "./ops-safe-text.js";
 import { addDays, ago, localNow, sayDay } from "./ops-days.js";
-import { isVisitor } from "./ops-client-records.js";
+import { canWriteFirst, isVisitor } from "./ops-client-records.js";
 import { ownerOf } from "./ops-escalations.js";
 import { aboutMessage } from "./ops-outbox.js";
 import { namedServices, NO, YES } from "./ops-booking-read.js";
@@ -108,7 +108,7 @@ function act(db, business, n, what, deps) {
       const sent = sendPaper(db, business, p, deps);
       if (!sent) return settled;
       tellCustomer(db, business, sent, paperText(db, business, sent, customer.language), deps);
-      return `Sent ${n}, ${sayMoney(p.total)}. ${reachNote(db, p, first(p))} ${p.kind === "quote" ? `It's good until ${sayDay(sent.last_day, todayAt(business, deps))}.` : `When the money comes in, send "paid ${n}".`}`;
+      return `Sent ${n}, ${sayMoney(p.total)}. ${reachNote(db, p, first(p), deps)} ${p.kind === "quote" ? `It's good until ${sayDay(sent.last_day, todayAt(business, deps))}.` : `When the money comes in, send "paid ${n}".`}`;
     }
     if (what === "paid") {
       if (p.kind === "quote") return `${n} is a quote. Send "bill ${first(p)}: ..." to ask for the money.`;
@@ -281,7 +281,7 @@ export function ownerPapers(db, business, { text = "", tap = null, replyTo = nul
     const p = paperByRef(db, id, paper[0] === "Q" ? "quote" : "invoice", Number(paper.slice(1)));
     if (p?.state === "draft") return YES.test(s) || /^send(?: it)?$/i.test(s) ? act(db, business, paper, "send", deps) : NO.test(s) ? act(db, business, paper, "void", deps) : change(db, business, paper, s, deps);
     if (p?.said_paid_at && p.state === "sent" && YES.test(s)) return act(db, business, paper, "paid", deps);
-    if (p?.customer_id) return tellCustomer(db, business, p, `${shopName(business)}:\n\n${s.slice(0, 1500)}`, deps, "owner") ? reachNote(db, p, first(p)) : null;
+    if (p?.customer_id) return tellCustomer(db, business, p, `${shopName(business)}:\n\n${s.slice(0, 1500)}`, deps, "owner") ? reachNote(db, p, first(p), deps) : null;
   }
 
   const bill = /^(?:send |make |write )?(?:an? )?(?:bill|invoice)(?: for)? #?([bq])\s?(\d{1,6})(?:\s*[:,–—-]?\s*(?:for )?([\s\S]+))?$/i.exec(s);
@@ -437,9 +437,9 @@ export function papersClock(db, { toBusiness, active }, deps = {}) {
       }
       const last = isLastReminder(p);
       if (!countReminder(db, business, p, deps)) return;
-      const reach = customer && !isVisitor(customer.identity);
+      const reach = canWriteFirst(customer, now);
       if (reach) tellCustomer(db, business, p, sayPaper(customer.language).late(n, sayMoney(p.total), dayIn(customer.language, p.last_day), paidRules(db, p.business_id).how_to_pay || shopName(business)), deps);
-      if (!reach || last) tellOwner(db, business, `Bill ${n} for ${whoIs(p)}, ${sayMoney(p.total)}, still isn't paid.${reach ? " I've reminded them three times and will stop now." : " They wrote from your website, so I can't remind them."} If it came in, send "paid ${n}".`, { about }, deps);
+      if (!reach || last) tellOwner(db, business, `Bill ${n} for ${whoIs(p)}, ${sayMoney(p.total)}, still isn't paid.${reach ? " I've reminded them three times and will stop now." : " I can't write to them first where they wrote from, so please remind them yourself."} If it came in, send "paid ${n}".`, { about }, deps);
       out.reminders += 1;
     }).immediate();
   }
@@ -450,7 +450,7 @@ export function papersClock(db, { toBusiness, active }, deps = {}) {
     db.transaction(() => {
       if (!db.prepare("UPDATE ops_customers SET review_at = NULL, review_asked_at = ? WHERE customer_id = ? AND review_at = ?").run(now, c.customer_id, c.review_at).changes) return;
       // Turned off, stopped, or too long ago to still make sense.
-      if (!business || !url || c.no_follow_up || c.review_at < now - 3 * 86400) return;
+      if (!business || !url || c.no_follow_up || !canWriteFirst(c, now) || c.review_at < now - 3 * 86400) return;
       tellCustomer(db, business, c, reviewText(c.language, shopName(business), url), deps);
       out.reviews += 1;
     }).immediate();

@@ -64,7 +64,8 @@ export async function openDesk({ env = {} } = {}) {
   const opsDeps = { answerer, now: () => Date.now() + clock.offset };
   const app = express();
   app.set("trust proxy", "loopback");
-  app.use(express.json());
+  app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
+  app.use(express.urlencoded({ extended: true }));
   app.use("/api/channels", createChannelsRouter({ STATE: { db }, opsDeps }));
   const site = await listen(app);
   const desk = createTelegramDesk({ getDb: () => db, opsDeps });

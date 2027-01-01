@@ -287,7 +287,7 @@ async function sendFollowUps(db, ctx, { to, words }) {
   for (const id of to) {
     const customer = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ? AND business_id = ?").get(id, business.business_id);
     // Gone, booked, answered or asked to stop since the list was shown.
-    if (!customer || !open.has(id) || !canReachHere(customer) || !mayFollowUp(customer, now)) continue;
+    if (!customer || !open.has(id) || !canReachHere(customer, now) || !mayFollowUp(customer, now)) continue;
     // Marked first: a crash here means one message too few, never the same one twice.
     db.prepare("UPDATE ops_customers SET followed_up_at = ? WHERE customer_id = ?").run(now, id);
     const text = followUpText(customer.language, shopName(business), { words, url: pageFor(business) });

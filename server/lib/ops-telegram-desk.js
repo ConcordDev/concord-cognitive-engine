@@ -15,16 +15,20 @@ import { chaseClock } from "./ops-chase.js";
 import { papersClock } from "./ops-papers-talk.js";
 import { queueDue } from "./ops-owner-reminders.js";
 import { answerStranded } from "./ops-web-chat.js";
+import { readIdentity, sendAtDoor } from "./ops-doors.js";
+import { answerAtDoor } from "./ops-doors-in.js";
 
 const CHANNEL = "telegram";
 const chatOf = (identity) => /^telegram:(\d{1,20})$/.exec(String(identity || ""))?.[1] || null;
 
 /** Send one outbox item to a private Telegram chat, "telegram:<id>", or a website visitor, "web:<id>". */
-export const transmitFrom = (getDb) => async (to, { text, copy, buttons }) => {
+export const transmitFrom = (getDb, deps = {}) => async (to, { text, copy, buttons }) => {
   // A visitor's page reads the saved conversation, so being written down is being sent.
   if (isVisitor(to)) return copy ? { ok: false, error_code: 400, description: "no_files_on_the_website_chat" } : { ok: true };
+  if (readIdentity(to)) return sendAtDoor(getDb(), to, { text, copy }, deps);
   const chat = chatOf(to);
   if (!chat) return { ok: false, error_code: 400, description: "not_a_telegram_chat" };
+  if (copy?.from === "nowhere") return telegram.sendMessage(chat, "I can't pass that file on from where they sent it. Open the app they wrote from to see it, or ask them to describe it.", { parseMode: null });
   if (copy?.from !== "web") return copy ? telegram.copyMessage(chat, copy.from, copy.message) : telegram.sendMessage(chat, text, { parseMode: null, ...(buttons ? { replyMarkup: { inline_keyboard: [buttons.map(([label, data]) => ({ text: label, callback_data: data }))] } } : {}) });
   const photo = readFile(getDb(), copy.message);
   if (!photo) return { ok: false, error_code: 410, description: "photo_no_longer_kept" };
@@ -35,7 +39,7 @@ export const transmitFrom = (getDb) => async (to, { text, copy, buttons }) => {
 
 /** What a desk needs to send things, with anything tests want to replace. */
 export function deskDeps(getDb, opsDeps = {}) {
-  const transmit = transmitFrom(getDb);
+  const transmit = transmitFrom(getDb, opsDeps);
   const notifyEscalation = async ({ owner_identity, text }) => {
     if (!chatOf(owner_identity)) return false;
     const sent = await transmit(owner_identity, { text });
@@ -114,6 +118,9 @@ export function createTelegramDesk({ getDb, opsDeps = {} }) {
     }
     for (const { update_id, payload } of strandedArrivals(db, "web", deps)) {
       try { await answerStranded(db, payload, deps); finishArrival(db, "web", update_id, deps); } catch (err) { logger.error("channels", "Website message retry failed", { error: err.message }); }
+    }
+    for (const { update_id, payload } of strandedArrivals(db, "door", deps)) {
+      try { if (payload.door_id) await answerAtDoor(db, payload, deps); finishArrival(db, "door", update_id, deps); } catch (err) { logger.error("channels", "Door message retry failed", { error: err.message }); }
     }
     const eachMinute = Math.abs(now - lastAlerts) >= 60_000;
     try { queueDue(db, { toBusiness: publicBusiness, active: customerBusinessActive, briefs: eachMinute }, deps); } catch (err) { logger.error("channels", "Reminders or morning briefs failed", { error: err.message }); }

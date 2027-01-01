@@ -18,7 +18,12 @@
 //   node scripts/ops-provision-admin.mjs link-account --operator=<id> --user=<concord user id> --by=<id>
 //   node scripts/ops-provision-admin.mjs sales [--operator=<id>]
 //   node scripts/ops-provision-admin.mjs settle [--operator=<id>]   (needs the server's Stripe settings)
+//   node scripts/ops-provision-admin.mjs door-open --business=<id> --kind=sms|fb|ig|wa|mail --address=<number or page id> [--calls=yes]
+//        For fb, ig and wa, give the page's key on standard input, never on the command line.
+//   node scripts/ops-provision-admin.mjs door-close --door=<id>
+//   node scripts/ops-provision-admin.mjs doors
 
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -31,6 +36,7 @@ import {
   ensureOpsSchema,
 } from "../lib/ops-provisioning.js";
 import { aiUsageReport, recordTopup, setAiCap } from "../lib/ops-ai-budget.js";
+import { closeDoor, listDoors, openDoor } from "../lib/ops-doors.js";
 import { linkOperatorAccount, listOperatorSales, settleWaitingSales } from "../economy/operator-sales.js";
 
 const serverDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -52,6 +58,13 @@ function print(result) {
 }
 
 switch (command) {
+  case "door-open": {
+    const key = ["fb", "ig", "wa"].includes(opts.kind) ? fs.readFileSync(0, "utf8").trim() : null;
+    print(await openDoor(db, { business_id: opts.business, kind: opts.kind, address: opts.address, key, calls: opts.calls === "yes" }));
+    break;
+  }
+  case "door-close": print({ ok: closeDoor(db, opts.door || "") }); break;
+  case "doors": print(listDoors(db)); break;
   case "mint": {
     const result = createOperatorKey(db, { operatorId: opts.operator, label: opts.label });
     print(result);

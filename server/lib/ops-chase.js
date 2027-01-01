@@ -28,7 +28,7 @@ function standing(db, business, customer, now) {
 
 /** Which follow-up this lead should get now: 1 to 3, or 0 for none. */
 function dueStep(db, row, customer, now) {
-  if (row.over || customer.no_follow_up || !canReachHere(customer)) return 0;
+  if (row.over || customer.no_follow_up || !canReachHere(customer, now)) return 0;
   const step = STEPS.filter((d) => row.since + d * DAY <= now).length;
   if (step <= row.step || row.since < now - 9 * DAY || customer.followed_up_at > now - (row.step ? GAP : 14 * DAY)) return 0;
   // The shop owes them an answer, or they already said yes to a price: nagging would be wrong.

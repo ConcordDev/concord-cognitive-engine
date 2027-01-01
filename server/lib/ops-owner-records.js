@@ -1,7 +1,7 @@
 // What a shop's owner can ask about their own customers, counted from saved records. No AI
 // writes any of this, and anything that can't be read is said to be missing.
 import { addDays, ago, localNow, sayDay, sayDays, sayNear, sayTime, secondsAt } from "./ops-days.js";
-import { isVisitor } from "./ops-client-records.js";
+import { canWriteFirst } from "./ops-client-records.js";
 import { LABEL, nameOf, quoted, waitingCount, waitingQuestions } from "./ops-escalations.js";
 import { kindOf } from "./ops-safe-text.js";
 import { bookingsOn, servicesOf } from "./ops-booking.js";
@@ -80,7 +80,7 @@ export function askedReport(db, business, { period = "week", only = null }, deps
 const WANTS = new Set(["Prices", "Booking", "Quotes"]);
 const LEAD_DAYS = 30;
 const FOLLOW_UP_GAP = 14 * DAY;
-export const canReachHere = (customer) => !isVisitor(customer.identity);
+export const canReachHere = canWriteFirst;
 
 /** People who asked about prices, a quote or a booking lately and have no booking on record, newest first. */
 export function openLeads(db, business, deps, { since = nowSec(deps) - LEAD_DAYS * DAY } = {}) {
@@ -95,7 +95,7 @@ export function openLeads(db, business, deps, { since = nowSec(deps) - LEAD_DAYS
 }
 
 /** May this lead get a follow-up now? Not twice in two weeks, not after they said stop, not mid-conversation. */
-export const mayFollowUp = (customer, now) => canReachHere(customer) && !customer.no_follow_up
+export const mayFollowUp = (customer, now) => canReachHere(customer, now) && !customer.no_follow_up
   && !(customer.followed_up_at > now - FOLLOW_UP_GAP) && customer.last_seen < now - 3600;
 
 export const reachOf = (customer) => [customer.phone, customer.email].filter(Boolean).join(", ");
@@ -110,7 +110,7 @@ export function leadsReport(db, business, deps) {
   if (!rows.length) return { text: `No open leads from the last ${LEAD_DAYS} days. ${seen}`, shown, follow: [] };
   const line = ({ customer, asked, at }, i) => [
     `${LETTERS[i]}. ${nameOf(customer)}, ${ago(at, now)}: ${quoted(asked, 140)}`,
-    reachOf(customer) || (canReachHere(customer) ? "" : "No number or email"),
+    reachOf(customer) || (canReachHere(customer, now) ? "" : "No number or email"),
     customer.no_follow_up ? "Asked not to be followed up" : customer.followed_up_at > now - FOLLOW_UP_GAP ? `You followed up ${ago(customer.followed_up_at, now)}` : "",
   ].filter(Boolean).join("\n");
   return {
