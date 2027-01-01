@@ -1335,8 +1335,12 @@ export default function registerRetailActions(registerLensAction) {
       const lead = Number(p.leadTimeDays);
       if (!(rate > 0) || !(lead > 0)) return { reorderPoint: threshold, reorderBasis: "flat" };
       const safetyDays = Number.isFinite(safetyArg) && safetyArg >= 0 ? safetyArg : lead / 2;
+      const reorderPoint = Math.ceil(rate * lead + rate * safetyDays);
+      const reorderLeadUnits = Math.min(reorderPoint, Math.round(rate * lead));
       return {
-        reorderPoint: Math.ceil(rate * lead + rate * safetyDays),
+        reorderPoint,
+        reorderLeadUnits,
+        reorderSafetyUnits: reorderPoint - reorderLeadUnits,
         reorderBasis: "lead_time",
         reorderFormula: `${rate}/day × ${lead} days lead + ${rate}/day × ${safetyDays} days safety`,
       };

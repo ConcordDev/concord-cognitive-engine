@@ -128,6 +128,8 @@ describe("retail — orders + low stock", () => {
     const lead = r.result.lowStock.find((p) => p.sku === "LEAD");
     assert.equal(lead.reorderPoint, 30);
     assert.equal(lead.reorderBasis, "lead_time");
+    assert.equal(lead.reorderLeadUnits, 20);
+    assert.equal(lead.reorderSafetyUnits, 10);
     assert.match(lead.reorderFormula, /2\/day × 10 days lead/);
     assert.equal(r.result.lowStock.find((p) => p.sku === "SLOW"), undefined, "0.1/day × 15 days = 2, stock 25 is fine");
     // With no safety buffer the point is 20, so 25 on hand is no longer low.

@@ -19,15 +19,15 @@ afterEach(cleanup);
 describe('low stock', () => {
   it('shows each reorder point and whether it is the product’s own or the default', async () => {
     answer([
-      { sku: 'MUG', name: 'Mug', price: 12, stock: 0, reorderPoint: 18, reorderBasis: 'lead_time', reorderFormula: '2 a day × 7 days + 4' },
+      { sku: 'MUG', name: 'Mug', price: 12, stock: 0, reorderPoint: 18, reorderBasis: 'lead_time', reorderFormula: '2 a day × 7 days + 4', reorderLeadUnits: 14, reorderSafetyUnits: 4 },
       { sku: 'TEE', name: 'Tee', price: 20, stock: 5, atThreshold: true },
     ]);
     render(<LowStockView onEditCatalog={() => {}} />);
     const mug = (await screen.findByText('Mug')).closest('tr')!;
-    expect(within(mug).getByTitle('2 a day × 7 days + 4').textContent).toBe('18lead time');
+    expect(within(mug).getByTitle('2 a day × 7 days + 4').textContent).toBe('18(14 for lead time + 4 safety)');
     expect(within(mug).getByText('out')).toBeTruthy();
     const tee = screen.getByText('Tee').closest('tr')!;
-    expect(within(tee).getByTitle(/Default reorder point/).textContent).toBe('5default');
+    expect(within(tee).getByTitle(/Default reorder point/).textContent).toBe('5(default)');
     expect(within(tee).getByText('5 · at point')).toBeTruthy();
     expect(screen.getByText('2 products at or below')).toBeTruthy();
   });

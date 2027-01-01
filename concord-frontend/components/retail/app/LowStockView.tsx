@@ -10,12 +10,12 @@ import { retail, money, type Product } from './retailApi';
 
 export function LowStockView({ onEditCatalog }: { onEditCatalog: () => void }) {
   const [threshold, setThreshold] = useState(5);
-  const [items, setItems] = useState<(Product & { atThreshold?: boolean; reorderPoint?: number; reorderBasis?: string; reorderFormula?: string })[] | null>(null);
+  const [items, setItems] = useState<(Product & { atThreshold?: boolean; reorderPoint?: number; reorderBasis?: string; reorderFormula?: string; reorderLeadUnits?: number; reorderSafetyUnits?: number })[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async (t: number) => {
     setItems(null);
-    const r = await retail<{ lowStock: (Product & { atThreshold?: boolean; reorderPoint?: number; reorderBasis?: string; reorderFormula?: string })[] }>('low-stock', { threshold: t });
+    const r = await retail<{ lowStock: (Product & { atThreshold?: boolean; reorderPoint?: number; reorderBasis?: string; reorderFormula?: string; reorderLeadUnits?: number; reorderSafetyUnits?: number })[] }>('low-stock', { threshold: t });
     if (r.ok && r.result) { setItems(r.result.lowStock); setErr(null); } else { setItems([]); setErr(r.error || 'Could not read stock.'); }
   }, []);
   useEffect(() => { load(threshold); }, [load, threshold]);
@@ -47,7 +47,7 @@ export function LowStockView({ onEditCatalog }: { onEditCatalog: () => void }) {
                   <td className="py-2 font-mono text-[12px] text-[color:var(--stall-chalk-faint)]">{p.sku}</td>
                   <td className="py-2 text-right font-mono text-[color:var(--stall-chalk-dim)]">{money(p.price)}</td>
                   <td className="py-2 text-right font-mono text-[color:var(--stall-chalk-dim)]" title={p.reorderFormula || 'Default reorder point; add lead time and daily sales in Catalog to set its own.'}>
-                    {p.reorderPoint ?? threshold}<span className="ml-1 text-[11px] text-[color:var(--stall-chalk-faint)]">{p.reorderBasis === 'lead_time' ? 'lead time' : 'default'}</span>
+                    {p.reorderPoint ?? threshold}<span className="ml-1 text-[11px] text-[color:var(--stall-chalk-faint)]">{p.reorderBasis === 'lead_time' && typeof p.reorderLeadUnits === 'number' ? `(${p.reorderLeadUnits} for lead time + ${p.reorderSafetyUnits ?? 0} safety)` : p.reorderBasis === 'lead_time' ? '(lead time + safety)' : '(default)'}</span>
                   </td>
                   <td className={cn('py-2 text-right font-mono', p.stock <= 0 ? 'text-[color:var(--stall-tomato)]' : p.atThreshold ? 'text-[color:var(--stall-chalk-dim)]' : 'text-[color:var(--stall-brass)]')}>{p.stock <= 0 ? 'out' : p.stock}{p.atThreshold ? ' · at point' : ''}</td>
                 </tr>
