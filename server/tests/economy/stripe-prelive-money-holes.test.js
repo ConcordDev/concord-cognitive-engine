@@ -39,7 +39,7 @@ import { applyConnectAccountState } from "../../economy/stripe.js";
 import { registerEconomyRoutes } from "../../economy/routes.js";
 import {
   stripeSecretKey, stripeWebhookSecrets, estimateStripeFeeCents, destinationChargeFields,
-  payeeConnectedAccount,
+  payeeConnectedAccount, shopFeeRate, LENS_PLATFORM_FEE_RATE, NO_FEE_BUSINESS_CODES,
 } from "../../lib/stripe.js";
 
 // Settlement subject: paid purchases must settle here, so money is
@@ -269,6 +269,47 @@ describe("5 — lens charges go to the owner's account", () => {
       on_behalf_of: "acct_shop",
       "transfer_data[destination]": "acct_shop",
       application_fee_amount: "320",
+    });
+  });
+
+  describe("Concord's share", () => {
+    let db;
+    const shop = (user, mcc) => {
+      db.prepare(`INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete, created_at, updated_at)
+        VALUES (?, ?, ?, 0, datetime('now'), datetime('now'))`).run(`sa_${user}`, user, `acct_${user}`);
+      applyConnectAccountState(db, `acct_${user}`, { details_submitted: true, payouts_enabled: true, ...(mcc ? { business_profile: { mcc } } : {}) }, "test");
+      return `acct_${user}`;
+    };
+    const feeOn100 = (acct) => destinationChargeFields(acct, 10000, shopFeeRate(db, acct)).application_fee_amount;
+    before(async () => { db = await freshDb(); });
+    after(() => db?.close());
+
+    it("is 2% of a shop's card payment, on top of Stripe's own fee", () => {
+      assert.equal(LENS_PLATFORM_FEE_RATE, 0.02);
+      assert.equal(feeOn100(shop("bakery", "5462")), "520");
+    });
+
+    it("is nothing for healthcare and government businesses", () => {
+      assert.equal(feeOn100(shop("dentist", "8021")), "320");
+      assert.equal(feeOn100(shop("court", "9211")), "320");
+      for (const code of Object.values(NO_FEE_BUSINESS_CODES).flat()) {
+        assert.equal(shopFeeRate(db, shop(`k${code}`, code)), 0, code);
+      }
+    });
+
+    it("is nothing until Stripe says what kind of business it is", () => {
+      assert.equal(feeOn100(shop("newshop", null)), "320");
+      assert.equal(shopFeeRate(db, "acct_nobody"), 0);
+      assert.equal(shopFeeRate(null, "acct_bakery"), 0);
+      applyConnectAccountState(db, "acct_newshop", { details_submitted: true, payouts_enabled: true, business_profile: { mcc: "5999" } }, "test");
+      assert.equal(feeOn100("acct_newshop"), "520");
+      // A later message that leaves the kind out doesn't wipe it.
+      applyConnectAccountState(db, "acct_newshop", { details_submitted: true, payouts_enabled: true }, "test");
+      assert.equal(feeOn100("acct_newshop"), "520");
+    });
+
+    it("never takes more than the payment itself", () => {
+      assert.equal(destinationChargeFields("acct_bakery", 20, 0.02).application_fee_amount, "20");
     });
   });
 });

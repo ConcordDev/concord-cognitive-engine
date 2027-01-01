@@ -3,7 +3,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
-import { payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { payeeConnectedAccount, shopFeeRate, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 export default function registerServicesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -775,7 +775,7 @@ export default function registerServicesActions(registerLensAction) {
           "metadata[concord_user_id]": userId,
           "metadata[concord_purpose]": "services_booking",
           "metadata[concord_payment_id]": payment.id,
-          ...destinationChargeFields(payee, amountCents),
+          ...destinationChargeFields(payee, amountCents, shopFeeRate(ctx, payee)),
         };
         if (bookingId) formBody["metadata[concord_booking_id]"] = bookingId;
         const pi = await stripePostServices("/payment_intents", formBody);

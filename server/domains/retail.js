@@ -3,7 +3,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { finiteOrNull, badNumber } from "../lib/finite-input.js";
 import { measuredPercent } from "../lib/measured-rate.js";
-import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { stripeSecretKey, payeeConnectedAccount, shopFeeRate, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 
 // Cap on a single gift card's face value (USD).
@@ -1440,7 +1440,7 @@ export default function registerRetailActions(registerLensAction) {
         "automatic_payment_methods[enabled]": "true",
         "metadata[concord_user_id]": userId,
         "metadata[concord_cart_id]": cartId,
-        ...destinationChargeFields(payee, amountCents),
+        ...destinationChargeFields(payee, amountCents, shopFeeRate(ctx, payee)),
       };
       // Reader-driven Terminal: caller passes terminal=true to request
       // a manual capture flow that the Terminal SDK can complete.
