@@ -47,7 +47,7 @@ describe('ProductCatalogPanel', () => {
     expect(lensRun).toHaveBeenCalledWith({ domain: 'retail', action: 'product-list', input: {} });
     expect(screen.getByText(/Acme Supply Co/)).toBeInTheDocument();
     expect(screen.getByText(/14d lead/)).toBeInTheDocument();
-    expect(screen.getByText(/turnover 14.6×\/yr/)).toBeInTheDocument();
+    expect(screen.getByText(/sells through its stock 15 times a year/)).toBeInTheDocument();
     // ABC badge on the card itself.
     const card = screen.getByText('Widget').closest('div')!;
     expect(within(card).getByText('A')).toBeInTheDocument();
