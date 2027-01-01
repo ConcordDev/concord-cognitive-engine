@@ -1,0 +1,83 @@
+/* Voice — the Sound Spectrograph. Lens-only tokens.
+   Day: putty enamel cabinet, pale paper strip, grey-black burn marks.
+   Night: dark enamel, the strip becomes a lit phosphor trace. */
+.sp-root {
+  --sp-bg: #e8e3d5;
+  --sp-panel: #f4f1e6;
+  --sp-paper: #faf7ec;
+  --sp-field: #ffffff;
+  --sp-ink: #26241c;
+  --sp-ink-2: #57523e;
+  --sp-ink-3: #7a7358;
+  --sp-mute: #a39a7d;
+  --sp-line: #d8d2bd;
+  --sp-line-2: #c9c2a8;
+  --sp-bar: #26241c;
+  --sp-bar-ink: #f4f1e6;
+  --sp-bar-ink-2: #c9c2a8;
+  --sp-chart: #84cc16;
+  --sp-chart-deep: #65a30d;
+  --sp-chart-ink: #1a2405;
+  --sp-ok-ink: #365314;
+  --sp-hl: #eef3d8;
+  --sp-warn-bg: #fdf3d7;
+  --sp-err-bg: #fbeae7;
+  --sp-err-line: #8c2f24;
+  --sp-err-ink: #6e2118;
+  --sp-burn: #3f3d33;
+  --sp-band-ink: #faf7ec;
+  --sp-band-1: #3f3d33;
+  --sp-band-2: #6b6753;
+  --sp-band-3: #8a8468;
+  --sp-band-4: #57523e;
+  --sp-band-5: #a39a7d;
+  --sp-band-6: #2e2c24;
+  --sp-grid: rgba(87, 82, 62, 0.14);
+  --sp-shadow: 0 2px 10px rgba(50, 45, 25, 0.08);
+  color-scheme: light;
+}
+html:not(.light) .sp-root {
+  --sp-bg: #15140f;
+  --sp-panel: #1e1c16;
+  --sp-paper: #11100c;
+  --sp-field: #262419;
+  --sp-ink: #ece7d6;
+  --sp-ink-2: #bdb69c;
+  --sp-ink-3: #9c957b;
+  --sp-mute: #7a7358;
+  --sp-line: #34312a;
+  --sp-line-2: #45412f;
+  --sp-bar: #0b0a07;
+  --sp-bar-ink: #ece7d6;
+  --sp-bar-ink-2: #9c957b;
+  --sp-chart: #a3e635;
+  --sp-chart-deep: #84cc16;
+  --sp-chart-ink: #11170a;
+  --sp-ok-ink: #bef264;
+  --sp-hl: #26301a;
+  --sp-warn-bg: #2f2814;
+  --sp-err-bg: #34160f;
+  --sp-err-line: #c2503f;
+  --sp-err-ink: #f8c8bf;
+  --sp-burn: #a3e635;
+  --sp-band-ink: #11100c;
+  --sp-band-1: #a3e635;
+  --sp-band-2: #d9d3bc;
+  --sp-band-3: #84cc16;
+  --sp-band-4: #bdb69c;
+  --sp-band-5: #65a30d;
+  --sp-band-6: #ece7d6;
+  --sp-grid: rgba(163, 230, 53, 0.10);
+  --sp-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.sp-root .tool-bench {
+  --tb-card: var(--sp-paper);
+  --tb-field: var(--sp-field);
+  --tb-ink: var(--sp-ink);
+  --tb-line: var(--sp-line-2);
+  --tb-accent: var(--sp-chart);
+  --tb-on-accent: var(--sp-chart-ink);
+}

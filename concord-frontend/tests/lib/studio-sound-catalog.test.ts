@@ -7,12 +7,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { instrumentOptions } from '@/lib/daw/presets';
-import { FAMILIES, recordedInstrument, recordedKit } from '@/lib/daw/sounds/recorded';
+import { FAMILIES, RECORDED, playableRange, recordedInstrument, recordedKit } from '@/lib/daw/sounds/recorded';
 import { EFFECT_GROUPS, EFFECT_RATE, type SoundEffect } from '@/lib/daw/sounds/effects';
-import { GROOVE_SETS } from '@/lib/daw/sounds/grooves';
+import { GROOVE_SETS, ROWS } from '@/lib/daw/sounds/grooves';
 import { PART_LABELS, partsOf } from '@/lib/daw/sounds/parts';
 
 const LIST = join(process.cwd(), '../server/lib/studio-sounds.json');
+const GROOVES = join(process.cwd(), '../server/lib/studio-grooves.json');
 const effects = (JSON.parse(readFileSync(join(process.cwd(), 'public/sounds/effects.json'), 'utf8')) as { effects: SoundEffect[] }).effects;
 const label = (of: Array<{ id: string; label: string }>, id: string) => of.find((x) => x.id === id)?.label || id;
 
@@ -33,5 +34,15 @@ describe('the list of sounds agents see', () => {
     if (process.env.UPDATE_SOUND_LIST) writeFileSync(LIST, `[\n${sounds.map((s) => JSON.stringify(s)).join(',\n')}\n]\n`);
     expect(JSON.parse(readFileSync(LIST, 'utf8'))).toEqual(sounds);
     expect(new Set(sounds.map((s) => s.id)).size).toBe(sounds.length);
+  });
+
+  it('gives the server song writer the same grooves and instrument ranges', () => {
+    const grooves = {
+      rows: Object.fromEntries(Object.entries(ROWS).map(([k, r]) => [k, r.pitch])),
+      ranges: Object.fromEntries(RECORDED.map((i) => [i.id, playableRange(i)])),
+      sets: GROOVE_SETS,
+    };
+    if (process.env.UPDATE_SOUND_LIST) writeFileSync(GROOVES, `{"rows":${JSON.stringify(grooves.rows)},\n"ranges":${JSON.stringify(grooves.ranges)},\n"sets":[\n${GROOVE_SETS.map((g) => JSON.stringify(g)).join(',\n')}\n]}\n`);
+    expect(JSON.parse(readFileSync(GROOVES, 'utf8'))).toEqual(JSON.parse(JSON.stringify(grooves)));
   });
 });

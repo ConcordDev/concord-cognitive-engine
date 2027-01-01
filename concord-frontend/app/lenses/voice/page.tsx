@@ -1,140 +1,30 @@
 'use client';
 
 /**
- * Voice lens — one Otter/Descript recording + transcript app.
- *
- * Single view union. Accordion booleans for repos/transcripts/otter/actions
- * are folded into `active`. Transcript analysis macros live only in
- * VoiceActionPanel. Booth owns MediaRecorder + take artifacts.
+ * Voice — The Sound Spectrograph (approved look 2026-12-22 17:35 ET).
+ * Thin route shell. LensShell supplies the lens plumbing (active-lens
+ * registration, the main landmark, reduced-motion and contrast
+ * attributes) and draws nothing; the Spectrograph draws everything.
+ * Recordings, live sessions, meetings, voiceprints and shares read
+ * through the voice macros plus strip-* in server/domains/voice.js.
+ * The earlier tools are in the Booth room (VoiceTools.tsx). The Record
+ * room owns recording, so no second floating record control.
  */
-
-import { useMemo, useState, type ComponentType } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { FileText, Mic, Radio, Sliders, Sparkles } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
-import { SessionRail } from '@/components/lens/SessionRail';
-import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
-import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useLensNav } from '@/hooks/useLensNav';
-import { useLensCommand } from '@/hooks/useLensCommand';
-import { useLensIdentity } from '@/hooks/useLensIdentity';
-import { cn } from '@/lib/utils';
+import Spectrograph from '@/components/voice/Spectrograph';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
-import { VoiceBoothPanel, requestVoiceRecord } from '@/components/voice/VoiceBoothPanel';
-import { VoiceTranscripts } from '@/components/voice/VoiceTranscripts';
-import { VoiceOtterSuite } from '@/components/voice/VoiceOtterSuite';
-import { VoiceRepos } from '@/components/voice/VoiceRepos';
-import { VoiceAnalyzeView } from '@/components/voice/VoiceAnalyzeView';
-
-type VoiceView = 'booth' | 'transcripts' | 'meetings' | 'library' | 'analyze';
-
-const VIEWS: { id: VoiceView; label: string; keys: string; hint: string; icon: typeof Mic }[] = [
-  { id: 'booth', label: 'Booth', keys: '1', hint: 'Descript recorder', icon: Mic },
-  { id: 'transcripts', label: 'Transcripts', keys: '2', hint: 'Otter workspace', icon: FileText },
-  { id: 'meetings', label: 'Meetings', keys: '3', hint: 'Live + studio + bot', icon: Radio },
-  { id: 'library', label: 'Library', keys: '4', hint: 'Voice tooling repos', icon: Sparkles },
-  { id: 'analyze', label: 'Analyze', keys: '5', hint: 'Diarize · sentiment', icon: Sliders },
-];
-
-const PANELS: Record<VoiceView, ComponentType> = {
-  booth: VoiceBoothPanel,
-  transcripts: VoiceTranscripts,
-  meetings: VoiceOtterSuite,
-  library: VoiceRepos,
-  analyze: VoiceAnalyzeView,
-};
 
 export default function VoiceLensPage() {
   useLensNav('voice');
-  useLensIdentity('voice');
-  const { latestData: realtimeData, alerts: realtimeAlerts, insights: realtimeInsights, isLive, lastUpdated } =
-    useRealtimeLens('voice');
-  const reduceMotion = useReducedMotion();
-  const [active, setActive] = useState<VoiceView>('booth');
-  const record = () => {
-    setActive('booth');
-    requestVoiceRecord();
-  };
-
-  useLensCommand(
-    VIEWS.map((v) => ({
-      id: `view-${v.id}`,
-      keys: v.keys,
-      description: `${v.label} — ${v.hint}`,
-      category: 'navigation' as const,
-      action: () => setActive(v.id),
-    })),
-    { lensId: 'voice' },
-  );
-
-  const Panel = PANELS[active];
-  const motionProps = useMemo(
-    () =>
-      reduceMotion
-        ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
-        : {
-            initial: { opacity: 0, y: 8 },
-            animate: { opacity: 1, y: 0 },
-            exit: { opacity: 0, y: -6 },
-            transition: { duration: 0.16 },
-          },
-    [reduceMotion],
-  );
-
+  const { latestData: realtimeData, insights: realtimeInsights, isLive, lastUpdated } = useRealtimeLens('voice');
   return (
     <LensShell lensId="voice" asMain={false}>
-
-      <DepthBadge lensId="voice" size="sm" className="ml-2" />
-      <div data-lens-theme="voice" className="relative min-h-full px-8 pb-28 pt-6">
-        <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
-          <div className="min-w-0">
-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Voice</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-3 pt-2">
-            {realtimeAlerts.length > 0 && (
-              <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-[12px] text-amber-300">
-                {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
-              </span>
-            )}
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
-            <DTUExportButton domain="voice" data={{}} compact />
-          </div>
-        </div>
-
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Voice views">
-          {VIEWS.map((v) => {
-            const Icon = v.icon;
-            const on = active === v.id;
-            return (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => setActive(v.id)}
-                aria-current={on ? 'page' : undefined}
-                title={`${v.hint} (${v.keys})`}
-                className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-500 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {v.label}
-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{v.keys}</kbd>
-              </button>
-            );
-          })}
-        </nav>
-
-        <AnimatePresence mode="wait">
-          <motion.div key={active} {...motionProps}>
-            <Panel />
-          </motion.div>
-        </AnimatePresence>
-
-        {realtimeData && (
+      <Spectrograph
+        exportSlot={<DTUExportButton domain="voice" data={{}} compact />}
+        feedSlot={realtimeData ? (
           <RealtimeDataPanel
             domain="voice"
             data={realtimeData}
@@ -143,23 +33,8 @@ export default function VoiceLensPage() {
             insights={realtimeInsights}
             compact
           />
-        )}
-        <div className="mt-6"><SessionRail lensId="voice" hideWhenEmpty /></div>
-        <CrossLensRecentsPanel lensId="voice" sinceDays={7} limit={6} hideWhenEmpty className="mt-6" />
-
-        {/* The booth has its own big record circle; a second floating Record
-            there covered the controls under the meter. Elsewhere it's the
-            quick way into the booth. */}
-        {active !== 'booth' && <button
-          type="button"
-          onClick={record}
-          title="Start recording"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
-        >
-          <Mic className="h-4 w-4" />
-          Record
-        </button>}
-      </div>
+        ) : null}
+      />
     </LensShell>
   );
 }

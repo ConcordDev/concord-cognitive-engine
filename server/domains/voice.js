@@ -3,7 +3,9 @@
 // sentiment scoring, and keyword spotting.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
+import { getMediaDTU } from "../lib/media-dtu.js";
 
 export default function registerVoiceActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -233,6 +235,83 @@ export default function registerVoiceActions(registerLensAction) {
   const vcActor = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
   const vcClean = (v, max = 4000) => String(v == null ? "" : v).trim().slice(0, max);
   const vcNum = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+  // Standing strict validation (checkpoint10).
+  const vcStrictStr = (v, max, field) => {
+    if (v === undefined) return { value: undefined };
+    if (typeof v !== "string") return { error: `${field} must be text — nothing was changed.` };
+    const t = v.trim();
+    if (t.length > max) return { error: `${field} is too long (max ${max} characters) — nothing was changed.` };
+    return { value: t };
+  };
+  const vcStrictNum = (v, field) => {
+    if (v === undefined) return { value: undefined };
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return { error: `${field} must be a number — nothing was changed.` };
+    return { value: v };
+  };
+  const vcStrictBool = (v, field) => {
+    if (v === undefined) return { value: undefined };
+    if (typeof v !== "boolean") return { error: `${field} must be true or false — nothing was changed.` };
+    return { value: v };
+  };
+  // Vectors are biometric-adjacent: stored for matching, NEVER
+  // returned by any read/export surface (audit 7-10 P1).
+  const vcSanitizeSummary = (summary) => {
+    if (!summary || typeof summary !== "object" || Array.isArray(summary)) return null;
+    const strList = (v, max, n) => Array.isArray(v)
+      ? v.filter((x) => typeof x === "string").map((x) => x.slice(0, max)).slice(0, n) : [];
+    const out = {
+      keyPoints: strList(summary.keyPoints, 1000, 20),
+      actionItems: Array.isArray(summary.actionItems)
+        ? summary.actionItems.filter((a) => a && typeof a === "object")
+          .map((a) => ({ text: typeof a.text === "string" ? a.text.slice(0, 1000) : (typeof a.task === "string" ? a.task.slice(0, 1000) : ""),
+            ...(typeof a.speaker === "string" ? { speaker: a.speaker.slice(0, 80) } : {}),
+            ...(typeof a.owner === "string" ? { owner: a.owner.slice(0, 80) } : {}) }))
+          .filter((a) => a.text).slice(0, 20) : [],
+      speakers: strList(summary.speakers, 80, 20),
+    };
+    if (typeof summary.tldr === "string") out.tldr = summary.tldr.slice(0, 2000);
+    if (typeof summary.composer === "string") out.composer = summary.composer.slice(0, 40);
+    out.decisions = strList(summary.decisions, 1000, 20);
+    out.openQuestions = strList(summary.openQuestions, 1000, 20);
+    out.topics = strList(summary.topics, 80, 20);
+    if (typeof summary.composedAt === "string") out.composedAt = summary.composedAt;
+    return out;
+  };
+  const vcPublicSegment = (g) => {
+    const { vector, ...rest } = g || {};
+    return { ...rest, hasVector: Array.isArray(vector) };
+  };
+  const vcPublicRecording = (rec) => rec ? {
+    ...rec,
+    segments: (rec.segments || []).map(vcPublicSegment),
+    summary: vcSanitizeSummary(rec.summary),
+  } : rec;
+  const vcConsentOf = (params, defaultNote) => {
+    if (params.consentConfirmed !== true) return null;
+    const note = vcStrictStr(params.consentNote, 300, "Consent note");
+    if (note.error) return { error: note.error };
+    return { confirmed: true, at: vcNow(), note: note.value || defaultNote };
+  };
+  // Real-account resolution (Whiteboard precedent): id or username,
+  // invented ids resolve to null and callers refuse.
+  const vcResolveUser = (ctx, raw) => {
+    if (typeof raw !== "string") return null;
+    const v = raw.trim(); if (!v || v.length > 120) return null;
+    const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB || null;
+    if (!db) return null;
+    const queries = [
+      ["SELECT id, username FROM users WHERE id = ? AND COALESCE(is_active, 1) = 1", "SELECT id, username FROM users WHERE lower(username) = lower(?) AND COALESCE(is_active, 1) = 1"],
+      ["SELECT id, username FROM users WHERE id = ?", "SELECT id, username FROM users WHERE lower(username) = lower(?)"],
+    ];
+    for (const [byId, byName] of queries) {
+      try {
+        const row = db.prepare(byId).get(v) || db.prepare(byName).get(v);
+        return row ? { id: String(row.id), username: row.username ? String(row.username) : null } : null;
+      } catch (_e) { /* older users table: retry plain */ }
+    }
+    return null;
+  };
+  const vcFirstError = (...rs) => rs.find((r) => r.error)?.error || null;
   const vcList = (s, userId) => { if (!s.recordings.has(userId)) s.recordings.set(userId, []); return s.recordings.get(userId); };
   const ACTION_CUES = ["will ", "need to", "should ", "let's ", "i'll ", "we'll ", "action:", "todo", "follow up", "follow-up", "next step", "by tomorrow", "by friday", "make sure"];
 
@@ -247,8 +326,8 @@ export default function registerVoiceActions(registerLensAction) {
     if (v == null) return { ok: true, vector: null };
     if (!Array.isArray(v)) return { ok: false, error: "vector must be an array of numbers" };
     if (v.length < minDims) return { ok: false, error: `vector must have at least ${minDims} dimensions` };
-    const nums = v.map((x) => Number(x));
-    if (nums.some((n) => !Number.isFinite(n))) return { ok: false, error: "vector must contain only finite numbers" };
+    if (v.some((x) => typeof x !== "number" || !Number.isFinite(x))) return { ok: false, error: "vector must contain only finite numbers" };
+    const nums = v.slice();
     return { ok: true, vector: nums };
   };
 
@@ -261,47 +340,85 @@ export default function registerVoiceActions(registerLensAction) {
   registerLensAction("voice", "recording-create", (ctx, _a, params = {}) => {
   try {
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const title = vcClean(params.title, 200);
+    // Legacy path shares strip consent (audit 7-10 P1): no consent
+    // confirmation, no recording record.
+    const consent = vcConsentOf(params, "Everyone here knows we're recording");
+    if (!consent) return { ok: false, error: "Recording consent must be confirmed first — everyone here knows we're recording." };
+    if (consent.error) return { ok: false, error: consent.error };
+    const fTitle = vcStrictStr(params.title, 200, "Recording title");
+    const fFolder = vcStrictStr(params.folder, 80, "Folder");
+    const fDur = vcStrictNum(params.durationSec, "Duration");
+    const fTranscript = vcStrictStr(params.transcript, 40000, "Transcript");
+    const fErr = vcFirstError(fTitle, fFolder, fDur, fTranscript);
+    if (fErr) return { ok: false, error: fErr };
+    const title = fTitle.value || "";
     if (!title) return { ok: false, error: "recording title required" };
     const segments = [];
-    if (Array.isArray(params.segments)) {
-      let t = 0;
+    let allTimed = true;
+    let unstated = false;
+    if (params.segments !== undefined) {
+      if (!Array.isArray(params.segments) || params.segments.length > 1000)
+        {return { ok: false, error: "Segments must be a list of at most 1000 lines — nothing was saved." };}
+      let prevStart = -1;
       for (const seg of params.segments) {
-        const text = vcClean(seg.text, 4000);
+        if (!seg || typeof seg !== "object" || Array.isArray(seg))
+          {return { ok: false, error: "Transcript lines must be records with speaker and text — nothing was saved." };}
+        const gText = vcStrictStr(seg.text, 4000, "Transcript line");
+        const gSpeaker = vcStrictStr(seg.speaker, 60, "Speaker name");
+        const gStart = vcStrictNum(seg.startSec, "Segment start second");
+        const gHigh = vcStrictBool(seg.highlighted, "Highlighted");
+        const gErr = vcFirstError(gText, gSpeaker, gStart, gHigh);
+        if (gErr) return { ok: false, error: gErr };
+        const text = gText.value || "";
         if (!text) continue;
         const vRes = parseOptionalVector(seg.vector);
         if (!vRes.ok) return { ok: false, error: `segment vector invalid: ${vRes.error}` };
+        // Timing is stated or absent — never invented 0/8/16…
+        let startSec = null;
+        if (gStart.value === undefined) allTimed = false;
+        else {
+          startSec = Math.round(gStart.value);
+          if (startSec <= prevStart && segments.length > 0) allTimed = false;
+          prevStart = startSec;
+        }
         segments.push({
           id: vcId("sg"),
-          speaker: vcClean(seg.speaker, 60) || "Speaker 1",
-          text,
-          startSec: Number.isFinite(Number(seg.startSec)) ? Math.max(0, Math.round(Number(seg.startSec))) : t,
-          highlighted: false,
+          speaker: gSpeaker.value || "Speaker 1",
+          text, startSec,
+          highlighted: gHigh.value === true,
           ...(vRes.vector ? { vector: vRes.vector } : {}),
         });
-        t += 8;
       }
-    } else if (params.transcript) {
-      // Split a raw transcript into pseudo-segments by sentence.
-      const sentences = vcClean(params.transcript, 40000).split(/(?<=[.!?])\s+/).filter(Boolean);
-      let t = 0;
+    } else if (fTranscript.value) {
+      const sentences = fTranscript.value.split(/(?<=[.!?])\s+/).filter(Boolean);
+      allTimed = false;
+      unstated = true;
       for (const sent of sentences) {
-        segments.push({ id: vcId("sg"), speaker: "Speaker 1", text: sent.slice(0, 4000), startSec: t, highlighted: false });
-        t += 8;
+        if (sent.length > 4000) return { ok: false, error: "A transcript sentence is over 4000 characters — nothing was saved rather than truncating it." };
+        segments.push({ id: vcId("sg"), speaker: "Speaker 1", text: sent, startSec: null, highlighted: false });
       }
     }
+    const timed = segments.length > 0 && allTimed;
+    if (!timed) segments.forEach((g) => { g.startSec = null; });
     const recording = {
       id: vcId("rec"),
       title,
-      folder: vcClean(params.folder, 80) || "All recordings",
-      durationSec: params.durationSec != null ? Math.max(0, Math.round(vcNum(params.durationSec))) : durFromSegments(segments),
+      folder: fFolder.value || "All recordings",
+      // Duration stated, or null — never last-start-plus-invented-tail.
+      durationSec: fDur.value === undefined ? null : Math.round(fDur.value),
       segments,
       summary: null,
+      consent,
+      timing: timed
+        ? { kind: "timed", source: "segment timecodes entered by you" }
+        : unstated
+          ? { kind: "unstated", source: "transcript entered without timecodes" }
+          : { kind: "untimed", source: "segments entered without timecodes" },
       createdAt: vcNow(),
     };
     vcList(s, vcActor(ctx)).push(recording);
     saveVoice();
-    return { ok: true, result: { recording } };
+    return { ok: true, result: { recording: vcPublicRecording(recording) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -323,19 +440,22 @@ export default function registerVoiceActions(registerLensAction) {
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const rec = vcList(s, vcActor(ctx)).find((r) => r.id === params.id);
     if (!rec) return { ok: false, error: "recording not found" };
-    return { ok: true, result: { recording: rec } };
+    return { ok: true, result: { recording: vcPublicRecording(rec) } };
   });
 
   registerLensAction("voice", "recording-rename", (ctx, _a, params = {}) => {
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const rec = vcList(s, vcActor(ctx)).find((r) => r.id === params.id);
     if (!rec) return { ok: false, error: "recording not found" };
-    const title = vcClean(params.title, 200);
-    if (!title) return { ok: false, error: "title required" };
-    rec.title = title;
-    if (params.folder != null) rec.folder = vcClean(params.folder, 80) || rec.folder;
+    const rTitle = vcStrictStr(params.title, 200, "Recording title");
+    const rFolder = vcStrictStr(params.folder, 80, "Folder");
+    const rErr = vcFirstError(rTitle, rFolder);
+    if (rErr) return { ok: false, error: rErr };
+    if (!rTitle.value) return { ok: false, error: "title required" };
+    rec.title = rTitle.value;
+    if (rFolder.value) rec.folder = rFolder.value;
     saveVoice();
-    return { ok: true, result: { recording: rec } };
+    return { ok: true, result: { recording: vcPublicRecording(rec) } };
   });
 
   registerLensAction("voice", "recording-delete", (ctx, _a, params = {}) => {
@@ -344,6 +464,9 @@ export default function registerVoiceActions(registerLensAction) {
     const i = arr.findIndex((r) => r.id === params.id);
     if (i < 0) return { ok: false, error: "recording not found" };
     arr.splice(i, 1);
+    // Deleting withdraws the share in the same act (audit 7-10 P1):
+    // collaborators must not keep reading/commenting on a ghost.
+    s.shares.delete(params.id);
     saveVoice();
     return { ok: true, result: { deleted: params.id } };
   });
@@ -354,11 +477,15 @@ export default function registerVoiceActions(registerLensAction) {
     if (!rec) return { ok: false, error: "recording not found" };
     const seg = rec.segments.find((g) => g.id === params.segmentId);
     if (!seg) return { ok: false, error: "segment not found" };
-    if (params.text != null) seg.text = vcClean(params.text, 4000) || seg.text;
-    if (params.speaker != null) seg.speaker = vcClean(params.speaker, 60) || seg.speaker;
+    const eText = vcStrictStr(params.text, 4000, "Transcript line");
+    const eSpeaker = vcStrictStr(params.speaker, 60, "Speaker name");
+    const eErr = vcFirstError(eText, eSpeaker);
+    if (eErr) return { ok: false, error: eErr };
+    if (eText.value) seg.text = eText.value;
+    if (eSpeaker.value) seg.speaker = eSpeaker.value;
     rec.summary = null; // transcript changed — invalidate summary
     saveVoice();
-    return { ok: true, result: { segment: seg } };
+    return { ok: true, result: { segment: vcPublicSegment(seg) } };
   });
 
   registerLensAction("voice", "highlight-toggle", (ctx, _a, params = {}) => {
@@ -479,11 +606,19 @@ export default function registerVoiceActions(registerLensAction) {
 
   registerLensAction("voice", "live-start", (ctx, _a, params = {}) => {
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const title = vcClean(params.title, 200) || `Live session ${new Date().toLocaleString()}`;
+    const consent = vcConsentOf(params, "Everyone here knows we're recording");
+    if (!consent) return { ok: false, error: "Recording consent must be confirmed first — everyone here knows we're recording." };
+    if (consent.error) return { ok: false, error: consent.error };
+    const lTitle = vcStrictStr(params.title, 200, "Live session title");
+    const lLang = vcStrictStr(params.language, 16, "Language");
+    const lErr = vcFirstError(lTitle, lLang);
+    if (lErr) return { ok: false, error: lErr };
+    const title = lTitle.value || `Live session ${new Date().toLocaleString()}`;
     const session = {
       id: vcId("live"),
       title,
-      language: vcClean(params.language, 16) || "en-US",
+      consent,
+      language: lLang.value || "en-US",
       status: "live",
       words: [],
       startedAt: vcNow(),
@@ -502,16 +637,22 @@ export default function registerVoiceActions(registerLensAction) {
     const session = liveList(s, vcActor(ctx)).find((g) => g.id === params.sessionId);
     if (!session) return { ok: false, error: "live session not found" };
     if (session.status !== "live") return { ok: false, error: `session is ${session.status} — not live` };
-    const text = vcClean(params.text, 8000);
+    const wText = vcStrictStr(params.text, 8000, "Live line");
+    const wSpeaker = vcStrictStr(params.speaker, 60, "Speaker name");
+    const wAt = vcStrictNum(params.atSec, "Elapsed seconds");
+    const wFinal = vcStrictBool(params.isFinal, "Final line");
+    const wErr = vcFirstError(wText, wSpeaker, wAt, wFinal);
+    if (wErr) return { ok: false, error: wErr };
+    const text = wText.value || "";
     if (!text) return { ok: false, error: "text required" };
     const vRes = parseOptionalVector(params.vector);
     if (!vRes.ok) return { ok: false, error: `vector invalid: ${vRes.error}` };
     const word = {
       id: vcId("lw"),
       text,
-      isFinal: params.isFinal !== false,
-      speaker: vcClean(params.speaker, 60) || "Speaker 1",
-      atSec: Number.isFinite(Number(params.atSec)) ? Math.max(0, Math.round(Number(params.atSec))) : 0,
+      isFinal: wFinal.value !== false,
+      speaker: wSpeaker.value || "Speaker 1",
+      atSec: wAt.value === undefined ? 0 : Math.round(wAt.value),
       addedAt: vcNow(),
       ...(vRes.vector ? { vector: vRes.vector } : {}),
     };
@@ -520,7 +661,8 @@ export default function registerVoiceActions(registerLensAction) {
     if (!word.isFinal && last && !last.isFinal) session.words[session.words.length - 1] = word;
     else session.words.push(word);
     saveVoice();
-    return { ok: true, result: { wordCount: session.words.length, accepted: word } };
+    const { vector: _wv, ...publicWord } = word;
+    return { ok: true, result: { wordCount: session.words.length, accepted: publicWord } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -528,7 +670,7 @@ export default function registerVoiceActions(registerLensAction) {
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const session = liveList(s, vcActor(ctx)).find((g) => g.id === params.sessionId);
     if (!session) return { ok: false, error: "live session not found" };
-    return { ok: true, result: { session } };
+    return { ok: true, result: { session: { ...session, words: session.words.map(({ vector, ...w }) => w) } } };
   });
 
   registerLensAction("voice", "live-list", (ctx, _a, _params = {}) => {
@@ -584,8 +726,11 @@ export default function registerVoiceActions(registerLensAction) {
       id: vcId("rec"),
       title: session.title,
       folder: "Live sessions",
-      durationSec: segments.length ? Math.round((segments[segments.length - 1].startSec || 0) + 8) : 0,
+      timing: { kind: "live", source: "live session elapsed seconds" },
+      // Last stated elapsed second; no invented tail duration.
+      durationSec: segments.length ? Math.round(segments[segments.length - 1].startSec || 0) : null,
       summary: null,
+      consent: session.consent || null,
       segments,
       createdAt: vcNow(),
     };
@@ -594,7 +739,7 @@ export default function registerVoiceActions(registerLensAction) {
     session.finalizedAt = vcNow();
     session.recordingId = recording.id;
     saveVoice();
-    return { ok: true, result: { recording, sessionId: session.id } };
+    return { ok: true, result: { recording: vcPublicRecording(recording), sessionId: session.id } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -671,10 +816,16 @@ Only use information present in the transcript. Do not invent owners or decision
   // here; later segments are matched by nearest-neighbour distance.
   const printList = (s, userId) => { if (!s.voicePrints.has(userId)) s.voicePrints.set(userId, []); return s.voicePrints.get(userId); };
   const normVector = (v) => {
-    if (!Array.isArray(v)) return null;
-    const nums = v.map((x) => Number(x)).filter((x) => Number.isFinite(x));
-    return nums.length >= 2 ? nums : null;
+    if (!Array.isArray(v) || v.length < 2 || v.length > 512) return null;
+    if (v.some((x) => typeof x !== "number" || !Number.isFinite(x))) return null;
+    return v.slice();
   };
+  const vcPublicPrint = (p, consent) => ({
+    id: p.id, name: p.name, sampleCount: p.sampleCount,
+    dimensions: Array.isArray(p.vector) ? p.vector.length : 0,
+    createdAt: p.createdAt, updatedAt: p.updatedAt,
+    consent: consent || p.consent || null,
+  });
   const vectorDistance = (a, b) => {
     const n = Math.min(a.length, b.length);
     let sum = 0;
@@ -684,12 +835,20 @@ Only use information present in the transcript. Do not invent owners or decision
 
   registerLensAction("voice", "voiceprint-enroll", (ctx, _a, params = {}) => {
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const name = vcClean(params.name, 80);
+    if (params.consentConfirmed !== true) {
+      return { ok: false, error: "Voiceprint enrollment needs the speaker's recorded agreement first." };
+    }
+    const vName = vcStrictStr(params.name, 80, "Speaker name");
+    const vNote = vcStrictStr(params.consentNote, 300, "Consent note");
+    const vErr = vcFirstError(vName, vNote);
+    if (vErr) return { ok: false, error: vErr };
+    const name = vName.value || "";
     if (!name) return { ok: false, error: "speaker name required" };
     const vector = normVector(params.vector);
     if (!vector) return { ok: false, error: "vector required (numeric array of >= 2 acoustic features)" };
     const userId = vcActor(ctx);
     const arr = printList(s, userId);
+    const consent = { confirmed: true, at: vcNow(), note: vNote.value || "Speaker agreed to voiceprint enrollment" };
     const existing = arr.find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (existing) {
       // Running mean — re-enrollment refines the print.
@@ -697,13 +856,14 @@ Only use information present in the transcript. Do not invent owners or decision
       existing.vector = existing.vector.map((x, i) => (x * existing.sampleCount + (vector[i] ?? x)) / n);
       existing.sampleCount = n;
       existing.updatedAt = vcNow();
+      existing.consent = consent;
       saveVoice();
-      return { ok: true, result: { voicePrint: existing, refined: true } };
+      return { ok: true, result: { voicePrint: vcPublicPrint(existing, consent), refined: true } };
     }
-    const print = { id: vcId("vp"), name, vector, sampleCount: 1, createdAt: vcNow(), updatedAt: vcNow() };
+    const print = { id: vcId("vp"), name, vector, sampleCount: 1, createdAt: vcNow(), updatedAt: vcNow(), consent };
     arr.push(print);
     saveVoice();
-    return { ok: true, result: { voicePrint: print, refined: false } };
+    return { ok: true, result: { voicePrint: vcPublicPrint(print, consent), refined: false } };
   });
 
   registerLensAction("voice", "voiceprint-list", (ctx, _a, _params = {}) => {
@@ -731,7 +891,7 @@ Only use information present in the transcript. Do not invent owners or decision
     if (!vector) return { ok: false, error: "vector required (numeric array of acoustic features)" };
     const prints = printList(s, vcActor(ctx));
     if (prints.length === 0) return { ok: true, result: { matched: false, reason: "no enrolled voice prints" } };
-    const threshold = Number.isFinite(Number(params.threshold)) ? Number(params.threshold) : 0.35;
+    const threshold = typeof params.threshold === "number" && Number.isFinite(params.threshold) && params.threshold > 0 ? params.threshold : 0.35;
     const ranked = prints
       .map((p) => ({ id: p.id, name: p.name, distance: Math.round(vectorDistance(p.vector, vector) * 1000) / 1000 }))
       .sort((a, b) => a.distance - b.distance);
@@ -760,7 +920,7 @@ Only use information present in the transcript. Do not invent owners or decision
     if (!rec) return { ok: false, error: "recording not found" };
     const prints = printList(s, userId);
     if (prints.length === 0) return { ok: false, error: "no enrolled voice prints — enroll speakers first" };
-    const threshold = Number.isFinite(Number(params.threshold)) ? Number(params.threshold) : 0.35;
+    const threshold = typeof params.threshold === "number" && Number.isFinite(params.threshold) && params.threshold > 0 ? params.threshold : 0.35;
     let relabeled = 0;
     const unmatched = [];
     // Per-segment detail (which segment matched which enrolled print, and at
@@ -808,21 +968,34 @@ Only use information present in the transcript. Do not invent owners or decision
 
   registerLensAction("voice", "meeting-schedule", (ctx, _a, params = {}) => {
     const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const title = vcClean(params.title, 200);
-    if (!title) return { ok: false, error: "meeting title required" };
-    const startAt = vcClean(params.startAt, 40);
-    if (!startAt || Number.isNaN(Date.parse(startAt))) return { ok: false, error: "valid startAt (ISO datetime) required" };
-    if (params.durationMin != null && params.durationMin !== "" && !(Number(params.durationMin) > 0)) {
+    const mTitle = vcStrictStr(params.title, 200, "Meeting title");
+    const mStart = vcStrictStr(params.startAt, 40, "Meeting start");
+    if (params.durationMin !== undefined && !(typeof params.durationMin === "number" && Number.isFinite(params.durationMin) && params.durationMin > 0)) {
       return { ok: false, error: "invalid_input", message: "Duration must be a number of minutes greater than 0." };
     }
+    const mDur = vcStrictNum(params.durationMin, "Duration minutes");
+    const mUrl = vcStrictStr(params.meetingUrl, 500, "Meeting link");
+    const mAuto = vcStrictBool(params.autoRecord, "Auto-record");
+    const mErr = vcFirstError(mTitle, mStart, mDur, mUrl, mAuto);
+    if (mErr) return { ok: false, error: mErr };
+    if (params.attendees !== undefined && (!Array.isArray(params.attendees) || params.attendees.length > 50
+      || params.attendees.some((a) => typeof a !== "string" || a.trim().length > 120)))
+      {return { ok: false, error: "Attendees must be a list of at most 50 names — nothing was scheduled." };}
+    const title = mTitle.value || "";
+    if (!title) return { ok: false, error: "meeting title required" };
+    const startAt = mStart.value || "";
+    if (!startAt || Number.isNaN(Date.parse(startAt))) return { ok: false, error: "valid startAt (ISO datetime) required" };
+    // Auto-record is opt-in with consent, never the default.
+    if (mAuto.value === true && params.consentConfirmed !== true)
+      {return { ok: false, error: "Auto-record needs recorded consent first — everyone here knows we're recording." };}
     const meeting = {
       id: vcId("mtg"),
       title,
       startAt: new Date(startAt).toISOString(),
-      durationMin: params.durationMin == null || params.durationMin === "" ? 30 : Math.round(Number(params.durationMin)),
-      meetingUrl: vcClean(params.meetingUrl, 500),
-      attendees: Array.isArray(params.attendees) ? params.attendees.map((a) => vcClean(a, 120)).filter(Boolean).slice(0, 50) : [],
-      autoRecord: params.autoRecord !== false,
+      durationMin: mDur.value === undefined ? 30 : Math.round(mDur.value),
+      meetingUrl: mUrl.value || "",
+      attendees: (params.attendees || []).map((a) => a.trim()).filter(Boolean),
+      autoRecord: mAuto.value === true,
       botStatus: "scheduled", // scheduled -> joined -> recorded
       liveSessionId: null,
       recordingId: null,
@@ -865,10 +1038,16 @@ Only use information present in the transcript. Do not invent owners or decision
     if (!meeting) return { ok: false, error: "meeting not found" };
     if (meeting.botStatus === "joined") return { ok: false, error: "bot already joined this meeting" };
     if (meeting.botStatus === "recorded") return { ok: false, error: "meeting already recorded" };
+    const consent = vcConsentOf(params, "Everyone here knows we're recording");
+    if (!consent) return { ok: false, error: "Recording consent must be confirmed first — everyone here knows we're recording." };
+    if (consent.error) return { ok: false, error: consent.error };
+    const jLang = vcStrictStr(params.language, 16, "Language");
+    if (jLang.error) return { ok: false, error: jLang.error };
     const session = {
       id: vcId("live"),
       title: `${meeting.title} (meeting)`,
-      language: vcClean(params.language, 16) || "en-US",
+      consent,
+      language: jLang.value || "en-US",
       status: "live",
       words: [],
       startedAt: vcNow(),
@@ -910,7 +1089,9 @@ Only use information present in the transcript. Do not invent owners or decision
       id: vcId("rec"),
       title: meeting.title,
       folder: "Meetings",
-      durationSec: segments.length ? Math.round((segments[segments.length - 1].startSec || 0) + 8) : 0,
+      timing: { kind: "live", source: "meeting live session elapsed seconds" },
+      durationSec: segments.length ? Math.round(segments[segments.length - 1].startSec || 0) : null,
+      consent: session.consent || null,
       summary: null,
       segments,
       createdAt: vcNow(),
@@ -922,7 +1103,7 @@ Only use information present in the transcript. Do not invent owners or decision
     meeting.botStatus = "recorded";
     meeting.recordingId = recording.id;
     saveVoice();
-    return { ok: true, result: { meeting, recording } };
+    return { ok: true, result: { meeting, recording: vcPublicRecording(recording) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -933,24 +1114,33 @@ Only use information present in the transcript. Do not invent owners or decision
     const rec = vcList(s, userId).find((r) => r.id === params.id);
     if (!rec) return { ok: false, error: "recording not found" };
     let share = s.shares.get(rec.id);
-    if (!share) {
-      share = {
-        id: vcId("share"),
-        recordingId: rec.id,
-        ownerId: userId,
-        collaborators: [],
-        comments: [],
-        createdAt: vcNow(),
-      };
+    const baseCollaborators = share ? share.collaborators : [];
+    if (params.collaborators !== undefined) {
+      if (!Array.isArray(params.collaborators) || params.collaborators.length > 50)
+        {return { ok: false, error: "Collaborators must be a list of at most 50 account ids or usernames — nothing was shared rather than silently dropping people." };}
+      // Resolve every name to a real account BEFORE adding anyone;
+      // ghosts/objects refuse the whole share (audit 7-10).
+      const resolved = [];
+      for (const c of params.collaborators) {
+        if (typeof c !== "string" || !c.trim() || c.trim().length > 120)
+          {return { ok: false, error: "Collaborators must be account ids or usernames as text — nothing was shared." };}
+        const user = vcResolveUser(ctx, c);
+        if (!user) return { ok: false, error: `No Concord account found for "${c.trim().slice(0, 60)}" — nothing was shared. Check the account id or username.` };
+        if (user.id !== userId && !resolved.includes(user.id)) resolved.push(user.id);
+      }
+      const merged = [...baseCollaborators];
+      for (const id of resolved) if (!merged.includes(id)) merged.push(id);
+      if (merged.length > 50)
+        {return { ok: false, error: "A strip can be shared with at most 50 accounts — nothing was shared rather than silently dropping people." };}
+      if (!share) {
+        share = { id: vcId("share"), recordingId: rec.id, ownerId: userId, collaborators: [], comments: [], createdAt: vcNow() };
+        s.shares.set(rec.id, share);
+      }
+      share.collaborators = merged;
+    } else if (!share) {
+      share = { id: vcId("share"), recordingId: rec.id, ownerId: userId, collaborators: [], comments: [], createdAt: vcNow() };
       s.shares.set(rec.id, share);
     }
-    if (Array.isArray(params.collaborators)) {
-      for (const c of params.collaborators) {
-        const cid = vcClean(c, 120);
-        if (cid && !share.collaborators.includes(cid)) share.collaborators.push(cid);
-      }
-    }
-    share.collaborators = share.collaborators.slice(0, 50);
     saveVoice();
     return { ok: true, result: { share } };
   });
@@ -962,8 +1152,10 @@ Only use information present in the transcript. Do not invent owners or decision
     if (!rec) return { ok: false, error: "recording not found" };
     const share = s.shares.get(rec.id);
     if (!share) return { ok: false, error: "recording is not shared" };
-    if (params.collaborator) {
-      const cid = vcClean(params.collaborator, 120);
+    if (params.collaborator !== undefined) {
+      if (typeof params.collaborator !== "string" || !params.collaborator.trim())
+        {return { ok: false, error: "Collaborator must be an account id as text — nothing was changed." };}
+      const cid = params.collaborator.trim();
       share.collaborators = share.collaborators.filter((c) => c !== cid);
       saveVoice();
       return { ok: true, result: { share } };
@@ -986,6 +1178,11 @@ Only use information present in the transcript. Do not invent owners or decision
     // already owns (recording-detail is itself owner-scoped).
     const ownsIt = vcList(s, userId).some((r) => r.id === recId);
     const share = s.shares.get(recId);
+    // A share whose recording is gone is a ghost — prune + refuse.
+    if (share && !(s.recordings.get(share.ownerId) || []).some((r) => r.id === recId)) {
+      s.shares.delete(recId); saveVoice();
+      return { ok: false, error: "recording not found or not shared with you" };
+    }
     if (!ownsIt && !(share && share.collaborators.includes(userId))) {
       return { ok: false, error: "recording not found or not shared with you" };
     }
@@ -1000,6 +1197,13 @@ Only use information present in the transcript. Do not invent owners or decision
     // The recording must belong to the caller, or the caller must be a collaborator.
     const ownsIt = vcList(s, userId).some((r) => r.id === recId);
     let share = s.shares.get(recId);
+    const ownerRec = share
+      ? (s.recordings.get(share.ownerId) || []).find((r) => r.id === recId)
+      : vcList(s, userId).find((r) => r.id === recId);
+    if (!ownerRec) {
+      if (share) { s.shares.delete(recId); saveVoice(); }
+      return { ok: false, error: "recording not found or not shared with you" };
+    }
     if (!ownsIt && !(share && share.collaborators.includes(userId))) {
       return { ok: false, error: "recording not found or not shared with you" };
     }
@@ -1007,9 +1211,15 @@ Only use information present in the transcript. Do not invent owners or decision
       share = { id: vcId("share"), recordingId: recId, ownerId: userId, collaborators: [], comments: [], createdAt: vcNow() };
       s.shares.set(recId, share);
     }
-    const segmentId = vcClean(params.segmentId, 80);
+    const fSeg = vcStrictStr(params.segmentId, 80, "Segment id");
+    const fBody = vcStrictStr(params.body, 2000, "Comment");
+    const fErr = vcFirstError(fSeg, fBody);
+    if (fErr) return { ok: false, error: fErr };
+    const segmentId = fSeg.value || "";
     if (!segmentId) return { ok: false, error: "segmentId required" };
-    const body = vcClean(params.body, 2000);
+    if (!ownerRec.segments.some((g) => g.id === segmentId))
+      {return { ok: false, error: "That segment is not on this recording — nothing was posted." };}
+    const body = fBody.value || "";
     if (!body) return { ok: false, error: "comment body required" };
     const comment = {
       id: vcId("cmt"),
@@ -1030,6 +1240,10 @@ Only use information present in the transcript. Do not invent owners or decision
     // Same IDOR guard as share-detail above — owner or collaborator only.
     const ownsIt = vcList(s, userId).some((r) => r.id === recId);
     const share = s.shares.get(recId);
+    if (share && !(s.recordings.get(share.ownerId) || []).some((r) => r.id === recId)) {
+      s.shares.delete(recId); saveVoice();
+      return { ok: false, error: "recording not found or not shared with you" };
+    }
     if (!ownsIt && !(share && share.collaborators.includes(userId))) {
       return { ok: false, error: "recording not found or not shared with you" };
     }
@@ -1128,4 +1342,541 @@ Only use information present in the transcript. Do not invent owners or decision
       },
     };
   });
+  // ─── Spectrograph strip substrate (approved look 2026-12-22) ──────
+  // Honesty rules: a strip is drawn only from stored audio peaks or
+  // stated timecodes; untimed/legacy transcripts get no strip and no
+  // invented timecodes (board returns startSec null). Creating a
+  // strip requires a recorded consent confirmation. Voiceprint
+  // enrollment through the strip requires recorded agreement; the
+  // board/export never return vectors. Sharing notifies nobody.
+  const stripReceipts = (s) => {
+    if (!(s.stripReceipts instanceof Map)) s.stripReceipts = new Map();
+    return s.stripReceipts;
+  };
+  const validWaveform = (w) => Array.isArray(w) && w.length >= 8 && w.length <= 480
+    && w.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1);
+  // Attach only media the caller actually uploaded (audit 7-10):
+  // arbitrary/other-owned media ids refuse. Peaks are decoded in the
+  // browser; the server verifies ownership, it does not re-decode —
+  // notes say exactly that.
+  const cleanAudio = (audio, userId) => {
+    if (!audio) return { ok: true, audio: null };
+    if (typeof audio !== "object" || Array.isArray(audio))
+      {return { ok: false, error: "Stored audio must be the upload record — nothing was attached." };}
+    const fMedia = vcStrictStr(audio.mediaId, 120, "Media id");
+    const fMime = vcStrictStr(audio.mimeType, 80, "Audio type");
+    const fName = vcStrictStr(audio.filename, 200, "Audio filename");
+    const fErr = vcFirstError(fMedia, fMime, fName);
+    if (fErr) return { ok: false, error: fErr };
+    const mediaId = fMedia.value || "";
+    if (!mediaId) return { ok: false, error: "stored audio needs a media id from the upload" };
+    if (!validWaveform(audio.waveform)) {
+      return { ok: false, error: "waveform must be 8-480 peak values between 0 and 1, decoded from the actual audio" };
+    }
+    if (typeof audio.durationSec !== "number" || !Number.isFinite(audio.durationSec) || audio.durationSec <= 0)
+      {return { ok: false, error: "stored audio needs its real duration in seconds as a number" };}
+    const durationSec = Math.round(audio.durationSec);
+    const STATE = globalThis._concordSTATE;
+    let media = null;
+    try { media = STATE ? getMediaDTU(STATE, mediaId) : null; } catch (_e) { media = null; }
+    if (!media?.ok || !media.mediaDTU)
+      {return { ok: false, error: "That media id is not a stored upload here — attach audio you uploaded in this room. Nothing was attached." };}
+    const owner = media.mediaDTU.ownerId || media.mediaDTU.author || media.mediaDTU.authorId;
+    if (!owner || String(owner) !== String(userId))
+      {return { ok: false, error: "That stored audio belongs to another account — only your own uploads can be attached. Nothing was attached." };}
+    return { ok: true, audio: {
+      mediaId,
+      waveform: audio.waveform.map((n) => Math.round(n * 1000) / 1000),
+      durationSec,
+      mimeType: fMime.value || null,
+      filename: fName.value || null,
+      peaksBasis: "peaks decoded in your browser from the attached file; media ownership verified server-side, peaks not re-decoded server-side",
+    } };
+  };
+  const timingOf = (rec) => {
+    if (rec.timing && ["timed", "untimed", "live"].includes(rec.timing.kind)) return rec.timing;
+    return { kind: "unstated", source: "created before timing provenance was recorded" };
+  };
+  const talkTimeOf = (rec) => {
+    const timing = timingOf(rec);
+    if (timing.kind !== "timed" && timing.kind !== "live") return null;
+    const segs = [...rec.segments].sort((a, b) => a.startSec - b.startSec);
+    const bySpeaker = new Map();
+    let total = 0;
+    segs.forEach((g, i) => {
+      const end = i + 1 < segs.length ? segs[i + 1].startSec : Math.max(rec.durationSec || 0, g.startSec);
+      const seconds = Math.max(0, Math.min(end, rec.durationSec || end) - g.startSec);
+      bySpeaker.set(g.speaker, (bySpeaker.get(g.speaker) || 0) + seconds);
+      total += seconds;
+    });
+    if (!(total > 0)) return null;
+    const rows = [...bySpeaker.entries()].map(([speaker, seconds]) => ({
+      speaker, seconds: Math.round(seconds),
+      share: Math.round((seconds / total) * 1000) / 10,
+    })).sort((a, b) => b.seconds - a.seconds);
+    // Shares reconcile to 100 on the stated basis (segment spans).
+    const drift = Math.round((100 - rows.reduce((n, r) => n + r.share, 0)) * 10) / 10;
+    if (rows.length && drift !== 0) rows[0].share = Math.round((rows[0].share + drift) * 10) / 10;
+    return rows;
+  };
+  const wordShareOf = (rec) => {
+    const bySpeaker = new Map();
+    let total = 0;
+    for (const g of rec.segments) {
+      const words = String(g.text || "").split(/\s+/).filter(Boolean).length;
+      bySpeaker.set(g.speaker, (bySpeaker.get(g.speaker) || 0) + words);
+      total += words;
+    }
+    if (!(total > 0)) return [];
+    return [...bySpeaker.entries()].map(([speaker, words]) => ({
+      speaker, words, share: Math.round((words / total) * 1000) / 10,
+    })).sort((a, b) => b.words - a.words);
+  };
+  const stripView = (s, rec) => {
+    const timing = timingOf(rec);
+    const timed = timing.kind === "timed" || timing.kind === "live";
+    const share = s.shares.get(rec.id) || null;
+    return {
+      id: rec.id, title: rec.title, folder: rec.folder,
+      durationSec: timed || rec.audio ? rec.durationSec : null,
+      createdAt: rec.createdAt,
+      timing,
+      consent: rec.consent || null,
+      hasAudio: !!rec.audio,
+      audio: rec.audio || null,
+      stripNote: rec.audio
+        ? "Strip drawn from peaks decoded in your browser from the attached file (media ownership verified; peaks not re-decoded server-side). Speaker bands from stated timecodes."
+        : timed
+          ? "No stored audio — bands drawn from stated timecodes only, no spectrogram burn."
+          : timing.kind === "untimed"
+            ? "Untimed transcript — no strip, no timecodes invented."
+            : "Timing provenance not stated (legacy recording) — no strip claimed.",
+      segments: rec.segments.map((g) => ({
+        id: g.id, speaker: g.speaker, text: g.text,
+        startSec: timed ? g.startSec : null,
+        highlighted: !!g.highlighted,
+        speakerSource: g.speakerSource || null,
+        hasVector: Array.isArray(g.vector),
+      })),
+      summary: vcSanitizeSummary(rec.summary),
+      translations: (rec.translations || []).map((t) => ({
+        sourceLang: t.sourceLang, targetLang: t.targetLang,
+        segmentCount: t.segments.length, partial: t.partial, translatedAt: t.translatedAt,
+      })),
+      talkTime: talkTimeOf(rec),
+      wordShare: wordShareOf(rec),
+      share: share ? {
+        collaborators: share.collaborators,
+        commentCount: (share.comments || []).length,
+        comments: share.comments || [],
+      } : null,
+    };
+  };
+
+  registerLensAction("voice", "strip-board", (ctx, _a, _params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = vcActor(ctx);
+    const recordings = [...vcList(s, userId)]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((rec) => stripView(s, rec));
+    const sharedWithMe = [];
+    for (const share of s.shares.values()) {
+      if (!share.collaborators.includes(userId) || share.ownerId === userId) continue;
+      const ownerRecs = s.recordings.get(share.ownerId) || [];
+      const rec = ownerRecs.find((r) => r.id === share.recordingId);
+      if (!rec) continue;
+      sharedWithMe.push({
+        recordingId: rec.id, title: rec.title, createdAt: rec.createdAt,
+        segmentCount: rec.segments.length,
+        commentCount: (share.comments || []).length,
+        timing: timingOf(rec), hasAudio: !!rec.audio,
+      });
+    }
+    return { ok: true, result: {
+      recordings,
+      sharedWithMe,
+      liveSessions: (s.liveSessions.get(userId) || []).map((g) => ({
+        id: g.id, title: g.title, language: g.language, status: g.status,
+        wordCount: g.words.length, startedAt: g.startedAt, recordingId: g.recordingId,
+      })),
+      meetings: [...(s.meetings.get(userId) || [])].sort((a, b) => a.startAt.localeCompare(b.startAt)),
+      voicePrints: printList(s, userId).map((p) => ({
+        id: p.id, name: p.name, sampleCount: p.sampleCount,
+        dimensions: p.vector.length, createdAt: p.createdAt, updatedAt: p.updatedAt,
+        consent: p.consent || null,
+      })),
+      note: "Strips are drawn only from stored audio peaks or stated timecodes. Untimed and legacy transcripts get no strip. Sharing notifies nobody.",
+    } };
+  });
+
+  registerLensAction("voice", "strip-create", (ctx, _a, params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const fTitle = vcStrictStr(params.title, 200, "Recording title");
+    const fFolder = vcStrictStr(params.folder, 80, "Folder");
+    const fNote = vcStrictStr(params.consentNote, 300, "Consent note");
+    const fDur = vcStrictNum(params.durationSec, "Duration");
+    const fErr = vcFirstError(fTitle, fFolder, fNote, fDur);
+    if (fErr) return { ok: false, error: fErr };
+    const title = fTitle.value || "";
+    if (!title) return { ok: false, error: "recording title required" };
+    if (params.consentConfirmed !== true) {
+      return { ok: false, error: "Recording consent must be confirmed first — everyone here knows we're recording." };
+    }
+    if (params.mode !== undefined && params.mode !== "timed" && params.mode !== "untimed")
+      {return { ok: false, error: "Timing mode must be timed or untimed — nothing was saved." };}
+    const mode = params.mode === "untimed" ? "untimed" : "timed";
+    const rawSegments = Array.isArray(params.segments) ? params.segments : [];
+    const segments = [];
+    let prevStart = -1;
+    for (const seg of rawSegments) {
+      if (!seg || typeof seg !== "object") return { ok: false, error: "Transcript lines must be records with speaker and text — nothing was saved." };
+      const gText = vcStrictStr(seg.text, 4000, "Transcript line");
+      const gSpeaker = vcStrictStr(seg.speaker, 60, "Speaker name");
+      const gErr = vcFirstError(gText, gSpeaker);
+      if (gErr) return { ok: false, error: gErr };
+      const text = gText.value || "";
+      if (!text) continue;
+      let startSec = 0;
+      if (mode === "timed") {
+        if (typeof seg.startSec !== "number" || !Number.isFinite(seg.startSec) || seg.startSec < 0) {
+          return { ok: false, error: "Timed segments need a real start second (0 or more). Use untimed mode if there are no timecodes." };
+        }
+        startSec = Math.round(seg.startSec);
+        if (startSec <= prevStart && segments.length > 0) {
+          return { ok: false, error: "Timed segment start seconds must be strictly increasing — check the timecodes." };
+        }
+        prevStart = startSec;
+      }
+      segments.push({
+        id: vcId("sg"),
+        speaker: gSpeaker.value || "Speaker 1",
+        text, startSec, highlighted: false,
+      });
+    }
+    if (segments.length === 0 && !params.audio) {
+      return { ok: false, error: "Add at least one transcript line, or stored audio." };
+    }
+    const audioRes = cleanAudio(params.audio, vcActor(ctx));
+    if (!audioRes.ok) return { ok: false, error: audioRes.error };
+    const durationSec = audioRes.audio
+      ? audioRes.audio.durationSec
+      : mode === "timed"
+        ? Math.max(Math.round(fDur.value || 0), segments.length ? segments[segments.length - 1].startSec : 0)
+        : 0;
+    if (mode === "timed" && segments.length && durationSec < segments[segments.length - 1].startSec) {
+      return { ok: false, error: "Duration is shorter than the last segment start — check the timecodes." };
+    }
+    const recording = {
+      id: vcId("rec"), title,
+      folder: fFolder.value || "All recordings",
+      durationSec, segments, summary: null, createdAt: vcNow(),
+      timing: { kind: mode, source: mode === "timed" ? "timecodes entered by you" : "untimed transcript entered by you" },
+      consent: { confirmed: true, at: vcNow(), note: fNote.value || "Everyone here knows we're recording" },
+      ...(audioRes.audio ? { audio: audioRes.audio } : {}),
+    };
+    vcList(s, vcActor(ctx)).push(recording);
+    saveVoice();
+    return { ok: true, result: { recording: stripView(s, recording),
+      note: audioRes.audio
+        ? "Strip saved with your stored audio — peaks as decoded in your browser from the attached file (ownership verified; peaks not re-decoded server-side). Consent recorded."
+        : mode === "timed"
+          ? "Strip saved from stated timecodes. No stored audio, so no spectrogram burn. Consent recorded."
+          : "Untimed transcript saved — no strip, no timecodes invented. Consent recorded." } };
+  });
+
+  registerLensAction("voice", "strip-attach-audio", (ctx, _a, params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const rec = vcList(s, vcActor(ctx)).find((r) => r.id === params.id);
+    if (!rec) return { ok: false, error: "recording not found" };
+    const audioRes = cleanAudio(params.audio, vcActor(ctx));
+    if (!audioRes.ok || !audioRes.audio) return { ok: false, error: audioRes.error || "audio required" };
+    rec.audio = audioRes.audio;
+    rec.durationSec = audioRes.audio.durationSec;
+    if (timingOf(rec).kind === "unstated") {
+      rec.timing = { kind: "timed", source: "stored audio attached; segment timecodes as previously entered" };
+    }
+    saveVoice();
+    return { ok: true, result: { recording: stripView(s, rec),
+      note: "Your stored audio attached — strip peaks as decoded in your browser from the attached file (ownership verified; peaks not re-decoded server-side)." } };
+  });
+
+  registerLensAction("voice", "strip-consent", (ctx, _a, params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const rec = vcList(s, vcActor(ctx)).find((r) => r.id === params.id);
+    if (!rec) return { ok: false, error: "recording not found" };
+    if (params.confirmed !== true) return { ok: false, error: "Confirm everyone knows before recording consent." };
+    const cNote = vcStrictStr(params.note, 300, "Consent note");
+    if (cNote.error) return { ok: false, error: cNote.error };
+    rec.consent = { confirmed: true, at: vcNow(), note: cNote.value || "Everyone here knows we're recording" };
+    saveVoice();
+    return { ok: true, result: { consent: rec.consent, note: "Consent recorded on this strip with its date." } };
+  });
+
+  registerLensAction("voice", "strip-voiceprint-enroll", (ctx, _a, params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    if (params.consentConfirmed !== true) {
+      return { ok: false, error: "Voiceprint enrollment needs the speaker's recorded agreement first." };
+    }
+    const vName = vcStrictStr(params.name, 80, "Speaker name");
+    const vNote = vcStrictStr(params.consentNote, 300, "Consent note");
+    const vErr = vcFirstError(vName, vNote);
+    if (vErr) return { ok: false, error: vErr };
+    const name = vName.value || "";
+    if (!name) return { ok: false, error: "speaker name required" };
+    const vector = normVector(params.vector);
+    if (!vector) return { ok: false, error: "vector required (numeric array of >= 2 acoustic features)" };
+    const arr = printList(s, vcActor(ctx));
+    const consent = { confirmed: true, at: vcNow(), note: vNote.value || "Speaker agreed to voiceprint enrollment" };
+    const existing = arr.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      const n = existing.sampleCount + 1;
+      existing.vector = existing.vector.map((x, i) => (x * existing.sampleCount + (vector[i] ?? x)) / n);
+      existing.sampleCount = n;
+      existing.updatedAt = vcNow();
+      existing.consent = consent;
+      saveVoice();
+      return { ok: true, result: { voicePrint: { id: existing.id, name: existing.name, sampleCount: n, consent }, refined: true,
+        note: `Voiceprint refined for ${name} — agreement recorded. Matching is nearest enrolled print within threshold, not identity proof.` } };
+    }
+    const print = { id: vcId("vp"), name, vector, sampleCount: 1, createdAt: vcNow(), updatedAt: vcNow(), consent };
+    arr.push(print);
+    saveVoice();
+    return { ok: true, result: { voicePrint: { id: print.id, name, sampleCount: 1, consent }, refined: false,
+      note: `Voiceprint enrolled for ${name} — agreement recorded. Delete it any time in Speakers.` } };
+  });
+
+  registerLensAction("voice", "strip-shared-detail", (ctx, _a, params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = vcActor(ctx);
+    const recId = vcClean(params.recordingId, 80);
+    const share = s.shares.get(recId);
+    const ownsIt = vcList(s, userId).some((r) => r.id === recId);
+    if (!ownsIt && !(share && share.collaborators.includes(userId))) {
+      return { ok: false, error: "recording not found or not shared with you" };
+    }
+    const ownerRecs = share ? (s.recordings.get(share.ownerId) || []) : vcList(s, userId);
+    const rec = ownerRecs.find((r) => r.id === recId);
+    if (!rec) {
+      if (share) { s.shares.delete(recId); saveVoice(); }
+      return { ok: false, error: "recording not found" };
+    }
+    const view = stripView(s, rec);
+    // Collaborators see counts, not the owner's collaborator id list.
+    if (!ownsIt && view.share) view.share = { collaborators: [], collaboratorCount: share.collaborators.length, commentCount: view.share.commentCount, comments: view.share.comments };
+    return { ok: true, result: { recording: view, isOwner: ownsIt,
+      note: "Shared strip — open, play stored audio if present, and comment. Nothing was sent to you by Concord; the owner added your account id." } };
+  });
+
+  registerLensAction("voice", "strip-export", (ctx, _a, _params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = vcActor(ctx);
+    const payload = {
+      provenance: "Provenance: Voice (The Sound Spectrograph) export — your strips, timing provenance, consent records, summaries, meetings and voiceprint names. Voiceprint vectors are never exported. Stored audio files do not travel in this JSON; media ids are references only.",
+      exportedAt: vcNow(),
+      recordings: [...vcList(s, userId)].map((rec) => stripView(s, rec)),
+      meetings: s.meetings.get(userId) || [],
+      voicePrints: printList(s, userId).map((p) => ({
+        name: p.name, sampleCount: p.sampleCount, consent: p.consent || null, createdAt: p.createdAt,
+      })),
+    };
+    return { ok: true, result: { filename: "voice-strips.json", content: JSON.stringify(payload, null, 2),
+      note: "Export carries provenance and consent records. Voiceprint vectors and audio files are not in it." } };
+  });
+
+  registerLensAction("voice", "strip-import", (ctx, _a, params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const rows = Array.isArray(params.recordings) ? params.recordings : null;
+    if (!rows) return { ok: false, error: "Import needs a recordings array (a Voice strips export works)." };
+    const mine = vcList(s, vcActor(ctx));
+    let imported = 0, deduped = 0, demoted = 0;
+    const rejected = [];
+    // Nested strict (audit 7-10): object speaker, over-long text,
+    // bogus timing/consent reject the row; summary/consent are
+    // whitelisted so a vector can never ride board or export.
+    rows.forEach((row, i) => {
+      if (i >= 200) { rejected.push(`row ${i + 1}: over the 200-strip import cap`); return; }
+      if (!row || typeof row !== "object" || Array.isArray(row)) { rejected.push(`row ${i + 1}: not a strip record`); return; }
+      const iTitle = vcStrictStr(row.title, 200, "Recording title");
+      const iFolder = vcStrictStr(row.folder, 80, "Folder");
+      const iDur = vcStrictNum(row.durationSec, "Duration");
+      const iErr = vcFirstError(iTitle, iFolder, iDur);
+      if (iErr) { rejected.push(`row ${i + 1}: ${iErr}`); return; }
+      const title = iTitle.value || "";
+      if (!title) { rejected.push(`row ${i + 1}: no title`); return; }
+      if (mine.some((r) => r.title.toLowerCase() === title.toLowerCase())) { deduped++; return; }
+      if (row.timing !== undefined && (!row.timing || typeof row.timing !== "object"
+        || !["timed", "live", "untimed", "unstated"].includes(row.timing.kind))) {
+        rejected.push(`row ${i + 1}: timing kind must be timed, live, untimed or unstated`); return;
+      }
+      let consent = null;
+      if (row.consent !== undefined && row.consent !== null) {
+        if (typeof row.consent !== "object" || Array.isArray(row.consent) || row.consent.confirmed !== true) {
+          rejected.push(`row ${i + 1}: consent record must confirm consent as true`); return;
+        }
+        const cNote = vcStrictStr(row.consent.note, 300, "Consent note");
+        const cAt = vcStrictStr(row.consent.at, 40, "Consent date");
+        const cErr = vcFirstError(cNote, cAt);
+        if (cErr) { rejected.push(`row ${i + 1}: ${cErr}`); return; }
+        consent = { confirmed: true, at: cAt.value || vcNow(), note: cNote.value || "Everyone here knows we're recording" };
+      }
+      if (row.summary !== undefined && row.summary !== null
+        && (typeof row.summary !== "object" || Array.isArray(row.summary))) {
+        rejected.push(`row ${i + 1}: summary is not a summary record`); return;
+      }
+      const rawSegments = row.segments === undefined ? [] : row.segments;
+      if (!Array.isArray(rawSegments) || rawSegments.length > 1000) {
+        rejected.push(`row ${i + 1}: segments must be a list of at most 1000`); return;
+      }
+      let kind = row.timing?.kind === "timed" || row.timing?.kind === "live" ? "timed" : "untimed";
+      const segments = [];
+      let prevStart = -1;
+      for (const seg of rawSegments) {
+        if (!seg || typeof seg !== "object" || Array.isArray(seg)) {
+          rejected.push(`row ${i + 1}: a transcript line is not a record`); return;
+        }
+        const gText = vcStrictStr(seg.text, 4000, "Transcript line");
+        const gSpeaker = vcStrictStr(seg.speaker, 60, "Speaker name");
+        const gStart = vcStrictNum(seg.startSec, "Segment start second");
+        const gHigh = vcStrictBool(seg.highlighted, "Highlighted");
+        const gErr = vcFirstError(gText, gSpeaker, gStart, gHigh);
+        if (gErr) { rejected.push(`row ${i + 1}: ${gErr}`); return; }
+        const text = gText.value || "";
+        if (!text) continue;
+        let startSec = 0;
+        if (kind === "timed") {
+          if (gStart.value === undefined || Math.round(gStart.value) <= prevStart && segments.length) {
+            kind = "untimed"; demoted++;
+            segments.forEach((g) => { g.startSec = 0; });
+            startSec = 0;
+          } else {
+            startSec = Math.round(gStart.value);
+            prevStart = startSec;
+          }
+        }
+        segments.push({ id: vcId("sg"), speaker: gSpeaker.value || "Speaker 1", text, startSec, highlighted: gHigh.value === true });
+      }
+      mine.push({
+        id: vcId("rec"), title,
+        folder: iFolder.value || "All recordings",
+        durationSec: kind === "timed" ? Math.round(iDur.value || 0) : 0,
+        segments,
+        summary: vcSanitizeSummary(row.summary),
+        createdAt: vcNow(),
+        timing: { kind, source: "imported strip export" },
+        consent,
+        // Audio file does not travel in JSON — media reference dropped.
+      });
+      imported++;
+    });
+    saveVoice();
+    return { ok: true, result: { imported, deduped, rejected,
+      note: `Import: ${imported} imported, ${deduped} already here (deduped by title), ${rejected.length} rejected${rejected.length ? ` (${rejected.join("; ")})` : ""}${demoted ? `, ${demoted} with invalid timing demoted to untimed` : ""}. The audio file does not travel in JSON, so imported strips have no stored audio until re-attached. Voiceprint vectors are never imported.` } };
+  });
+
+  registerLensAction("voice", "strip-calendar", async (ctx, _a, params = {}) => {
+    const s = getVoiceState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = vcActor(ctx);
+    const calTitle = vcStrictStr(params.title, 200, "Reminder title");
+    if (calTitle.error) return { ok: false, error: calTitle.error };
+    const title = calTitle.value || "";
+    if (!title) return { ok: false, error: "reminder title required" };
+    const fDate = vcStrictStr(params.date, 10, "Reminder date");
+    const fTime = vcStrictStr(params.time, 5, "Reminder time");
+    const calErr = vcFirstError(fDate, fTime);
+    if (calErr) return { ok: false, error: calErr };
+    const date = fDate.value || "";
+    const parsed = new Date(`${date}T12:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      return { ok: false, error: "Give a real date (YYYY-MM-DD) for the recording reminder." };
+    }
+    const time = fTime.value || "10:00";
+    const tm = /^(\d{2}):(\d{2})$/.exec(time);
+    if (!tm || +tm[1] > 23 || +tm[2] > 59)
+      {return { ok: false, error: "Give a real time (HH:MM, 00:00-23:59) for the recording reminder." };}
+    const receipts = stripReceipts(s);
+    const key = `calendar:${userId}:${title.toLowerCase()}:${date}T${time}`;
+    const marker = `voice-strip:${title.toLowerCase()}:${date}T${time}`;
+    if (receipts.has(key)) {
+      const existing = receipts.get(key);
+      const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof searchFn === "function") {
+        let alive = false; let conclusive = true;
+        for (const query of [`Record: ${title}`, existing.marker || marker]) {
+          try {
+            const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (!sr || sr.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch (_e) { conclusive = false; }
+        }
+        if (!alive && conclusive) receipts.delete(key);
+      }
+      if (receipts.has(key) && verifiedAlive) {
+        return { ok: true, result: { confirmed: true, deduped: true,
+          note: "Already in Calendar for that recording and time — verified alive, no duplicate made. A reminder records nothing by itself." } };
+      }
+      if (receipts.has(key)) {
+        return { ok: true, result: { confirmed: false, deduped: false,
+          note: "A Calendar receipt exists for that recording and time but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+      }
+    }
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) {
+      return { ok: true, result: { confirmed: false, recordOnly: true,
+        note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+    }
+    let calEventId = null;
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title: `Record: ${title}`,
+        start: `${date}T${time}:00.000Z`,
+        end: new Date(Date.parse(`${date}T${time}:00.000Z`) + 30 * 60000).toISOString(),
+        allDay: false,
+        description: `Voice strip recording reminder. Consent first: everyone here knows we're recording. The reminder records nothing by itself. [${marker}]`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
+    } catch (_e) {
+      return { ok: true, result: { confirmed: false, recordOnly: true,
+        note: "Calendar did not confirm — record-only here. No reminder was created." } };
+    }
+    receipts.set(key, { eventId: calEventId || null, marker, at: vcNow() });
+    saveVoice();
+    return { ok: true, result: { confirmed: true, deduped: false,
+      note: `Recording reminder in Calendar for ${date} ${time}. Reminder only — consent first, nothing records itself.` } };
+  });
+
+  // Full-collector export: own strips/meetings/voiceprint names
+  // exactly once; vectors and collaborator identities never ride;
+  // raw state leg excluded.
+  registerLensExportProvider("voice", (ctx) => {
+    const s = getVoiceState();
+    if (!s) return [];
+    const userId = vcActor(ctx);
+    const rows = [];
+    for (const rec of vcList(s, userId)) {
+      const view = stripView(s, rec);
+      rows.push({ id: rec.id, type: "voice-strip", title: rec.title,
+        content: view.segments.map((g) => `${g.speaker}: ${g.text}`).join("\n"),
+        data: { title: rec.title, folder: rec.folder, timing: view.timing, consent: view.consent,
+          hasAudio: view.hasAudio, durationSec: view.durationSec, stripNote: view.stripNote,
+          segments: view.segments, summary: view.summary, talkTime: view.talkTime,
+          wordShare: view.wordShare, createdAt: rec.createdAt } });
+    }
+    for (const m of s.meetings.get(userId) || []) {
+      rows.push({ id: m.id, type: "voice-meeting", title: m.title || "Meeting",
+        content: `Meeting ${m.startAt || ""} (${m.status || "scheduled"})`,
+        data: { title: m.title, startAt: m.startAt, status: m.status } });
+    }
+    for (const p of printList(s, userId)) {
+      rows.push({ id: p.id, type: "voice-voiceprint", title: p.name,
+        content: `Voiceprint for ${p.name} — ${p.sampleCount} sample(s), agreement recorded; vector never exported`,
+        data: { name: p.name, sampleCount: p.sampleCount, consent: p.consent || null, createdAt: p.createdAt } });
+    }
+    return rows;
+  }, { excludeStateLeg: true });
+
 }

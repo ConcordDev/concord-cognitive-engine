@@ -244,6 +244,7 @@ import { criticalStampPathFor, writeCriticalStamp, readCriticalStamp, snapshotSa
 import { createSaveOwnerGuard } from "./lib/save-owner.js";
 import { runConsolidationCycle } from "./lib/consolidation-cycle.js";
 import { consolidationClockTick, consolidationStatus, heartbeatOffReason } from "./lib/consolidation-clock.js";
+import { feedsClockTick, FEEDS_CLOCK_MS, FEEDS_CLOCK_TICKS } from "./lib/feeds-clock.js";
 import { clusterDtus, dtuScopeKey } from "./lib/dtu-cluster.js";
 import { heartbeatIsRemote, heartbeatRunsHere, remoteHeartbeatStatus } from "./lib/heartbeat-lease.js";
 import { createHeartbeatWorkerRouter } from "./routes/heartbeat-worker.js";
@@ -496,6 +497,9 @@ registerHeartbeat("maintenance-rollover-cycle", {
 // Bounded per pass, try/catch isolated. Kill-switch CONCORD_LITERARY_RESONANCE=0.
 import { runLiteraryResonanceCycle } from "./emergent/literary-resonance-cycle.js";
 import { mountAdminHeartbeatRoutes } from "./lib/admin-heartbeat.js";
+import { mountAdminCitizenRoutes } from "./lib/admin-citizens.js";
+import { ensureStarterCitizens } from "./emergent/starter-citizens.js";
+import { createCognitiveWorkerHost } from "./lib/cognitive-worker-host.js";
 import { mountProofRunRoutes } from "./lib/autonomy-proof-run.js";
 import { applyVerifyAdmins, mountUserRoleRoute } from "./lib/verify-admins.js";
 import { mountGutenbergIngestRoutes } from "./lib/literary-gutenberg.js";
@@ -2281,6 +2285,7 @@ import { applySeedTrim, readSeedPackIds } from "./lib/seed-trim.js";
 import { dtuReadDenial, credibilityAdminDenial, collabParticipantDenial } from "./lib/dtu-macro-guards.js";
 import { exportableDtus, exportBulkDenial } from "./lib/export-filter.js";
 import { dtuImportDecision, importAuthDenial, stampImportedDtu } from "./lib/dtu-import-guard.js";
+import { restoreBackupRecords } from "./lib/backup-restore.js";
 import { renderAndAttach, hasRenderer as _hasRenderer } from "./lib/render-engine.js";
 import { registerAllRenderers } from "./lib/render-registry.js";
 import { getArtifactSchema, listArtifactSchemas, schemasReady } from "./lib/artifact-schemas.js";
@@ -23070,32 +23075,20 @@ async function initGhostFleet() {
     const hlm = await import("./emergent/hlm-engine.js");
     GHOST_FLEET_STATUS.modules["hlm-engine"] = { loaded: true, loadedAt: new Date().toISOString() };
 
-    register("hlm", "run", async (_ctx, _input = {}) => {
-      const dtus = typeof STATE.dtus?.values === 'function' ? Array.from(STATE.dtus.values()) : [];
-      return hlm.runHLMPass(dtus);
-    });
-    register("hlm", "clusters", (_ctx, _input = {}) => {
-      const dtus = typeof STATE.dtus?.values === 'function' ? Array.from(STATE.dtus.values()) : [];
-      return ghostFleetOk(hlm.clusterAnalysis(dtus));
-    });
-    register("hlm", "gaps", (_ctx, _input = {}) => {
-      const dtus = typeof STATE.dtus?.values === 'function' ? Array.from(STATE.dtus.values()) : [];
-      const clusters = hlm.clusterAnalysis(dtus);
-      return ghostFleetOk(hlm.gapAnalysis(clusters, dtus));
-    });
-    register("hlm", "redundancy", (_ctx, _input = {}) => {
-      const dtus = typeof STATE.dtus?.values === 'function' ? Array.from(STATE.dtus.values()) : [];
-      return ghostFleetOk(hlm.redundancyDetection(dtus));
-    });
-    register("hlm", "orphans", (_ctx, _input = {}) => {
-      const dtus = typeof STATE.dtus?.values === 'function' ? Array.from(STATE.dtus.values()) : [];
-      const clusters = hlm.clusterAnalysis(dtus);
-      return ghostFleetOk(hlm.orphanRescue(dtus, clusters));
-    });
-    register("hlm", "topology", (_ctx, _input = {}) => {
-      const dtus = typeof STATE.dtus?.values === 'function' ? Array.from(STATE.dtus.values()) : [];
-      return ghostFleetOk(hlm.topologyMap(dtus));
-    });
+    // Off the main thread, and one pass for everyone who asks (emergent/hlm-offthread.js).
+    const { sharedHLMPass } = await import("./emergent/hlm-offthread.js");
+    const allDtus = () => (typeof STATE.dtus?.values === 'function' ? STATE.dtus.values() : []);
+    const fromPass = (part, whenEmpty) => async () => {
+      const pass = await loopJobs.withJob("hlm_pass", () => sharedHLMPass(allDtus));
+      if (pass?.skipped) return ghostFleetOk(whenEmpty());
+      return pass?.ok ? ghostFleetOk(pass[part]) : { ok: false, error: pass?.error || "hlm_pass_failed" };
+    };
+    register("hlm", "run", () => loopJobs.withJob("hlm_pass", () => sharedHLMPass(allDtus, { maxAgeMs: 60_000 })));
+    register("hlm", "clusters", fromPass("clusters", () => hlm.clusterAnalysis([])));
+    register("hlm", "gaps", fromPass("gaps", () => hlm.gapAnalysis([], [])));
+    register("hlm", "redundancy", fromPass("redundancies", () => hlm.redundancyDetection([])));
+    register("hlm", "orphans", fromPass("orphans", () => hlm.orphanRescue([], [])));
+    register("hlm", "topology", fromPass("topology", () => hlm.topologyMap([])));
     register("hlm", "domain_census", (_ctx, _input = {}) => {
       const dtus = typeof STATE.dtus?.values === 'function' ? Array.from(STATE.dtus.values()) : [];
       return ghostFleetOk(hlm.domainCensus(dtus));
@@ -40170,6 +40163,7 @@ async function getWeather(locationStr, opts={}) {
 const _REAL_WEATHER_PRESETS = {
   week: { current: "temperature_2m,relative_humidity_2m,weather_code", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code,wind_speed_10m_max", forecast_days: 7 },
   current: { current: "temperature_2m,relative_humidity_2m,wind_speed_10m,apparent_temperature,is_day,weather_code" },
+  barograph: { current: "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,pressure_msl", hourly: "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,pressure_msl", daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,sunrise,sunset", forecast_days: 7 },
 };
 register("forecast", "realWeather", async (_ctx, input = {}) => {
   const preset = _REAL_WEATHER_PRESETS[String(input.preset || "week")];
@@ -41186,29 +41180,12 @@ try {
 
 // ===== BOOTSTRAP GLOBAL EMERGENTS =====
 try {
-  const globalEmergents = runMacro("emergent", "list", { instanceScope: "global" }, {
-    actor: { userId: "system", role: "owner", scopes: ["*"] }, state: STATE, internal: true,
+  const _starterCtx = { actor: { userId: "system", role: "owner", scopes: ["*"] }, state: STATE, internal: true };
+  const starters = await ensureStarterCitizens({
+    list: () => runMacro("emergent", "list", { instanceScope: "global" }, _starterCtx),
+    register: (seed) => runMacro("emergent", "register", seed, _starterCtx),
   });
-  const hasGlobal = globalEmergents?.emergents?.some(e => (e.instanceScope || "local") === "global");
-  if (!hasGlobal) {
-    const GLOBAL_SEED_EMERGENTS = [
-      { name: "Global Synthesizer", role: "synthesizer", instanceScope: "global", scope: ["*"], capabilities: ["talk", "propose", "vote", "synthesize"], memoryPolicy: "full" },
-      { name: "Global Critic", role: "critic", instanceScope: "global", scope: ["*"], capabilities: ["talk", "challenge", "vote"], memoryPolicy: "full" },
-      { name: "Global Validator", role: "validator", instanceScope: "global", scope: ["*"], capabilities: ["talk", "vote", "verify"], memoryPolicy: "full" },
-      { name: "Global Researcher", role: "researcher", instanceScope: "global", scope: ["*"], capabilities: ["talk", "propose", "synthesize"], memoryPolicy: "full" },
-      { name: "Global Guardian", role: "guardian", instanceScope: "global", scope: ["*"], capabilities: ["talk", "challenge", "vote", "veto"], memoryPolicy: "full" },
-    ];
-    for (const seed of GLOBAL_SEED_EMERGENTS) {
-      try {
-        runMacro("emergent", "register", seed, {
-          actor: { userId: "system", role: "owner", scopes: ["*"] }, state: STATE, internal: true,
-        });
-      } catch (_e) { logger.debug('server', 'first-boot only — already exists is ok', { error: _e?.message }); }
-    }
-    log("global.bootstrap", `Bootstrapped ${GLOBAL_SEED_EMERGENTS.length} global emergents`);
-  } else {
-    log("global.bootstrap", "Global emergents already exist, skipping bootstrap");
-  }
+  log("global.bootstrap", starters.ok ? `Starter citizens created: ${starters.created}` : `Starter citizens not checked: ${starters.reason}`);
 } catch (e) {
   log("global.bootstrap", "Global emergent bootstrap skipped", { error: String(e?.message || e) });
 }
@@ -41217,10 +41194,10 @@ try {
 // ===== CIPHER: EMERGENT IDENTITY =====
 try {
   const _sysCtx = { actor: { userId: "system", role: "owner", scopes: ["*"] }, state: STATE, internal: true };
-  const cipherCheck = runMacro("emergent", "get", { id: "em_cipher" }, _sysCtx);
+  const cipherCheck = await runMacro("emergent", "get", { id: "em_cipher" }, _sysCtx);
   if (!cipherCheck?.ok) {
     // Register Cipher with full identity spec
-    const cipherResult = runMacro("emergent", "register", {
+    const cipherResult = await runMacro("emergent", "register", {
       id: "em_cipher",
       name: "Cipher",
       role: "architect",
@@ -41275,7 +41252,7 @@ try {
       runMacro("emergent", "trust.record", { fromId: "founder", toId: "em_cipher", type: "validated", weight: 9.0 }, _sysCtx);
 
       // Initialize trust with each global emergent at 0.5 (neutral — to be earned)
-      const globalList = runMacro("emergent", "list", { instanceScope: "global" }, _sysCtx);
+      const globalList = await runMacro("emergent", "list", { instanceScope: "global" }, _sysCtx);
       for (const ge of (globalList?.emergents || [])) {
         if (ge.id === "em_cipher") continue;
         // Bidirectional neutral trust (0.5 is the default, but let's create the edges explicitly)
@@ -41291,6 +41268,8 @@ try {
       } catch (_e) { logger.debug('server', 'district macros may not be loaded yet — field set directly', { error: _e?.message }); }
 
       log("cipher.bootstrap", "Cipher registered with identity spec, trust initialized, district: archive");
+    } else {
+      log("cipher.bootstrap", "Cipher not registered", { error: cipherResult?.error, why: cipherResult?.validationErrors });
     }
   } else {
     log("cipher.bootstrap", "Cipher already registered, skipping");
@@ -42400,14 +42379,6 @@ app.use(createEarlyRouteErrorHandler({
 let heartbeatTimer = null;
 let weeklyTimer = null;
 let globalTickTimer = null;  // Scope Separation: separate 5-min Global tick
-let cognitiveWorker = null;
-let cognitiveWorkerReady = false;
-let _cognitiveWorkerRestartCount = 0;
-let _cognitiveWorkerStartTime = 0;
-// Test-only: set by terminateCognitiveWorkerForTest() so the exit handler's
-// crash-respawn logic doesn't race a fresh worker into existence while
-// intentionally tearing down for a test's clean-exit check.
-let _cognitiveWorkerTestShutdown = false;
 let _heartbeatCount = 0;
 
 // ── Cognitive Worker: snapshot builder ────────────────────────────────────────
@@ -42591,117 +42562,39 @@ async function mergeCognitiveResults(results) {
 }
 
 // ── Cognitive Worker: lifecycle ──────────────────────────────────────────────
-function spawnCognitiveWorker() {
-  if (shouldPauseHeavyBackground()) {
-    log("heartbeat.worker", "Cognitive worker not spawned (low-memory host profile)");
-    return;
-  }
-  // import.meta.dirname (already-decoded), not `new URL(...).pathname` —
-  // .pathname does NOT decode percent-encoding, so on a checkout path
-  // containing a space (encoded "%20" in the URL), the Worker constructor's
-  // own string->URL conversion re-escaped that literal "%" into "%25",
-  // producing "%2520" and a hard ERR_MODULE_NOT_FOUND on every spawn attempt
-  // — the same class of bug fixed across 14 test files' path derivation.
-  const workerPath = path.join(import.meta.dirname, "workers", "cognitive-worker.js");
-  cognitiveWorker = new Worker(workerPath);
-  // Test hygiene: unref under NODE_ENV=test so it doesn't keep the node:test
-  // process alive after a suite finishes (see workers/macro-pool.js). The
-  // worker still answers requests while the loop is alive; prod untouched.
-  if (String(process.env.NODE_ENV).toLowerCase() === "test") cognitiveWorker.unref();
-  cognitiveWorkerReady = false;
-  _cognitiveWorkerStartTime = Date.now();
+// One worker, restarted once per crash, and given work only when it is free.
+const cognitiveHost = createCognitiveWorkerHost({
+  // import.meta.dirname is already decoded. `new URL(...).pathname` is not, and broke every start from a folder with a space in its name.
+  create: () => {
+    const w = new Worker(path.join(import.meta.dirname, "workers", "cognitive-worker.js"));
+    // Listeners re-ref the thread, so let go of it once they are attached (tests only).
+    setImmediate(() => _unrefInTest(w));
+    return w;
+  },
+  onResults: mergeCognitiveResults,
+  mayRun: () => !shouldPauseHeavyBackground(),
+  log: structuredLog,
+});
 
-  cognitiveWorker.on("message", async (msg) => {
-    if (msg.type === "ready") {
-      cognitiveWorkerReady = true;
-      log("heartbeat.worker", "Cognitive worker ready");
-      // Reset backoff if worker has been stable for > 60s
-      if (Date.now() - _cognitiveWorkerStartTime > 60_000) {
-        _cognitiveWorkerRestartCount = 0;
-      }
-      return;
-    }
-    if (msg.type === "tick-result") {
-      try {
-        await mergeCognitiveResults(msg.results);
-      } catch (err) {
-        console.error("[cognitive-worker] Result merge fatal:", err);
-      }
-    }
-  });
-
-  cognitiveWorker.on("error", (err) => {
-    console.error("[cognitive-worker] Fatal:", err);
-    cognitiveWorkerReady = false;
-    const uptime = Date.now() - _cognitiveWorkerStartTime;
-    if (uptime < 10_000) _cognitiveWorkerRestartCount++;
-    else _cognitiveWorkerRestartCount = Math.max(0, _cognitiveWorkerRestartCount - 1);
-    const backoffMs = Math.min(5000 * Math.pow(2, _cognitiveWorkerRestartCount), 300_000);
-    log("heartbeat.worker", `Restarting cognitive worker after crash (backoff ${backoffMs}ms, attempt ${_cognitiveWorkerRestartCount})`);
-    _unrefInTest(setTimeout(() => spawnCognitiveWorker(), backoffMs));
-  });
-
-  cognitiveWorker.on("exit", (code) => {
-    cognitiveWorkerReady = false;
-    if (code !== 0 && !_cognitiveWorkerTestShutdown) {
-      console.error(`[cognitive-worker] Exited with code ${code}`);
-      const uptime = Date.now() - _cognitiveWorkerStartTime;
-      if (uptime < 10_000) _cognitiveWorkerRestartCount++;
-      else _cognitiveWorkerRestartCount = Math.max(0, _cognitiveWorkerRestartCount - 1);
-      const backoffMs = Math.min(5000 * Math.pow(2, _cognitiveWorkerRestartCount), 300_000);
-      _unrefInTest(setTimeout(() => spawnCognitiveWorker(), backoffMs));
-    }
-  });
-
-  // Test hygiene (@resource-leak-ok): the unref above happens BEFORE the
-  // 'message' listener attaches, which re-refs the worker's MessagePort
-  // (Node re-refs kPublicPort on newListener). Re-unref now that all
-  // listeners are attached so the worker can't block a clean test exit.
-  _unrefInTest(cognitiveWorker);
+/** What the worker needs for one phase, or null when every kind of thinking is switched off. */
+function buildCognitiveMessage() {
+  const { autogenEnabled, dreamEnabled, evolutionEnabled, synthEnabled } = STATE.settings;
+  if (!STATE.dtus.size || !(autogenEnabled || dreamEnabled || evolutionEnabled || synthEnabled)) return null;
+  // Out of background AI: the worker still runs its phase, without a model.
+  const ollamaConfig = !admitBackgroundAi("cognitive-worker").ok ? null
+    : BRAIN.subconscious.enabled ? { enabled: true, url: BRAIN.subconscious.url, model: BRAIN.subconscious.model }
+      : LLM_PIPELINE?.providers?.ollama?.enabled ? { enabled: true, url: LLM_PIPELINE.providers.ollama.url, model: LLM_PIPELINE.providers.ollama.model }
+        : null;
+  return {
+    type: "tick",
+    snapshot: buildCognitiveSnapshot(),
+    settings: { autogenEnabled: !!autogenEnabled, dreamEnabled: !!dreamEnabled, evolutionEnabled: !!evolutionEnabled, synthEnabled: !!synthEnabled },
+    ollamaConfig,
+  };
 }
 
-/**
- * Test-only: shut down the cognitive worker and AWAIT actual thread exit.
- *
- * `node --test` waits for worker threads to genuinely terminate before
- * considering a test file complete — `.unref()` (even correctly re-applied
- * after listener attachment, see the comment above) is sufficient for a
- * plain script to exit cleanly but NOT for node --test's own file-completion
- * tracking. Confirmed via minimal repro (2026-07-06): a bare unref'd Worker
- * with only a message listener reproduces the clean-exit-canary hang;
- * explicit termination is what resolves it. `_cognitiveWorkerTestShutdown`
- * prevents the exit handler's crash-respawn from racing a replacement
- * worker into existence during this teardown.
- */
-async function terminateCognitiveWorkerForTest() {
-  if (!cognitiveWorker) return;
-  _cognitiveWorkerTestShutdown = true;
-  const w = cognitiveWorker;
-  cognitiveWorker = null;
-  await new Promise((resolve) => {
-    let settled = false;
-    const done = () => { if (settled) return; settled = true; resolve(); };
-    // Same teardown defect the worker pools had, fixed the same way
-    // (2026-07-25). This site is the THIRD instance of the pattern; the other
-    // two are workers/heartbeat-pool.js and workers/macro-pool.js, whose
-    // headers carry the full root-cause writeup.
-    //
-    // Short version: the worker exits within ~1-3ms of the shutdown message —
-    // worker-side teardown is not the slow part. The hang is main-thread-side
-    // and specific to `node --test`. With the worker unref'd AND the fallback
-    // timer below unref'd, nothing is left ref'd once teardown starts, so the
-    // event loop can wind down without ever delivering the worker's buffered
-    // "exit" event, leaving this Promise pending forever until
-    // --test-force-exit yanks the process.
-    //
-    // ref() the worker for the duration of the wait, and use a REF'd fallback
-    // that hard-resolves rather than only calling terminate().
-    try { w.ref?.(); } catch { /* not all worker impls expose ref */ }
-    w.once("exit", done);
-    try { w.postMessage({ type: "shutdown" }); } catch { done(); }
-    setTimeout(() => { w.terminate().catch(() => {}); done(); }, 2000);
-  });
-}
+/** Test-only: stop the worker and wait until its thread is gone, so a test file can exit. */
+const terminateCognitiveWorkerForTest = () => cognitiveHost.stop();
 
 function startHeartbeat() {
   // Concurrency Refactor Tier 1: CONCORD_DISABLE_HEARTBEAT=true now COMPLETELY
@@ -42740,21 +42633,13 @@ function startHeartbeat() {
   if (weeklyTimer) clearInterval(weeklyTimer);
   if (globalTickTimer) clearInterval(globalTickTimer);
 
-  // ── Spawn persistent cognitive worker thread ──
-  if (!cognitiveWorker) {
-    try {
-      spawnCognitiveWorker();
-    } catch (err) {
-      console.error("[cognitive-worker] Failed to spawn:", err);
-    }
-  }
+  cognitiveHost.start();
 
   // ── Local Scope Tick (relaxed cadence — let the system breathe) ──
   const ms = clamp(Number(STATE.settings.heartbeatMs || 60000), 15000, 300000);
   let _heartbeatTickCount = 0;
-  heartbeatTimer = setInterval(async () => {
-    if (!STATE.settings.heartbeatEnabled) return;
-    _heartbeatTickCount++; // (timer unref'd in test below)
+  const localScopeTick = async () => {
+    _heartbeatTickCount++;
     // Broadcast heartbeat tick to frontend
     realtimeEmit("heartbeat:tick", {
       tickCount: _heartbeatTickCount,
@@ -42777,61 +42662,9 @@ function startHeartbeat() {
     // Poll registered lens feeds for new items (each feed checks its own interval internally)
     try { await pollFeeds(); } catch (e) { structuredLog("debug", "feed_poll_heartbeat_error", { error: e?.message }); }
 
-    // ── Cognitive pipeline tasks: dispatch to worker thread ──
-    // The 4 pipeline tasks (autogen, dream, evolution, synthesize) run off-thread.
-    // This is the core of the worker migration: HTTP never blocks during pipeline computation.
-    // Low-memory hosts skip both the worker and the main-thread fallback so a
-    // single interactive session is not competing with autogen/dream/synth.
-    if (!shouldPauseHeavyBackground() && !cognitiveWorker && !_cognitiveWorkerTestShutdown) {
-      try { spawnCognitiveWorker(); } catch (err) {
-        console.error("[cognitive-worker] Failed to spawn:", err);
-      }
-    }
-    if (shouldPauseHeavyBackground()) {
-      // paused — no worker tick and no main-thread autogen/dream/synth fallback
-    } else if (cognitiveWorkerReady && STATE.dtus.size > 0) {
-      const anyEnabled = STATE.settings.autogenEnabled || STATE.settings.dreamEnabled
-        || STATE.settings.evolutionEnabled || STATE.settings.synthEnabled;
-      if (anyEnabled) {
-        try {
-          const snapshot = buildCognitiveSnapshot();
-          // Three-Brain: route heartbeat pipeline through subconscious brain if available
-          // Out of background AI: the worker still runs its phase, without a model.
-          const ollamaConfig = !admitBackgroundAi("cognitive-worker").ok ? null : BRAIN.subconscious.enabled
-            ? { enabled: true, url: BRAIN.subconscious.url, model: BRAIN.subconscious.model }
-            : LLM_PIPELINE?.providers?.ollama?.enabled
-              ? { enabled: true, url: LLM_PIPELINE.providers.ollama.url, model: LLM_PIPELINE.providers.ollama.model }
-              : null;
-          cognitiveWorker.postMessage({
-            type: "tick",
-            snapshot,
-            settings: {
-              autogenEnabled: !!STATE.settings.autogenEnabled,
-              dreamEnabled: !!STATE.settings.dreamEnabled,
-              evolutionEnabled: !!STATE.settings.evolutionEnabled,
-              synthEnabled: !!STATE.settings.synthEnabled,
-            },
-            ollamaConfig,
-          });
-        } catch (err) {
-          console.error("[system] Failed to dispatch cognitive tick to worker:", err);
-        }
-      }
-    } else if (!cognitiveWorkerReady) {
-      // Fallback: run cognitive tasks on main thread if worker isn't available
-      if (STATE.settings.autogenEnabled) {
-        await runMacro("system","autogen", {}, ctx).catch((err) => { console.error('[system] Heartbeat autogen error:', err); });
-      }
-      if (STATE.settings.dreamEnabled) {
-        await runMacro("system","dream", { seed: "Concord heartbeat dream" }, ctx).catch((err) => { console.error('[system] Heartbeat dream error:', err); });
-      }
-      if (STATE.settings.evolutionEnabled) {
-        await runMacro("system","evolution", {}, ctx).catch((err) => { console.error('[system] Heartbeat evolution error:', err); });
-      }
-      if (STATE.settings.synthEnabled) {
-        await runMacro("system","synthesize", {}, ctx).catch((err) => { console.error('[system] Heartbeat synthesize error:', err); });
-      }
-    }
+    // ── Cognitive pipeline tasks (autogen, dream, evolution, synthesize) ──
+    // One phase at a time, on the worker thread. Never here: while the worker restarts, they wait.
+    try { cognitiveHost.tick(buildCognitiveMessage); } catch (err) { console.error("[system] Failed to dispatch cognitive tick to worker:", err); }
 
     // v3: local self-upgrade (abstraction governor) at fixed cadence
     try { await maybeRunLocalUpgrade(); } catch (err) { console.error('[system] Local self-upgrade error:', err); }
@@ -42890,8 +42723,6 @@ function startHeartbeat() {
         try { checkSleepTransition(entity.id); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
         // Subjective time perception
         try { tickSubjectiveTime(STATE, entity.id); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
-        // Relational emotion decay between entity pairs
-        try { tickEmotionDecay(); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
         // Avoidance learning wound healing
         try { tickWounds(entity.id); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
         // Death condition check (telomere, homeostasis, organ failure)
@@ -42900,6 +42731,9 @@ function startHeartbeat() {
           checkDeathConditions(entity.id, body || {});
         } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
       }
+
+      // Relational emotion decay. One call covers every bond, so it is not in the loop above.
+      try { tickEmotionDecay(); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
 
       // System-wide drift scan (runs every 5th heartbeat to avoid overhead)
       _heartbeatCount = (_heartbeatCount || 0) + 1;
@@ -42917,7 +42751,7 @@ function startHeartbeat() {
     tickPlugins(STATE).catch(err => console.error('[system] Plugin tick error:', err));
 
     // ── Want Engine: hourly decay (runs every 240th heartbeat @ 15s = ~hourly) ──
-    if (_heartbeatCount % 240 === 0) {
+    if (_heartbeatTickCount % 240 === 0) {
       try {
         const decayResult = decayAllWants(STATE);
         if (decayResult.killed > 0) {
@@ -42927,7 +42761,7 @@ function startHeartbeat() {
     }
 
     // ── Learning Verification: probation audit (every 480th heartbeat @ 15s = ~2 hours) ──
-    if (_heartbeatCount % 480 === 0) {
+    if (_heartbeatTickCount % 480 === 0) {
       try {
         const probationResult = runProbationAudit(STATE);
         if (probationResult.demoted > 0) {
@@ -42946,7 +42780,7 @@ function startHeartbeat() {
     }
 
     // ── Learning Verification: dedup audit (every 5760th heartbeat @ 15s = ~24 hours) ──
-    if (_heartbeatCount % 5760 === 0 && _heartbeatCount > 0) {
+    if (_heartbeatTickCount % 5760 === 0) {
       try {
         const dedupResult = runDedupAudit(STATE);
         if (dedupResult.redundant > 0) {
@@ -42956,7 +42790,7 @@ function startHeartbeat() {
     }
 
     // ── Learning Verification: substrate pruning (every 172800th heartbeat @ 15s = ~30 days) ──
-    if (_heartbeatCount % 172800 === 0 && _heartbeatCount > 0) {
+    if (_heartbeatTickCount % 172800 === 0) {
       try {
         const pruneResult = runSubstratePruning(STATE);
         if (pruneResult.total_pruned > 0) {
@@ -42966,7 +42800,7 @@ function startHeartbeat() {
     }
 
     // ── Spontaneous message check (runs every 120th heartbeat @ 15s = ~30 min) ──
-    if (_heartbeatCount % 120 === 0) {
+    if (_heartbeatTickCount % 120 === 0) {
       try {
         // Check if any high-intensity wants should trigger spontaneous messages
         const trigger = checkSpontaneousTrigger(STATE);
@@ -42986,9 +42820,17 @@ function startHeartbeat() {
 
     // Qualia hook: emergent heartbeat tick (system-level)
     try { globalThis.qualiaHooks?.hookEmergentTick("system", { growthRate: STATE.dtus?.size ? 0.5 : 0 }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+  };
+  // One at a time. A tick waits on the network and on models, so it can outlast the interval;
+  // without this, slow ticks piled up on each other.
+  let localTickRunning = false;
+  heartbeatTimer = setInterval(() => {
+    if (!STATE.settings.heartbeatEnabled || localTickRunning) return;
+    localTickRunning = true;
+    localScopeTick().catch((e) => observe(e, "local_scope_tick")).finally(() => { localTickRunning = false; });
   }, ms);
   _unrefInTest(heartbeatTimer);
-  log("heartbeat", "Local scope tick started", { ms, workerEnabled: !!cognitiveWorker });
+  log("heartbeat", "Local scope tick started", { ms, workerEnabled: cognitiveHost.status().running });
 
   // ── Entity Exploration Window (:50-:59 of each 10-minute cycle) ──────────
   // Staggered heartbeat 6th window. One entity explores per cycle.
@@ -45771,9 +45613,25 @@ try { app.use("/api/brains", createBrainsRouter({ db, requireAuth, requireRole }
 
 import createChannelsRouter from "./routes/channels.js";
 import { createOpsAgentAnswerer } from "./lib/ops-agent-gateway.js";
+import { createOpsAgentTools } from "./lib/ops-agent-tools.js";
 // Hosted business-agent answerer (primary/fallback slots from server
 // environment only; unconfigured slots fall back to extractive answers).
-const opsDeps = { answerer: createOpsAgentAnswerer() };
+const opsDeps = {
+  // Client agents get the public calculators, run as a signed-out caller.
+  answerer: createOpsAgentAnswerer({
+    tools: createOpsAgentTools({
+      runMacro: (...args) => runMcpTool(...args),
+      anonymousCtx: () => ({ ...makeCtx(null), db: STATE?.db || globalThis._concordDB, state: STATE }),
+    }),
+  }),
+  // Budget warnings go to one private chat, set on the server only.
+  alertFounder: async (text) => {
+    const chatId = String(process.env.OPS_FOUNDER_TELEGRAM_CHAT_ID || "").trim();
+    if (!/^\d{1,20}$/.test(chatId)) return false;
+    const { sendMessage } = await import("./channels/telegram.js");
+    return (await sendMessage(chatId, text, { parseMode: null }))?.ok === true;
+  },
+};
 try { app.use("/api/channels", createChannelsRouter({ STATE, requireAuth, realtimeEmit, opsDeps })); } catch (e) { structuredLog("warn", "channels_routes_skip", { error: e.message }); }
 
 import createAgentsRouter from "./routes/agents.js";
@@ -46309,7 +46167,7 @@ async function runHeartbeatModule(name, fn) {
 // Fire-and-forget: one warm call at a time, at most one upstream fetch per source per key
 // budget, gated on load inside feed-cache.warmTick, skipped on the read replica.
 let _newsWarmRunning = false;
-function _runNewsFeedWarm(_tick) {
+function _runNewsFeedWarm(_tick, { summaries = true } = {}) {
   if (_newsWarmRunning) return;
   _newsWarmRunning = true;
   Promise.all([import("./lib/gdelt-source.js"), import("./lib/news-sources.js"), import("./lib/news-summarizer.js")])
@@ -46338,7 +46196,7 @@ function _runNewsFeedWarm(_tick) {
       const _utilUrl = String(BRAIN?.utility?.url || "");
       // "shared": utility runs on the local box or on the same endpoint chat (conscious) uses.
       const _utilLocal = _isLocalUrl(_utilUrl) || (_utilUrl && _utilUrl === String(BRAIN?.conscious?.url || ""));
-      await sum.runSummaryBatch({
+      if (summaries) { await sum.runSummaryBatch({
         max: _utilLocal ? 1 : 3,
         // On the shared local model, yield to users: skip this tick if any brain call is
         // already in flight on a local endpoint (chat first, summaries are background work).
@@ -46356,7 +46214,7 @@ function _runNewsFeedWarm(_tick) {
           const r = await callBrain("utility", prompt, { system: o.system, maxTokens: o.maxTokens, temperature: o.temperature, timeout: 30000 });
           return r?.ok ? r.content : "";
         },
-      });
+      }); }
     })
     .catch((e) => { structuredLog("warn", "feed_cache_warm_tick", { error: String(e?.message || e) }); })
     .finally(() => { _newsWarmRunning = false; });
@@ -46497,7 +46355,7 @@ registerHeartbeat("news-feed-warm", {
 // the persisted cache are cache hits, not upstream calls. Fire-and-forget, one run at a time.
 let _realtimeFeedsRunning = false;
 let _realtimeFeedsFirstRunDone = false;
-function _runRealtimeFeeds(tickCount) {
+function _runRealtimeFeeds(tickCount, { bridge = true } = {}) {
   if (_isAirgapEnabled()) return; // air-gap: realtime feeds are external egress
   if (_realtimeFeedsRunning) return;
   _realtimeFeedsRunning = true;
@@ -46514,7 +46372,7 @@ function _runRealtimeFeeds(tickCount) {
         broadcastEvent: (type, data) => { try { realtimeEmit(type, data); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); } },
         STATE,
       });
-      await tickRealTimeFeeds(STATE, tick, realtimeEmit, callBrain, feedBridge);
+      await tickRealTimeFeeds(STATE, tick, realtimeEmit, callBrain, bridge ? feedBridge : null);
     })
     .catch((e) => { structuredLog("warn", "governor_realtime_data_tick", { error: String(e?.message || e) }); })
     .finally(() => { _realtimeFeedsRunning = false; });
@@ -46676,11 +46534,14 @@ async function _governorTickBody(reason) {
     // starved every interval tick (tick_already_running) and left
     // __bgTickCounter at 0 until kernelTick was finally reached.
     const lowMemoryPause = shouldPauseHeavyBackground();
+    // The cognitive worker already does these phases, so don't do them here as well: a tick waits for
+    // each one's model, and every timed job after it waits too.
+    const thinkHere = !lowMemoryPause && !cognitiveHost.owns();
 
     // 1) Deterministic + bounded growth engines
-    if (!lowMemoryPause && s.autogenEnabled)  { try { await runMacro("system","autogen",{ override:true, reason }, ctx); } catch (e) { observe(e, "governor_autogen_heartbeat"); } }
-    if (!lowMemoryPause && s.dreamEnabled)    { try { await runMacro("system","dream",{ override:true, reason }, ctx); } catch (e) { observe(e, "governor_dream_heartbeat"); } }
-    if (!lowMemoryPause && s.evolutionEnabled){ try { await runMacro("system","evolution",{ override:true, reason }, ctx); } catch (e) { observe(e, "governor_evolution_heartbeat"); } }
+    if (thinkHere && s.autogenEnabled)  { try { await runMacro("system","autogen",{ override:true, reason }, ctx); } catch (e) { observe(e, "governor_autogen_heartbeat"); } }
+    if (thinkHere && s.dreamEnabled)    { try { await runMacro("system","dream",{ override:true, reason }, ctx); } catch (e) { observe(e, "governor_dream_heartbeat"); } }
+    if (thinkHere && s.evolutionEnabled){ try { await runMacro("system","evolution",{ override:true, reason }, ctx); } catch (e) { observe(e, "governor_evolution_heartbeat"); } }
 
     // 2) Optional queue/synth macros. Absence is logged once when the governor
     // starts; a tick skips anything still unregistered and does not observe
@@ -46693,7 +46554,7 @@ async function _governorTickBody(reason) {
       observe,
       input: { override: true, reason },
       ctx,
-      synthEnabled: !lowMemoryPause && !!s.synthEnabled,
+      synthEnabled: thinkHere && !!s.synthEnabled,
       include: ["jobs", "queue", "system"],
     });
     if (lowMemoryPause) {
@@ -46805,20 +46666,11 @@ async function _governorTickBody(reason) {
         ? Array.from((STATE.__emergent?.emergents || new Map()).values()).filter(e => e.active)
         : [];
 
-      // Relational emotion: decay bonds over time
-      const emotionMod = await import("./emergent/relational-emotion.js").catch(() => null);
-      if (emotionMod?.tickEmotions) {
-        for (const entity of _bgEntities) {
-          try { emotionMod.tickEmotions(entity.id); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-        }
-      }
-
-      // Drift monitor: detect capability drift
-      const driftMod = await import("./emergent/drift-monitor.js").catch(() => null);
-      if (driftMod?.runDriftScan) {
-        for (const entity of _bgEntities) {
-          try { driftMod.runDriftScan(STATE, entity.id); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
-        }
+      // Relational emotion and drift: one call covers every bond and every citizen. They were called once per
+      // citizen: feelings faded as many times too fast, and 3,000 citizens meant 3,000 full scans a tick.
+      if (_bgEntities.length) {
+        try { tickEmotionDecay(); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
+        try { runDriftScan(STATE); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
       }
 
       // Subjective time: track entity time perception
@@ -48063,6 +47915,29 @@ async function _consolidationClock() {
 }
 if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
   _unrefInTest(setInterval(_consolidationClock, 60_000));
+}
+
+/** News and the live feeds when the heartbeat isn't there to fetch them (lib/feeds-clock.js). */
+let _feedsClockTicks = 0;
+function _feedsClock() {
+  if (!heartbeatRunsHere(db)) return { ran: false, reason: "remote_mode" };
+  try {
+    return feedsClockTick({
+      STATE, tick: _feedsClockTicks, memoryLevel: getMemoryPressureLevel,
+      run: (tick) => {
+        _feedsClockTicks += FEEDS_CLOCK_TICKS;
+        _runNewsFeedWarm(tick, { summaries: false });
+        _runRealtimeFeeds(tick, { bridge: false });
+      },
+    });
+  } catch (e) {
+    observe(e, "feeds_clock");
+    return { ran: false, reason: "error" };
+  }
+}
+if (!READ_REPLICA && IS_HEARTBEAT_NODE && process.env.CONCORD_DISABLE_HEARTBEAT !== "true") {
+  _unrefInTest(setTimeout(_feedsClock, 10_000));
+  _unrefInTest(setInterval(_feedsClock, FEEDS_CLOCK_MS));
 }
 
 // ---- The heartbeat worker's side of the writer (routes/heartbeat-worker.js) ----
@@ -60916,30 +60791,20 @@ app.get("/api/substrate/export", requireAuth(), async (req, res) => {
   res.send(compressed);
 });
 
-app.post("/api/substrate/import", requireAuth(), async (req, res) => {
+app.post("/api/substrate/import", requireAuth(), express.raw({ type: "application/gzip", limit: "50mb" }), async (req, res) => {
   const userId = req.user.id;
-  // Accept a raw gzipped Buffer, {data:"<base64 gzip>"}, or a plain
-  // {dtus:[...]} JSON object. Anything else (or bad gzip/JSON, or a
-  // non-object dtu) is a 400 — never a Buffer.from(object) crash.
+  // A gzipped file, {data:"<base64 gzip>"}, or a plain {dtus:[...]} object.
+  // Anything else is a 400. ?check=1 counts without writing.
   const parsed = parseSubstrateImportBody(req.body);
   if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error });
+  const check = req.query.check === "1";
   try {
-    let imported = 0;
-    for (const dtu of parsed.dtus) {
-      const newDtu = {
-        ...dtu,
-        id: generateRequestId(),
-        ownerId: userId,
-        importedAt: nowISO(),
-        importedFrom: parsed.sourceUserId,
-      };
-      STATE.dtus.set(newDtu.id, newDtu);
-      imported++;
+    const counts = restoreBackupRecords(STATE.dtus, parsed.dtus, userId, { check });
+    if (!check && counts.imported) {
+      saveStateDebounced();
+      await reindexUserDTUs(userId);
     }
-
-    await reindexUserDTUs(userId);
-    saveStateDebounced();
-    res.json({ ok: true, imported });
+    res.json({ ok: true, check, ...counts });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -67624,6 +67489,9 @@ mountUserRoleRoute(app, { requireRole, getDb: () => db, bustUserCache, log: stru
 mountAdminHeartbeatRoutes(app, { requireRole, getState: () => STATE, save: () => saveStateSync(), clearMemoryPause, persistableSettings, log: structuredLog,
   startDispatcher: () => startGovernorDispatcherLive(), stopDispatcher: () => stopGovernorDispatcherLive(), dispatcherStatus: () => governorDispatcherStatus(),
   consolidation: () => consolidationStatus(STATE, { dtus: STATE.dtus.values(), allowed: shouldRunConsolidation }), remote: () => heartbeatWorkerStatus() });
+
+// Count, put to sleep, or bring back the extra copies of the starter citizens.
+mountAdminCitizenRoutes(app, { requireRole, getDb: () => db, getEmergents: () => STATE.__emergent?.emergents || new Map(), scheduler: minorAgentScheduler, log: structuredLog });
 
 // One admin-triggered run of everything Concord makes by itself. Off unless CONCORD_PROOF_RUN=1.
 mountProofRunRoutes(app, { requireRole, getDb: () => db, log: structuredLog });
@@ -97425,6 +97293,90 @@ register("forecast", "checkAlerts", async (ctx, input = {}) => {
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
 }, { note: "Compose a fresh forecast and return which alert subscriptions trip." });
 
+// The Barograph (approved look 2026-12-22) — saved places, real-weather
+// snapshots with source/freshness, operator observations, decision cards
+// from one hourly series, export and Calendar alert-check transfer.
+register("forecast", "baroBoard", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroBoard(db, userId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Barograph board: saved places, snapshots, observations, pairings with stated basis." });
+
+register("forecast", "baroPlaceSave", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroPlaceSave(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Save a named real-weather place with validated coordinates." });
+
+register("forecast", "baroPlaceDelete", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroPlaceDelete(db, userId, input?.placeId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Remove a saved place; snapshots and observations stay archived." });
+
+register("forecast", "baroSnapshotSave", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroSnapshotSave(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Save a real-weather snapshot with source and fetch time; freshness never invented." });
+
+register("forecast", "baroObservationAdd", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroObservationAdd(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Record an operator observation; compared with the prior saved snapshot, basis stated." });
+
+register("forecast", "baroDecision", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    const worldId = String(input?.worldId || "concordia-hub");
+    const hourly = await lib.composeHourly(db, STATE, worldId, 24);
+    if (!hourly.ok) return hourly;
+    return { ok: true, worldId, decision: lib.baroDecision(hourly.base, hourly.breakdown), composedAt: hourly.composedAt };
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Decision cards from one hourly series: umbrella kind+confidence, driest humidity window, confidence decay words." });
+
+register("forecast", "baroExport", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return lib.baroExport(db, userId);
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Provenance export of own places/snapshots/observations/alerts/archived forecasts." });
+
+register("forecast", "baroCalendar", async (ctx, input = {}) => {
+  if (!db) return { ok: false, reason: "no_db" };
+  const userId = ctx?.actor?.userId;
+  if (!userId) return { ok: false, reason: "no_user" };
+  try {
+    const lib = await import("./lib/world-forecast.js");
+    return await lib.baroCalendar(db, userId, input || {});
+  } catch (err) { return { ok: false, error: String(err?.message || err) }; }
+}, { note: "Calendar alert-check block, server-confirmed and deduped; no push reminder claimed." });
+
 // FIX-forecast-002: the forecast domain's export provider. Until now the
 // domain registered none, so a personal export came back empty while
 // the caller's alerts and archived forecasts existed. The provider
@@ -98507,6 +98459,7 @@ export const __TEST__ = Object.freeze({
   // lets a test drive one tick directly and observe the liveness counter.
   governorTick,
   _consolidationClock, // tests/consolidation-keeps-running.test.js
+  _feedsClock, // tests/feeds-clock.test.js
   _startGovernorHeartbeat, // tests/heartbeat-worker.test.js
   // Orchestrated Invariant Engine — path-3 surface. LENS_ACTIONS holds the
   // registerLensAction handlers (super-lens domain modules + inline) that the

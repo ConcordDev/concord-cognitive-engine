@@ -148,7 +148,7 @@ interface CreatureRendererHandle {
 interface CreatureEntry {
   mesh: CreatureMeshResult;
   target: THREE.Vector3;
-  lastSpeed: number;
+  lastSpeed: number; facing: number;
 }
 
 const SIZE_BY_CLADE: Record<string, number> = {
@@ -206,6 +206,8 @@ export function createCreatureRenderer(
         const topology = row.topology || 'quadruped';
         const scale = SIZE_BY_CLADE[row.clade || 'mammal'] ?? 1;
         let mesh: CreatureMeshResult | null = null;
+        // Model files face +z; the built bodies face +x.
+        let facing = 0;
         const variants = realAssetUrls.get(topology);
         if (variants && variants.length > 0) {
           const pick = variants[Math.floor(hashU(row.id + ':variant') * variants.length)];
@@ -226,10 +228,11 @@ export function createCreatureRenderer(
             variant: row.variant,
             scale,
           });
+          facing = -Math.PI / 2;
         }
         mesh.group.position.set(row.x, row.y ?? 0, row.z);
         group.add(mesh.group);
-        entry = { mesh, target: new THREE.Vector3(row.x, row.y ?? 0, row.z), lastSpeed: 0 };
+        entry = { mesh, target: new THREE.Vector3(row.x, row.y ?? 0, row.z), lastSpeed: 0, facing };
         entries.set(row.id, entry);
       } else {
         entry.target.set(row.x, row.y ?? 0, row.z);
@@ -260,7 +263,7 @@ export function createCreatureRenderer(
         pos.lerp(entry.target, Math.min(1, delta * 3));
         // Face the direction of travel.
         const dx = entry.target.x - pos.x, dz = entry.target.z - pos.z;
-        if (Math.abs(dx) + Math.abs(dz) > 0.01) entry.mesh.group.rotation.y = Math.atan2(dx, dz);
+        if (Math.abs(dx) + Math.abs(dz) > 0.01) entry.mesh.group.rotation.y = Math.atan2(dx, dz) + entry.facing;
       }
       // Plant on the terrain surface — creatures arrive at server Y=0 but the
       // ground is ~40m on the plateau, so without this they'd be buried.

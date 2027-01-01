@@ -1,28 +1,20 @@
 'use client';
 
 /**
- * Game Design — the real workbench.
- *
- * game-list is used once at page-load only to pass through the shared
- * admission-gate warm-up retry (a 503 here is boot lag, not a failed
- * query). Once that gate clears, <GameDesignSection> owns the design
- * roster + every tab: GDD, mechanics, loops, entities, levels (a real
- * paintable tile-grid level editor), narrative (a node/link story graph),
- * assets, animation, behavior (condition->action rules), playtest,
- * collab, and analysis. All of it already existed in
- * components/game-design/ and called real game-design.* macros — it was
- * simply never mounted on this page, which had been reduced to a bare
- * title-only card with no way to reopen, rename, delete, or actually
- * design anything (lens-reviews/game-design.md F2/F3).
+ * Game Design — The Prototype Box (approved look 2026-12-22 17:31 ET).
+ * Thin shell keeping the admission-gate warm-up probe (a 503 on game-
+ * list is boot lag, retried) and the N new-design focus contract.
+ * Rooms live once inside PrototypeBox. The earlier tools are in the
+ * Workbench room (GameDesignTools.tsx).
  */
-
 import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
+import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
-import { GameDesignSection } from '@/components/game-design/GameDesignSection';
+import { PrototypeBox } from '@/components/game-design/PrototypeBox';
 
 type Phase = 'loading' | 'ready' | 'error';
 
@@ -30,14 +22,8 @@ function isWarming(message: string): boolean {
   return /service_overloaded|event_loop_lag|status code 503/i.test(message);
 }
 
-// game-list is a small read. A 503 here is the admission gate refusing
-// PROTECTED calls while boot lag is over 900ms, not a failed design
-// query. Retry on that gate only. Any other error surfaces immediately.
-// GameDesignSection does its own game-list call once mounted; this is
-// solely to decide the page's loading/error/ready phase before handing
-// off to it, so the warm-up retry behavior already fixed here survives.
 async function probeReady(): Promise<void> {
-  let last = 'Could not reach the design workbench.';
+  let last = 'Could not reach the prototype box.';
   for (let attempt = 0; attempt < 8; attempt++) {
     const list = await lensRun<{ games?: unknown }>('game-design', 'game-list', {});
     if (list.data?.ok) return;
@@ -55,26 +41,23 @@ export default function GameDesignPage() {
 
   useEffect(() => {
     let cancelled = false;
-    probeReady().then(() => {
-      if (cancelled) return;
-      setPhase('ready');
-    }).catch((err) => {
-      if (cancelled) return;
-      setPhase('error');
-      setLoadError(err instanceof Error ? err.message : 'Could not load the design workbench.');
-    });
+    probeReady().then(() => { if (!cancelled) setPhase('ready'); })
+      .catch((err) => {
+        if (cancelled) return;
+        setPhase('error');
+        setLoadError(err instanceof Error ? err.message : 'Could not load the prototype box.');
+      });
     return () => { cancelled = true; };
   }, []);
 
   const load = useCallback(() => {
     setPhase('loading');
     setLoadError('');
-    probeReady().then(() => {
-      setPhase('ready');
-    }).catch((err) => {
-      setPhase('error');
-      setLoadError(err instanceof Error ? err.message : 'Could not load the design workbench.');
-    });
+    probeReady().then(() => setPhase('ready'))
+      .catch((err) => {
+        setPhase('error');
+        setLoadError(err instanceof Error ? err.message : 'Could not load the prototype box.');
+      });
   }, []);
 
   const focusNewDesign = useCallback(() => {
@@ -89,40 +72,34 @@ export default function GameDesignPage() {
 
   return (
     <LensShell lensId="game-design" asMain={false}>
-      <div data-lens-theme="game-design" className="relative min-h-full bg-black px-8 pb-12 pt-6">
-        {/* "+ New design" sits in the header, not floating: as a fixed button
-            it covered the section editor at the bottom of the screen. */}
-        <div className="mb-5 mt-1 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Game Design</h1>
-          <button
-            type="button"
-            onClick={focusNewDesign}
-            disabled={phase !== 'ready'}
-            title="New design (N)"
-            className="rounded-full bg-teal-400 px-5 py-2.5 text-[15px] font-medium text-black transition-colors hover:bg-teal-300 disabled:opacity-60"
-          >
-            + New design
-          </button>
-        </div>
-
+      <NorthStarFrame
+        lensId="game-design"
+        crumb="Game Design"
+        subtitle="Greybox the level, record the playtest, read the track"
+      >
         {phase === 'loading' && (
-          <p data-testid="gd-loading" role="status" aria-busy="true" className="text-[14px] text-zinc-500">
-            Opening the design workbench.
+          <p data-testid="gd-loading" role="status" aria-busy="true" className="text-[14px] opacity-70">
+            Opening the prototype box.
           </p>
         )}
         {phase === 'error' && (
           <UnlessVisitor because={loadError}>
-            <div data-testid="gd-error" role="alert">
-              <p className="text-[14px] text-zinc-300">{loadError || 'Could not load the design workbench.'}</p>
-              <button type="button" onClick={load} className="mt-4 text-[14px] text-zinc-100 underline">
-                Retry
-              </button>
-            </div>
+          <div data-testid="gd-error" role="alert">
+            <p className="text-[14px]">{loadError || 'Could not load the prototype box.'}</p>
+            <button type="button" onClick={load} className="mt-4 min-h-11 text-[14px] underline">
+              Retry
+            </button>
+          </div>
           </UnlessVisitor>
         )}
-        {phase === 'ready' && <GameDesignSection />}
-
-      </div>
+        <div className="mb-3 flex justify-end">
+          <button type="button" onClick={focusNewDesign} disabled={phase !== 'ready'} title="New design (N)"
+            className="min-h-11 rounded-full border border-current px-5 py-2.5 text-[15px] font-medium disabled:opacity-60">
+            + New design
+          </button>
+        </div>
+        {phase === 'ready' && <PrototypeBox />}
+      </NorthStarFrame>
     </LensShell>
   );
 }

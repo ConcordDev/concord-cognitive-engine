@@ -1,0 +1,59 @@
+/* Automotive — the Glovebox. Lens-only tokens.
+   Day: a clean grey glovebox with a service-manual blue.
+   Night: the dash at night, graphite with a softer blue and dark text on
+   its buttons. The glovebox shell, the owner's manual, receipt paper,
+   service sticker and alerts are objects and keep their colours; paper
+   items read their ink from the day values in both themes. */
+.gx-root,
+html:not(.light) .gx-root .gx-paper {
+  --gx-bg: #eef0f3;
+  --gx-card: #ffffff;
+  --gx-wash: #f2f4f7;
+  --gx-hover: #f7f9fb;
+  --gx-head: #f7f8fa;
+  --gx-selected: #eef6fd;
+  --gx-ink: #22262d;
+  --gx-ink-2: #454c57;
+  --gx-muted: #6e7681;
+  --gx-faint: #8b939e;
+  --gx-line: #d4d8de;
+  --gx-line-2: #b9c0c9;
+  --gx-line-3: #c3c9d1;
+  --gx-blue: #0f6cbd;
+  --gx-on-blue: #ffffff;
+  --gx-notice-ink: #0b4a7d;
+  --gx-lift: rgba(50, 60, 75, 0.07);
+  --gx-lift-2: rgba(50, 60, 75, 0.1);
+}
+.gx-root { color-scheme: light; }
+html:not(.light) .gx-root {
+  --gx-bg: #14171c;
+  --gx-card: #1c2027;
+  --gx-wash: #22272f;
+  --gx-hover: #262b34;
+  --gx-head: #20242b;
+  --gx-selected: #182b3d;
+  --gx-ink: #e8ebef;
+  --gx-ink-2: #c9ced6;
+  --gx-muted: #9aa3ae;
+  --gx-faint: #7a838f;
+  --gx-line: #2d333c;
+  --gx-line-2: #3d444f;
+  --gx-line-3: #353b45;
+  --gx-blue: #5aa9ec;
+  --gx-on-blue: #0b1a28;
+  --gx-notice-ink: #b9dbf7;
+  --gx-lift: rgba(0, 0, 0, 0.35);
+  --gx-lift-2: rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.gx-root .tool-bench {
+  --tb-card: var(--gx-card);
+  --tb-field: var(--gx-wash);
+  --tb-ink: var(--gx-ink);
+  --tb-line: var(--gx-line-2);
+  --tb-accent: var(--gx-blue);
+  --tb-on-accent: var(--gx-on-blue);
+}

@@ -191,25 +191,31 @@ describe("inheritance — executor consent workflow (shared ctx)", () => {
   before(async () => { ctx = await depthCtx("inheritance-exec"); });
 
   it("assign_executor starts pending; respond flips it and tracks all-consented", async () => {
-    const a = await lensRun("inheritance", "assign_executor", { params: { name: "Old Seam" } }, ctx);
+    const invitedCtx = await depthCtx("inheritance-exec-invited");
+    const a = await lensRun("inheritance", "assign_executor", { params: { name: "Old Seam", executorUserId: invitedCtx.actor.userId } }, ctx);
     assert.equal(a.ok, true);
     assert.equal(a.result.executor.consentStatus, "pending");
     assert.equal(a.result.executor.role, "executor");           // default role
-    const b = await lensRun("inheritance", "assign_executor", { params: { name: "Brackish", role: "trustee" } }, ctx);
+    const b = await lensRun("inheritance", "assign_executor", { params: { name: "Brackish", role: "trustee", executorUserId: invitedCtx.actor.userId } }, ctx);
     assert.equal(b.result.executor.role, "trustee");
 
-    // Accept the first only → not all consented yet.
-    const r1 = await lensRun("inheritance", "respond_executor_consent", {
-      params: { executorId: a.result.executor.id, decision: "accepted" },
+    // Owner cannot manufacture consent (AUDIT-2) — refused, nothing flips.
+    const byOwner = await lensRun("inheritance", "respond_executor_consent", {
+      params: { estateUserId: ctx.actor.userId, executorId: a.result.executor.id, decision: "accepted" },
     }, ctx);
+    assert.equal(byOwner.ok, false);
+    // Accept the first only (as the invited executor) → not all consented yet.
+    const r1 = await lensRun("inheritance", "respond_executor_consent", {
+      params: { estateUserId: ctx.actor.userId, executorId: a.result.executor.id, decision: "accepted" },
+    }, invitedCtx);
     assert.equal(r1.ok, true);
     assert.equal(r1.result.executor.consentStatus, "accepted");
     assert.equal(r1.result.allExecutorsConsented, false);       // Brackish still pending
 
     // Accept the second → all consented.
     const r2 = await lensRun("inheritance", "respond_executor_consent", {
-      params: { executorId: b.result.executor.id, decision: "accepted" },
-    }, ctx);
+      params: { estateUserId: ctx.actor.userId, executorId: b.result.executor.id, decision: "accepted" },
+    }, invitedCtx);
     assert.equal(r2.result.allExecutorsConsented, true);
 
     const list = await lensRun("inheritance", "list_executors", {}, ctx);
@@ -286,8 +292,9 @@ describe("inheritance — estate_overview + probate_timeline rollups (shared ctx
     await lensRun("inheritance", "add_beneficiary", { params: { name: "B", sharePct: 40 } }, ctx);
     await lensRun("inheritance", "add_asset", { params: { label: "Estate", valueCc: 999 } }, ctx);
     await lensRun("inheritance", "author_will", { params: { body: "all of it" } }, ctx);
-    const x = await lensRun("inheritance", "assign_executor", { params: { name: "Exec" } }, ctx);
-    await lensRun("inheritance", "respond_executor_consent", { params: { executorId: x.result.executor.id, decision: "accepted" } }, ctx);
+    const invitedCtx = await depthCtx("inheritance-overview-invited");
+    const x = await lensRun("inheritance", "assign_executor", { params: { name: "Exec", executorUserId: invitedCtx.actor.userId } }, ctx);
+    await lensRun("inheritance", "respond_executor_consent", { params: { estateUserId: ctx.actor.userId, executorId: x.result.executor.id, decision: "accepted" } }, invitedCtx);
 
     const ov = await lensRun("inheritance", "estate_overview", {}, ctx);
     assert.equal(ov.result.beneficiaryCount, 2);

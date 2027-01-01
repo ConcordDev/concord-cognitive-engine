@@ -20,7 +20,26 @@
 // r.result.ok === false + r.result.error (same convention as logistics).
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import { lensRun, depthCtx } from "./_harness.js";
+import { lensRun as harnessRun, depthCtx } from "./_harness.js";
+
+// Fixtures represent a consented room: these four actions refuse until
+// recording consent (or the speaker's agreement) is confirmed. The refusal
+// itself is pinned in "voice — consent gate" below.
+const CONSENT_GATED = new Set(["recording-create", "live-start", "meeting-bot-join", "voiceprint-enroll"]);
+function lensRun(domain, name, input = {}, ctx) {
+  if (domain === "voice" && CONSENT_GATED.has(name) && input.params && input.params.consentConfirmed === undefined) {
+    input = { ...input, params: { ...input.params, consentConfirmed: true } };
+  }
+  return harnessRun(domain, name, input, ctx);
+}
+
+// recording-share only adds collaborators who are real Concord accounts, so
+// the sharing tests seed TEST accounts for the ids they share with.
+function seedAccount(ctx, id) {
+  const db = ctx?.db || globalThis._concordSTATE?.db || globalThis._concordDB;
+  db.prepare(`INSERT OR IGNORE INTO users (id, username, email, password_hash, created_at)
+    VALUES (?, ?, ?, 'TEST-not-a-hash', datetime('now'))`).run(id, id, `${id}@test.invalid`);
+}
 
 describe("voice — transcript calc contracts (exact computed values)", () => {
   it("transcriptAnalyze: exact word/sentence counts, filler detection, speaking rate", async () => {
@@ -134,8 +153,13 @@ describe("voice — recording CRUD round-trips + validation (shared ctx)", () =>
     assert.equal(created.result.recording.title, "Standup 6/8");
     assert.equal(created.result.recording.folder, "Team");
     assert.equal(created.result.recording.segments.length, 2);
-    // durFromSegments: last.startSec(8) + 5 → 13.
-    assert.equal(created.result.recording.durationSec, 13);
+    // No length is invented from segment start times: without a measured
+    // duration the recording has none.
+    assert.equal(created.result.recording.durationSec, null);
+    const timed = await lensRun("voice", "recording-create", {
+      params: { title: "Timed", durationSec: 13, segments: [{ speaker: "Ana", text: "hi", startSec: 0 }] },
+    }, ctx);
+    assert.equal(timed.result.recording.durationSec, 13);
     const id = created.result.recording.id;
 
     const detail = await lensRun("voice", "recording-detail", { params: { id } }, ctx);
@@ -325,7 +349,14 @@ describe("voice — voice-print enrollment + identification (shared ctx)", () =>
     const e2 = await lensRun("voice", "voiceprint-enroll", { params: { name: "ana", vector: [3, 3, 3] } }, ctx);
     assert.equal(e2.result.refined, true);
     assert.equal(e2.result.voicePrint.sampleCount, 2);
-    assert.deepEqual(e2.result.voicePrint.vector, [2, 2, 2]);
+    // The stored vector is never returned, so check the running mean through
+    // identify: [2,2,2] sits exactly on it, [1,1,1] is sqrt(3) away.
+    assert.equal(e2.result.voicePrint.vector, undefined, "the voiceprint vector is not returned");
+    const onMean = await lensRun("voice", "voiceprint-identify", { params: { vector: [2, 2, 2] } }, ctx);
+    assert.equal(onMean.result.matched, true);
+    assert.equal(onMean.result.bestDistance, 0);
+    const firstSample = await lensRun("voice", "voiceprint-identify", { params: { vector: [1, 1, 1] } }, ctx);
+    assert.equal(firstSample.result.bestDistance, 1.732);
     const list = await lensRun("voice", "voiceprint-list", {}, ctx);
     assert.equal(list.result.count, 1);
     assert.equal(list.result.voicePrints[0].dimensions, 3);
@@ -374,13 +405,11 @@ describe("voice — voice-print enrollment + identification (shared ctx)", () =>
   it("recording-auto-label-speakers relabels segments by nearest print; voiceprint-delete removes", async () => {
     const d = await depthCtx("voice-autolabel");
     await lensRun("voice", "voiceprint-enroll", { params: { name: "Speaker Ana", vector: [0, 0] } }, d);
+    // The first segment carries an acoustic vector near the "Speaker Ana" print.
     const rec = await lensRun("voice", "recording-create", {
-      params: { title: "Tag", segments: [{ speaker: "Speaker 1", text: "matched seg", startSec: 0 }, { speaker: "Speaker 1", text: "no vector", startSec: 8 }] },
+      params: { title: "Tag", segments: [{ speaker: "Speaker 1", text: "matched seg", startSec: 0, vector: [0.05, 0] }, { speaker: "Speaker 1", text: "no vector", startSec: 8 }] },
     }, d);
     const recId = rec.result.recording.id;
-    // Inject an acoustic vector onto the first segment so it matches the "Speaker Ana" print.
-    const detail = await lensRun("voice", "recording-detail", { params: { id: recId } }, d);
-    detail.result.recording.segments[0].vector = [0.05, 0];
     const label = await lensRun("voice", "recording-auto-label-speakers", { params: { id: recId } }, d);
     assert.equal(label.result.totalSegments, 2);
     assert.equal(label.result.relabeled, 1);   // first seg → "Speaker Ana"
@@ -463,7 +492,7 @@ describe("voice — meeting bot lifecycle (shared ctx)", () => {
 
 describe("voice — sharing + segment comments (shared ctx)", () => {
   let ctx;
-  before(async () => { ctx = await depthCtx("voice-shares"); });
+  before(async () => { ctx = await depthCtx("voice-shares"); for (const id of ["userA", "userB", "c1", "c2", "ally"]) seedAccount(ctx, id); });
 
   it("recording-share adds collaborators idempotently; share-detail reads back", async () => {
     const rec = await lensRun("voice", "recording-create", { params: { title: "Shared Doc", segments: [{ text: "discuss this", startSec: 0 }] } }, ctx);
@@ -597,5 +626,24 @@ describe("voice — translations list (deterministic; translate itself is networ
     const bad = await lensRun("voice", "transcript-translations-list", { params: { id: "rec_nope" } }, ctx);
     assert.equal(bad.result.ok, false);
     assert.match(bad.result.error, /recording not found/);
+  });
+});
+
+describe("voice — consent gate", () => {
+  let ctx;
+  before(async () => { ctx = await depthCtx("voice-consent"); });
+
+  it("recording-create, live-start and voiceprint-enroll refuse without confirmed consent", async () => {
+    for (const [name, params] of [
+      ["recording-create", { title: "No consent", segments: [{ text: "hi", startSec: 0 }] }],
+      ["live-start", { title: "No consent" }],
+      ["voiceprint-enroll", { name: "Ana", vector: [1, 0] }],
+    ]) {
+      const r = await harnessRun("voice", name, { params }, ctx);
+      assert.equal(r.result.ok, false, name);
+      assert.match(r.result.error, /consent|agreement/i, name);
+    }
+    const list = await harnessRun("voice", "recording-list", {}, ctx);
+    assert.equal(list.result.recordings.length, 0, "nothing was stored");
   });
 });

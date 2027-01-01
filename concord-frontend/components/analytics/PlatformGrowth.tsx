@@ -44,9 +44,14 @@ export function PlatformGrowth() {
       // lightweight-charts v5 API: series constructors are passed to addSeries().
       const s1 = c.addSeries(lib.LineSeries, { color: '#22d3ee', lineWidth: 2 });
       const s2 = c.addSeries(lib.LineSeries, { color: '#f97316', lineWidth: 2 });
-      const sorted = [...series].sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime());
-      s1.setData(sorted.map((p) => ({ time: p.ts.slice(0, 10), value: p.users ?? p.activeUsers ?? 0 })));
-      s2.setData(sorted.map((p) => ({ time: p.ts.slice(0, 10), value: p.dtus ?? 0 })));
+      // Snapshots land every few minutes and the chart takes one point per day,
+      // so keep the latest snapshot of each day.
+      const byDay = new Map([...series]
+        .sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime())
+        .map((p) => [p.ts.slice(0, 10), p] as const));
+      const daily = [...byDay].map(([time, p]) => ({ time, users: p.users ?? p.activeUsers ?? 0, dtus: p.dtus ?? 0 }));
+      s1.setData(daily.map((d) => ({ time: d.time, value: d.users })));
+      s2.setData(daily.map((d) => ({ time: d.time, value: d.dtus })));
       c.timeScale().fitContent();
       chart = c as unknown as { remove: () => void };
     })();
@@ -62,7 +67,6 @@ export function PlatformGrowth() {
         <div className="flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-cyan-400" />
           <h2 className="text-sm font-semibold text-white">Platform growth</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">/api/analytics/growth + marketplace</span>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5 text-[10px]">

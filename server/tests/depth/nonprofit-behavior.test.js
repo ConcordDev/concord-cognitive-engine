@@ -37,13 +37,13 @@ describe("nonprofit — calc contracts (exact computed values)", () => {
     assert.equal(r.result.period, "2025-2026");
   });
 
-  it("donorRetention: zero prior donors yields 0% (no divide-by-zero)", async () => {
+  it("donorRetention: zero prior donors yields no rate (null, never an invented 0%)", async () => {
     const r = await lensRun("nonprofit", "donorRetention", {
       data: { givingHistory: [{ donorId: "new", date: "2026-01-01" }] },
       params: { year: 2026 },
     });
     assert.equal(r.result.priorTotal, 0);
-    assert.equal(r.result.retentionRate, 0);
+    assert.equal(r.result.retentionRate, null); // AUDIT-26: no prior basis, no rate claimed
   });
 
   it("campaignProgress: percent + on-track projection are exact", async () => {
@@ -184,7 +184,9 @@ describe("nonprofit — calc contracts (exact computed values)", () => {
       data: { name: "Sam Giver", email: "sam@example.org", lastGiftAmount: 75 },
     });
     assert.equal(r.ok, true);
-    assert.equal(r.result.acknowledged, true);
+    // Lens 26 contract change: nothing is sent or queued by this bench.
+    assert.equal(r.result.acknowledged, false);
+    assert.equal(r.result.queued, false);
     assert.equal(r.result.channel, "email"); // has email
     assert.equal(r.result.amount, 75);
     assert.ok(r.result.message.includes("Sam Giver"));
@@ -234,9 +236,8 @@ describe("nonprofit — campaign + donation CRUD round-trips (shared ctx)", () =
     const c = await lensRun("nonprofit", "campaign-create", { params: { name: "Zero Gift", goal: 10 } }, ctx);
     const bad = await lensRun("nonprofit", "donation-log", { params: { campaignId: c.result.campaign.id, amount: 0 } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.equal(bad.result.error, "invalid_input");
-    assert.equal(bad.result.field, "amount");
-    assert.match(bad.result.message, /amount must be a number greater than 0/);
+    // Lens 26: plain refusal wording, no raw invalid_input code.
+    assert.equal(bad.result.error, "amount must be positive");
   });
 
   it("validation: donation-log against an unknown campaign is rejected", async () => {
@@ -518,7 +519,7 @@ describe("nonprofit — donation pages (shared ctx)", () => {
     const p = await lensRun("nonprofit", "donation-page-create", { params: { title: "Save The Bees!", goal: 1000 } }, ctx);
     assert.equal(p.result.page.slug, "save-the-bees");
     assert.equal(p.result.page.published, false);
-    assert.deepEqual(p.result.page.suggestedAmounts, [25, 50, 100, 250]); // default
+    assert.deepEqual(p.result.page.suggestedAmounts, []); // lens 26: no invented amounts
     const id = p.result.page.id;
     const list = await lensRun("nonprofit", "donation-page-list", {}, ctx);
     const found = list.result.pages.find((x) => x.id === id);

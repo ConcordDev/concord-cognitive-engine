@@ -60,8 +60,14 @@ describe("voice — S1 sentiment reads the words (F1/D1)", () => {
 });
 
 describe("voice — S6 End is distinct from Save (F6/D5)", () => {
+  it("live-start refuses until recording consent is confirmed", () => {
+    const refused = call("live-start", ctx, null, { title: "No consent yet" });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /consent/i);
+  });
+
   it("an empty session: finalize refuses, live-end closes it, appends refuse", () => {
-    const started = call("live-start", ctx, null, { title: "Empty session" });
+    const started = call("live-start", ctx, null, { title: "Empty session", consentConfirmed: true });
     const sid = started.result.session.id;
     const fin = call("live-finalize", ctx, null, { sessionId: sid });
     assert.equal(fin.ok, false);
@@ -83,7 +89,7 @@ describe("voice — S6 End is distinct from Save (F6/D5)", () => {
   });
 
   it("a saved session refuses live-end in words; the finalize path stands", () => {
-    const started = call("live-start", ctx, null, { title: "Real session" });
+    const started = call("live-start", ctx, null, { title: "Real session", consentConfirmed: true });
     const sid = started.result.session.id;
     call("live-append", ctx, null, { sessionId: sid, text: "hello world", isFinal: true });
     const fin = call("live-finalize", ctx, null, { sessionId: sid });

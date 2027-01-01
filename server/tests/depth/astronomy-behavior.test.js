@@ -183,23 +183,26 @@ describe("astronomy — observing-target + log + session CRUD round-trips", () =
     assert.equal(m31.observationCount, 1);
   });
 
-  it("rating is clamped to 0..5 (input 9 → 5)", async () => {
+  it("rating out of range refuses, no clamp (lens 19 strict)", async () => {
     const t = await lensRun("astronomy", "target-add", { params: { name: "Clamp Target" } }, ctx);
     const obs = await lensRun("astronomy", "observation-log", {
       params: { targetId: t.result.target.id, rating: 9 },
     }, ctx);
-    assert.equal(obs.ok, true);
-    assert.equal(obs.result.observation.rating, 5); // Math.min(5, round(9))
+    assert.equal(obs.error, "invalid_input");
   });
 
   it("session-create refuses bortle outside 1..9 and defaults seeing to a valid enum", async () => {
     assert.equal((await lensRun("astronomy", "session-create", { params: { location: "Backyard", bortle: 42 } }, ctx)).error, "invalid_input"); // no silent clamp (validation wave 2)
-    const s = await lensRun("astronomy", "session-create", {
+    const badSeeing = await lensRun("astronomy", "session-create", {
       params: { location: "Backyard", bortle: 9, seeing: "nonsense" },
+    }, ctx);
+    assert.equal(badSeeing.error, "invalid_input"); // lens 19: invalid seeing refuses, never defaults
+    const s = await lensRun("astronomy", "session-create", {
+      params: { location: "Backyard", bortle: 9 },
     }, ctx);
     assert.equal(s.ok, true);
     assert.equal(s.result.session.bortle, 9);
-    assert.equal(s.result.session.seeing, "average"); // invalid → default (seeing not in the wave-2 schema)
+    assert.equal(s.result.session.seeing, "average"); // omitted → default
   });
 });
 
@@ -210,7 +213,8 @@ describe("astronomy — validation rejections", () => {
   it("target-add without a name is rejected", async () => {
     const bad = await lensRun("astronomy", "target-add", { params: {} }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /target name required/);
+    assert.equal(bad.result.error, "invalid_input");
+    assert.match(bad.result.message, /Target name is required/);
   });
 
   it("observation-log against an unknown target is rejected", async () => {
@@ -327,7 +331,7 @@ describe("astronomy — target/observation/session/equipment/wishlist/event extr
   it("equipment-add/list/delete round-trip; bad kind → 'telescope'; nameless rejected", async () => {
     const noName = await lensRun("astronomy", "equipment-add", { params: {} }, ctx);
     assert.equal(noName.result.ok, false);
-    assert.match(noName.result.error, /equipment name required/);
+    assert.equal(noName.result.error, "invalid_input");
 
     const eq = await lensRun("astronomy", "equipment-add", {
       params: { name: "8in Dob", aperture: 203, focalLength: 1200 },
@@ -382,10 +386,10 @@ describe("astronomy — target/observation/session/equipment/wishlist/event extr
   it("event-add requires name + date; event-list flags upcoming & next; delete removes", async () => {
     const noName = await lensRun("astronomy", "event-add", { params: { date: "2099-01-01" } }, ctx);
     assert.equal(noName.result.ok, false);
-    assert.match(noName.result.error, /event name required/);
+    assert.equal(noName.result.error, "invalid_input");
     const noDate = await lensRun("astronomy", "event-add", { params: { name: "Eclipse" } }, ctx);
     assert.equal(noDate.result.ok, false);
-    assert.match(noDate.result.error, /date required/);
+    assert.equal(noDate.result.error, "invalid_input");
 
     // A far-future event is always 'upcoming'; bad kind falls back to 'other'.
     const future = await lensRun("astronomy", "event-add", {
@@ -497,18 +501,25 @@ describe("astronomy — telescope GoTo (INDI/ASCOM bridge) round-trip", () => {
   let ctx;
   before(async () => { ctx = await depthCtx(`astronomy-goto-${randomUUID()}`); });
 
-  it("goto-mount-set normalizes protocol + clamps port; goto-mount-get reads it back", async () => {
+  it("goto-mount-set refuses bogus protocol/port, no clamp (lens 19 strict); goto-mount-get reads it back", async () => {
     const empty = await lensRun("astronomy", "goto-mount-get", {}, ctx);
     assert.equal(empty.ok, true);
     assert.equal(empty.result.mount, null);
 
+    assert.equal((await lensRun("astronomy", "goto-mount-set", {
+      params: { protocol: "bogus", host: "scope.local", port: 7624, name: "Backyard Rig" },
+    }, ctx)).error, "invalid_input");
+    assert.equal((await lensRun("astronomy", "goto-mount-set", {
+      params: { protocol: "indi", host: "scope.local", port: 999999, name: "Backyard Rig" },
+    }, ctx)).error, "invalid_input");
     const set = await lensRun("astronomy", "goto-mount-set", {
-      params: { protocol: "bogus", host: "scope.local", port: 999999, name: "Backyard Rig" },
+      params: { protocol: "indi", host: "scope.local", port: 7624, name: "Backyard Rig" },
     }, ctx);
     assert.equal(set.ok, true);
-    assert.equal(set.result.mount.protocol, "indi"); // unknown protocol → default indi
-    assert.equal(set.result.mount.port, 65535);      // clamped to max
+    assert.equal(set.result.mount.protocol, "indi");
+    assert.equal(set.result.mount.port, 7624);
     assert.equal(set.result.mount.host, "scope.local");
+    assert.equal(set.result.mountConnected, false); // profile only, never connected
 
     const got = await lensRun("astronomy", "goto-mount-get", {}, ctx);
     assert.equal(got.result.mount.name, "Backyard Rig");
@@ -524,7 +535,8 @@ describe("astronomy — telescope GoTo (INDI/ASCOM bridge) round-trip", () => {
     assert.equal(cmd.result.command.targetName, "Polaris");
     assert.equal(cmd.result.command.protocol, "indi"); // from the mount set above
     assert.equal(cmd.result.command.status, "queued");
-    assert.equal(cmd.result.mountConnected, true);
+    assert.equal(cmd.result.mountConnected, false); // profile saved ≠ connected (lens 19)
+    assert.equal(cmd.result.mountProfileSaved, true);
     assert.ok(cmd.result.command.altAz, "alt/az resolved from observer");
     assert.ok(Math.abs(cmd.result.command.altAz.altitude - 40.7) < 1.5); // Polaris alt ≈ lat
     assert.equal(cmd.result.command.belowHorizon, false);
@@ -537,11 +549,11 @@ describe("astronomy — telescope GoTo (INDI/ASCOM bridge) round-trip", () => {
   it("goto-command rejects missing targetName / non-numeric ra/dec", async () => {
     const noName = await lensRun("astronomy", "goto-command", { params: { ra: 10, dec: 10 } }, ctx);
     assert.equal(noName.result.ok, false);
-    assert.match(noName.result.error, /targetName required/);
+    assert.equal(noName.result.error, "invalid_input");
 
     const noCoords = await lensRun("astronomy", "goto-command", { params: { targetName: "X" } }, ctx);
     assert.equal(noCoords.result.ok, false);
-    assert.match(noCoords.result.error, /ra and dec/);
+    assert.equal(noCoords.result.error, "invalid_input");
   });
 
   it("goto-mount-set defaults port per protocol; ascom default 11880", async () => {
@@ -571,23 +583,24 @@ describe("astronomy — telescope GoTo (INDI/ASCOM bridge) round-trip", () => {
   });
 
   it("goto-command-update transitions status; goto-clear drops completed/cancelled", async () => {
-    // Queue two commands (no observer → status 'queued' since a mount is set).
+    // No observer → explicitly unpointed, never queued (AUDIT-19 P2-2).
     const a = await lensRun("astronomy", "goto-command", {
-      params: { targetName: "A", ra: 100, dec: 10 },
+      params: { targetName: "Polaris", ra: 37.954, dec: 89.264 },
     }, ctx);
     const b = await lensRun("astronomy", "goto-command", {
       params: { targetName: "B", ra: 200, dec: -10 },
     }, ctx);
     assert.equal(a.ok, true);
+    assert.equal(a.result.command.status, "unpointed");
     assert.equal(b.ok, true);
 
     const upd = await lensRun("astronomy", "goto-command-update", {
-      params: { id: a.result.command.id, status: "completed" },
+      params: { id: a.result.command.id, status: "completed", latitude: 40.7, longitude: -74.0 },
     }, ctx);
     assert.equal(upd.ok, true);
     assert.equal(upd.result.command.status, "completed");
 
-    const badUpd = await lensRun("astronomy", "goto-command-update", { params: { id: "nope" } }, ctx);
+    const badUpd = await lensRun("astronomy", "goto-command-update", { params: { id: "nope", status: "completed" } }, ctx);
     assert.equal(badUpd.result.ok, false);
     assert.match(badUpd.result.error, /command not found/);
 

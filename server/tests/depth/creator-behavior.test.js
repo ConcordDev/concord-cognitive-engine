@@ -33,7 +33,7 @@ describe("creator — platforms and audience", () => {
   it("audience-demographic-log validates the segment, then records the entry", async () => {
     const bad = await lensRun("creator", "audience-demographic-log", { params: { segment: "zodiac", label: "Aries", count: 3 } }, ctx);
     assert.equal(bad.ok, false);
-    assert.match(bad.error, /segment must be one of/);
+    assert.match(bad.error, /segment must be one of/i);
     const entry = await lensRun("creator", "audience-demographic-log", { params: { segment: "geography", label: "United States", count: 600 } }, ctx);
     assert.equal(entry.ok, true);
     assert.equal(entry.result.entry.segment, "geography");

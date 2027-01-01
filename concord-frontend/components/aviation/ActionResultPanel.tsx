@@ -221,7 +221,7 @@ export function ActionResultPanel({
       {result.limits !== undefined && result.compliant !== undefined && (
         <div className="space-y-2" data-testid="duty-time-result">
           <div className="flex items-center gap-3">
-            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${result.compliant ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>{result.compliant ? 'Compliant' : 'LIMIT EXCEEDED'}</span>
+            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${result.compliant === true ? 'bg-green-500/20 text-green-400' : result.compliant === null ? 'bg-amber-500/20 text-amber-400' : 'bg-red-500/20 text-red-400'}`}>{result.compliant === true ? 'Compliant' : result.compliant === null ? 'Unknown — invalid periods excluded' : 'LIMIT EXCEEDED'}</span>
             <span className="text-xs text-gray-400">{String(result.crewMember ?? '')}</span>
           </div>
           {Object.entries(result.limits as Record<string, { limit: number; actual: number; exceeded: boolean }>).map(([k, l]) => (
@@ -236,7 +236,7 @@ export function ActionResultPanel({
         <div className="space-y-1" data-testid="maintenance-alert-result">
           <div className="flex items-center gap-3 mb-2">
             <span className="text-xs text-gray-400">{String(result.aircraft ?? '')}</span>
-            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${result.allClear ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>{result.allClear ? 'All Clear' : `${String(result.overdueCount)} Overdue`}</span>
+            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${result.allClear === true ? 'bg-green-500/20 text-green-400' : result.allClear === null ? 'bg-amber-500/20 text-amber-400' : 'bg-red-500/20 text-red-400'}`}>{result.allClear === true ? 'All Clear' : result.allClear === null ? 'Unknown — meter not recorded' : `${String(result.overdueCount)} Overdue`}</span>
           </div>
           {(result.alerts as { name: string; category: string; priority: string; reasons: string[] }[]).map((a, i) => (
             <div key={i} className="p-1.5 bg-red-500/10 rounded">

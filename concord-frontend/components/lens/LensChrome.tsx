@@ -16,7 +16,6 @@ import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { RepairBoundary } from '@/components/RepairBoundary';
 import { QuickCapture } from '@/components/common/QuickCapture';
 import { LensToolbar } from '@/components/lens/LensToolbar';
-import { DepthBadgeHostContext, DepthTierBanner } from '@/components/lens/DepthBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import DomainAssistant from '@/components/common/DomainAssistant';
 import { CrossDomainConnections } from '@/components/common/CrossDomainConnections';
@@ -113,7 +112,6 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
   if (!slug) return <>{children}</>;
 
   return (
-    <DepthBadgeHostContext.Provider value={true}>
     <div className="flex flex-col h-full min-h-0">
       {/* One quiet header row (lens north stars): workspace tabs on the left; share / export / ⋯ tools on the right. */}
       <div data-lens-toolbar {...frameProps(`/lenses/${slug}`)}
@@ -127,9 +125,6 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
         <div id={THREAD_SLOT} className="min-w-0 flex-1 empty:hidden" />
         <LensToolbar domain={slug} domainLabel={label} />
       </div>
-
-      {/* Simulated lenses only: one line saying so. */}
-      <DepthTierBanner lensId={slug} />
 
       {/* Main lens content — per-lens Suspense boundary.
           LensStateProvider preserves scroll/filter/draft state across
@@ -162,7 +157,6 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
       <CrossDomainConnections domain={slug} domainLabel={label} />
 
     </div>
-    </DepthBadgeHostContext.Provider>
   );
 }
 
@@ -199,7 +193,7 @@ function DiegeticLensLayout({ children }: { children: React.ReactNode }) {
 /**
  * Full-bleed layout — a lens that owns the whole viewport (its own transport,
  * panels, and chrome). No toolbar, tool panels, cross-lens panels, or
- * activity timeline; only a simulated lens's notice would appear above it.
+ * activity timeline.
  */
 function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
   const { slug } = useLensMeta();
@@ -207,9 +201,7 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
   return (
     <LensErrorBoundary name="Lens">
       <RepairBoundary lens={slug || 'unknown'}>
-        <DepthBadgeHostContext.Provider value={true}>
           <div className="flex flex-col h-full min-h-0">
-            <DepthTierBanner lensId={slug} />
             <LensStateProvider domain={slug} className="flex-1 min-h-0">
               <Suspense
                 fallback={
@@ -224,7 +216,6 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
               </Suspense>
             </LensStateProvider>
           </div>
-        </DepthBadgeHostContext.Provider>
       </RepairBoundary>
     </LensErrorBoundary>
   );

@@ -20,6 +20,7 @@ import { Carrel } from './Carrel';
 import { StudioDesk, Teaching } from './Studio';
 import { CertificateView, VerifyDesk } from './Certificate';
 import { GenomePanel } from '@/components/education/GenomePanel';
+import { Register } from './Register';
 import { pub, type CourseView } from './rr';
 import { readingFontVars } from './readingFonts';
 import './reading.css';
@@ -33,7 +34,8 @@ export type Where =
   | { room: 'studio'; id: string }
   | { room: 'verify' }
   | { room: 'certificate'; code: string }
-  | { room: 'genome' };
+  | { room: 'genome' }
+  | { room: 'register' };
 
 export function whereFromSearch(search: string): Where {
   const q = new URLSearchParams(search);
@@ -42,7 +44,7 @@ export function whereFromSearch(search: string): Where {
   if (studio) return { room: 'studio', id: studio };
   if (course && lesson) return { room: 'lesson', id: course, lesson };
   if (course) return { room: 'course', id: course };
-  if (room === 'carrel' || room === 'teaching' || room === 'verify' || room === 'genome') return { room };
+  if (room === 'carrel' || room === 'teaching' || room === 'verify' || room === 'genome' || room === 'register') return { room };
   return { room: 'catalogue' };
 }
 export function searchFromWhere(w: Where): string {
@@ -56,11 +58,12 @@ export function searchFromWhere(w: Where): string {
   return s ? `?${s}` : '';
 }
 
-const ROOMS: { room: 'catalogue' | 'carrel' | 'genome' | 'teaching' | 'verify'; label: string; key: string }[] = [
+const ROOMS: { room: 'catalogue' | 'carrel' | 'genome' | 'teaching' | 'register' | 'verify'; label: string; key: string }[] = [
   { room: 'catalogue', label: 'Catalogue', key: 'c' },
   { room: 'carrel', label: 'My carrel', key: 'm' },
   { room: 'genome', label: 'Knowledge Genome', key: 'g' },
   { room: 'teaching', label: 'Teaching', key: 't' },
+  { room: 'register', label: 'The Register', key: 'r' },
   { room: 'verify', label: 'Verify a certificate', key: 'v' },
 ];
 const roomOf = (w: Where) => (w.room === 'course' || w.room === 'lesson' ? 'catalogue' : w.room === 'studio' ? 'teaching' : w.room === 'certificate' ? 'verify' : w.room);
@@ -124,6 +127,7 @@ export default function ReadingRoom() {
           onCourse={() => go({ room: 'course', id: where.id })} onLesson={(lesson) => go({ room: 'lesson', id: where.id, lesson })} onToast={setToast} />}
         {where.room === 'carrel' && <Carrel onCourse={(id) => go({ room: 'course', id })} onLesson={(id, lesson) => go({ room: 'lesson', id, lesson })} onCertificate={(code) => go({ room: 'certificate', code })} onCatalogue={() => go({ room: 'catalogue' })} onToast={setToast} />}
         {where.room === 'genome' && <GenomePanel />}
+        {where.room === 'register' && <Register onToast={setToast} />}
         {where.room === 'teaching' && <Teaching onStudio={(id) => go({ room: 'studio', id })} onToast={setToast} />}
         {where.room === 'studio' && <StudioDesk key={where.id} id={where.id} onBack={() => go({ room: 'teaching' })} onPreview={(id) => go({ room: 'course', id })} onToast={setToast} />}
         {where.room === 'verify' && <VerifyDesk onShow={(code) => go({ room: 'certificate', code })} />}

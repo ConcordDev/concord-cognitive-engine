@@ -244,6 +244,11 @@ export function deactivateEmergent(state, id) {
   const e = state.emergents.get(id);
   if (!e) return null;
   e.active = false;
+  // Save it too. Only active rows are loaded at boot, so an unsaved switch-off came undone at the next restart.
+  try {
+    const db = state?.db || globalThis?._concordDB;
+    db?.prepare("UPDATE emergent_registry SET active = 0, state = 'inactive', updated_at = ? WHERE emergent_id = ?").run(Date.now(), id);
+  } catch { /* the table may not exist yet */ }
   return _withState(e);
 }
 

@@ -1,51 +1,41 @@
 /**
- * Database page northstar greeting.
- *
- * The Database concept (docs/lens-northstar/32) opens on the serif
- * headline "Ask the data, owner" above the SQL console. This pins
- * the page header carrying it with the signed-in username. The
- * workspace panels are mocked away — the greeting lives in the
- * page's own header.
+ * Database page contract after The Card Index redesign (approved
+ * maintainer 2026-12-22 17:54 ET): the old "Ask the data" greeting and
+ * 10-tab DBeaver shell are superseded by the catalogue-drawer rooms.
+ * This pins the page shell carrying the Card Index subtitle and
+ * mounting the CardIndex component (board mocked at lensRun).
  */
-
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 
-vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { username: 'alex' } }),
-}));
-vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
-vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
-vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => {} }));
-vi.mock('@/hooks/useRealtimeLens', () => ({
-  useRealtimeLens: () => ({ latestData: null, insights: [], alerts: [], isLive: false, lastUpdated: null }),
+vi.mock('@/lib/api/client', () => ({
+  lensRun: async () => ({ data: { ok: true, result: {
+    viewer: { signedIn: true },
+    counts: { connections: 0, datasets: 0, rows: 0, schemas: 0, schemaTables: 0, relations: 0, indexes: 0, history: 0 },
+    connections: [], schemas: [], history: [], advice: [],
+    monitoring: { total: 0, success: 0, failed: 0, avgDurationMs: null, slow: [], byDay: [], lastRunAt: null },
+  } } }),
 }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
-vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
-vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null }));
-vi.mock('@/components/lens/DTUExportButton', () => ({ DTUExportButton: () => null }));
-vi.mock('@/components/database/ConnectionStrip', () => ({ ConnectionStrip: () => null }));
-vi.mock('@/components/database/LiveClientPanel', () => ({ LiveClientPanel: () => null }));
-vi.mock('@/components/database/QueryEditorPanel', () => ({ QueryEditorPanel: () => null }));
-vi.mock('@/components/database/TableBrowserPanel', () => ({ TableBrowserPanel: () => null }));
-vi.mock('@/components/database/SchemaMapPanel', () => ({ SchemaMapPanel: () => null }));
-vi.mock('@/components/database/DesignerPanel', () => ({ DesignerPanel: () => null }));
-vi.mock('@/components/database/IndexesPanel', () => ({ IndexesPanel: () => null }));
-vi.mock('@/components/database/MonitoringPanel', () => ({ MonitoringPanel: () => null }));
-vi.mock('@/components/database/HistoryPanel', () => ({ HistoryPanel: () => null }));
-vi.mock('@/components/database/ProjectsPanel', () => ({ ProjectsPanel: () => null }));
+vi.mock('@/components/lens/NorthStarFrame', () => ({
+  NorthStarFrame: ({ children, crumb, subtitle }: { children: React.ReactNode; crumb: string; subtitle?: string }) => (
+    <div><h1>{crumb}</h1><p>{subtitle}</p>{children}</div>
+  ),
+}));
 
 import DatabaseLensPage from '@/app/lenses/database/page';
 
-describe('Database page greeting', () => {
-  it('opens on the concept headline addressed to the signed-in user', () => {
+describe('Database Card Index page shell', () => {
+  it('carries the Card Index subtitle and rooms, no Ask-the-data greeting', async () => {
     render(<DatabaseLensPage />);
-    const greeting = screen.getByTestId('database-greeting');
-    expect(greeting.textContent).toBe('Ask the data, alex');
-    expect(greeting.className).toContain('font-vault');
+    expect(screen.getByText(/The Card Index — catalogue drawers/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Ask the data');
+    await screen.findByRole('button', { name: 'Run query' });
+    for (const room of ['Query', 'Tables', 'Schema map', 'Indexes', 'Monitoring', 'History']) {
+      expect(screen.getAllByRole('button', { name: room })).toHaveLength(1);
+    }
   });
 });

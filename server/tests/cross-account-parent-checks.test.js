@@ -32,7 +32,7 @@ describe("cross-account parent checks", () => {
     const equipmentId = eq.result.equipment?.id || eq.result.unit?.id || eq.result.eq?.id || Object.values(eq.result).find((v) => v?.id)?.id;
     const cases = [
       ["zones-create", { fieldId, name: "z" }],
-      ["prescriptions-create", { fieldId, product: "urea" }],
+      ["prescriptions-create", { fieldId, product: "urea", flatRate: 150 }], // a rate is required; none is invented
       ["planting-log", { fieldId, crop: "corn" }],
       ["harvest-log", { fieldId, crop: "corn", acresHarvested: 1, yieldBushels: 100 }],
       ["nitrogen-plan-create", { fieldId, targetLbsPerAcre: 150 }],

@@ -1,0 +1,55 @@
+/* Fashion — the Cleaner's Rail. Lens-only tokens.
+   Day: a bright periwinkle shop with white garment bags.
+   Night: the shop after closing, deep indigo with a softer periwinkle.
+   Garment colours are data and stay as chosen; paper tags, alerts and
+   the rail's chrome bar keep their colours in both. */
+.cr-root {
+  --cr-bg: #eef0fa;
+  --cr-card: #ffffff;
+  --cr-card-2: #fbfbfe;
+  --cr-wash: #f4f4fb;
+  --cr-wash-2: #f2f3fa;
+  --cr-wash-3: #e9ebf5;
+  --cr-ink: #23233a;
+  --cr-ink-2: #4a4d6e;
+  --cr-muted: #7c7fa3;
+  --cr-faint: #9a9db8;
+  --cr-line: #dfe1ee;
+  --cr-line-2: #c9cce0;
+  --cr-line-3: #b9bdd6;
+  --cr-peri: #5b5bd6;
+  --cr-on-peri: #ffffff;
+  --cr-notice-ink: #33336e;
+  --cr-lift: rgba(40, 45, 90, 0.06);
+  color-scheme: light;
+}
+html:not(.light) .cr-root {
+  --cr-bg: #171a2b;
+  --cr-card: #1f2236;
+  --cr-card-2: #23263b;
+  --cr-wash: #23263b;
+  --cr-wash-2: #141625;
+  --cr-wash-3: #2a2e46;
+  --cr-ink: #e9eaf6;
+  --cr-ink-2: #c3c6e2;
+  --cr-muted: #a3a7cb;
+  --cr-faint: #7d81a6;
+  --cr-line: #2f334d;
+  --cr-line-2: #3d4262;
+  --cr-line-3: #4a4f72;
+  --cr-peri: #9a9cf2;
+  --cr-on-peri: #15162a;
+  --cr-notice-ink: #d6d7fb;
+  --cr-lift: rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+/* The tool room wears this app's palette (components/tool-bench). */
+.cr-root .tool-bench {
+  --tb-card: var(--cr-card);
+  --tb-field: var(--cr-wash);
+  --tb-ink: var(--cr-ink);
+  --tb-line: var(--cr-line-3);
+  --tb-accent: var(--cr-peri);
+  --tb-on-accent: var(--cr-on-peri);
+}

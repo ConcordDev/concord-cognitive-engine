@@ -85,21 +85,24 @@ describe("accounting — journal → statement math (wave 7 top-up)", () => {
   const YR = new Date().getUTCFullYear();
   const D = (m, d) => `${YR}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
+  // The ratios cover this year up to today, so the entries are dated today.
+  const TODAY = new Date().toISOString().slice(0, 10);
+
   before(async () => {
     ctx = await depthCtx("accounting-stmt");
     // JE1 — revenue + cash in
-    const je1 = await lensRun("accounting", "je-post", { params: { date: D(1, 5), memo: "Sale", lines: [
+    const je1 = await lensRun("accounting", "je-post", { params: { date: TODAY, memo: "Sale", lines: [
       { accountId: "acct_1000", debit: 5000, credit: 0 },
       { accountId: "acct_4000", debit: 0, credit: 5000 },
     ] } }, ctx);
     assert.equal(je1.ok, true, "JE1 posts balanced");
     // JE2 — rent expense, cash out
-    await lensRun("accounting", "je-post", { params: { date: D(1, 10), memo: "Rent", lines: [
+    await lensRun("accounting", "je-post", { params: { date: TODAY, memo: "Rent", lines: [
       { accountId: "acct_6100", debit: 2000, credit: 0 },
       { accountId: "acct_1000", debit: 0, credit: 2000 },
     ] } }, ctx);
     // JE3 — cogs, cash out
-    await lensRun("accounting", "je-post", { params: { date: D(1, 15), memo: "COGS", lines: [
+    await lensRun("accounting", "je-post", { params: { date: TODAY, memo: "COGS", lines: [
       { accountId: "acct_5000", debit: 1000, credit: 0 },
       { accountId: "acct_1000", debit: 0, credit: 1000 },
     ] } }, ctx);
@@ -312,6 +315,8 @@ describe("accounting — tax + inventory + budget CRUD (wave 7 top-up)", () => {
 
 describe("accounting — payroll math (wave 8 top-up)", () => {
   // PR_RATES = { federal: 0.12, fica: 0.0765, state: 0.05 }; PR_PERIODS = 24.
+  // The summary covers this year, so the runs are paid this year.
+  const YR = new Date().getUTCFullYear();
   let ctx;
   before(async () => { ctx = await depthCtx("accounting-payroll8"); });
 
@@ -320,7 +325,7 @@ describe("accounting — payroll math (wave 8 top-up)", () => {
     assert.equal(e.ok, true);
     const empId = e.result.employee.id;
     const run = await lensRun("accounting", "payrun-create", { params: {
-      periodStart: "2026-01-01", periodEnd: "2026-01-15", payDate: "2026-01-16",
+      periodStart: `${YR}-01-01`, periodEnd: `${YR}-01-15`, payDate: `${YR}-01-16`,
       lines: [{ employeeId: empId }],
     } }, ctx);
     assert.equal(run.ok, true);
@@ -340,7 +345,7 @@ describe("accounting — payroll math (wave 8 top-up)", () => {
     const e = await lensRun("accounting", "employee-create", { params: { name: "Hour Lee", payType: "hourly", rate: 40 } }, ctx);
     const empId = e.result.employee.id;
     const run = await lensRun("accounting", "payrun-create", { params: {
-      payDate: "2026-02-16", lines: [{ employeeId: empId, hours: 80 }],
+      payDate: `${YR}-02-16`, lines: [{ employeeId: empId, hours: 80 }],
     } }, ctx);
     assert.equal(run.ok, true);
     const stub = run.result.run.stubs[0];
@@ -358,7 +363,7 @@ describe("accounting — payroll math (wave 8 top-up)", () => {
     assert.match(String(bad.result.error), /at least one payroll line required/i);
   });
 
-  it("payroll-summary: YTD gross/net aggregate the two 2026 runs above", async () => {
+  it("payroll-summary: YTD gross/net aggregate the two runs above", async () => {
     // Salary run gross 2000 + hourly run gross 3200 = 5200; nets 1507 + 2411.2.
     const r = await lensRun("accounting", "payroll-summary", { params: {} }, ctx);
     assert.equal(r.ok, true);

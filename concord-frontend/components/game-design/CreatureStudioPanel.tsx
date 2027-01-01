@@ -162,10 +162,9 @@ export function CreatureStudioPanel({ onChange }: { gameId: string; onChange: ()
           <PawPrint className="w-4 h-4 text-lime-400" />
         </div>
         <div>
-          <h3 className="text-sm font-semibold text-zinc-100">Creature Studio — parametric creatures</h3>
-          <p className="text-[11px] text-zinc-400">
-            Author a creature by body plan + coat, preview it exactly as Concordia will render it, then
-            publish it as a real creator-attributed blueprint.
+          <h3 className="text-sm font-semibold text-zinc-100">Creature maker</h3>
+          <p className="text-xs text-zinc-400">
+            Choose a body, colour it and publish it as your own blueprint. Drag the creature to turn it.
           </p>
         </div>
       </header>
@@ -173,10 +172,9 @@ export function CreatureStudioPanel({ onChange }: { gameId: string; onChange: ()
       <div className="flex items-start gap-2 text-[11px] text-sky-300/90 bg-sky-950/30 border border-sky-900/40 rounded-lg px-3 py-2">
         <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
         <p>
-          Publishing mints a creator-attributed <span className="font-mono">creature_blueprint</span> DTU
-          whose geometry comes from the real procedural generator. It is not placed in a world yet
-          (blueprint-only) — breeding or remixing another authored creature registers a real citation
-          lineage, and a later sale pays royalties to ancestors. Publishing itself does not earn money.
+          Publishing saves a blueprint under your name. It does not place the creature in a world
+          yet. Anyone who breeds or remixes it is recorded as building on yours.
+          Publishing itself does not earn money.
         </p>
       </div>
 
@@ -234,7 +232,7 @@ export function CreatureStudioPanel({ onChange }: { gameId: string; onChange: ()
             </label>
 
             <div>
-              <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide mb-1.5">Body plan (topology)</p>
+              <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide mb-1.5">Body plan</p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-1.5">
                 {TOPOLOGIES.map((t) => {
                   const active = topology === t.id;

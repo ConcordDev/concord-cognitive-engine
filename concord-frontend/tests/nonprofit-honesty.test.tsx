@@ -50,6 +50,16 @@ describe('INC-64 nonprofit honesty', () => {
     expect(sweep).toEqual(['Not sent: connect Gmail']);
     expect(sweep.join(' ')).not.toMatch(/Queued/);
     expect(thankYouSweepLines({ sent: 1, notSent: 0, reasons: [] })).toEqual(['Sent 1 thank-you message.']);
+    // Reserved-before-delivery "sending" state: neither a sent nor a
+    // not-sent claim, and never an invitation to resend blind.
+    const sending = commSendFeedback('thank_you', { ok: true, result: { donor: 'Ada Lovelace', status: 'sending', reason: 'delivery_unconfirmed' } });
+    expect(sending).toMatch(/Delivery not confirmed/);
+    expect(sending).not.toMatch(/^Sent /);
+    expect(sending).not.toMatch(/^Not sent/);
+    expect(commStatusLabel({ status: 'sending', reason: 'delivery_unconfirmed' })).toBe('Sending — outcome not confirmed');
+    const sweepPending = thankYouSweepLines({ sent: 1, notSent: 0, pending: 1, reasons: [{ donor: 'Ada Lovelace', gifts: 1, reason: 'delivery_unconfirmed', status: 'sending' }] });
+    expect(sweepPending.join(' ')).toMatch(/Delivery not confirmed/);
+    expect(sweepPending.join(' ')).not.toMatch(/Not sent/);
   });
 
   it('the communications tab does not say Sent when Gmail did not accept the message', async () => {

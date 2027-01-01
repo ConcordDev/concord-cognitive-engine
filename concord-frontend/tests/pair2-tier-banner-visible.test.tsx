@@ -1,7 +1,5 @@
-// The data-tier label (owner, 2026-12-22): real-data lenses carry no "Live",
-// "Real" or "Workspace" chip or bar — on every page it was clutter. A
-// simulated lens still says so in one visible line, so nobody mistakes it
-// for real data. Renders the real layout, badge and manifest.
+// No lens carries a data-tier label (owner, 2026-12-22 and 2026-12-31): no
+// "Live" chip, no "Simulated" strip. Renders the real layout, badge and manifest.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -48,31 +46,21 @@ function PageWithOwnBadge({ lens }: { lens: string }) {
   );
 }
 
-describe('data-tier label: only simulated lenses say anything', () => {
+describe('data-tier label: no lens carries one', () => {
   beforeEach(() => {
     state.diegetic = false;
   });
 
-  for (const lens of ['lfg', 'sub-worlds', 'suffering', 'finance', 'paper', 'studio']) {
-    it(`${lens}: a real-data lens shows no tier chip or bar`, () => {
+  for (const lens of ['lfg', 'sub-worlds', 'suffering', 'finance', 'paper', 'studio', 'careers', 'sim', 'game-design', 'expedition-journal']) {
+    it(`${lens}: shows no tier chip, bar or "Simulated" words`, () => {
       state.pathname = `/lenses/${lens}`;
       render(<LensChrome><PageWithOwnBadge lens={lens} /></LensChrome>);
       expect(screen.getByTestId('page')).toBeTruthy();
       expect(screen.queryByTestId('depth-tier-banner')).toBeNull();
       expect(screen.queryByLabelText(/^Data tier/)).toBeNull();
+      expect(document.body.textContent).not.toMatch(/Simulated|Not real data/);
     });
   }
-
-  it('careers: a simulated lens always shows the bar, so nobody mistakes it for real data', () => {
-    state.pathname = '/lenses/careers';
-    render(<LensChrome><PageWithOwnBadge lens="careers" /></LensChrome>);
-    const banner = screen.getByTestId('depth-tier-banner');
-    expect(banner.textContent).toContain('Simulated.');
-    expect(banner.textContent).toContain('Not real data.');
-    // Once, in the header: the page's own badge adds nothing.
-    expect(screen.getByTestId('page').contains(banner)).toBe(false);
-    expect(screen.queryByLabelText(/^Data tier/)).toBeNull();
-  });
 
   it('an unaudited lens (no tier info) renders no banner', () => {
     state.pathname = '/lenses/not-a-lens';

@@ -55,6 +55,7 @@ beforeEach(() => {
   globalThis._concordSTATE = {};
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
+  call("member-join", { actor: { userId: "user_a" }, userId: "user_a" }, {}); // scheduling/authoring member-only (lens 21)
 });
 
 const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
@@ -494,14 +495,13 @@ describe("council meetings — round-trip + quorum gating + shared board", () =>
     const seen = call("meeting-list", ctxB, {});
     assert.equal(seen.result.total, 1);
     assert.equal(seen.result.meetings[0].id, created.result.meeting.id);
-    assert.equal(seen.result.meetings[0].authorId, "user_a");
+    assert.equal(seen.result.meetings[0].authorId, undefined, "AUDIT-21: list strips account ids");
   });
 
-  it("FAIL-CLOSED: poisoned quorumThreshold collapses to a finite, non-negative int", () => {
+  it("FAIL-CLOSED: poisoned quorumThreshold is refused whole (lens 21 strict)", () => {
     const r = call("meeting-create", ctxA, { title: "M", scheduledAt: "2026-07-01T10:00:00Z", quorumThreshold: 1e999 });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isInteger(r.result.meeting.quorumThreshold));
-    assert.ok(r.result.meeting.quorumThreshold >= 0);
+    assert.equal(r.ok, false);
+    assert.equal(call("meeting-list", ctxA, {}).result.total, 0);
   });
 });
 
@@ -545,40 +545,31 @@ describe("council actions — create / list / carry-forward", () => {
 // Decision archive + search.
 // ───────────────────────────────────────────────────────────────────────────
 describe("council decisions — archive / search / delete", () => {
-  it("archives a decision and full-text searches it", () => {
-    const arc = call("decision-archive", ctxA, {
-      title: "Adopt remote-work policy", summary: "Hybrid schedule approved",
-      outcome: "passed", votesFor: 7, votesAgainst: 2, tags: ["hr", "policy"],
-    });
+  // Lens 21: archive from a closed poll only; typed counts refuse.
+  function closedDecision(title) {
+    const p = call("proposal-create", ctxA, { title, tags: ["hr", "policy"] }).result.proposal;
+    call("proposal-update", ctxA, { id: p.id, status: "voting" });
+    call("hall-vote", ctxA, { id: p.id, choice: "support" });
+    call("hall-close", ctxA, { id: p.id });
+    return call("decision-archive", ctxA, { proposalId: p.id, votesFor: 7, votesAgainst: 2 });
+  }
+  it("archives a decision from its closed poll and full-text searches it", () => {
+    const arc = closedDecision("Adopt remote-work policy");
     assert.equal(arc.ok, true);
     assert.equal(arc.result.decision.outcome, "passed");
-    assert.equal(arc.result.decision.votesFor, 7);
+    assert.equal(arc.result.decision.votesFor, 1, "server tally, not typed 7");
     assert.deepEqual(arc.result.decision.tags, ["hr", "policy"]);
-
-    // search by free text (matches title)
-    const byText = call("decision-search", ctxA, { query: "remote" });
-    assert.equal(byText.result.total, 1);
-    // search by tag
+    assert.equal(call("decision-search", ctxA, { query: "remote" }).result.total, 1);
     assert.equal(call("decision-search", ctxA, { query: "policy" }).result.total, 1);
-    // outcome filter that excludes it
     assert.equal(call("decision-search", ctxA, { query: "", outcome: "rejected" }).result.total, 0);
-    // 'all' outcome returns it
     assert.equal(call("decision-search", ctxA, { query: "", outcome: "all" }).result.total, 1);
-
     const del = call("decision-delete", ctxA, { id: arc.result.decision.id });
     assert.equal(del.result.deleted, arc.result.decision.id);
     assert.equal(call("decision-search", ctxA, {}).result.total, 0);
   });
-
-  it("validation-rejection: decision-archive requires a title", () => {
+  it("validation-rejection: typed decision-archive is refused", () => {
     assert.equal(call("decision-archive", ctxA, {}).ok, false);
-  });
-
-  it("FAIL-CLOSED: poisoned vote counts collapse to finite non-negative ints", () => {
-    const r = call("decision-archive", ctxA, { title: "X", votesFor: 1e999, votesAgainst: -5 });
-    assert.equal(r.ok, true);
-    assert.ok(Number.isInteger(r.result.decision.votesFor) && r.result.decision.votesFor >= 0);
-    assert.ok(Number.isInteger(r.result.decision.votesAgainst) && r.result.decision.votesAgainst >= 0);
+    assert.equal(call("decision-archive", ctxA, { title: "X", votesFor: 1e999, votesAgainst: -5 }).ok, false);
   });
 });
 

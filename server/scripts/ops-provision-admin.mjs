@@ -12,6 +12,12 @@
 //   node scripts/ops-provision-admin.mjs override --business=<id> --by=<id> --role=owner|admin
 //   node scripts/ops-provision-admin.mjs unpair --business=<id> --by=<id> --role=owner|admin
 //   node scripts/ops-provision-admin.mjs businesses [--operator=<id>]
+//   node scripts/ops-provision-admin.mjs ai-usage
+//   node scripts/ops-provision-admin.mjs ai-topup --usd=<amount> --by=<id>
+//   node scripts/ops-provision-admin.mjs ai-cap --business=<id> --usd=<per month> --by=<id>
+//   node scripts/ops-provision-admin.mjs link-account --operator=<id> --user=<concord user id> --by=<id>
+//   node scripts/ops-provision-admin.mjs sales [--operator=<id>]
+//   node scripts/ops-provision-admin.mjs settle [--operator=<id>]   (needs the server's Stripe settings)
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +30,8 @@ import {
   unpairBusiness,
   ensureOpsSchema,
 } from "../lib/ops-provisioning.js";
+import { aiUsageReport, recordTopup, setAiCap } from "../lib/ops-ai-budget.js";
+import { linkOperatorAccount, listOperatorSales, settleWaitingSales } from "../economy/operator-sales.js";
 
 const serverDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dbPath = process.env.DB_PATH || path.join(serverDir, "data", "concord.db");
@@ -69,8 +77,29 @@ switch (command) {
     print({ ok: true, businesses: rows });
     break;
   }
+  case "ai-usage":
+    print(aiUsageReport(db));
+    break;
+  case "ai-topup":
+    print(recordTopup(db, { amountUsd: opts.usd, by: opts.by }));
+    break;
+  case "ai-cap":
+    print(setAiCap(db, { businessId: opts.business, amountUsd: opts.usd, by: opts.by }));
+    break;
+  case "link-account":
+    print(linkOperatorAccount(db, { operatorId: opts.operator, userId: opts.user, by: opts.by }));
+    break;
+  case "sales":
+    print({ ok: true, sales: listOperatorSales(db, { operatorId: opts.operator }) });
+    break;
+  case "settle": {
+    const { getStripe } = await import("../economy/stripe.js");
+    const stripe = await getStripe();
+    print(stripe ? await settleWaitingSales(db, stripe, { operatorId: opts.operator }) : { ok: false, error: "stripe_not_configured" });
+    break;
+  }
   default:
-    console.error("Usage: mint | revoke | list | override | unpair | businesses (see header)");
+    console.error("Usage: mint | revoke | list | override | unpair | businesses | ai-usage | ai-topup | ai-cap | link-account | sales | settle (see header)");
     process.exitCode = 2;
 }
 

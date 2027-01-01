@@ -1,9 +1,12 @@
 // Blocker 2: one household store. People live in healthcare.js; Pharmacy meds
 // and refills carry the same personId.
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import registerHc from "../domains/healthcare.js";
 import registerRx from "../domains/pharmacy.js";
+// A fixed day, so dates earlier "this year" or "this month" are always in the past.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-08-20T12:00:00Z") });
+
 
 const A = new Map();
 before(() => { const r = (d, n, fn) => A.set(`${d}.${n}`, fn); registerHc(r); registerRx(r); });

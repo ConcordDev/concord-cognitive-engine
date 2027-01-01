@@ -15,6 +15,7 @@ import { DTC_DATABASE } from "../lib/automotive-dtc.js";
 import { nominatimSearch, geocoderUnavailable } from "../lib/geo-feed-sources.js";
 import { needNums, notComputed } from "../lib/lens-inputs.js";
 import { badNumber, modelYearOrNull, readingOrNull, calendarDateOrNull } from "../lib/finite-input.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 const NHTSA_API_BASE = "https://vpic.nhtsa.dot.gov/api/vehicles";
 const NHTSA_RECALLS_BASE = "https://api.nhtsa.gov/recalls/recallsByVehicle";
@@ -405,6 +406,70 @@ export default function registerAutomotiveActions(registerLensAction) {
   function finNumAu(v, d = 0) { const n = typeof v === 'number' ? v : parseFloat(v); return Number.isFinite(n) ? n : d; }
   function dayAu() { return new Date().toISOString().slice(0, 10); }
   function listAu(map, k) { if (!map.has(k)) map.set(k, []); return map.get(k); }
+  // Figma-refine standing guard: non-string / over-long refuse by name.
+  const auStrict = (v, max, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "string") return { error: `${field} must be text — nothing was changed.` };
+    const t = v.trim();
+    if (t.length > max) return { error: `${field} is too long (max ${max} characters) — nothing was changed.` };
+    return { value: t };
+  };
+  const auFirstErr = (...rs) => rs.find((r) => r.error)?.error || null;
+  const auCivilDay = (v) => {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return null;
+    const d = v.trim(); const parsed = new Date(`${d}T12:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d ? d : null;
+  };
+  // Audit 11-14 pass2: real numbers/booleans only (bool/hex/string
+  // coercion refused), enums refuse bogus, record dates civil and
+  // not future, URLs http(s)/image only.
+  const auStrictNum = (v, field, { min = 0, max = Infinity, integer = false } = {}) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v)))
+      {return { error: `${field} must be a${integer ? " whole" : ""} number${Number.isFinite(max) ? ` between ${min} and ${max}` : ` of at least ${min}`} — nothing was changed.` };}
+    return { value: v };
+  };
+  const auStrictBool = (v, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    if (typeof v !== "boolean") return { error: `${field} must be true or false — nothing was changed.` };
+    return { value: v };
+  };
+  const auEnum = (v, allowed, field) => {
+    if (v === undefined || v === null) return { value: undefined };
+    const t = auStrict(v, 40, field);
+    if (t.error) return t;
+    if (!allowed.includes(t.value)) return { error: `${field} must be one of ${allowed.join(", ")} — nothing was changed.` };
+    return { value: t.value };
+  };
+  const auSafeRef = (v, field) => {
+    const t = auStrict(v, 1000, field);
+    if (t.error || !t.value) return t;
+    return /^(https?:\/\/|data:image\/)/i.test(t.value) ? t
+      : { error: `${field} must be an http(s) link or image reference — nothing was changed.` };
+  };
+  const auValidTime = (v, { optional = false } = {}) => {
+    if (v === undefined || v === null || v === "") return { value: optional ? "" : "09:00" };
+    if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()))
+      {return { error: "Give a real time (HH:MM, 00:00-23:59) — nothing was changed." };}
+    return { value: v.trim() };
+  };
+  const auRecordDay = (v, field = "Date") => {
+    if (v === undefined || v === null || v === "") return { value: dayAu() };
+    const d = auCivilDay(v);
+    if (!d) return { error: `Give a real ${field.toLowerCase()} (YYYY-MM-DD) — nothing was changed.` };
+    if (d > dayAu()) return { error: `${field} cannot be in the future — log it when it happens.` };
+    return { value: d };
+  };
+  const auTimestamp = (v) => {
+    if (v === undefined || v === null || v === "") return { value: isoAu() };
+    if (typeof v !== "string") return { error: "Timestamp must be text — nothing was changed." };
+    const t = v.trim();
+    const dayPart = t.slice(0, 10);
+    if (!auCivilDay(dayPart)) return { error: "Timestamp date is not a real date — nothing was changed." };
+    if (t.length > 10 && Number.isNaN(Date.parse(t))) return { error: "Timestamp is not a real time — nothing was changed." };
+    if (dayPart > dayAu()) return { error: "Timestamp cannot be in the future — nothing was changed." };
+    return { value: t };
+  };
   function ensureSeqAu(s, userId) {
     if (!s.seq.has(userId)) s.seq.set(userId, { veh: 1, fuel: 1, svc: 1, sch: 1, exp: 1, trip: 1, doc: 1 });
     const seq = s.seq.get(userId);
@@ -425,8 +490,17 @@ export default function registerAutomotiveActions(registerLensAction) {
   try {
     const s = getAutoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidAu(ctx);
+    const vehErr = auFirstErr(auStrict(params.name, 120, "Vehicle name"), auStrict(params.make, 80, "Make"),
+      auStrict(params.model, 80, "Model"), auStrict(params.vin, 40, "VIN"),
+      auStrict(params.licensePlate, 20, "Plate"), auStrict(params.color, 40, "Colour"));
+    if (vehErr) return { ok: false, error: vehErr };
     const name = String(params.name || "").trim();
     if (!name) return { ok: false, error: "name required" };
+    const vehNumErr = auFirstErr(auStrictNum(params.year, "Year", { integer: true }),
+      auStrictNum(params.odometer, "Odometer", { max: 10000000 }),
+      auEnum(params.odometerUnit, ["mi", "km"], "Odometer unit"),
+      auEnum(params.fuelUnit, ["gal", "L"], "Fuel unit"));
+    if (vehNumErr) return { ok: false, error: vehNumErr };
     const yearGiven = params.year !== undefined && params.year !== null && params.year !== "";
     const year = yearGiven ? modelYearOrNull(params.year) : null;
     if (yearGiven && year === null) return badNumber("year", "must be a whole model year from 1886 through next year");
@@ -459,17 +533,28 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = getAutoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const v = listAu(s.vehicles, aidAu(ctx)).find(x => x.id === String(params.id || ""));
     if (!v) return { ok: false, error: "vehicle not found" };
-    for (const k of ['name', 'make', 'model', 'vin', 'licensePlate', 'color']) if (typeof params[k] === 'string') v[k] = params[k];
+    const updErr = auFirstErr(auStrict(params.name, 120, "Vehicle name"), auStrict(params.make, 80, "Make"),
+      auStrict(params.model, 80, "Model"), auStrict(params.vin, 40, "VIN"),
+      auStrict(params.licensePlate, 20, "Plate"), auStrict(params.color, 40, "Colour"),
+      auStrictNum(params.year, "Year", { integer: true }),
+      auStrictNum(params.odometer, "Odometer", { max: 10000000 }),
+      auEnum(params.odometerUnit, ["mi", "km"], "Odometer unit"),
+      auEnum(params.fuelUnit, ["gal", "L"], "Fuel unit"));
+    if (updErr) return { ok: false, error: updErr };
+    if (params.name !== undefined && !String(params.name).trim()) return { ok: false, error: "name required — nothing was changed." };
+    let nextYear = v.year, nextOdo = v.odometer;
     if (params.year !== undefined && params.year !== null && params.year !== "") {
-      const year = modelYearOrNull(params.year);
-      if (year === null) return badNumber("year", "must be a whole model year from 1886 through next year");
-      v.year = year;
+      nextYear = modelYearOrNull(params.year);
+      if (nextYear === null) return badNumber("year", "must be a whole model year from 1886 through next year");
     }
     if (params.odometer !== undefined && params.odometer !== null && params.odometer !== "") {
-      const odometer = readingOrNull(params.odometer, { fallback: null });
-      if (odometer === null) return badNumber("odometer", "must be a number from 0 to 10000000");
-      v.odometer = odometer;
+      nextOdo = readingOrNull(params.odometer, { fallback: null });
+      if (nextOdo === null) return badNumber("odometer", "must be a number from 0 to 10000000");
     }
+    for (const k of ['name', 'make', 'model', 'vin', 'licensePlate', 'color']) if (typeof params[k] === 'string') v[k] = params[k].trim();
+    v.year = nextYear; v.odometer = nextOdo;
+    if (params.odometerUnit) v.odometerUnit = params.odometerUnit;
+    if (params.fuelUnit) v.fuelUnit = params.fuelUnit;
     saveAuto();
     return { ok: true, result: { vehicle: v } };
   });
@@ -517,23 +602,28 @@ export default function registerAutomotiveActions(registerLensAction) {
     const vehicleId = String(params.vehicleId || "");
     const vehicle = listAu(s.vehicles, userId).find(v => v.id === vehicleId);
     if (!vehicle) return { ok: false, error: "vehicle not found" };
-    const volume = Number(params.volume);
-    const totalCost = Number(params.totalCost);
-    const odometer = Number(params.odometer);
-    if (!Number.isFinite(volume) || volume <= 0) return { ok: false, error: "positive volume required" };
-    if (!Number.isFinite(totalCost) || totalCost < 0) return { ok: false, error: "non-negative totalCost required" };
-    if (!Number.isFinite(odometer) || odometer < 0) return { ok: false, error: "odometer required" };
+    const fuelErr = auFirstErr(auStrictNum(params.volume, "Volume", { min: 0.0001 }),
+      auStrictNum(params.totalCost, "Total cost"), auStrictNum(params.odometer, "Odometer"),
+      auStrict(params.station, 120, "Station"), auStrict(params.fuelGrade, 40, "Fuel grade"),
+      auStrictBool(params.fullTank, "Full tank"));
+    if (fuelErr) return { ok: false, error: /Volume/.test(fuelErr) ? `positive volume required — ${fuelErr}` : fuelErr };
+    const volume = params.volume, totalCost = params.totalCost, odometer = params.odometer;
+    if (typeof volume !== "number" || volume <= 0) return { ok: false, error: "positive volume required" };
+    if (typeof totalCost !== "number" || totalCost < 0) return { ok: false, error: "non-negative totalCost required" };
+    if (typeof odometer !== "number" || odometer < 0) return { ok: false, error: "odometer required" };
+    const dateS = auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
     const seq = ensureSeqAu(s, userId);
     const entry = {
       id: uidAu('fuel'),
       number: `F-${String(seq.fuel).padStart(6, '0')}`,
       vehicleId,
-      date: String(params.date || dayAu()),
+      date: dateS.value,
       odometer,
       volume,
       totalCost,
       pricePerUnit: Math.round((totalCost / volume) * 1000) / 1000,
-      fuelGrade: String(params.fuelGrade || 'regular'),
+      fuelGrade: typeof params.fuelGrade === "string" && params.fuelGrade.trim() ? params.fuelGrade.trim() : 'regular',
       fullTank: params.fullTank !== false,
       station: String(params.station || ''),
       mpg: null,            // computed on list against the previous fill
@@ -581,24 +671,21 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = getAutoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const row = listAu(s.fuel, aidAu(ctx)).find(f => f.id === String(params.id || ""));
     if (!row) return { ok: false, error: "fuel entry not found" };
-    if (params.volume != null) {
-      const volume = Number(params.volume);
-      if (!(volume > 0)) return { ok: false, error: "invalid_input", message: "Volume must be a number greater than 0." };
-      row.volume = volume;
-    }
-    if (params.totalCost != null) {
-      const totalCost = Number(params.totalCost);
-      if (!(totalCost >= 0)) return { ok: false, error: "invalid_input", message: "Cost must be a number that is 0 or greater." };
-      row.totalCost = totalCost;
-      if (row.volume > 0) row.pricePerUnit = Math.round((totalCost / row.volume) * 1000) / 1000;
-    }
-    if (params.odometer != null) {
-      const odometer = Number(params.odometer);
-      if (!Number.isFinite(odometer) || odometer < 0) return { ok: false, error: "invalid_input", message: "Odometer must be a number that is 0 or greater." };
-      row.odometer = odometer;
-    }
-    if (params.station != null) row.station = String(params.station);
-    if (params.date != null && String(params.date).trim()) row.date = String(params.date);
+    const err = auFirstErr(auStrictNum(params.volume, "Volume", { min: 0.0001 }),
+      auStrictNum(params.totalCost, "Total cost"), auStrictNum(params.odometer, "Odometer"),
+      auStrict(params.station, 120, "Station"), auStrict(params.fuelGrade, 40, "Fuel grade"),
+      auStrictBool(params.fullTank, "Full tank"));
+    if (err) return { ok: false, error: "invalid_input", message: err };
+    const dateS = params.date == null ? { value: undefined } : auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: "invalid_input", message: dateS.error };
+    if (params.volume != null) row.volume = params.volume;
+    if (params.totalCost != null) row.totalCost = params.totalCost;
+    if (row.volume > 0) row.pricePerUnit = Math.round((row.totalCost / row.volume) * 1000) / 1000;
+    if (params.odometer != null) row.odometer = params.odometer;
+    if (params.station != null) row.station = params.station.trim();
+    if (params.fuelGrade != null) row.fuelGrade = params.fuelGrade.trim() || row.fuelGrade;
+    if (params.fullTank != null) row.fullTank = params.fullTank;
+    if (dateS.value) row.date = dateS.value;
     saveAuto();
     return { ok: true, result: { entry: row } };
   });
@@ -626,17 +713,23 @@ export default function registerAutomotiveActions(registerLensAction) {
     const vehicleId = String(params.vehicleId || "");
     const vehicle = listAu(s.vehicles, userId).find(v => v.id === vehicleId);
     if (!vehicle) return { ok: false, error: "vehicle not found" };
+    const svcErr = auFirstErr(auStrict(params.serviceType, 120, "Service type"), auStrict(params.shop, 120, "Shop"), auStrict(params.notes, 500, "Notes"));
+    if (svcErr) return { ok: false, error: svcErr };
+    const svcNumErr = auFirstErr(auStrictNum(params.odometer, "Odometer"), auStrictNum(params.cost, "Cost"));
+    if (svcNumErr) return { ok: false, error: svcNumErr };
+    const dateS = auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
     const serviceType = String(params.serviceType || "").trim();
     if (!serviceType) return { ok: false, error: "serviceType required" };
     const seq = ensureSeqAu(s, userId);
-    const odometer = Number(params.odometer);
-    const cost = Number(params.cost) || 0;
+    const odometer = typeof params.odometer === "number" ? params.odometer : NaN;
+    const cost = typeof params.cost === "number" ? params.cost : 0;
     const entry = {
       id: uidAu('svc'),
       number: `S-${String(seq.svc).padStart(5, '0')}`,
       vehicleId,
       serviceType,
-      date: String(params.date || dayAu()),
+      date: dateS.value,
       odometer: Number.isFinite(odometer) ? odometer : vehicle.odometer,
       cost,
       shop: String(params.shop || ''),
@@ -671,24 +764,19 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = getAutoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const row = listAu(s.service, aidAu(ctx)).find(x => x.id === String(params.id || ""));
     if (!row) return { ok: false, error: "service entry not found" };
-    if (params.serviceType != null) {
-      const serviceType = String(params.serviceType).trim();
-      if (!serviceType) return { ok: false, error: "invalid_input", message: "Service type is required." };
-      row.serviceType = serviceType;
-    }
-    if (params.cost != null) {
-      const cost = Number(params.cost);
-      if (!(cost >= 0)) return { ok: false, error: "invalid_input", message: "Cost must be a number that is 0 or greater." };
-      row.cost = cost;
-    }
-    if (params.odometer != null && params.odometer !== "") {
-      const odometer = Number(params.odometer);
-      if (!Number.isFinite(odometer) || odometer < 0) return { ok: false, error: "invalid_input", message: "Odometer must be a number that is 0 or greater." };
-      row.odometer = odometer;
-    }
-    if (params.shop != null) row.shop = String(params.shop);
-    if (params.notes != null) row.notes = String(params.notes);
-    if (params.date != null && String(params.date).trim()) row.date = String(params.date);
+    const err = auFirstErr(auStrict(params.serviceType, 120, "Service type"), auStrict(params.shop, 120, "Shop"),
+      auStrict(params.notes, 500, "Notes"), auStrictNum(params.cost, "Cost"), auStrictNum(params.odometer, "Odometer"));
+    if (err) return { ok: false, error: "invalid_input", message: err };
+    const dateS = params.date == null ? { value: undefined } : auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: "invalid_input", message: dateS.error };
+    if (params.serviceType != null && !params.serviceType.trim())
+      {return { ok: false, error: "invalid_input", message: "Service type is required." };}
+    if (params.serviceType != null) row.serviceType = params.serviceType.trim();
+    if (params.cost != null) row.cost = params.cost;
+    if (params.odometer != null && params.odometer !== "") row.odometer = params.odometer;
+    if (params.shop != null) row.shop = params.shop.trim();
+    if (params.notes != null) row.notes = params.notes.trim();
+    if (dateS.value) row.date = dateS.value;
     saveAuto();
     return { ok: true, result: { entry: row } };
   });
@@ -722,11 +810,22 @@ export default function registerAutomotiveActions(registerLensAction) {
     const userId = aidAu(ctx);
     const vehicleId = String(params.vehicleId || "");
     if (!listAu(s.vehicles, userId).find(v => v.id === vehicleId)) return { ok: false, error: "vehicle not found" };
-    const serviceType = String(params.serviceType || "").trim();
+    const err = auFirstErr(auStrict(params.serviceType, 120, "Service type"),
+      auStrictNum(params.intervalMiles, "Interval miles", { min: 1, integer: true }),
+      auStrictNum(params.intervalMonths, "Interval months", { min: 1, integer: true }),
+      auStrictNum(params.lastDoneOdometer, "Last done odometer"));
+    if (err) return { ok: false, error: err };
+    const serviceType = typeof params.serviceType === "string" ? params.serviceType.trim() : "";
     if (!serviceType) return { ok: false, error: "serviceType required" };
-    const intervalMiles = Number(params.intervalMiles) || null;
-    const intervalMonths = Number(params.intervalMonths) || null;
+    const intervalMiles = params.intervalMiles ?? null;
+    const intervalMonths = params.intervalMonths ?? null;
     if (!intervalMiles && !intervalMonths) return { ok: false, error: "intervalMiles or intervalMonths required" };
+    let lastDoneDate = null;
+    if (params.lastDoneDate !== undefined && params.lastDoneDate !== null && params.lastDoneDate !== "") {
+      const dS = auRecordDay(params.lastDoneDate, "Last done date");
+      if (dS.error) return { ok: false, error: dS.error };
+      lastDoneDate = dS.value;
+    }
     const seq = ensureSeqAu(s, userId);
     const item = {
       id: uidAu('sch'),
@@ -735,8 +834,8 @@ export default function registerAutomotiveActions(registerLensAction) {
       serviceType,
       intervalMiles,
       intervalMonths,
-      lastDoneOdometer: Number(params.lastDoneOdometer) || null,
-      lastDoneDate: params.lastDoneDate ? String(params.lastDoneDate) : null,
+      lastDoneOdometer: params.lastDoneOdometer ?? null,
+      lastDoneDate,
       createdAt: isoAu(),
     };
     seq.sch++;
@@ -823,17 +922,21 @@ export default function registerAutomotiveActions(registerLensAction) {
     const userId = aidAu(ctx);
     const vehicleId = String(params.vehicleId || "");
     if (!listAu(s.vehicles, userId).find(v => v.id === vehicleId)) return { ok: false, error: "vehicle not found" };
-    const category = EXPENSE_CATEGORIES.includes(params.category) ? params.category : 'other';
-    const amount = Number(params.amount);
-    if (!Number.isFinite(amount) || amount < 0) return { ok: false, error: "non-negative amount required" };
+    const err = auFirstErr(auEnum(params.category, EXPENSE_CATEGORIES, "Category"),
+      auStrictNum(params.amount, "Amount"), auStrict(params.note, 500, "Note"),
+      auStrictNum(params.odometer, "Odometer"));
+    if (err) return { ok: false, error: err };
+    const dateS = auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
+    if (typeof params.amount !== "number") return { ok: false, error: "non-negative amount required" };
     const seq = ensureSeqAu(s, userId);
     const expense = {
       id: uidAu('exp'),
       number: `E-${String(seq.exp).padStart(6, '0')}`,
-      vehicleId, category, amount,
-      date: String(params.date || dayAu()),
-      note: String(params.note || ''),
-      odometer: Number(params.odometer) || null,
+      vehicleId, category: params.category || 'other', amount: params.amount,
+      date: dateS.value,
+      note: typeof params.note === "string" ? params.note.trim() : '',
+      odometer: params.odometer ?? null,
       createdAt: isoAu(),
     };
     seq.exp++;
@@ -868,14 +971,15 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = getAutoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const row = listAu(s.expenses, aidAu(ctx)).find(x => x.id === String(params.id || ""));
     if (!row) return { ok: false, error: "expense not found" };
-    if (params.amount != null) {
-      const amount = Number(params.amount);
-      if (!(amount >= 0)) return { ok: false, error: "invalid_input", message: "Amount must be a number that is 0 or greater." };
-      row.amount = amount;
-    }
-    if (params.note != null) row.note = String(params.note);
-    if (params.category != null && String(params.category).trim()) row.category = String(params.category);
-    if (params.date != null && String(params.date).trim()) row.date = String(params.date);
+    const err = auFirstErr(auStrictNum(params.amount, "Amount"), auStrict(params.note, 500, "Note"),
+      auEnum(params.category, EXPENSE_CATEGORIES, "Category"));
+    if (err) return { ok: false, error: "invalid_input", message: err };
+    const dateS = params.date == null ? { value: undefined } : auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: "invalid_input", message: dateS.error };
+    if (params.amount != null) row.amount = params.amount;
+    if (params.note != null) row.note = params.note.trim();
+    if (params.category != null) row.category = params.category;
+    if (dateS.value) row.date = dateS.value;
     saveAuto();
     return { ok: true, result: { entry: row } };
   });
@@ -898,19 +1002,24 @@ export default function registerAutomotiveActions(registerLensAction) {
     const userId = aidAu(ctx);
     const vehicleId = String(params.vehicleId || "");
     if (!listAu(s.vehicles, userId).find(v => v.id === vehicleId)) return { ok: false, error: "vehicle not found" };
-    const distance = Number(params.distance);
-    if (!Number.isFinite(distance) || distance <= 0) return { ok: false, error: "positive distance required" };
+    const err = auFirstErr(auStrictNum(params.distance, "Distance", { min: 0.0001 }),
+      auEnum(params.purpose, ['business', 'personal', 'commute', 'other'], "Purpose"),
+      auStrict(params.from, 120, "From"), auStrict(params.to, 120, "To"), auStrict(params.note, 500, "Note"));
+    if (err) return { ok: false, error: err };
+    const dateS = auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
+    if (typeof params.distance !== "number" || params.distance <= 0) return { ok: false, error: "positive distance required" };
     const seq = ensureSeqAu(s, userId);
     const trip = {
       id: uidAu('trip'),
       number: `TR-${String(seq.trip).padStart(5, '0')}`,
       vehicleId,
-      date: String(params.date || dayAu()),
-      distance,
-      purpose: ['business', 'personal', 'commute', 'other'].includes(params.purpose) ? params.purpose : 'personal',
-      from: String(params.from || ''),
-      to: String(params.to || ''),
-      note: String(params.note || ''),
+      date: dateS.value,
+      distance: params.distance,
+      purpose: params.purpose || 'personal',
+      from: typeof params.from === "string" ? params.from.trim() : '',
+      to: typeof params.to === "string" ? params.to.trim() : '',
+      note: typeof params.note === "string" ? params.note.trim() : '',
       createdAt: isoAu(),
     };
     seq.trip++;
@@ -941,16 +1050,18 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = getAutoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const row = listAu(s.trips, aidAu(ctx)).find(x => x.id === String(params.id || ""));
     if (!row) return { ok: false, error: "trip not found" };
-    if (params.distance != null) {
-      const distance = Number(params.distance);
-      if (!(distance > 0)) return { ok: false, error: "invalid_input", message: "Distance must be a number greater than 0." };
-      row.distance = distance;
-    }
-    if (params.purpose != null && ['business', 'personal', 'commute', 'other'].includes(params.purpose)) row.purpose = params.purpose;
-    if (params.from != null) row.from = String(params.from);
-    if (params.to != null) row.to = String(params.to);
-    if (params.note != null) row.note = String(params.note);
-    if (params.date != null && String(params.date).trim()) row.date = String(params.date);
+    const err = auFirstErr(auStrictNum(params.distance, "Distance", { min: 0.0001 }),
+      auEnum(params.purpose, ['business', 'personal', 'commute', 'other'], "Purpose"),
+      auStrict(params.from, 120, "From"), auStrict(params.to, 120, "To"), auStrict(params.note, 500, "Note"));
+    if (err) return { ok: false, error: "invalid_input", message: err };
+    const dateS = params.date == null ? { value: undefined } : auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: "invalid_input", message: dateS.error };
+    if (params.distance != null) row.distance = params.distance;
+    if (params.purpose != null) row.purpose = params.purpose;
+    if (params.from != null) row.from = params.from.trim();
+    if (params.to != null) row.to = params.to.trim();
+    if (params.note != null) row.note = params.note.trim();
+    if (dateS.value) row.date = dateS.value;
     saveAuto();
     return { ok: true, result: { trip: row } };
   });
@@ -985,7 +1096,13 @@ export default function registerAutomotiveActions(registerLensAction) {
     const userId = aidAu(ctx);
     const vehicleId = String(params.vehicleId || "");
     if (!listAu(s.vehicles, userId).find(v => v.id === vehicleId)) return { ok: false, error: "vehicle not found" };
-    const kind = ['insurance', 'registration', 'inspection', 'warranty', 'title', 'other'].includes(params.kind) ? params.kind : 'other';
+    const DOC_KINDS = ['insurance', 'registration', 'inspection', 'warranty', 'title', 'other'];
+    const err = auFirstErr(auEnum(params.kind, DOC_KINDS, "Document kind"),
+      auStrict(params.title, 200, "Title"), auStrict(params.provider, 120, "Provider"),
+      auStrict(params.policyNumber, 80, "Policy number"), auSafeRef(params.fileUrl, "File link"),
+      auStrict(params.note, 500, "Note"));
+    if (err) return { ok: false, error: err };
+    const kind = params.kind || 'other';
     let expiryDate = null;
     if (params.expiryDate !== undefined && params.expiryDate !== null && String(params.expiryDate).trim() !== "") {
       expiryDate = calendarDateOrNull(params.expiryDate);
@@ -996,12 +1113,12 @@ export default function registerAutomotiveActions(registerLensAction) {
       id: uidAu('doc'),
       number: `D-${String(seq.doc).padStart(4, '0')}`,
       vehicleId, kind,
-      title: String(params.title || kind),
-      provider: String(params.provider || ''),
-      policyNumber: String(params.policyNumber || ''),
+      title: typeof params.title === "string" && params.title.trim() ? params.title.trim() : kind,
+      provider: typeof params.provider === "string" ? params.provider.trim() : '',
+      policyNumber: typeof params.policyNumber === "string" ? params.policyNumber.trim() : '',
       expiryDate,
-      fileUrl: String(params.fileUrl || ''),
-      note: String(params.note || ''),
+      fileUrl: typeof params.fileUrl === "string" ? params.fileUrl.trim() : '',
+      note: typeof params.note === "string" ? params.note.trim() : '',
       createdAt: isoAu(),
     };
     seq.doc++;
@@ -1014,18 +1131,26 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = getAutoState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const row = listAu(s.documents, aidAu(ctx)).find(x => x.id === String(params.id || ""));
     if (!row) return { ok: false, error: "document not found" };
-    if (params.title != null) {
-      const title = String(params.title).trim();
-      if (!title) return { ok: false, error: "invalid_input", message: "Title is required." };
-      row.title = title;
-    }
-    if (params.provider != null) row.provider = String(params.provider);
-    if (params.note != null) row.note = String(params.note);
+    const DOC_KINDS = ['insurance', 'registration', 'inspection', 'warranty', 'title', 'other'];
+    const err = auFirstErr(auEnum(params.kind, DOC_KINDS, "Document kind"),
+      auStrict(params.title, 200, "Title"), auStrict(params.provider, 120, "Provider"),
+      auStrict(params.policyNumber, 80, "Policy number"), auSafeRef(params.fileUrl, "File link"),
+      auStrict(params.note, 500, "Note"));
+    if (err) return { ok: false, error: "invalid_input", message: err };
+    if (params.title != null && !params.title.trim())
+      {return { ok: false, error: "invalid_input", message: "Title is required." };}
+    let expiryDate = row.expiryDate;
     if (params.expiryDate != null && String(params.expiryDate).trim() !== "") {
-      const expiryDate = calendarDateOrNull(params.expiryDate);
+      expiryDate = calendarDateOrNull(params.expiryDate);
       if (!expiryDate) return { ok: false, error: "invalid_input", message: "Expiry must be a real date as YYYY-MM-DD." };
-      row.expiryDate = expiryDate;
     }
+    if (params.title != null) row.title = params.title.trim();
+    if (params.kind != null) row.kind = params.kind;
+    if (params.provider != null) row.provider = params.provider.trim();
+    if (params.policyNumber != null) row.policyNumber = params.policyNumber.trim();
+    if (params.fileUrl != null) row.fileUrl = params.fileUrl.trim();
+    if (params.note != null) row.note = params.note.trim();
+    row.expiryDate = expiryDate;
     saveAuto();
     return { ok: true, result: { document: row } };
   });
@@ -1154,33 +1279,43 @@ export default function registerAutomotiveActions(registerLensAction) {
     const vehicleId = String(params.vehicleId || "");
     const vehicle = listAu(s.vehicles, userId).find(v => v.id === vehicleId);
     if (!vehicle) return { ok: false, error: "vehicle not found" };
-    const readings = Array.isArray(params.readings) ? params.readings : [];
-    if (readings.length === 0) return { ok: false, error: "readings array required (decoded OBD-II PIDs from the dongle)" };
+    const readings = Array.isArray(params.readings) ? params.readings : null;
+    if (!readings || readings.length === 0) return { ok: false, error: "readings array required (decoded OBD-II PIDs from the dongle)" };
+    const dongleErr = auStrict(params.dongle, 80, "Dongle").error;
+    if (dongleErr) return { ok: false, error: dongleErr };
     const seq = ensureSeqX(s, userId);
     const KNOWN_PIDS = ['rpm', 'speed', 'coolantTemp', 'engineLoad', 'intakeTemp', 'throttlePos', 'fuelLevel', 'batteryVoltage', 'mafRate', 'fuelRate', 'distanceWithMil'];
     const stored = [];
-    for (const r of readings) {
-      const metric = String(r.metric || r.pid || "").trim();
-      const value = Number(r.value);
-      if (!metric || !Number.isFinite(value)) continue;
+    const rejected = [];
+    readings.forEach((r, i) => {
+      if (!r || typeof r !== "object" || Array.isArray(r)) { rejected.push(`reading ${i + 1}: not a reading record`); return; }
+      const metricS = auStrict(r.metric ?? r.pid, 60, "Metric");
+      const unitS = auStrict(r.unit, 30, "Unit");
+      const valueS = auStrictNum(r.value, "Value", { min: -Infinity });
+      const dongleS = auStrict(r.dongle, 80, "Dongle");
+      const err = auFirstErr(metricS, unitS, valueS, dongleS);
+      if (err) { rejected.push(`reading ${i + 1}: ${err}`); return; }
+      const metric = metricS.value || "";
+      if (!metric || typeof r.value !== "number") { rejected.push(`reading ${i + 1}: needs metric and numeric value`); return; }
+      const tsS = auTimestamp(r.timestamp);
+      if (tsS.error) { rejected.push(`reading ${i + 1}: ${tsS.error}`); return; }
       const entry = {
         id: uidAu('obd'),
         number: `OBD-${String(seq.obd).padStart(6, '0')}`,
         vehicleId,
         metric,
-        value,
-        unit: String(r.unit || ''),
-        timestamp: r.timestamp ? String(r.timestamp) : isoAu(),
+        value: r.value,
+        unit: unitS.value || '',
+        timestamp: tsS.value,
         known: KNOWN_PIDS.includes(metric),
-        dongle: String(params.dongle || r.dongle || 'ELM327'),
+        dongle: dongleS.value || (typeof params.dongle === "string" && params.dongle.trim()) || 'ELM327',
         createdAt: isoAu(),
       };
       seq.obd++;
       stored.push(entry);
       listAu(s.obd, userId).push(entry);
-    }
-    if (stored.length === 0) return { ok: false, error: "no valid readings (each needs { metric, value })" };
-    // Cap retained readings per vehicle at 2000 (rolling window).
+    });
+    if (stored.length === 0) return { ok: false, error: `no valid readings (${rejected.join("; ")})`, rejected };
     const all = listAu(s.obd, userId).filter(o => o.vehicleId === vehicleId);
     if (all.length > 2000) {
       const overflow = all.slice(0, all.length - 2000).map(o => o.id);
@@ -1188,7 +1323,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       for (let i = list.length - 1; i >= 0; i--) if (overflow.includes(list[i].id)) list.splice(i, 1);
     }
     saveAuto();
-    return { ok: true, result: { imported: stored.length, readings: stored } };
+    return { ok: true, result: { imported: stored.length, rejected, readings: stored } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -1233,8 +1368,11 @@ export default function registerAutomotiveActions(registerLensAction) {
     const vehicleId = String(params.vehicleId || "");
     const vehicle = listAu(s.vehicles, userId).find(v => v.id === vehicleId);
     if (!vehicle) return { ok: false, error: "vehicle not found" };
-    const purchasePrice = Math.max(0, Number(params.purchasePrice) || 0);
-    const salvageValue = Math.max(0, Number(params.salvageValue) || 0);
+    const tcoErr = auFirstErr(auStrictNum(params.purchasePrice, "Purchase price"),
+      auStrictNum(params.salvageValue, "Salvage value"));
+    if (tcoErr) return { ok: false, error: tcoErr };
+    const purchasePrice = params.purchasePrice ?? 0;
+    const salvageValue = params.salvageValue ?? 0;
     const expenses = listAu(s.expenses, userId).filter(e => e.vehicleId === vehicleId);
     const fuel = listAu(s.fuel, userId).filter(f => f.vehicleId === vehicleId).sort((a, b) => a.odometer - b.odometer);
     const service = listAu(s.service, userId).filter(x => x.vehicleId === vehicleId);
@@ -1370,21 +1508,30 @@ export default function registerAutomotiveActions(registerLensAction) {
     const userId = aidAu(ctx);
     const vehicleId = String(params.vehicleId || "");
     if (!listAu(s.vehicles, userId).find(v => v.id === vehicleId)) return { ok: false, error: "vehicle not found" };
-    const url = String(params.url || params.dataUri || "").trim();
+    const urlRaw = params.url ?? params.dataUri;
+    const err = auFirstErr(auSafeRef(urlRaw, "Attachment link"),
+      auEnum(params.kind, ['receipt', 'odometer', 'damage', 'document', 'other'], "Attachment kind"),
+      auStrict(params.caption, 300, "Caption"),
+      auEnum(params.linkedType, ['fuel', 'service', 'expense', 'document', 'none'], "Linked type"),
+      auStrict(params.linkedId, 120, "Linked id"),
+      auStrictNum(params.odometerReading, "Odometer reading"));
+    if (err) return { ok: false, error: err };
+    const url = typeof urlRaw === "string" ? urlRaw.trim() : "";
     if (!url) return { ok: false, error: "url or dataUri required (upload the photo first)" };
-    const kind = ['receipt', 'odometer', 'damage', 'document', 'other'].includes(params.kind) ? params.kind : 'other';
+    const dateS = auRecordDay(params.date);
+    if (dateS.error) return { ok: false, error: dateS.error };
     const seq = ensureSeqX(s, userId);
     const att = {
       id: uidAu('att'),
       number: `IMG-${String(seq.att).padStart(5, '0')}`,
       vehicleId,
-      kind,
+      kind: params.kind || 'other',
       url,
-      caption: String(params.caption || ''),
-      linkedType: ['fuel', 'service', 'expense', 'document', 'none'].includes(params.linkedType) ? params.linkedType : 'none',
-      linkedId: String(params.linkedId || ''),
-      odometerReading: Number.isFinite(Number(params.odometerReading)) ? Number(params.odometerReading) : null,
-      date: String(params.date || dayAu()),
+      caption: typeof params.caption === "string" ? params.caption.trim() : '',
+      linkedType: params.linkedType || 'none',
+      linkedId: typeof params.linkedId === "string" ? params.linkedId.trim() : '',
+      odometerReading: params.odometerReading ?? null,
+      date: dateS.value,
       createdAt: isoAu(),
     };
     seq.att++;
@@ -1485,22 +1632,36 @@ export default function registerAutomotiveActions(registerLensAction) {
   try {
     const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidAu(ctx);
-    const name = String(params.name || "").trim();
-    if (!name) return { ok: false, error: "shop name required" };
+    const err = auFirstErr(auStrict(params.name, 160, "Shop name"), auStrict(params.address, 300, "Address"),
+      auStrict(params.phone, 40, "Phone"), auStrict(params.note, 500, "Note"),
+      auStrictNum(params.laborRate, "Labor rate"), auStrictNum(params.rating, "Rating", { max: 5 }),
+      auStrictNum(params.lat, "Latitude", { min: -90, max: 90 }),
+      auStrictNum(params.lon, "Longitude", { min: -180, max: 180 }));
+    if (err) return { ok: false, error: err };
+    const name = typeof params.name === "string" ? params.name.trim() : "";
+    if (!name) return { ok: false, error: "name required" };
+    let specialties = [];
+    if (params.specialties !== undefined && params.specialties !== null) {
+      if (!Array.isArray(params.specialties)) return { ok: false, error: "Specialties must be a list — nothing was changed." };
+      for (const sp of params.specialties) {
+        const t = auStrict(sp, 60, "Specialty");
+        if (t.error) return { ok: false, error: t.error };
+        if (t.value && !specialties.includes(t.value)) specialties.push(t.value);
+      }
+    }
     const seq = ensureSeqX(s, userId);
-    const rating = Number(params.rating);
     const shop = {
       id: uidAu('shop'),
-      number: `SH-${String(seq.shop).padStart(3, '0')}`,
+      number: `SH-${String(seq.shop).padStart(4, '0')}`,
       name,
-      address: String(params.address || ''),
-      phone: String(params.phone || ''),
-      laborRate: Number.isFinite(Number(params.laborRate)) ? Number(params.laborRate) : null,
-      specialties: Array.isArray(params.specialties) ? params.specialties.map(String) : [],
-      rating: Number.isFinite(rating) ? Math.max(0, Math.min(5, rating)) : null,
-      lat: Number.isFinite(Number(params.lat)) ? Number(params.lat) : null,
-      lon: Number.isFinite(Number(params.lon)) ? Number(params.lon) : null,
-      note: String(params.note || ''),
+      address: typeof params.address === "string" ? params.address.trim() : '',
+      phone: typeof params.phone === "string" ? params.phone.trim() : '',
+      specialties,
+      laborRate: params.laborRate ?? null,
+      rating: params.rating ?? null,
+      note: typeof params.note === "string" ? params.note.trim() : '',
+      lat: params.lat ?? null,
+      lon: params.lon ?? null,
       createdAt: isoAu(),
     };
     seq.shop++;
@@ -1510,8 +1671,6 @@ export default function registerAutomotiveActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  // Real geocoding via OpenStreetMap Nominatim (free, keyless) so the
-  // locator can place a saved shop on a map.
   registerLensAction("automotive", "shops-geocode", async (_ctx, _a, params = {}) => {
     const query = String(params.query || params.address || "").trim();
     if (!query) return { ok: false, error: "invalid_input", field: "query", reason: "required", message: "query (address or place) required" };
@@ -1532,6 +1691,7 @@ export default function registerAutomotiveActions(registerLensAction) {
       return geocoderUnavailable(`upstream_error: ${e instanceof Error ? e.message : String(e)}`);
     }
   });
+
 
   registerLensAction("automotive", "shops-list", (ctx, _a, _p = {}) => {
     const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1557,23 +1717,36 @@ export default function registerAutomotiveActions(registerLensAction) {
     const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidAu(ctx);
     const vehicleId = String(params.vehicleId || "");
-    if (!listAu(s.vehicles, userId).find(v => v.id === vehicleId)) return { ok: false, error: "vehicle not found" };
-    const date = String(params.date || "").trim();
+    const vehicle = listAu(s.vehicles, userId).find(v => v.id === vehicleId);
+    if (!vehicle) return { ok: false, error: "vehicle not found" };
+    const err = auFirstErr(auStrict(params.serviceType, 160, "Service type"),
+      auStrict(params.notes, 500, "Notes"),
+      auEnum(params.status, ['scheduled', 'confirmed', 'completed', 'cancelled'], "Status"),
+      auStrictNum(params.estimatedCost, "Estimated cost"));
+    if (err) return { ok: false, error: err };
+    const date = auCivilDay(params.date);
     if (!date) return { ok: false, error: "date required (YYYY-MM-DD)" };
-    const shopId = String(params.shopId || "");
-    if (shopId && !listAu(s.shops, userId).find(sh => sh.id === shopId)) return { ok: false, error: "shop not found" };
+    const timeS = auValidTime(params.time, { optional: true });
+    if (timeS.error) return { ok: false, error: timeS.error };
+    let shop = null;
+    if (params.shopId) {
+      shop = listAu(s.shops, userId).find(x => x.id === String(params.shopId));
+      if (!shop) return { ok: false, error: "shop not found" };
+    }
     const seq = ensureSeqX(s, userId);
     const appt = {
       id: uidAu('appt'),
-      number: `APT-${String(seq.appt).padStart(4, '0')}`,
+      number: `AP-${String(seq.appt).padStart(4, '0')}`,
       vehicleId,
-      shopId,
+      vehicleName: vehicle.name,
+      shopId: shop?.id || '',
+      shopName: shop?.name || '',
       date,
-      time: String(params.time || ''),
-      serviceType: String(params.serviceType || ''),
-      status: ['scheduled', 'confirmed', 'completed', 'cancelled'].includes(params.status) ? params.status : 'scheduled',
-      estimatedCost: Number.isFinite(Number(params.estimatedCost)) ? Number(params.estimatedCost) : null,
-      notes: String(params.notes || ''),
+      time: timeS.value,
+      serviceType: typeof params.serviceType === "string" && params.serviceType.trim() ? params.serviceType.trim() : 'Service visit',
+      status: params.status || 'scheduled',
+      estimatedCost: params.estimatedCost ?? null,
+      notes: typeof params.notes === "string" ? params.notes.trim() : '',
       createdAt: isoAu(),
     };
     seq.appt++;
@@ -1582,6 +1755,40 @@ export default function registerAutomotiveActions(registerLensAction) {
     return { ok: true, result: { appointment: appt } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  registerLensAction("automotive", "appointments-update", (ctx, _a, params = {}) => {
+    const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidAu(ctx);
+    const row = listAu(s.appointments, userId).find(x => x.id === String(params.id || ""));
+    if (!row) return { ok: false, error: "appointment not found" };
+    const err = auFirstErr(auStrict(params.serviceType, 160, "Service type"),
+      auStrict(params.notes, 500, "Notes"),
+      auEnum(params.status, ['scheduled', 'confirmed', 'completed', 'cancelled'], "Status"),
+      auStrictNum(params.estimatedCost, "Estimated cost"));
+    if (err) return { ok: false, error: "invalid_input", message: err };
+    let date = row.date;
+    if (params.date != null) {
+      date = auCivilDay(params.date);
+      if (!date) return { ok: false, error: "invalid_input", message: "Give a real date (YYYY-MM-DD)." };
+    }
+    const timeS = params.time == null ? { value: row.time } : auValidTime(params.time, { optional: true });
+    if (timeS.error) return { ok: false, error: "invalid_input", message: timeS.error };
+    let shop = null;
+    if (params.shopId != null && params.shopId !== "") {
+      shop = listAu(s.shops, userId).find(x => x.id === String(params.shopId));
+      if (!shop) return { ok: false, error: "invalid_input", message: "Shop not found." };
+    }
+    if (params.serviceType != null && !params.serviceType.trim())
+      {return { ok: false, error: "invalid_input", message: "Service type is required." };}
+    row.date = date; row.time = timeS.value;
+    if (params.status != null) row.status = params.status;
+    if (params.serviceType != null) row.serviceType = params.serviceType.trim();
+    if (params.notes != null) row.notes = params.notes.trim();
+    if (params.estimatedCost != null) row.estimatedCost = params.estimatedCost;
+    if (params.shopId != null) { row.shopId = shop?.id || ""; row.shopName = shop?.name || ""; }
+    saveAuto();
+    return { ok: true, result: { appointment: row } };
+  });
 
   registerLensAction("automotive", "appointments-list", (ctx, _a, params = {}) => {
     const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1605,17 +1812,6 @@ export default function registerAutomotiveActions(registerLensAction) {
     };
   });
 
-  registerLensAction("automotive", "appointments-update", (ctx, _a, params = {}) => {
-    const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const list = listAu(s.appointments, aidAu(ctx));
-    const appt = list.find(a => a.id === String(params.id || ""));
-    if (!appt) return { ok: false, error: "appointment not found" };
-    if (['scheduled', 'confirmed', 'completed', 'cancelled'].includes(params.status)) appt.status = params.status;
-    for (const k of ['date', 'time', 'serviceType', 'notes']) if (typeof params[k] === 'string') appt[k] = params[k];
-    if (Number.isFinite(Number(params.estimatedCost))) appt.estimatedCost = Number(params.estimatedCost);
-    saveAuto();
-    return { ok: true, result: { appointment: appt } };
-  });
 
   registerLensAction("automotive", "appointments-delete", (ctx, _a, params = {}) => {
     const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1637,26 +1833,34 @@ export default function registerAutomotiveActions(registerLensAction) {
     const userId = aidAu(ctx);
     const vehicleId = String(params.vehicleId || "");
     if (!listAu(s.vehicles, userId).find(v => v.id === vehicleId)) return { ok: false, error: "vehicle not found" };
-    const kind = RENEWAL_KINDS.includes(params.kind) ? params.kind : 'other';
-    const title = String(params.title || "").trim();
-    if (!title) return { ok: false, error: "title required" };
-    const renewalDate = calendarDateOrNull(params.renewalDate || params.expiryDate);
-    if (!renewalDate) return { ok: false, error: "renewalDate must be a real date as YYYY-MM-DD" };
+    const KINDS = ['insurance', 'registration', 'inspection', 'warranty', 'lease', 'other'];
+    const err = auFirstErr(auEnum(params.kind, KINDS, "Renewal kind"),
+      auStrict(params.title, 200, "Title"), auStrict(params.provider, 120, "Provider"),
+      auStrict(params.policyNumber, 80, "Policy number"), auStrict(params.note, 500, "Note"),
+      auStrictNum(params.premium, "Premium"),
+      auStrictNum(params.coverageLimitMiles, "Coverage limit miles", { integer: true }),
+      auStrictNum(params.reminderDays, "Reminder days", { integer: true, max: 365 }),
+      auStrictBool(params.autoRenew, "Auto-renew"));
+    if (err) return { ok: false, error: err };
+    if (params.title !== undefined && params.title !== null && !String(params.title).trim())
+      {return { ok: false, error: "title required" };}
+    const kind = params.kind || 'other';
+    const renewalDate = calendarDateOrNull(params.renewalDate);
+    if (!renewalDate) return { ok: false, error: "renewalDate required (YYYY-MM-DD)" };
     const seq = ensureSeqX(s, userId);
     const renewal = {
       id: uidAu('ren'),
       number: `RN-${String(seq.ren).padStart(4, '0')}`,
-      vehicleId,
-      kind,
-      title,
-      provider: String(params.provider || ''),
-      policyNumber: String(params.policyNumber || ''),
+      vehicleId, kind,
+      title: typeof params.title === "string" && params.title.trim() ? params.title.trim() : kind,
+      provider: typeof params.provider === "string" ? params.provider.trim() : '',
+      policyNumber: typeof params.policyNumber === "string" ? params.policyNumber.trim() : '',
       renewalDate,
-      premium: Number.isFinite(Number(params.premium)) ? Number(params.premium) : null,
-      coverageLimitMiles: Number.isFinite(Number(params.coverageLimitMiles)) ? Number(params.coverageLimitMiles) : null,
-      reminderDays: Number.isFinite(Number(params.reminderDays)) ? Math.max(1, Number(params.reminderDays)) : 30,
+      premium: params.premium ?? null,
       autoRenew: params.autoRenew === true,
-      note: String(params.note || ''),
+      coverageLimitMiles: params.coverageLimitMiles ?? null,
+      reminderDays: params.reminderDays ?? 30,
+      note: typeof params.note === "string" ? params.note.trim() : '',
       createdAt: isoAu(),
     };
     seq.ren++;
@@ -1665,6 +1869,40 @@ export default function registerAutomotiveActions(registerLensAction) {
     return { ok: true, result: { renewal } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  registerLensAction("automotive", "renewals-update", (ctx, _a, params = {}) => {
+    const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const row = listAu(s.renewals, aidAu(ctx)).find(x => x.id === String(params.id || ""));
+    if (!row) return { ok: false, error: "renewal not found" };
+    const KINDS = ['insurance', 'registration', 'inspection', 'warranty', 'lease', 'other'];
+    const err = auFirstErr(auEnum(params.kind, KINDS, "Renewal kind"),
+      auStrict(params.title, 200, "Title"), auStrict(params.provider, 120, "Provider"),
+      auStrict(params.policyNumber, 80, "Policy number"), auStrict(params.note, 500, "Note"),
+      auStrictNum(params.premium, "Premium"),
+      auStrictNum(params.coverageLimitMiles, "Coverage limit miles", { integer: true }),
+      auStrictNum(params.reminderDays, "Reminder days", { integer: true, max: 365 }),
+      auStrictBool(params.autoRenew, "Auto-renew"));
+    if (err) return { ok: false, error: "invalid_input", message: err };
+    if (params.title != null && !params.title.trim())
+      {return { ok: false, error: "invalid_input", message: "Title is required." };}
+    let renewalDate = row.renewalDate;
+    if (params.renewalDate != null) {
+      renewalDate = calendarDateOrNull(params.renewalDate);
+      if (!renewalDate) return { ok: false, error: "invalid_input", message: "Renewal date must be a real date as YYYY-MM-DD." };
+    }
+    if (params.title != null) row.title = params.title.trim();
+    if (params.kind != null) row.kind = params.kind;
+    if (params.provider != null) row.provider = params.provider.trim();
+    if (params.policyNumber != null) row.policyNumber = params.policyNumber.trim();
+    if (params.note != null) row.note = params.note.trim();
+    if (params.premium != null) row.premium = params.premium;
+    if (params.autoRenew != null) row.autoRenew = params.autoRenew;
+    if (params.coverageLimitMiles != null) row.coverageLimitMiles = params.coverageLimitMiles;
+    if (params.reminderDays != null) row.reminderDays = params.reminderDays;
+    row.renewalDate = renewalDate;
+    saveAuto();
+    return { ok: true, result: { renewal: row } };
+  });
 
   function decorateRenewal(s, userId, r) {
     const now = Date.now();
@@ -1702,6 +1940,7 @@ export default function registerAutomotiveActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
+
   registerLensAction("automotive", "renewals-upcoming", (ctx, _a, params = {}) => {
     const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidAu(ctx);
@@ -1716,22 +1955,6 @@ export default function registerAutomotiveActions(registerLensAction) {
     return { ok: true, result: { renewals: decorated, count: decorated.length, withinDays } };
   });
 
-  registerLensAction("automotive", "renewals-update", (ctx, _a, params = {}) => {
-    const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = aidAu(ctx);
-    const r = listAu(s.renewals, userId).find(x => x.id === String(params.id || ""));
-    if (!r) return { ok: false, error: "renewal not found" };
-    // FIX-automotive-005: a cleared title refuses on update too, matching create.
-    if (typeof params.title === 'string' && !params.title.trim()) return { ok: false, error: "title required" };
-    for (const k of ['title', 'provider', 'policyNumber', 'renewalDate', 'note']) if (typeof params[k] === 'string') r[k] = k === 'title' ? params[k].trim() : params[k];
-    if (Number.isFinite(Number(params.premium))) r.premium = Number(params.premium);
-    if (Number.isFinite(Number(params.coverageLimitMiles))) r.coverageLimitMiles = Number(params.coverageLimitMiles);
-    if (Number.isFinite(Number(params.reminderDays))) r.reminderDays = Math.max(1, Number(params.reminderDays));
-    if (typeof params.autoRenew === 'boolean') r.autoRenew = params.autoRenew;
-    if (RENEWAL_KINDS.includes(params.kind)) r.kind = params.kind;
-    saveAuto();
-    return { ok: true, result: { renewal: decorateRenewal(s, userId, r) } };
-  });
 
   registerLensAction("automotive", "renewals-delete", (ctx, _a, params = {}) => {
     const s = getAutoExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1775,4 +1998,724 @@ export default function registerAutomotiveActions(registerLensAction) {
       return { ok: true, result: { ingested, skipped, source: `nhtsa-recalls (${make} ${model} ${year})`, dtuIds } };
     } catch (e) { return { ok: false, error: `nhtsa unreachable: ${e instanceof Error ? e.message : String(e)}` }; }
   });
+  // ── The Glovebox (approved look 2026-12-22 17:43 ET) ──────────
+  // Own record, not a live link to the car. Odometer derived from the
+  // highest reading on record; out-of-order readings flagged, never
+  // silently reordered. Economy only from full-tank pairs or logged
+  // charge sessions; no charge % or range invented. Sticker only from
+  // recorded service; overdue only server-derived. VIN masked on board.
+  function gloveMaps(s) {
+    if (!s.gloveSettings) s.gloveSettings = new Map();
+    if (!s.gloveReceipts) s.gloveReceipts = new Map();
+    return s;
+  }
+  function gloveSettings(s, userId) {
+    if (!s.gloveSettings.has(userId)) s.gloveSettings.set(userId, { currency: "" });
+    return s.gloveSettings.get(userId);
+  }
+  function gloveValidDay(v) {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+    const d = new Date(`${v}T12:00:00Z`);
+    return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? null : v;
+  }
+  const gloveRound2 = (n) => Math.round(n * 100) / 100;
+  function gloveAddMonths(dateStr, months) {
+    const d = new Date(`${dateStr}T12:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + months);
+    return d.toISOString().slice(0, 10);
+  }
+  function gloveDaysBetween(fromDay, toDay) {
+    return Math.round((Date.parse(`${toDay}T12:00:00Z`) - Date.parse(`${fromDay}T12:00:00Z`)) / 86400000);
+  }
+
+  registerLensAction("automotive", "glove-board", (ctx, _a, params = {}) => {
+    const s = gloveMaps(getAutoExtra()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidAu(ctx);
+    if (params.today !== undefined && params.today !== null && params.today !== "" && !gloveValidDay(params.today))
+      {return { ok: false, error: "Give a real today (YYYY-MM-DD) — nothing was changed." };}
+    const today = gloveValidDay(params.today) || dayAu();
+    const vehicles = listAu(s.vehicles, userId);
+    const fuel = listAu(s.fuel, userId);
+    const service = listAu(s.service, userId);
+    const schedule = listAu(s.schedule, userId);
+    const expenses = listAu(s.expenses, userId);
+    const trips = listAu(s.trips, userId);
+    const documents = listAu(s.documents, userId);
+    const renewals = listAu(s.renewals, userId);
+    const shops = listAu(s.shops, userId);
+    const appointments = listAu(s.appointments, userId);
+    const obd = listAu(s.obd, userId);
+    const attachments = listAu(s.attachments, userId);
+    const vehicleName = new Map(vehicles.map((v) => [v.id, v.name]));
+    const isCharge = (f) => String(f.fuelGrade || "").toLowerCase() === "electric";
+
+    // Out-of-order readings: in date order, a reading below the max
+    // already seen is flagged. Derived odometer is the max reading.
+    const outOfOrderIds = new Set();
+    for (const v of vehicles) {
+      const readings = [
+        ...fuel.filter((f) => f.vehicleId === v.id).map((f) => ({ id: f.id, date: f.date, odometer: f.odometer, createdAt: f.createdAt || "" })),
+        ...service.filter((x) => x.vehicleId === v.id).map((x) => ({ id: x.id, date: x.date, odometer: x.odometer, createdAt: x.createdAt || "" })),
+      ].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+      let maxSeen = -Infinity;
+      for (const r of readings) {
+        if (Number.isFinite(r.odometer) && r.odometer < maxSeen) outOfOrderIds.add(r.id);
+        if (Number.isFinite(r.odometer)) maxSeen = Math.max(maxSeen, r.odometer);
+      }
+    }
+    const derivedOdometer = (v) => Math.max(
+      Number(v.odometer) || 0,
+      ...fuel.filter((f) => f.vehicleId === v.id).map((f) => Number(f.odometer) || 0),
+      ...service.filter((x) => x.vehicleId === v.id).map((x) => Number(x.odometer) || 0),
+    );
+
+    const scheduleViews = schedule.map((item) => {
+      const vehicle = vehicles.find((v) => v.id === item.vehicleId);
+      const matching = service
+        .filter((sv) => sv.vehicleId === item.vehicleId && sv.serviceType.toLowerCase() === item.serviceType.toLowerCase())
+        .sort((a, b) => b.odometer - a.odometer);
+      const lastOdo = item.lastDoneOdometer ?? matching[0]?.odometer ?? null;
+      const lastDate = item.lastDoneDate ?? matching[0]?.date ?? null;
+      const odo = vehicle ? derivedOdometer(vehicle) : 0;
+      let dueAtOdometer = null, milesRemaining = null, dueDate = null, daysRemaining = null;
+      if (item.intervalMiles && lastOdo !== null) {
+        dueAtOdometer = lastOdo + item.intervalMiles;
+        milesRemaining = dueAtOdometer - odo;
+      }
+      if (item.intervalMonths && lastDate) {
+        dueDate = gloveAddMonths(lastDate, item.intervalMonths);
+        daysRemaining = gloveDaysBetween(today, dueDate);
+      }
+      const overdue = (milesRemaining !== null && milesRemaining < 0) || (daysRemaining !== null && daysRemaining < 0);
+      const dueSoon = !overdue && ((milesRemaining !== null && milesRemaining <= 500) || (daysRemaining !== null && daysRemaining <= 14));
+      return {
+        id: item.id, vehicleId: item.vehicleId, vehicleName: vehicleName.get(item.vehicleId) || null,
+        serviceType: item.serviceType, intervalMiles: item.intervalMiles, intervalMonths: item.intervalMonths,
+        lastDoneOdometer: lastOdo, lastDoneDate: lastDate,
+        dueAtOdometer, milesRemaining, dueDate, daysRemaining,
+        status: overdue ? "overdue" : dueSoon ? "due_soon" : "ok",
+        basis: lastOdo === null && !lastDate
+          ? "No last-done record — due cannot be derived until a service is recorded."
+          : `Derived from last done ${lastDate || "date not stated"}${lastOdo !== null ? ` at ${lastOdo}` : ""} + interval, against derived odometer ${odo} and ${today}.`,
+      };
+    }).sort((a, b) => ({ overdue: 0, due_soon: 1, ok: 2 }[a.status] - { overdue: 0, due_soon: 1, ok: 2 }[b.status]));
+
+    const paperwork = [
+      ...documents.map((d) => ({
+        id: d.id, source: "document", kind: d.kind, title: d.title, provider: d.provider || "",
+        policyMasked: d.policyNumber ? `…${String(d.policyNumber).slice(-4)}` : "",
+        vehicleId: d.vehicleId, vehicleName: vehicleName.get(d.vehicleId) || null,
+        expiryDate: d.expiryDate || null, fileUrl: d.fileUrl || "", note: d.note || "",
+      })),
+      ...renewals.map((r) => ({
+        id: r.id, source: "renewal", kind: r.kind, title: r.title, provider: r.provider || "",
+        policyMasked: r.policyNumber ? `…${String(r.policyNumber).slice(-4)}` : "",
+        vehicleId: r.vehicleId, vehicleName: vehicleName.get(r.vehicleId) || null,
+        expiryDate: r.renewalDate || null, fileUrl: "", note: r.note || "",
+        premium: r.premium ?? null, autoRenew: !!r.autoRenew,
+      })),
+    ].map((p) => {
+      const daysLeft = p.expiryDate ? gloveDaysBetween(today, p.expiryDate) : null;
+      return {
+        ...p, daysLeft,
+        status: daysLeft === null ? "no_expiry" : daysLeft < 0 ? "expired" : daysLeft <= 30 ? "due_soon" : "ok",
+      };
+    }).sort((a, b) => {
+      const rank = { expired: 0, due_soon: 1, ok: 2, no_expiry: 3 };
+      return rank[a.status] - rank[b.status] || (a.daysLeft ?? 1e9) - (b.daysLeft ?? 1e9);
+    });
+
+    const vehicleViews = vehicles.map((v) => {
+      const vFuel = fuel.filter((f) => f.vehicleId === v.id);
+      const fills = vFuel.filter((f) => !isCharge(f));
+      const charges = vFuel.filter(isCharge);
+      const fullFills = fills.filter((f) => f.fullTank !== false).slice().sort((a, b) => a.odometer - b.odometer);
+      let fuelEconomy = null;
+      if (fullFills.length >= 2) {
+        let dist = 0, vol = 0, pairs = 0;
+        for (let i = 1; i < fullFills.length; i++) {
+          const d = fullFills[i].odometer - fullFills[i - 1].odometer;
+          if (d > 0 && fullFills[i].volume > 0) { dist += d; vol += fullFills[i].volume; pairs++; }
+        }
+        if (pairs > 0 && vol > 0) {
+          fuelEconomy = {
+            value: gloveRound2(dist / vol), unit: `${v.odometerUnit || "mi"}/${v.fuelUnit || "gal"}`,
+            basis: `Full-tank pairs only: ${dist} ${v.odometerUnit || "mi"} over ${gloveRound2(vol)} ${v.fuelUnit || "gal"} across ${pairs} pair${pairs === 1 ? "" : "s"}. Partial fills excluded.`,
+            partialFillsExcluded: fills.filter((f) => f.fullTank === false).length,
+          };
+        }
+      }
+      let chargeEconomy = null;
+      const sortedCharges = charges.slice().sort((a, b) => a.odometer - b.odometer);
+      if (sortedCharges.length >= 2) {
+        let dist = 0, kwh = 0, pairs = 0;
+        for (let i = 1; i < sortedCharges.length; i++) {
+          const d = sortedCharges[i].odometer - sortedCharges[i - 1].odometer;
+          if (d > 0 && sortedCharges[i].volume > 0) { dist += d; kwh += sortedCharges[i].volume; pairs++; }
+        }
+        if (pairs > 0 && kwh > 0) {
+          chargeEconomy = {
+            value: gloveRound2(dist / kwh), unit: `${v.odometerUnit || "mi"}/kWh`,
+            basis: `Logged charge sessions only: ${dist} ${v.odometerUnit || "mi"} over ${gloveRound2(kwh)} kWh across ${pairs} pair${pairs === 1 ? "" : "s"}. No charge level or range is recorded or estimated.`,
+            partialFillsExcluded: 0,
+          };
+        }
+      }
+      const vService = service.filter((x) => x.vehicleId === v.id)
+        .slice().sort((a, b) => b.date.localeCompare(a.date) || b.odometer - a.odometer);
+      const latest = vService[0] || null;
+      let sticker = null;
+      if (latest) {
+        const sched = schedule.find((x) => x.vehicleId === v.id
+          && x.serviceType.toLowerCase() === latest.serviceType.toLowerCase());
+        sticker = {
+          serviceType: latest.serviceType, date: latest.date, odometer: latest.odometer,
+          shop: latest.shop || "",
+          nextDueOdometer: sched?.intervalMiles ? latest.odometer + sched.intervalMiles : null,
+          nextDueDate: sched?.intervalMonths ? gloveAddMonths(latest.date, sched.intervalMonths) : null,
+          basis: sched
+            ? "Printed from the recorded service + its schedule interval."
+            : "Printed from the recorded service. No schedule interval on record, so no next-due is printed.",
+        };
+      }
+      const nextService = scheduleViews.find((x) => x.vehicleId === v.id) || null;
+      const nearestPaper = paperwork.find((p) => p.vehicleId === v.id && p.expiryDate) || null;
+      const year = today.slice(0, 4);
+      return {
+        id: v.id, number: v.number, name: v.name, make: v.make, model: v.model, year: v.year,
+        color: v.color, licensePlate: v.licensePlate,
+        vinMasked: v.vin ? `…${String(v.vin).slice(-4)}` : "",
+        odometerDerived: derivedOdometer(v), odometerRecorded: v.odometer,
+        odometerUnit: v.odometerUnit || "mi", fuelUnit: v.fuelUnit || "gal",
+        fuelTotals: {
+          entries: fills.length,
+          volume: gloveRound2(fills.reduce((a, f) => a + (Number(f.volume) || 0), 0)),
+          cost: gloveRound2(fills.reduce((a, f) => a + (Number(f.totalCost) || 0), 0)),
+          lastDate: fills.slice().sort((a, b) => b.date.localeCompare(a.date))[0]?.date || null,
+        },
+        chargeTotals: {
+          sessions: charges.length,
+          kwh: gloveRound2(charges.reduce((a, f) => a + (Number(f.volume) || 0), 0)),
+          cost: gloveRound2(charges.reduce((a, f) => a + (Number(f.totalCost) || 0), 0)),
+          lastDate: charges.slice().sort((a, b) => b.date.localeCompare(a.date))[0]?.date || null,
+        },
+        economy: chargeEconomy && fills.length === 0 ? chargeEconomy : (fuelEconomy || chargeEconomy),
+        fuelEconomy, chargeEconomy,
+        serviceCount: vService.length,
+        lastService: latest ? { serviceType: latest.serviceType, date: latest.date, odometer: latest.odometer } : null,
+        sticker, nextService, paperworkNearest: nearestPaper,
+        expensesYear: gloveRound2(expenses.filter((e) => e.vehicleId === v.id && String(e.date).startsWith(year))
+          .reduce((a, e) => a + (Number(e.amount) || 0), 0)),
+      };
+    });
+
+    const year = today.slice(0, 4);
+    const yearExpenses = expenses.filter((e) => String(e.date).startsWith(year));
+    const byCategoryYear = {};
+    for (const e of yearExpenses) {
+      byCategoryYear[e.category] = gloveRound2((byCategoryYear[e.category] || 0) + (Number(e.amount) || 0));
+    }
+    const upcoming = appointments.filter((a) => a.date >= today && a.status !== "cancelled" && a.status !== "completed");
+    const obdLatest = {};
+    for (const o of obd.slice().sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))) {
+      if (!obdLatest[o.vehicleId]) obdLatest[o.vehicleId] = {};
+      if (!obdLatest[o.vehicleId][o.metric]) {
+        obdLatest[o.vehicleId][o.metric] = { value: o.value, unit: o.unit, timestamp: o.timestamp, dongle: o.dongle };
+      }
+    }
+
+    return { ok: true, result: {
+      today,
+      settings: gloveSettings(s, userId),
+      aggregate: {
+        vehicles: vehicles.length,
+        fuelEntries: fuel.filter((f) => !isCharge(f)).length,
+        chargeSessions: fuel.filter(isCharge).length,
+        serviceEntries: service.length,
+        overdue: scheduleViews.filter((x) => x.status === "overdue").length,
+        dueSoon: scheduleViews.filter((x) => x.status === "due_soon").length,
+        paperworkExpired: paperwork.filter((p) => p.status === "expired").length,
+        paperworkDueSoon: paperwork.filter((p) => p.status === "due_soon").length,
+        appointmentsUpcoming: upcoming.length,
+        shops: shops.length,
+        outOfOrderReadings: outOfOrderIds.size,
+      },
+      vehicles: vehicleViews,
+      fuel: fuel.slice().sort((a, b) => b.date.localeCompare(a.date) || b.odometer - a.odometer).map((f) => ({
+        ...f, vehicleName: vehicleName.get(f.vehicleId) || null,
+        kind: isCharge(f) ? "charge" : "fill", outOfOrder: outOfOrderIds.has(f.id),
+      })),
+      service: service.slice().sort((a, b) => b.date.localeCompare(a.date) || b.odometer - a.odometer).map((x) => ({
+        ...x, vehicleName: vehicleName.get(x.vehicleId) || null, outOfOrder: outOfOrderIds.has(x.id),
+      })),
+      schedule: scheduleViews,
+      paperwork,
+      money: {
+        year,
+        byCategoryYear,
+        totalYear: gloveRound2(yearExpenses.reduce((a, e) => a + (Number(e.amount) || 0), 0)),
+        totalAll: gloveRound2(expenses.reduce((a, e) => a + (Number(e.amount) || 0), 0)),
+        expenses: expenses.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 100).map((e) => ({
+          ...e, vehicleName: vehicleName.get(e.vehicleId) || null,
+          source: e.autoFromFuel ? "fuel log" : e.autoFromService ? "service log" : "manual",
+        })),
+      },
+      trips: {
+        list: trips.slice().sort((a, b) => b.date.localeCompare(a.date)).map((t) => ({
+          ...t, vehicleName: vehicleName.get(t.vehicleId) || null,
+        })),
+        totalMiles: gloveRound2(trips.reduce((a, t) => a + (Number(t.distance) || 0), 0)),
+        businessMiles: gloveRound2(trips.filter((t) => t.purpose === "business")
+          .reduce((a, t) => a + (Number(t.distance) || 0), 0)),
+      },
+      shops: shops.slice().sort((a, b) => a.name.localeCompare(b.name)),
+      appointments: appointments.slice().sort((a, b) => a.date.localeCompare(b.date)).map((a) => ({
+        ...a, vehicleName: vehicleName.get(a.vehicleId) || null,
+        shopName: shops.find((sh) => sh.id === a.shopId)?.name || null,
+      })),
+      obd: { count: obd.length, latestByVehicle: obdLatest },
+      attachments: attachments.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map((a) => ({
+        ...a, vehicleName: vehicleName.get(a.vehicleId) || null,
+      })),
+      note: "Your own record — not a live link to the car. Nothing here reads the vehicle; every number comes from a record you logged or a stated expiry/interval.",
+    } };
+  });
+
+  registerLensAction("automotive", "glove-settings", (ctx, _a, params = {}) => {
+    const s = gloveMaps(getAutoExtra()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidAu(ctx);
+    const curS = auStrict(params.currency, 8, "Currency");
+    if (curS.error) return { ok: false, error: curS.error };
+    const currency = (curS.value || "").toUpperCase();
+    if (currency && !/^[A-Z]{3}$/.test(currency)) {
+      return { ok: false, error: "Currency must be a 3-letter code (e.g. USD) or blank." };
+    }
+    const settings = gloveSettings(s, userId);
+    settings.currency = currency;
+    saveAuto();
+    return { ok: true, result: { settings, note: currency
+      ? `Amounts shown in ${currency}. Older amounts were entered without a currency — check totals before relying on them.`
+      : "Amounts shown as plain numbers; no currency or locale assumed." } };
+  });
+
+  registerLensAction("automotive", "glove-export", (ctx, _a, _params = {}) => {
+    const s = gloveMaps(getAutoExtra()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidAu(ctx);
+    const vehicles = listAu(s.vehicles, userId);
+    const nameOf = (id) => vehicles.find((v) => v.id === id)?.name || null;
+    const payload = {
+      provenance: "Provenance: Automotive (The Glovebox) export from Concord. Your own records — not a live link to any vehicle. This file carries VINs, plates and policy numbers exactly as you entered them; keep it private.",
+      exportedAt: isoAu(),
+      settings: gloveSettings(s, userId),
+      vehicles,
+      fuel: listAu(s.fuel, userId).map((f) => ({ ...f, vehicleName: nameOf(f.vehicleId) })),
+      service: listAu(s.service, userId).map((x) => ({ ...x, vehicleName: nameOf(x.vehicleId) })),
+      schedule: listAu(s.schedule, userId).map((x) => ({ ...x, vehicleName: nameOf(x.vehicleId) })),
+      expenses: listAu(s.expenses, userId).filter((e) => !e.autoFromFuel && !e.autoFromService)
+        .map((e) => ({ ...e, vehicleName: nameOf(e.vehicleId) })),
+      trips: listAu(s.trips, userId).map((t) => ({ ...t, vehicleName: nameOf(t.vehicleId) })),
+      documents: listAu(s.documents, userId).map((d) => ({ ...d, vehicleName: nameOf(d.vehicleId) })),
+      renewals: listAu(s.renewals, userId).map((r) => ({ ...r, vehicleName: nameOf(r.vehicleId) })),
+      shops: listAu(s.shops, userId),
+      appointments: listAu(s.appointments, userId).map((a) => ({ ...a, vehicleName: nameOf(a.vehicleId) })),
+    };
+    return { ok: true, result: {
+      filename: "glovebox.json",
+      content: JSON.stringify(payload, null, 2),
+      note: "Export carries provenance and your records as entered, VINs and plates included — keep the file private. Fuel/service expense mirrors are rebuilt on import, not duplicated.",
+    } };
+  });
+
+  registerLensAction("automotive", "glove-import", (ctx, _a, params = {}) => {
+    const s = gloveMaps(getAutoExtra()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidAu(ctx);
+    if (!params || typeof params !== "object" || Array.isArray(params))
+      {return { ok: false, error: "Import needs a Glovebox export object." };}
+    const rejected = [];
+    const counts = {};
+    const KNOWN = ["vehicles", "fuel", "service", "schedule", "expenses", "trips", "documents",
+      "renewals", "shops", "appointments", "settings", "provenance", "exportedAt"];
+    for (const k of Object.keys(params)) if (!KNOWN.includes(k)) rejected.push(`${k}: unknown bucket, not imported`);
+    const bucket = (name) => {
+      const v = params[name];
+      if (v === undefined) return [];
+      if (!Array.isArray(v)) { rejected.push(`${name}: bucket is not a list, not imported`); return null; }
+      return v;
+    };
+    if (params.vehicles !== undefined && !Array.isArray(params.vehicles))
+      {rejected.push("vehicles: bucket is not a list, not imported");}
+    const vehicleRows = Array.isArray(params.vehicles) ? params.vehicles : [];
+    const seq = ensureSeqAu(s, userId);
+    const seqX = ensureSeqX(s, userId);
+    const byName = new Map(listAu(s.vehicles, userId).map((v) => [v.name.toLowerCase(), v]));
+    let vehiclesImported = 0, vehiclesDeduped = 0;
+    vehicleRows.forEach((row, i) => {
+      if (i >= 200) { rejected.push(`vehicle row ${i + 1}: over the 200-vehicle import cap`); return; }
+      if (!row || typeof row !== "object" || Array.isArray(row)) { rejected.push(`vehicle row ${i + 1}: not a vehicle record`); return; }
+      const err = auFirstErr(auStrict(row.name, 120, "Vehicle name"), auStrict(row.make, 80, "Make"),
+        auStrict(row.model, 80, "Model"), auStrict(row.vin, 40, "VIN"),
+        auStrict(row.licensePlate, 20, "Plate"), auStrict(row.color, 40, "Colour"),
+        auStrictNum(row.year, "Year", { integer: true }), auStrictNum(row.odometer, "Odometer"),
+        auEnum(row.odometerUnit, ["mi", "km"], "Odometer unit"), auEnum(row.fuelUnit, ["gal", "L"], "Fuel unit"));
+      if (err) { rejected.push(`vehicle row ${i + 1}: ${err}`); return; }
+      const name = (row.name || "").trim();
+      if (!name) { rejected.push(`vehicle row ${i + 1}: no name`); return; }
+      const existing = byName.get(name.toLowerCase());
+      const sameIdentity = existing && ((!row.vin && !row.licensePlate)
+        || (row.vin && existing.vin === row.vin)
+        || (row.licensePlate && existing.licensePlate === row.licensePlate)
+        || (!existing.vin && !existing.licensePlate));
+      if (sameIdentity) { vehiclesDeduped++; return; }
+      const vehicle = {
+        id: uidAu("veh"), number: `V-${String(seq.veh).padStart(3, "0")}`, name,
+        make: (row.make || "").trim(), model: (row.model || "").trim(),
+        year: row.year ?? null, vin: (row.vin || "").trim(), licensePlate: (row.licensePlate || "").trim(),
+        odometer: row.odometer ?? 0,
+        odometerUnit: row.odometerUnit || "mi", fuelUnit: row.fuelUnit || "gal",
+        color: (row.color || "").trim(), createdAt: isoAu(),
+      };
+      seq.veh++;
+      listAu(s.vehicles, userId).push(vehicle);
+      byName.set(name.toLowerCase(), vehicle);
+      vehiclesImported++;
+    });
+    const resolveVehicle = (row) => {
+      const n = auStrict(row?.vehicleName, 120, "Vehicle name");
+      if (n.error || !n.value) return null;
+      return byName.get(n.value.toLowerCase()) || null;
+    };
+    // Generic accounted row importer: every row imported, deduped, or
+    // rejected by bucket+row+reason. validate returns {error} or
+    // {record} (record without id/number/createdAt added by caller).
+    const importBucket = (name, store, validate, dupeFn, numberFn) => {
+      const rows = bucket(name);
+      counts[name] = { imported: 0, deduped: 0 };
+      if (!rows) return;
+      rows.forEach((row, i) => {
+        if (!row || typeof row !== "object" || Array.isArray(row)) {
+          rejected.push(`${name} row ${i + 1}: not a record`); return;
+        }
+        const out = validate(row);
+        if (out.error) { rejected.push(`${name} row ${i + 1}: ${out.error}`); return; }
+        if (listAu(s[store], userId).some((x) => dupeFn(x, out.record))) { counts[name].deduped++; return; }
+        const rec = { id: uidAu(store.slice(0, 4)), number: numberFn(), ...out.record, createdAt: isoAu() };
+        listAu(s[store], userId).push(rec);
+        counts[name].imported++;
+        if (out.after) out.after(rec);
+      });
+    };
+    const needVehicle = (row) => {
+      const v = resolveVehicle(row);
+      return v || null;
+    };
+    importBucket("fuel", "fuel", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auStrictNum(row.volume, "Volume", { min: 0.0001 }),
+        auStrictNum(row.totalCost, "Total cost"), auStrictNum(row.odometer, "Odometer"),
+        auStrict(row.station, 120, "Station"), auStrict(row.fuelGrade, 40, "Fuel grade"),
+        auStrictBool(row.fullTank, "Full tank"));
+      if (err) return { error: err };
+      const dS = auRecordDay(row.date); if (dS.error) return { error: dS.error };
+      if (typeof row.volume !== "number") return { error: "volume required" };
+      const record = { vehicleId: v.id, date: dS.value, odometer: row.odometer ?? 0,
+        volume: row.volume, totalCost: row.totalCost ?? 0,
+        pricePerUnit: Math.round((row.totalCost ?? 0) / row.volume * 1000) / 1000,
+        fuelGrade: (row.fuelGrade || "").trim() || "regular", fullTank: row.fullTank !== false,
+        station: (row.station || "").trim(), mpg: null };
+      return { record, after: (rec) => {
+        bumpOdometer(s, userId, v.id, rec.odometer);
+        listAu(s.expenses, userId).push({ id: uidAu("exp"), number: `E-${String(seq.exp++).padStart(6, "0")}`,
+          vehicleId: v.id, category: "fuel", amount: rec.totalCost, date: rec.date,
+          note: `${rec.volume} ${v.fuelUnit} @ ${rec.pricePerUnit}`, odometer: rec.odometer,
+          autoFromFuel: rec.id, createdAt: isoAu() });
+      } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.date === r.date && x.odometer === r.odometer && x.volume === r.volume,
+    () => `F-${String(seq.fuel++).padStart(6, "0")}`);
+    importBucket("service", "service", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auStrict(row.serviceType, 120, "Service type"), auStrict(row.shop, 120, "Shop"),
+        auStrict(row.notes, 500, "Notes"), auStrictNum(row.cost, "Cost"), auStrictNum(row.odometer, "Odometer"));
+      if (err) return { error: err };
+      if (!(row.serviceType || "").trim()) return { error: "serviceType required" };
+      const dS = auRecordDay(row.date); if (dS.error) return { error: dS.error };
+      const record = { vehicleId: v.id, serviceType: row.serviceType.trim(), date: dS.value,
+        odometer: row.odometer ?? v.odometer, cost: row.cost ?? 0,
+        shop: (row.shop || "").trim(), notes: (row.notes || "").trim() };
+      return { record, after: (rec) => {
+        bumpOdometer(s, userId, v.id, rec.odometer);
+        if (rec.cost > 0) {listAu(s.expenses, userId).push({ id: uidAu("exp"),
+          number: `E-${String(seq.exp++).padStart(6, "0")}`, vehicleId: v.id, category: "maintenance",
+          amount: rec.cost, date: rec.date, note: rec.serviceType, odometer: rec.odometer,
+          autoFromService: rec.id, createdAt: isoAu() });}
+      } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.date === r.date && x.serviceType === r.serviceType && x.odometer === r.odometer,
+    () => `S-${String(seq.svc++).padStart(5, "0")}`);
+    importBucket("schedule", "schedule", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auStrict(row.serviceType, 120, "Service type"),
+        auStrictNum(row.intervalMiles, "Interval miles", { min: 1, integer: true }),
+        auStrictNum(row.intervalMonths, "Interval months", { min: 1, integer: true }),
+        auStrictNum(row.lastDoneOdometer, "Last done odometer"));
+      if (err) return { error: err };
+      if (!(row.serviceType || "").trim()) return { error: "serviceType required" };
+      if (!row.intervalMiles && !row.intervalMonths) return { error: "interval required" };
+      let lastDoneDate = null;
+      if (row.lastDoneDate != null && row.lastDoneDate !== "") {
+        const dS = auRecordDay(row.lastDoneDate, "Last done date");
+        if (dS.error) return { error: dS.error };
+        lastDoneDate = dS.value;
+      }
+      return { record: { vehicleId: v.id, serviceType: row.serviceType.trim(),
+        intervalMiles: row.intervalMiles ?? null, intervalMonths: row.intervalMonths ?? null,
+        lastDoneOdometer: row.lastDoneOdometer ?? null, lastDoneDate } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.serviceType === r.serviceType,
+    () => `SCH-${String(seq.sch++).padStart(3, "0")}`);
+    importBucket("expenses", "expenses", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auEnum(row.category, EXPENSE_CATEGORIES, "Category"),
+        auStrictNum(row.amount, "Amount"), auStrict(row.note, 500, "Note"),
+        auStrictNum(row.odometer, "Odometer"));
+      if (err) return { error: err };
+      if (typeof row.amount !== "number") return { error: "amount required" };
+      const dS = auRecordDay(row.date); if (dS.error) return { error: dS.error };
+      return { record: { vehicleId: v.id, category: row.category || "other", amount: row.amount,
+        date: dS.value, note: (row.note || "").trim(), odometer: row.odometer ?? null } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.date === r.date && x.category === r.category
+      && x.amount === r.amount && (x.note || "") === r.note,
+    () => `E-${String(seq.exp++).padStart(6, "0")}`);
+    importBucket("trips", "trips", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auStrictNum(row.distance, "Distance", { min: 0.0001 }),
+        auEnum(row.purpose, ["business", "personal", "commute", "other"], "Purpose"),
+        auStrict(row.from, 120, "From"), auStrict(row.to, 120, "To"), auStrict(row.note, 500, "Note"));
+      if (err) return { error: err };
+      if (typeof row.distance !== "number") return { error: "distance required" };
+      const dS = auRecordDay(row.date); if (dS.error) return { error: dS.error };
+      return { record: { vehicleId: v.id, date: dS.value, distance: row.distance,
+        purpose: row.purpose || "personal", from: (row.from || "").trim(),
+        to: (row.to || "").trim(), note: (row.note || "").trim() } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.date === r.date && x.distance === r.distance,
+    () => `TR-${String(seq.trip++).padStart(5, "0")}`);
+    importBucket("documents", "documents", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auEnum(row.kind, ["insurance", "registration", "inspection", "warranty", "title", "other"], "Document kind"),
+        auStrict(row.title, 200, "Title"), auStrict(row.provider, 120, "Provider"),
+        auStrict(row.policyNumber, 80, "Policy number"), auSafeRef(row.fileUrl, "File link"),
+        auStrict(row.note, 500, "Note"));
+      if (err) return { error: err };
+      let expiryDate = null;
+      if (row.expiryDate != null && String(row.expiryDate).trim() !== "") {
+        expiryDate = calendarDateOrNull(row.expiryDate);
+        if (!expiryDate) return { error: "expiryDate is not a real date" };
+      }
+      return { record: { vehicleId: v.id, kind: row.kind || "other",
+        title: (row.title || "").trim() || row.kind || "document",
+        provider: (row.provider || "").trim(), policyNumber: (row.policyNumber || "").trim(),
+        expiryDate, fileUrl: (row.fileUrl || "").trim(), note: (row.note || "").trim() } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.title === r.title && x.expiryDate === r.expiryDate,
+    () => `D-${String(seq.doc++).padStart(4, "0")}`);
+    importBucket("renewals", "renewals", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auEnum(row.kind, RENEWAL_KINDS, "Renewal kind"),
+        auStrict(row.title, 200, "Title"), auStrict(row.provider, 120, "Provider"),
+        auStrict(row.policyNumber, 80, "Policy number"), auStrict(row.note, 500, "Note"),
+        auStrictNum(row.premium, "Premium"),
+        auStrictNum(row.coverageLimitMiles, "Coverage limit miles", { integer: true }),
+        auStrictNum(row.reminderDays, "Reminder days", { integer: true, max: 365 }),
+        auStrictBool(row.autoRenew, "Auto-renew"));
+      if (err) return { error: err };
+      const renewalDate = calendarDateOrNull(row.renewalDate);
+      if (!renewalDate) return { error: "renewalDate is not a real date" };
+      return { record: { vehicleId: v.id, kind: row.kind || "other",
+        title: (row.title || "").trim() || "renewal", provider: (row.provider || "").trim(),
+        policyNumber: (row.policyNumber || "").trim(), renewalDate, premium: row.premium ?? null,
+        coverageLimitMiles: row.coverageLimitMiles ?? null, reminderDays: row.reminderDays ?? 30,
+        autoRenew: row.autoRenew === true, note: (row.note || "").trim() } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.title === r.title && x.renewalDate === r.renewalDate,
+    () => `RN-${String(seqX.ren++).padStart(4, "0")}`);
+    importBucket("shops", "shops", (row) => {
+      const err = auFirstErr(auStrict(row.name, 160, "Shop name"), auStrict(row.address, 300, "Address"),
+        auStrict(row.phone, 40, "Phone"), auStrict(row.note, 500, "Note"),
+        auStrictNum(row.laborRate, "Labor rate"), auStrictNum(row.rating, "Rating", { max: 5 }),
+        auStrictNum(row.lat, "Latitude", { min: -90, max: 90 }),
+        auStrictNum(row.lon, "Longitude", { min: -180, max: 180 }));
+      if (err) return { error: err };
+      if (!(row.name || "").trim()) return { error: "name required" };
+      let specialties = [];
+      if (row.specialties !== undefined && row.specialties !== null) {
+        if (!Array.isArray(row.specialties)) return { error: "specialties must be a list" };
+        for (const sp of row.specialties) {
+          const t = auStrict(sp, 60, "Specialty");
+          if (t.error) return { error: t.error };
+          if (t.value && !specialties.includes(t.value)) specialties.push(t.value);
+        }
+      }
+      return { record: { name: row.name.trim(), address: (row.address || "").trim(),
+        phone: (row.phone || "").trim(), specialties, laborRate: row.laborRate ?? null,
+        rating: row.rating ?? null, note: (row.note || "").trim(),
+        lat: row.lat ?? null, lon: row.lon ?? null } };
+    }, (x, r) => x.name.toLowerCase() === r.name.toLowerCase() && (x.address || "") === r.address,
+    () => `SH-${String(seqX.shop++).padStart(4, "0")}`);
+    const shopByName = new Map(listAu(s.shops, userId).map((x) => [x.name.toLowerCase(), x]));
+    importBucket("appointments", "appointments", (row) => {
+      const v = needVehicle(row); if (!v) return { error: "vehicle not in the garage" };
+      const err = auFirstErr(auStrict(row.serviceType, 160, "Service type"),
+        auStrict(row.notes, 500, "Notes"), auStrict(row.shopName, 160, "Shop name"),
+        auEnum(row.status, ["scheduled", "confirmed", "completed", "cancelled"], "Status"),
+        auStrictNum(row.estimatedCost, "Estimated cost"));
+      if (err) return { error: err };
+      const date = auCivilDay(row.date);
+      if (!date) return { error: "date is not a real date" };
+      const timeS = auValidTime(row.time, { optional: true });
+      if (timeS.error) return { error: timeS.error };
+      let shop = null;
+      if ((row.shopName || "").trim()) {
+        shop = shopByName.get(row.shopName.trim().toLowerCase()) || null;
+        if (!shop) return { error: `shop "${row.shopName.trim()}" not in the garage` };
+      }
+      return { record: { vehicleId: v.id, vehicleName: v.name, shopId: shop?.id || "",
+        shopName: shop?.name || "", date, time: timeS.value,
+        serviceType: (row.serviceType || "").trim() || "Service visit",
+        status: row.status || "scheduled", estimatedCost: row.estimatedCost ?? null,
+        notes: (row.notes || "").trim() } };
+    }, (x, r) => x.vehicleId === r.vehicleId && x.date === r.date && x.time === r.time
+      && x.serviceType === r.serviceType && (x.shopName || "") === r.shopName,
+    () => `AP-${String(seqX.appt++).padStart(4, "0")}`);
+    let settingsNote = "";
+    if (params.settings !== undefined) {
+      const st = params.settings;
+      if (!st || typeof st !== "object" || Array.isArray(st)) rejected.push("settings: not a settings record, not imported");
+      else {
+        const cur = auStrict(st.currency, 12, "Currency");
+        if (cur.error) rejected.push(`settings: ${cur.error}`);
+        else if (cur.value) {
+          const target = gloveSettings(s, userId);
+          target.currency = cur.value;
+          settingsNote = " Settings currency imported.";
+        }
+      }
+    }
+    saveAuto();
+    const fuelImported = counts.fuel?.imported || 0;
+    const serviceImported = counts.service?.imported || 0;
+    const shopsImported = counts.shops?.imported || 0;
+    const appointmentsImported = counts.appointments?.imported || 0;
+    const otherImported = ["schedule", "expenses", "trips", "documents", "renewals"]
+      .reduce((a, k) => a + (counts[k]?.imported || 0), 0);
+    const dedupedTotal = vehiclesDeduped + Object.values(counts).reduce((a, c) => a + c.deduped, 0);
+    const bucketNote = Object.entries(counts)
+      .map(([k, c]) => `${k} ${c.imported} imported/${c.deduped} deduped`).join(", ");
+    return { ok: true, result: {
+      vehiclesImported, vehiclesDeduped, fuelImported, serviceImported, otherImported,
+      shopsImported, appointmentsImported, counts, rejected,
+      note: `Import: ${vehiclesImported} vehicles imported, ${dedupedTotal} deduped; ${bucketNote}; ${rejected.length} rejected${rejected.length ? ` (${rejected.join("; ")})` : ""}.${settingsNote} Expense mirrors rebuilt once from fuel/service, never duplicated.`,
+    } };
+  });
+
+  registerLensAction("automotive", "glove-calendar", async (ctx, _a, params = {}) => {
+    const s = gloveMaps(getAutoExtra()); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidAu(ctx);
+    const titleS = auStrict(params.title, 200, "Reminder title");
+    if (titleS.error) return { ok: false, error: titleS.error };
+    const title = titleS.value || "";
+    if (!title) return { ok: false, error: "reminder title required" };
+    const date = gloveValidDay(params.date);
+    if (!date) return { ok: false, error: "Give a real date (YYYY-MM-DD) for the reminder." };
+    const timeS = auValidTime(params.time);
+    if (timeS.error) return { ok: false, error: timeS.error };
+    const endParts = timeS.value.split(":").map(Number);
+    const endTotal = endParts[0] * 60 + endParts[1] + 30;
+    const endTime = `${String(Math.floor(endTotal / 60) % 24).padStart(2, "0")}:${String(endTotal % 60).padStart(2, "0")}`;
+    const key = `calendar:${userId}:${title.toLowerCase()}:${date}`;
+    const marker = `automotive-glovebox:${title.toLowerCase()}:${date}`;
+    if (s.gloveReceipts.has(key)) {
+      const existing = s.gloveReceipts.get(key);
+      const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof searchFn === "function") {
+        let alive = false; let conclusive = true;
+        for (const query of [title, existing.marker || marker]) {
+          try {
+            const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (!sr || sr.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch (_e) { conclusive = false; }
+        }
+        if (!alive && conclusive) s.gloveReceipts.delete(key);
+      }
+      if (s.gloveReceipts.has(key) && verifiedAlive) {
+        return { ok: true, result: { confirmed: true, deduped: true,
+          note: "Already in Calendar for that title and date — verified alive, no duplicate made." } };
+      }
+      if (s.gloveReceipts.has(key)) {
+        return { ok: true, result: { confirmed: false, deduped: false,
+          note: "A Calendar receipt exists for that title and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+      }
+    }
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) {
+      return { ok: true, result: { confirmed: false, recordOnly: true,
+        note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+    }
+    let calEventId = null;
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title,
+        start: `${date}T${timeS.value}:00.000Z`,
+        end: `${date}T${endTime}:00.000Z`,
+        allDay: false,
+        description: `Glovebox reminder from your own vehicle records. Concord does not read the car — check the odometer and paperwork yourself. [${marker}]`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
+    } catch (_e) {
+      return { ok: true, result: { confirmed: false, recordOnly: true,
+        note: "Calendar did not confirm — record-only here. No reminder was created." } };
+    }
+    s.gloveReceipts.set(key, { eventId: calEventId || null, marker, at: isoAu() });
+    saveAuto();
+    return { ok: true, result: { confirmed: true, deduped: false,
+      note: `Reminder in Calendar for ${date}. Reminder only — the service or renewal is recorded when it happens.` } };
+  });
+
+  // Generic export: own vehicles/fuel/service once, VIN/plate/policy
+  // masked (full values only in glove-export with its warning);
+  // raw state leg excluded.
+  registerLensExportProvider("automotive", (ctx) => {
+    const s = gloveMaps(getAutoExtra());
+    if (!s) return [];
+    const userId = aidAu(ctx);
+    const rows = [];
+    const mask = (v) => v ? `…${String(v).slice(-4)}` : "";
+    for (const v of listAu(s.vehicles, userId)) {
+      rows.push({ id: v.id, type: "automotive-vehicle", title: v.name,
+        content: `${v.name} — ${v.year || ""} ${v.make || ""} ${v.model || ""}, odometer ${v.odometer} ${v.odometerUnit || "mi"}`.trim(),
+        data: { name: v.name, make: v.make, model: v.model, year: v.year, odometer: v.odometer,
+          odometerUnit: v.odometerUnit, fuelUnit: v.fuelUnit, color: v.color,
+          vinMasked: mask(v.vin), plateMasked: mask(v.licensePlate), createdAt: v.createdAt } });
+    }
+    const nameOf = (id) => listAu(s.vehicles, userId).find((v) => v.id === id)?.name || null;
+    for (const f of listAu(s.fuel, userId)) {
+      rows.push({ id: f.id, type: "automotive-fuel", title: `${nameOf(f.vehicleId) || "Vehicle"} fuel ${f.date}`,
+        content: `${f.date}: ${f.volume} at odometer ${f.odometer}`,
+        data: { vehicleName: nameOf(f.vehicleId), date: f.date, odometer: f.odometer, volume: f.volume,
+          totalCost: f.totalCost, fuelGrade: f.fuelGrade, fullTank: f.fullTank } });
+    }
+    for (const x of listAu(s.service, userId)) {
+      rows.push({ id: x.id, type: "automotive-service", title: `${nameOf(x.vehicleId) || "Vehicle"} ${x.serviceType}`,
+        content: `${x.date}: ${x.serviceType} at odometer ${x.odometer}`,
+        data: { vehicleName: nameOf(x.vehicleId), serviceType: x.serviceType, date: x.date,
+          odometer: x.odometer, cost: x.cost, shop: x.shop } });
+    }
+    for (const d of listAu(s.documents, userId)) {
+      rows.push({ id: d.id, type: "automotive-document", title: d.title || d.kind,
+        content: `${d.kind || "document"}${d.expiryDate ? ` expires ${d.expiryDate}` : ""}`,
+        data: { vehicleName: nameOf(d.vehicleId), kind: d.kind, title: d.title, provider: d.provider,
+          policyMasked: mask(d.policyNumber), expiryDate: d.expiryDate } });
+    }
+    return rows;
+  }, { excludeStateLeg: true });
 }

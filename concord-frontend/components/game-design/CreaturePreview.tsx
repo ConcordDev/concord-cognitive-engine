@@ -1,171 +1,165 @@
 'use client';
 
 /**
- * CreaturePreview — standalone Three.js canvas that renders the EXACT
- * mesh `createCreatureMesh()` (lib/world-lens/creature-mesh-builder.ts)
- * produces for the current authoring params, and drives its per-frame
- * `tick(dt)` gait. This is the SAME pure builder the live world's
- * CreatureSystem calls to render every simulated creature, so
- * "preview == in-world" is a real guarantee, not a claim: both call the
- * same function with the same { topology, coatColor, variant } and get a
- * byte-identical silhouette + gait.
- *
- * Honesty notes:
- *  - No `topology` selected -> explicit empty state, never a placeholder
- *    creature.
- *  - WebGL unavailable (headless test environments, some browsers) ->
- *    explicit fallback text, never a silently blank canvas.
- *  - Auto-rotation and the gait tick are driven by THREE.Timer (elapsed
- *    wall time), never Math.random() — there is no randomness anywhere in
- *    this render path. (The mesh builder's own internal Math.cos/sin gait
- *    is a deterministic function of elapsed time, not RNG.)
+ * CreaturePreview: a small lit stage showing the creature being made, built by
+ * the same createCreatureMesh() the world and ConKay use. Drag to turn it,
+ * scroll or pinch to zoom; it walks on the spot until then. Nothing here is
+ * random, and if 3D is unavailable it says so instead of showing a blank box.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type {
-  Group,
-  PerspectiveCamera as PerspectiveCameraT,
-  Scene as SceneT,
-  WebGLRenderer as WebGLRendererT,
-} from 'three';
 import { Rabbit, Loader2, AlertTriangle } from 'lucide-react';
-import type { CreatureTopology } from '@/lib/world-lens/creature-mesh-builder';
+import type { CreatureMeshResult, CreatureTopology } from '@/lib/world-lens/creature-mesh-builder';
 
 export interface CreaturePreviewProps {
   topology: CreatureTopology | null;
-  /** Hex coat colour — the same value the live creature is tinted with. */
   coatColor: string;
-  /** Optional bred/reacted variant label — drives the faint emissive glow. */
+  /** Optional bred/reacted variant: gives markings and lit eyes. */
   variant?: string | null;
   className?: string;
 }
 
+interface Stage { show: (topology: CreatureTopology, coatColor: string, variant: string | null) => void; dispose: () => void }
+
+const SWIMS = new Set<CreatureTopology>(['fish', 'shark', 'eel', 'cephalopod']);
+
+async function openStage(canvas: HTMLCanvasElement, container: HTMLElement): Promise<Stage> {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js');
+  const { createCreatureMesh } = await import('@/lib/world-lens/creature-mesh-builder');
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const scene = new THREE.Scene();
+  // Backdrop and floor fade into one colour, so there is no hard horizon.
+  const haze = new THREE.Color('#b9c4cc');
+  scene.background = haze;
+  scene.fog = new THREE.Fog(haze, 7, 15);
+  scene.add(new THREE.HemisphereLight(0xf2f6ff, 0x8a8074, 1.5));
+  const sun = new THREE.DirectionalLight(0xfff6ea, 2.3);
+  sun.position.set(2.6, 4.6, 3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -2.2;
+  sun.shadow.camera.right = sun.shadow.camera.top = 2.2;
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 5;
+  const rim = new THREE.DirectionalLight(0xcfe3ff, 1.4);
+  rim.position.set(-3, 2.5, -3.5);
+  scene.add(sun, rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 48), new THREE.MeshStandardMaterial({ color: 0xa8aca6, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enablePan = false;
+  controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.autoRotate = !still;
+  controls.autoRotateSpeed = 1.1;
+  controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+  let creature: CreatureMeshResult | null = null;
+  let shown: CreatureTopology | null = null;
+
+  const frame = (reset: boolean) => {
+    if (!creature) return;
+    const box = new THREE.Box3().setFromObject(creature.group);
+    const centre = box.getCenter(new THREE.Vector3());
+    const b = box.getSize(new THREE.Vector3());
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    // Room for its height, and for its length or wingspan at any turn.
+    const fit = Math.max(b.y * 0.72 / half, Math.max(b.x, b.z * 0.8) * 0.66 / (half * camera.aspect)) + Math.min(b.x, b.z) * 0.4;
+    const dir = reset ? new THREE.Vector3(0.78, 0.3, 0.9).normalize() : camera.position.clone().sub(controls.target).normalize();
+    controls.target.copy(centre);
+    camera.position.copy(centre).addScaledVector(dir, fit);
+    controls.minDistance = fit * 0.45;
+    controls.maxDistance = fit * 1.5;
+    controls.update();
+  };
+  const size = () => {
+    const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    frame(false);
+  };
+  size();
+  const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(size);
+  resize?.observe(container);
+
+  const timer = new THREE.Timer();
+  let raf = requestAnimationFrame(function draw(now) {
+    raf = requestAnimationFrame(draw);
+    timer.update(now);
+    const dt = timer.getDelta();
+    creature?.tick(dt, still ? 0 : 1);
+    controls.update(dt);
+    renderer.render(scene, camera);
+  });
+
+  return {
+    show(topology, coatColor, variant) {
+      if (creature) { scene.remove(creature.group); creature.dispose(); }
+      creature = createCreatureMesh(THREE, { topology, coatColor, variant, detail: 'high' });
+      floor.position.y = SWIMS.has(topology) ? -0.12 : 0;
+      scene.add(creature.group);
+      if (shown !== topology) { shown = topology; frame(true); }
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      resize?.disconnect();
+      controls.dispose();
+      creature?.dispose();
+      floor.geometry.dispose();
+      floor.material.dispose();
+      renderer.forceContextLoss();
+      renderer.dispose();
+    },
+  };
+}
+
 export function CreaturePreview({ topology, coatColor, variant, className }: CreaturePreviewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [ready, setReady] = useState(false);
+  const [stage, setStage] = useState<Stage | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const open = topology !== null;
 
   useEffect(() => {
-    setReady(false);
-    setPreviewError(null);
-    if (!topology) return;
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    const box = containerRef.current;
+    if (!open || !box) return;
+    // A closed drawing surface cannot be reopened, so each stage gets its own canvas.
+    const canvas = document.createElement('canvas');
+    canvas.className = 'absolute inset-0 h-full w-full cursor-grab active:cursor-grabbing';
+    canvas.style.touchAction = 'pan-y';
+    box.prepend(canvas);
+    let gone = false;
+    let made: Stage | null = null;
+    openStage(canvas, box).then(
+      (s) => { if (gone) s.dispose(); else { made = s; setStage(s); } },
+      (e) => { if (!gone) setPreviewError(e instanceof Error ? e.message : 'WebGL is not available.'); },
+    );
+    return () => { gone = true; made?.dispose(); canvas.remove(); setStage(null); };
+  }, [open]);
 
-    let disposed = false;
-    let rafId: number | null = null;
-    let renderer: WebGLRendererT | null = null;
-    let resizeObs: ResizeObserver | null = null;
-    let creatureMesh: { group: Group; tick: (dt: number, speed?: number) => void; dispose: () => void } | null = null;
-
-    (async () => {
-      try {
-        const THREE = await import('three');
-        const { createCreatureMesh } = await import('@/lib/world-lens/creature-mesh-builder');
-        if (disposed) return;
-
-        const width = Math.max(1, container.clientWidth || 320);
-        const height = Math.max(1, container.clientHeight || 256);
-
-        const scene: SceneT = new THREE.Scene();
-        scene.background = new THREE.Color('#0b0b12');
-
-        const camera: PerspectiveCameraT = new THREE.PerspectiveCamera(45, width / height, 0.1, 500);
-
-        const rig = new THREE.Group();
-        scene.add(rig);
-
-        const ambient = new THREE.AmbientLight(0x8080a0, 0.8);
-        const key = new THREE.DirectionalLight(0xffffff, 1.15);
-        key.position.set(4, 8, 5);
-        const rim = new THREE.DirectionalLight(0x6699ff, 0.4);
-        rim.position.set(-5, 3, -4);
-        scene.add(ambient, key, rim);
-
-        const grid = new THREE.GridHelper(20, 20, 0x2a2a3a, 0x1a1a24);
-        scene.add(grid);
-
-        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-        renderer.setPixelRatio(Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
-        renderer.setSize(width, height, false);
-        try { renderer.outputColorSpace = THREE.SRGBColorSpace; } catch { /* older three fallback */ }
-
-        // The SAME pure builder the live world's CreatureSystem uses — this
-        // is what makes the preview WYSIWYG rather than a guess.
-        creatureMesh = createCreatureMesh(THREE, {
-          topology,
-          coatColor,
-          variant: variant ?? null,
-        });
-        rig.add(creatureMesh.group);
-
-        // Frame the camera from the real bounding box so every topology
-        // (a tall serpentine vs. a squat blob) always fits the frame.
-        const box = new THREE.Box3().setFromObject(creatureMesh.group);
-        const size = box.getSize(new THREE.Vector3());
-        const center = box.getCenter(new THREE.Vector3());
-        const radius = Math.max(1, size.length() / 2);
-        camera.position.set(center.x + radius * 1.4, center.y + radius * 0.9, center.z + radius * 1.6);
-        camera.lookAt(center);
-
-        const timer = new THREE.Timer();
-        const tick = (now?: number) => {
-          if (disposed || !renderer || !creatureMesh) return;
-          timer.update(now);
-          const dt = timer.getDelta();
-          // Drive the mesh's own gait tick (deterministic, time-based) and
-          // a slow auto-orbit — never Math.random().
-          creatureMesh.tick(dt);
-          rig.rotation.y += dt * 0.4;
-          renderer.render(scene, camera);
-          rafId = requestAnimationFrame(tick);
-        };
-        rafId = requestAnimationFrame(tick);
-
-        if (typeof ResizeObserver !== 'undefined') {
-          resizeObs = new ResizeObserver(() => {
-            if (disposed || !renderer || !container) return;
-            const w = Math.max(1, container.clientWidth || width);
-            const h = Math.max(1, container.clientHeight || height);
-            renderer.setSize(w, h, false);
-            camera.aspect = w / h;
-            camera.updateProjectionMatrix();
-          });
-          resizeObs.observe(container);
-        }
-
-        if (!disposed) setReady(true);
-      } catch (e) {
-        // Honest fallback — no fabricated/placeholder render. Most common
-        // real cause: WebGL unavailable (headless browser, some devices).
-        if (!disposed) {
-          setPreviewError(e instanceof Error ? e.message : '3D preview unavailable in this environment.');
-        }
-      }
-    })();
-
-    return () => {
-      disposed = true;
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      resizeObs?.disconnect();
-      if (creatureMesh) {
-        try { creatureMesh.dispose(); } catch { /* best-effort */ }
-      }
-      if (renderer) {
-        try { renderer.forceContextLoss?.(); } catch { /* best-effort */ }
-        try { renderer.dispose(); } catch { /* best-effort */ }
-      }
-    };
-  }, [topology, coatColor, variant]);
+  useEffect(() => {
+    if (stage && topology) stage.show(topology, coatColor, variant ?? null);
+  }, [stage, topology, coatColor, variant]);
 
   if (!topology) {
     return (
       <div className={className}>
-        <div className="h-64 flex flex-col items-center justify-center gap-2 text-zinc-500 border border-dashed border-zinc-700 rounded-xl bg-zinc-950/40">
+        <div className="h-72 flex flex-col items-center justify-center gap-2 text-zinc-500 border border-dashed border-zinc-700 rounded-xl bg-zinc-950/40 sm:h-96">
           <Rabbit className="w-7 h-7" />
-          <p className="text-[11px] italic px-4 text-center">Pick a topology to preview the creature.</p>
+          <p className="text-xs px-4 text-center">Pick a body plan to see the creature.</p>
         </div>
       </div>
     );
@@ -174,10 +168,10 @@ export function CreaturePreview({ topology, coatColor, variant, className }: Cre
   if (previewError) {
     return (
       <div className={className}>
-        <div className="h-64 flex flex-col items-center justify-center gap-2 text-amber-400/80 border border-dashed border-amber-900/50 rounded-xl bg-zinc-950/40 px-4 text-center">
+        <div className="h-72 flex flex-col items-center justify-center gap-2 text-amber-400/80 border border-dashed border-amber-900/50 rounded-xl bg-zinc-950/40 px-4 text-center sm:h-96">
           <AlertTriangle className="w-6 h-6" />
-          <p className="text-[11px]">3D preview unavailable in this environment.</p>
-          <p className="text-[10px] text-zinc-500">{previewError}</p>
+          <p className="text-xs">3D is not available in this browser.</p>
+          <p className="text-[11px] text-zinc-500">{previewError}</p>
         </div>
       </div>
     );
@@ -185,19 +179,18 @@ export function CreaturePreview({ topology, coatColor, variant, className }: Cre
 
   return (
     <div className={className}>
-      <div ref={containerRef} className="relative h-64 rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
-        {!ready && (
+      <div
+        ref={containerRef}
+        role="img"
+        aria-label={`${topology.replace(/_/g, ' ')} in ${coatColor}${variant ? `, ${variant} variant` : ''}. Drag to turn.`}
+        className="relative h-72 rounded-xl overflow-hidden border border-zinc-800 sm:h-96"
+        style={{ background: '#b9c4cc' }}
+      >
+        {!stage && (
           <div className="absolute inset-0 flex items-center justify-center text-zinc-500">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
         )}
-        <div className="absolute bottom-1.5 left-2 text-[10px] font-mono text-zinc-300 bg-black/60 rounded px-1.5 py-0.5">
-          {topology.replace(/_/g, ' ')}{variant ? ` · ${variant}` : ''}
-        </div>
-        <div className="absolute top-1.5 right-2 text-[9px] uppercase tracking-wide text-zinc-500 bg-black/50 rounded px-1.5 py-0.5">
-          live preview
-        </div>
       </div>
     </div>
   );

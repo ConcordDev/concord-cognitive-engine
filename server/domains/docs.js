@@ -19,6 +19,7 @@ import { newShareToken, isStrongShareToken } from "../lib/share-token.js";
 // cross-reference analysis, and semantic version diffing.
 
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerDocsActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -588,6 +589,91 @@ export default function registerDocsActions(registerLensAction) {
   const dcClean = (v, max = 4000) => String(v == null ? "" : v).trim().slice(0, max);
   const dcPages = (s, userId) => { if (!s.pages.has(userId)) s.pages.set(userId, []); return s.pages.get(userId); };
 
+  // ── Shared guards (AUDIT-1 pass 2): legacy macros and herb-* paths
+  // operate on the same records, so restore/accept/delete rules live
+  // once here and both surfaces call them. dcSnapshots/dcComments/
+  // dcShares/dcPresence/herbDoc are function declarations below
+  // (hoisted within this scope, resolved at call time).
+  const dcSameWording = (title, blocks, otherTitle, otherBlocks) =>
+    title === otherTitle && JSON.stringify(blocks) === JSON.stringify(otherBlocks);
+  function dcApplyRestore(s, pages, page, snap) {
+    // Title uniqueness first: restoring onto a taken title would break
+    // [[Title]] resolution. Refuse before mutating anything.
+    if (snap.title && pages.some((p) => p.id !== page.id
+        && p.title.toLowerCase() === String(snap.title).toLowerCase())) {
+      return { error: `A page titled “${snap.title}” already exists — restore refused, nothing was changed. Rename that page first.` };
+    }
+    const list = dcSnapshotList(s, page.id);
+    // Already carrying the slip's exact wording: restoring again is a
+    // no-op, not another identical Before-restore slip.
+    if (dcSameWording(page.title, page.blocks, snap.title, snap.blocks)) {
+      return { deduped: true, list };
+    }
+    // Keep the replaced wording unless the latest slip already holds it.
+    const latest = list[0];
+    if (!(latest && dcSameWording(page.title, page.blocks, latest.title, latest.blocks))) {
+      list.unshift({
+        id: dcId("snap"), pageId: page.id, label: "Before restore",
+        title: page.title, icon: page.icon,
+        blocks: JSON.parse(JSON.stringify(page.blocks)),
+        wordCount: dcPageWordCount(page), blockCount: page.blocks.length,
+        createdAt: dcNow(),
+      });
+      if (list.length > 50) list.length = 50;
+    }
+    page.title = snap.title;
+    page.icon = snap.icon;
+    page.blocks = JSON.parse(JSON.stringify(snap.blocks));
+    page.updatedAt = dcNow();
+    return { deduped: false, list };
+  }
+  function dcAcceptSuggestion(page, comment) {
+    if (comment.kind !== "suggestion") return { error: "not a suggestion" };
+    if (comment.acceptedAt) return { deduped: true };
+    if (comment.resolved) return { error: "Suggestion already resolved without accepting — reopen it before accepting." };
+    if (!String(comment.suggestedText || "").trim()) {
+      return { error: "Suggestion has no replacement text — accepting it would blank the block, so nothing was changed." };
+    }
+    const block = page.blocks.find((b) => b.id === comment.blockId);
+    if (!block) return { error: "target block no longer exists" };
+    block.text = comment.suggestedText;
+    comment.resolved = true;
+    comment.acceptedAt = dcNow();
+    page.updatedAt = dcNow();
+    return { block };
+  }
+  function dcDeletePageRecords(s, userId, toDelete) {
+    // No orphans: slips/comments/share/presence/filing die with the
+    // page; filed captures return to the inbox instead of pointing
+    // at a deleted page forever.
+    const doc = herbDoc(s, userId);
+    let capturesReturned = 0;
+    for (const c of doc.captures) {
+      if (c.filedPageId && toDelete.has(c.filedPageId)) {
+        c.status = "inbox"; c.filedPageId = null; c.blockId = null; capturesReturned++;
+      }
+    }
+    for (const id of toDelete) {
+      delete doc.pageSpace[id];
+      dcSnapshots(s).delete(id);
+      dcComments(s).delete(id);
+      dcShares(s).delete(id);
+      dcPresence(s).delete(id);
+    }
+    return capturesReturned;
+  }
+  function dcDescendantIds(pages, rootId) {
+    const toDelete = new Set([rootId]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const p of pages) {
+        if (p.parentId && toDelete.has(p.parentId) && !toDelete.has(p.id)) { toDelete.add(p.id); grew = true; }
+      }
+    }
+    return toDelete;
+  }
+
   const BLOCK_TYPES = [
     "paragraph", "heading1", "heading2", "heading3",
     "bulleted_list", "numbered_list", "todo", "code", "quote", "callout", "divider",
@@ -692,17 +778,11 @@ export default function registerDocsActions(registerLensAction) {
     const userId = dcActor(ctx);
     const pages = dcPages(s, userId);
     if (!pages.some((p) => p.id === params.id)) return { ok: false, error: "page not found" };
-    const toDelete = new Set([params.id]);
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const p of pages) {
-        if (p.parentId && toDelete.has(p.parentId) && !toDelete.has(p.id)) { toDelete.add(p.id); grew = true; }
-      }
-    }
+    const toDelete = dcDescendantIds(pages, params.id);
     s.pages.set(userId, pages.filter((p) => !toDelete.has(p.id)));
+    const capturesReturned = dcDeletePageRecords(s, userId, toDelete);
     saveDocs();
-    return { ok: true, result: { deleted: [...toDelete] } };
+    return { ok: true, result: { deleted: [...toDelete], capturesReturned } };
   });
 
   registerLensAction("docs", "page-move", (ctx, _a, params = {}) => {
@@ -713,6 +793,11 @@ export default function registerDocsActions(registerLensAction) {
     const parentId = params.parentId || null;
     if (parentId === page.id) return { ok: false, error: "a page cannot be its own parent" };
     if (parentId && !pages.some((p) => p.id === parentId)) return { ok: false, error: "parent page not found" };
+    let cursor = parentId;
+    while (cursor) {
+      if (cursor === page.id) return { ok: false, error: "That parent is inside this page — move refused, tree unchanged." };
+      cursor = pages.find((p) => p.id === cursor)?.parentId || null;
+    }
     page.parentId = parentId;
     page.updatedAt = dcNow();
     saveDocs();
@@ -866,6 +951,10 @@ export default function registerDocsActions(registerLensAction) {
     const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
     if (!page) return { ok: false, error: "page not found" };
     const list = dcSnapshotList(s, page.id);
+    const latestSnap = list[0];
+    if (latestSnap && dcSameWording(page.title, page.blocks, latestSnap.title, latestSnap.blocks)) {
+      return { ok: true, result: { snapshotId: latestSnap.id, count: list.length, deduped: true } };
+    }
     const snapshot = {
       id: dcId("snap"),
       pageId: page.id,
@@ -901,22 +990,12 @@ export default function registerDocsActions(registerLensAction) {
     if (!page) return { ok: false, error: "page not found" };
     const snap = dcSnapshotList(s, page.id).find((sn) => sn.id === params.snapshotId);
     if (!snap) return { ok: false, error: "snapshot not found" };
-    // Auto-snapshot current state before overwriting (so restore is reversible).
-    const list = dcSnapshotList(s, page.id);
-    list.unshift({
-      id: dcId("snap"), pageId: page.id, label: "Before restore",
-      title: page.title, icon: page.icon,
-      blocks: JSON.parse(JSON.stringify(page.blocks)),
-      wordCount: dcPageWordCount(page), blockCount: page.blocks.length,
-      createdAt: dcNow(),
-    });
-    if (list.length > 50) list.length = 50;
-    page.title = snap.title;
-    page.icon = snap.icon;
-    page.blocks = JSON.parse(JSON.stringify(snap.blocks));
-    page.updatedAt = dcNow();
+    // Shared restore guard: title collision refused, repeated restore
+    // deduped, replaced wording kept as a Before restore slip.
+    const applied = dcApplyRestore(s, dcPages(s, dcActor(ctx)), page, snap);
+    if (applied.error) return { ok: false, error: applied.error };
     saveDocs();
-    return { ok: true, result: { page } };
+    return { ok: true, result: { page, deduped: applied.deduped } };
   });
 
   // ─── Inline comments + suggestions on a block ────────────────────────
@@ -938,6 +1017,9 @@ export default function registerDocsActions(registerLensAction) {
     const text = dcClean(params.text, 2000);
     if (!text) return { ok: false, error: "comment text required" };
     const kind = params.kind === "suggestion" ? "suggestion" : "comment";
+    if (kind === "suggestion" && (typeof params.suggestedText !== "string" || !params.suggestedText.trim())) {
+      return { ok: false, error: "A suggestion needs replacement text — an empty suggestion would blank the block." };
+    }
     let blockId = null;
     if (params.blockId) {
       const blocks = Array.isArray(page.blocks) ? page.blocks : [];
@@ -985,8 +1067,13 @@ export default function registerDocsActions(registerLensAction) {
     const comment = dcCommentList(s, page.id).find((c) => c.id === params.commentId);
     if (!comment) return { ok: false, error: "comment not found" };
     const wantResolved = params.resolved !== false;
-    if (comment.resolved === wantResolved) return { ok: true, unchanged: true, result: { comment } };
+    if (comment.resolved === wantResolved && (wantResolved || !comment.acceptedAt)) {
+      return { ok: true, unchanged: true, result: { comment } };
+    }
     comment.resolved = wantResolved;
+    // Reopening an accepted suggestion makes it open and acceptable
+    // again — acceptedAt must not leave it open-but-deduped forever.
+    if (!wantResolved) delete comment.acceptedAt;
     saveDocs();
     return { ok: true, result: { comment } };
   });
@@ -1009,14 +1096,11 @@ export default function registerDocsActions(registerLensAction) {
     if (!page) return { ok: false, error: "page not found" };
     const comment = dcCommentList(s, page.id).find((c) => c.id === params.commentId);
     if (!comment) return { ok: false, error: "comment not found" };
-    if (comment.kind !== "suggestion") return { ok: false, error: "not a suggestion" };
-    const block = page.blocks.find((b) => b.id === comment.blockId);
-    if (!block) return { ok: false, error: "target block no longer exists" };
-    block.text = comment.suggestedText;
-    comment.resolved = true;
-    page.updatedAt = dcNow();
+    const applied = dcAcceptSuggestion(page, comment);
+    if (applied.error) return { ok: false, error: applied.error };
     saveDocs();
-    return { ok: true, result: { block, comment } };
+    if (applied.deduped) return { ok: true, result: { comment, deduped: true } };
+    return { ok: true, result: { block: applied.block, comment } };
   });
 
   // ─── Real-time multi-cursor collaborative editing (presence) ─────────
@@ -1434,10 +1518,15 @@ export default function registerDocsActions(registerLensAction) {
     const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
     if (!page) return { ok: false, error: "page not found" };
+    if (params.visibility != null && !["private", "link", "public"].includes(params.visibility)) {
+      return { ok: false, error: "Visibility must be private, link or public." };
+    }
+    if (params.role != null && !["view", "edit"].includes(params.role)) {
+      return { ok: false, error: "Share role must be view or edit." };
+    }
     const m = dcShares(s);
-    const visibility = ["private", "link", "public"].includes(params.visibility)
-      ? params.visibility : "private";
-    const role = ["view", "edit"].includes(params.role) ? params.role : "view";
+    const visibility = params.visibility || "private";
+    const role = params.role || "view";
     let share = m.get(page.id);
     if (!share || visibility === "private") {
       share = {
@@ -1528,6 +1617,9 @@ export default function registerDocsActions(registerLensAction) {
     if (!page) return { ok: false, error: "page not found" };
     const invitee = dcClean(params.invitee, 120);
     if (!invitee) return { ok: false, error: "invitee required" };
+    if (params.role != null && !["view", "edit"].includes(params.role)) {
+      return { ok: false, error: "Invite role must be view or edit." };
+    }
     const m = dcShares(s);
     let share = m.get(page.id);
     if (!share) {
@@ -1537,7 +1629,7 @@ export default function registerDocsActions(registerLensAction) {
       };
       m.set(page.id, share);
     }
-    const role = ["view", "edit"].includes(params.role) ? params.role : "view";
+    const role = params.role || "view";
     const existing = share.invites.find((iv) => iv.invitee === invitee);
     if (existing) existing.role = role;
     else share.invites.push({ id: dcId("inv"), invitee, role, invitedAt: dcNow(), accessGranted: false });
@@ -1560,4 +1652,836 @@ export default function registerDocsActions(registerLensAction) {
     saveDocs();
     return { ok: true, result: { invites: share.invites } };
   });
+  // ─── Docs Herbarium (approved look, maintainer 2026-12-22) ───────────────
+  // Spaces · Pages · Databases · Captures · Shared over the existing
+  // page/block/database/version/comment/share substrate. Signature:
+  // a version slip pastes only on a server-confirmed snapshot; a loan
+  // tag appears only from real share state. Explicit save only — no
+  // autosave claim. Share links are read-only even when role says
+  // edit; invites are a list that grants and notifies nothing.
+  function herbDoc(s, userId) {
+    if (!(s.herbarium instanceof Map)) s.herbarium = new Map();
+    if (!s.herbarium.has(userId)) {
+      s.herbarium.set(userId, { spaces: [], pageSpace: {}, captures: [], calendarLinks: {} });
+    }
+    const doc = s.herbarium.get(userId);
+    if (!Array.isArray(doc.spaces)) doc.spaces = [];
+    if (!doc.pageSpace || typeof doc.pageSpace !== "object") doc.pageSpace = {};
+    if (!Array.isArray(doc.captures)) doc.captures = [];
+    if (!doc.calendarLinks || typeof doc.calendarLinks !== "object") doc.calendarLinks = {};
+    return doc;
+  }
+  const herbDateOk = (d) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ""))) return false;
+    const dt = new Date(`${d}T12:00:00Z`);
+    return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === d;
+  };
+  const herbUrlOk = (u) => /^https?:\/\/[^\s]+$/i.test(String(u || ""));
+  function herbShareRaw(s, pageId) {
+    return dcShares(s).get(pageId) || { pageId, visibility: "private", role: "view", token: null, invites: [] };
+  }
+  function herbShareView(s, pageId) {
+    const share = herbShareRaw(s, pageId);
+    const invites = Array.isArray(share.invites) ? share.invites : [];
+    const shared = share.visibility !== "private" && !!share.token;
+    return {
+      visibility: share.visibility || "private",
+      role: share.role || "view",
+      shareUrl: shared ? `/shared/docs/${share.token}` : null,
+      loanTag: shared ? "Loaned by link — view only" : null,
+      invites: invites.map((iv) => ({ id: iv.id, invitee: iv.invitee, role: iv.role, invitedAt: iv.invitedAt, accessGranted: false })),
+      inviteView: invites.filter((iv) => iv.role === "view").length,
+      inviteEdit: invites.filter((iv) => iv.role === "edit").length,
+      note: shared
+        ? "Anyone with the link can read this page. The link is read-only; an edit role recorded here does not grant editing. Invites are a list only — invitees are not notified and gain no access."
+        : "Private. No loan tag, no link. Invites are a list only — invitees are not notified and gain no access.",
+    };
+  }
+  function herbVersions(s, pageId) {
+    const list = dcSnapshotList(s, pageId);
+    return list.map((sn, i) => ({
+      id: sn.id, version: `v${list.length - i}`, label: sn.label, title: sn.title,
+      wordCount: sn.wordCount, blockCount: sn.blockCount, createdAt: sn.createdAt,
+    }));
+  }
+  function herbPageView(s, doc, page) {
+    const todos = page.blocks.filter((b) => b.type === "todo");
+    const comments = dcCommentList(s, page.id);
+    const share = herbShareView(s, page.id);
+    return {
+      id: page.id, title: page.title, icon: page.icon, parentId: page.parentId || null,
+      spaceId: doc.pageSpace[page.id] || null,
+      blockCount: page.blocks.length, wordCount: dcPageWordCount(page),
+      todoDone: todos.filter((t) => t.checked).length, todoTotal: todos.length,
+      openComments: comments.filter((c) => !c.resolved).length,
+      versionCount: dcSnapshotList(s, page.id).length,
+      visibility: share.visibility, loanTag: share.loanTag,
+      inviteView: share.inviteView, inviteEdit: share.inviteEdit,
+      createdAt: page.createdAt, updatedAt: page.updatedAt,
+    };
+  }
+  function herbBoard(ctx) {
+    const s = getDocsState(); if (!s) return null;
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const pages = dcPages(s, userId);
+    const databases = dcDatabases(s, userId);
+    const pageViews = pages.map((p) => herbPageView(s, doc, p));
+    const spaces = doc.spaces.map((sp) => ({
+      ...sp, pageCount: pageViews.filter((p) => p.spaceId === sp.id).length,
+    }));
+    const captures = doc.captures.map((c) => ({ ...c }));
+    return {
+      spaces,
+      pages: pageViews,
+      databases: databases.map((d) => ({
+        id: d.id, name: d.name, columns: d.columns, rows: d.rows,
+        rowCount: d.rows.length, createdAt: d.createdAt, updatedAt: d.updatedAt,
+      })),
+      captures,
+      templates: PAGE_TEMPLATES.map((t) => ({
+        id: t.id, name: t.name, icon: t.icon, description: t.description, blockCount: t.blocks.length,
+      })),
+      aggregate: {
+        spaces: spaces.length,
+        pages: pageViews.length,
+        unassignedPages: pageViews.filter((p) => !p.spaceId).length,
+        databases: databases.length,
+        databaseRows: databases.reduce((n, d) => n + d.rows.length, 0),
+        capturesInbox: captures.filter((c) => c.status === "inbox").length,
+        capturesFiled: captures.filter((c) => c.status === "filed").length,
+        openTodos: pageViews.reduce((n, p) => n + (p.todoTotal - p.todoDone), 0),
+        doneTodos: pageViews.reduce((n, p) => n + p.todoDone, 0),
+        openComments: pageViews.reduce((n, p) => n + p.openComments, 0),
+        sharedPages: pageViews.filter((p) => p.visibility !== "private").length,
+        basis: "Pages/spaces/databases/captures count your records; database rows sum rows across databases; captures split inbox vs filed into a page; todos/comments sum page blocks and open comment records; shared pages count pages whose visibility is not private. Invite counts are list entries, not people with access.",
+      },
+      note: "A version slip pastes only when you save a version and the server confirms the snapshot. A loan tag appears only from real share state. Saving a page is explicit — no autosave is claimed.",
+    };
+  }
+  function herbDetail(ctx, pageId) {
+    const s = getDocsState(); if (!s) return null;
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const pages = dcPages(s, userId);
+    const page = pages.find((p) => p.id === pageId);
+    if (!page) return { error: "page not found" };
+    const comments = dcCommentList(s, page.id).map((c) => ({ ...c }));
+    const incoming = [];
+    for (const p of pages) {
+      if (p.id === page.id) continue;
+      const mentions = p.blocks.filter((b) => dcMentionTargets(b.text || "", pages).includes(page.id));
+      if (mentions.length) incoming.push({ id: p.id, title: p.title, mentions: mentions.map((b) => ({ blockId: b.id, snippet: String(b.text || "").slice(0, 160) })) });
+    }
+    const outgoing = [];
+    const seen = new Set();
+    for (const b of page.blocks) {
+      for (const tid of dcMentionTargets(b.text || "", pages)) {
+        if (tid === page.id || seen.has(tid)) continue;
+        seen.add(tid);
+        const tp = pages.find((p) => p.id === tid);
+        if (tp) outgoing.push({ id: tp.id, title: tp.title });
+      }
+    }
+    return {
+      page: { ...page, spaceId: doc.pageSpace[page.id] || null },
+      versions: herbVersions(s, page.id),
+      comments,
+      openComments: comments.filter((c) => !c.resolved).length,
+      backlinks: incoming,
+      outgoingLinks: outgoing,
+      share: herbShareView(s, page.id),
+      note: "Current page is not a version until you save a version slip. Restore keeps a Before restore slip.",
+    };
+  }
+
+  registerLensAction("docs", "herb-board", (ctx, _a, _params = {}) => {
+    const board = herbBoard(ctx);
+    if (!board) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: board };
+  });
+  registerLensAction("docs", "herb-page", (ctx, _a, params = {}) => {
+    const detail = herbDetail(ctx, params.id);
+    if (!detail) return { ok: false, error: "STATE unavailable" };
+    if (detail.error) return { ok: false, error: detail.error };
+    return { ok: true, result: detail };
+  });
+  registerLensAction("docs", "herb-space-create", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const doc = herbDoc(s, dcActor(ctx));
+    const name = dcClean(params.name, 120);
+    if (!name) return { ok: false, error: "Space name required." };
+    if (doc.spaces.some((sp) => sp.name.toLowerCase() === name.toLowerCase())) {
+      return { ok: false, error: `A space named “${name}” already exists.` };
+    }
+    const space = { id: dcId("space"), name, description: dcClean(params.description, 400), createdAt: dcNow() };
+    doc.spaces.push(space);
+    saveDocs();
+    return { ok: true, result: { space, note: "Space created — a cabinet drawer for your pages. No pages were moved into it automatically." } };
+  });
+  registerLensAction("docs", "herb-page-create", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const pages = dcPages(s, userId);
+    const title = dcClean(params.title, 200);
+    if (!title) return { ok: false, error: "Page title required — the Herbarium is form-first, no silent Untitled pages." };
+    if (pages.some((p) => p.title.toLowerCase() === title.toLowerCase())) {
+      return { ok: false, error: `A page titled “${title}” already exists.` };
+    }
+    const spaceId = params.spaceId || null;
+    if (spaceId && !doc.spaces.some((sp) => sp.id === spaceId)) return { ok: false, error: "Space not found." };
+    const parentId = params.parentId || null;
+    if (parentId && !pages.some((p) => p.id === parentId)) return { ok: false, error: "Parent page not found." };
+    let blocks = [];
+    let icon = dcClean(params.icon, 8) || "📄";
+    if (params.templateId) {
+      const tpl = PAGE_TEMPLATES.find((t) => t.id === params.templateId);
+      if (!tpl) return { ok: false, error: "Template not found." };
+      icon = tpl.icon;
+      blocks = tpl.blocks.map((b) => ({
+        id: dcId("bl"), type: b.type, text: dcClean(b.text, 8000), checked: false,
+        data: dcBlockData(b.type, b.data || {}), createdAt: dcNow(),
+      }));
+    }
+    const page = { id: dcId("pg"), title, icon, parentId, blocks, createdAt: dcNow(), updatedAt: dcNow() };
+    pages.push(page);
+    if (spaceId) doc.pageSpace[page.id] = spaceId;
+    saveDocs();
+    return { ok: true, result: { page: { ...page, spaceId }, note: "Page created and stored on the server. No version slip yet — save a version when this wording should be kept." } };
+  });
+  registerLensAction("docs", "herb-page-save", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const pages = dcPages(s, userId);
+    const page = pages.find((p) => p.id === params.id);
+    if (!page) return { ok: false, error: "page not found" };
+    if (params.title != null && typeof params.title !== "string") {
+      return { ok: false, error: "Page title must be text — nothing was saved." };
+    }
+    if (typeof params.title === "string" && params.title.trim().length > 200) {
+      return { ok: false, error: "Page title limit is 200 characters — shorten it; nothing was saved or truncated." };
+    }
+    if (params.icon != null && typeof params.icon !== "string") {
+      return { ok: false, error: "Page icon must be text — nothing was saved." };
+    }
+    const title = dcClean(params.title, 200) || page.title;
+    if (title.toLowerCase() !== page.title.toLowerCase()
+        && pages.some((p) => p.id !== page.id && p.title.toLowerCase() === title.toLowerCase())) {
+      return { ok: false, error: `A page titled “${title}” already exists.` };
+    }
+    if (!Array.isArray(params.blocks)) return { ok: false, error: "Blocks must be a list." };
+    if (params.blocks.length > 500) return { ok: false, error: "Block limit is 500 per page save." };
+    const seenIds = new Set();
+    const blocks = [];
+    for (const raw of params.blocks) {
+      const type = raw?.type;
+      if (!BLOCK_TYPES.includes(type)) return { ok: false, error: `Unknown block type: ${dcClean(type, 40) || "(blank)"} — nothing was saved.` };
+      if (raw.text != null && typeof raw.text !== "string") {
+        return { ok: false, error: "Block text must be text — nothing was saved." };
+      }
+      if (typeof raw.text === "string" && raw.text.trim().length > 8000) {
+        return { ok: false, error: "Block text limit is 8,000 characters — shorten that block; nothing was saved or truncated." };
+      }
+      const data = dcBlockData(type, raw.data || {});
+      if (type === "embed" && data.url && !herbUrlOk(data.url)) {
+        return { ok: false, error: "Embed URL must start with http:// or https:// — nothing was saved." };
+      }
+      let id = dcClean(raw.id, 80);
+      if (!id || seenIds.has(id)) id = dcId("bl");
+      seenIds.add(id);
+      blocks.push({
+        id, type,
+        text: type === "divider" ? "" : dcClean(raw.text, 8000),
+        checked: type === "todo" ? raw.checked === true : false,
+        data, createdAt: raw.createdAt || dcNow(),
+      });
+    }
+    page.title = title;
+    if (params.icon != null) page.icon = dcClean(params.icon, 8) || page.icon;
+    page.blocks = blocks;
+    page.updatedAt = dcNow();
+    saveDocs();
+    const todos = blocks.filter((b) => b.type === "todo");
+    return {
+      ok: true,
+      result: {
+        page, savedAt: page.updatedAt, blockCount: blocks.length,
+        wordCount: dcPageWordCount(page),
+        todoDone: todos.filter((t) => t.checked).length, todoTotal: todos.length,
+        note: `Saved on the server (${page.updatedAt.slice(0, 10)}). No autosave is claimed — unsaved edits in the editor are not stored. A version slip pastes only when you save a version.`,
+      },
+    };
+  });
+  registerLensAction("docs", "herb-page-move", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const pages = dcPages(s, userId);
+    const page = pages.find((p) => p.id === params.id);
+    if (!page) return { ok: false, error: "page not found" };
+    // Validate space + parent fully before mutating either (atomic).
+    if (params.spaceId && !doc.spaces.some((sp) => sp.id === params.spaceId)) return { ok: false, error: "Space not found." };
+    let nextParentId;
+    if (params.parentId !== undefined) {
+      nextParentId = params.parentId || null;
+      if (nextParentId === page.id) return { ok: false, error: "A page cannot be its own parent." };
+      if (nextParentId && !pages.some((p) => p.id === nextParentId)) return { ok: false, error: "Parent page not found." };
+      let cursor = nextParentId;
+      while (cursor) {
+        if (cursor === page.id) return { ok: false, error: "That parent is inside this page — move refused, tree unchanged." };
+        cursor = pages.find((p) => p.id === cursor)?.parentId || null;
+      }
+    }
+    if (params.spaceId !== undefined) {
+      if (params.spaceId) doc.pageSpace[page.id] = params.spaceId;
+      else delete doc.pageSpace[page.id];
+    }
+    if (params.parentId !== undefined) page.parentId = nextParentId;
+    page.updatedAt = dcNow();
+    saveDocs();
+    return { ok: true, result: { page: { ...page, spaceId: doc.pageSpace[page.id] || null }, note: "Page filed where you put it. Nothing else moved." } };
+  });
+  registerLensAction("docs", "herb-page-delete", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const pages = dcPages(s, userId);
+    const page = pages.find((p) => p.id === params.id);
+    if (!page) return { ok: false, error: "page not found" };
+    if (dcClean(params.confirmTitle, 200) !== page.title) {
+      return { ok: false, error: `Type the exact page title “${page.title}” to delete it and its sub-pages. Nothing was deleted.` };
+    }
+    const toDelete = dcDescendantIds(pages, page.id);
+    s.pages.set(userId, pages.filter((p) => !toDelete.has(p.id)));
+    const capturesReturned = dcDeletePageRecords(s, userId, toDelete);
+    saveDocs();
+    return { ok: true, result: { deleted: [...toDelete], capturesReturned, note: `Deleted ${toDelete.size} page${toDelete.size === 1 ? "" : "s"} including sub-pages. ${capturesReturned} filed capture${capturesReturned === 1 ? "" : "s"} returned to the inbox.` } };
+  });
+  registerLensAction("docs", "herb-version-save", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const list = dcSnapshotList(s, page.id);
+    const latest = list[0];
+    if (latest && latest.title === page.title
+        && JSON.stringify(latest.blocks) === JSON.stringify(page.blocks)) {
+      const slip = herbVersions(s, page.id).find((v) => v.id === latest.id);
+      return { ok: true, result: { slip, versions: herbVersions(s, page.id), deduped: true, note: `Version slip ${slip.version} already holds this exact wording — not pasted twice.` } };
+    }
+    const snapshot = {
+      id: dcId("snap"), pageId: page.id,
+      label: dcClean(params.label, 120) || `Snapshot ${list.length + 1}`,
+      title: page.title, icon: page.icon,
+      blocks: JSON.parse(JSON.stringify(page.blocks)),
+      wordCount: dcPageWordCount(page), blockCount: page.blocks.length,
+      createdAt: dcNow(),
+    };
+    list.unshift(snapshot);
+    if (list.length > 50) list.length = 50;
+    saveDocs();
+    const slip = herbVersions(s, page.id).find((v) => v.id === snapshot.id);
+    return { ok: true, result: { slip, versions: herbVersions(s, page.id), note: `Version slip pasted: ${slip.version} “${slip.label}” stored on the server.` } };
+  });
+  registerLensAction("docs", "herb-version-restore", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const list = dcSnapshotList(s, page.id);
+    const snap = list.find((sn) => sn.id === params.snapshotId);
+    if (!snap) return { ok: false, error: "snapshot not found" };
+    const applied = dcApplyRestore(s, dcPages(s, dcActor(ctx)), page, snap);
+    if (applied.error) return { ok: false, error: applied.error };
+    saveDocs();
+    if (applied.deduped) {
+      return { ok: true, result: { page, versions: herbVersions(s, page.id), deduped: true, note: `This page already carries the exact wording of “${snap.label}” — restore not pasted twice.` } };
+    }
+    return { ok: true, result: { page, versions: herbVersions(s, page.id), note: `Restored “${snap.label}”. The wording you replaced is kept as a Before restore slip.` } };
+  });
+  registerLensAction("docs", "herb-comment-add", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const page = dcPages(s, userId).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const text = dcClean(params.text, 2000);
+    if (!text) return { ok: false, error: "Comment text required." };
+    const kind = params.kind === "suggestion" ? "suggestion" : "comment";
+    let blockId = null;
+    if (params.blockId) {
+      if (!page.blocks.some((b) => b.id === params.blockId)) return { ok: false, error: "Block not found on this page." };
+      blockId = params.blockId;
+    }
+    if (kind === "suggestion" && !blockId) return { ok: false, error: "A suggestion needs the block it would replace." };
+    if (kind === "suggestion" && (typeof params.suggestedText !== "string" || !params.suggestedText.trim())) {
+      return { ok: false, error: "A suggestion needs replacement text — an empty suggestion would blank the block." };
+    }
+    const comment = {
+      id: dcId("cm"), pageId: page.id, blockId, author: userId, kind, text,
+      suggestedText: kind === "suggestion" ? dcClean(params.suggestedText, 8000) : "",
+      resolved: false, createdAt: dcNow(),
+    };
+    dcCommentList(s, page.id).push(comment);
+    saveDocs();
+    return { ok: true, result: { comment, note: kind === "suggestion" ? "Suggestion recorded — the page wording is unchanged until you accept it." : "Comment recorded on this page. Nobody was notified from here." } };
+  });
+  registerLensAction("docs", "herb-comment-resolve", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const comment = dcCommentList(s, page.id).find((c) => c.id === params.commentId);
+    if (!comment) return { ok: false, error: "comment not found" };
+    comment.resolved = params.resolved !== false;
+    if (!comment.resolved) delete comment.acceptedAt;
+    saveDocs();
+    return { ok: true, result: { comment, note: comment.resolved ? "Comment resolved and kept in the record." : "Comment reopened — it counts as open again and can be accepted again." } };
+  });
+  registerLensAction("docs", "herb-suggestion-accept", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const comment = dcCommentList(s, page.id).find((c) => c.id === params.commentId);
+    if (!comment) return { ok: false, error: "comment not found" };
+    if (comment.kind !== "suggestion") return { ok: false, error: "Not a suggestion." };
+    const applied = dcAcceptSuggestion(page, comment);
+    if (applied.error) return { ok: false, error: applied.error };
+    saveDocs();
+    if (applied.deduped) {
+      return { ok: true, result: { comment, deduped: true, note: "Suggestion already accepted — later edits are kept, not overwritten." } };
+    }
+    return { ok: true, result: { block: applied.block, comment, note: "Suggestion accepted — that block now carries the suggested wording. Save a version slip to keep the prior wording." } };
+  });
+
+  const HERB_DB_TYPES = ["text", "number", "select", "checkbox", "date"];
+  function herbValidateColumns(rawCols) {
+    if (!Array.isArray(rawCols) || rawCols.length === 0) return { error: "At least one column is required." };
+    if (rawCols.length > 20) return { error: "Column limit is 20." };
+    const seen = new Set();
+    const columns = [];
+    for (const c of rawCols) {
+      const name = dcClean(c?.name, 80);
+      if (!name) return { error: "Every column needs a name." };
+      if (seen.has(name.toLowerCase())) return { error: `Duplicate column name “${name}”.` };
+      seen.add(name.toLowerCase());
+      if (!HERB_DB_TYPES.includes(c?.type)) return { error: `Column “${name}” type must be text, number, select, checkbox or date.` };
+      columns.push({
+        id: dcId("col"), name, type: c.type,
+        options: Array.isArray(c.options) ? c.options.slice(0, 30).map((o) => dcClean(o, 60)).filter(Boolean) : [],
+      });
+    }
+    return { columns };
+  }
+  function herbValidateCells(db, incoming, partial) {
+    const cells = {};
+    for (const col of db.columns) {
+      if (partial && !(col.id in incoming)) continue;
+      const v = incoming[col.id];
+      if (col.type === "number") {
+        if (v == null || v === "") { cells[col.id] = null; continue; }
+        const bad = docsNumberCellError(col, v);
+        if (bad) return { error: bad.error || `“${col.name}” must be a number from 0 to 1,000,000.` };
+        cells[col.id] = Number(v);
+      } else if (col.type === "checkbox") {
+        cells[col.id] = v === true;
+      } else if (col.type === "select") {
+        const val = dcClean(v, 60);
+        if (val && !(col.options || []).includes(val)) {
+          return { error: `“${val}” is not an option for ${col.name} (${(col.options || []).join(", ") || "no options set"}). Row not saved.` };
+        }
+        cells[col.id] = val;
+      } else if (col.type === "date") {
+        const val = dcClean(v, 20);
+        if (val && !herbDateOk(val)) return { error: `“${col.name}” must be a real date (YYYY-MM-DD). Row not saved.` };
+        cells[col.id] = val;
+      } else {
+        cells[col.id] = dcClean(v, 1000);
+      }
+    }
+    return { cells };
+  }
+  registerLensAction("docs", "herb-db-create", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = dcDatabases(s, dcActor(ctx));
+    const name = dcClean(params.name, 160);
+    if (!name) return { ok: false, error: "Database name required." };
+    if (list.some((d) => d.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: `A database named “${name}” already exists.` };
+    const checked = herbValidateColumns(params.columns);
+    if (checked.error) return { ok: false, error: checked.error };
+    const db = { id: dcId("db"), name, columns: checked.columns, rows: [], createdAt: dcNow(), updatedAt: dcNow() };
+    list.push(db);
+    saveDocs();
+    return { ok: true, result: { database: db, note: "Database created with your columns. No rows were invented." } };
+  });
+  registerLensAction("docs", "herb-db-column-add", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
+    if (!db) return { ok: false, error: "database not found" };
+    const checked = herbValidateColumns([...db.columns.map((c) => ({ name: c.name, type: c.type, options: c.options })), params.column || params]);
+    if (checked.error) return { ok: false, error: checked.error };
+    const col = checked.columns[checked.columns.length - 1];
+    db.columns.push(col);
+    for (const row of db.rows) row.cells[col.id] = col.type === "number" ? null : col.type === "checkbox" ? false : "";
+    db.updatedAt = dcNow();
+    saveDocs();
+    return { ok: true, result: { column: col, note: `Column “${col.name}” added. Existing rows start blank in it — nothing was filled in for you.` } };
+  });
+  registerLensAction("docs", "herb-db-row-add", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
+    if (!db) return { ok: false, error: "database not found" };
+    if (db.rows.length >= 1000) return { ok: false, error: "Row limit reached." };
+    const checked = herbValidateCells(db, params.cells || {}, false);
+    if (checked.error) return { ok: false, error: checked.error };
+    const row = { id: dcId("row"), cells: checked.cells, createdAt: dcNow() };
+    db.rows.push(row);
+    db.updatedAt = dcNow();
+    saveDocs();
+    return { ok: true, result: { row, note: "Row recorded as entered. Blank number cells stay blank, never zero-filled." } };
+  });
+  registerLensAction("docs", "herb-db-row-update", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
+    if (!db) return { ok: false, error: "database not found" };
+    const row = db.rows.find((r) => r.id === params.rowId);
+    if (!row) return { ok: false, error: "row not found" };
+    const checked = herbValidateCells(db, params.cells || {}, true);
+    if (checked.error) return { ok: false, error: checked.error };
+    Object.assign(row.cells, checked.cells);
+    db.updatedAt = dcNow();
+    saveDocs();
+    return { ok: true, result: { row, note: "Row updated as entered." } };
+  });
+  registerLensAction("docs", "herb-db-row-delete", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const db = dcDatabases(s, dcActor(ctx)).find((d) => d.id === params.id);
+    if (!db) return { ok: false, error: "database not found" };
+    const i = db.rows.findIndex((r) => r.id === params.rowId);
+    if (i < 0) return { ok: false, error: "row not found" };
+    db.rows.splice(i, 1);
+    db.updatedAt = dcNow();
+    saveDocs();
+    return { ok: true, result: { deleted: params.rowId, note: "Row deleted from the database." } };
+  });
+  registerLensAction("docs", "herb-db-delete", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const list = dcDatabases(s, userId);
+    const db = list.find((d) => d.id === params.id);
+    if (!db) return { ok: false, error: "database not found" };
+    if (dcClean(params.confirmName, 160) !== db.name) {
+      return { ok: false, error: `Type the exact database name “${db.name}” to delete it and its ${db.rows.length} rows. Nothing was deleted.` };
+    }
+    s.databases.set(userId, list.filter((d) => d.id !== db.id));
+    saveDocs();
+    return { ok: true, result: { deleted: db.id, note: `Database “${db.name}” and its rows deleted.` } };
+  });
+
+  registerLensAction("docs", "herb-capture-add", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const doc = herbDoc(s, dcActor(ctx));
+    const kind = ["note", "photo", "voice", "webclip", "scan"].includes(params.kind) ? params.kind : null;
+    if (!kind) return { ok: false, error: "Capture kind must be note, photo, voice, webclip or scan." };
+    const title = dcClean(params.title, 200);
+    if (!title) return { ok: false, error: "Capture title required." };
+    const body = dcClean(params.body, 4000);
+    const url = dcClean(params.url, 600);
+    if (url && !herbUrlOk(url)) return { ok: false, error: "Capture source URL must start with http:// or https://." };
+    if (kind === "webclip" && !url) return { ok: false, error: "A web clip needs its source URL — provenance travels with the capture." };
+    if (kind === "note" && !body) return { ok: false, error: "A note capture needs its text." };
+    const capture = {
+      id: dcId("cap"), kind, title, body, url: url || null,
+      status: "inbox", filedPageId: null, blockId: null, createdAt: dcNow(),
+    };
+    doc.captures.unshift(capture);
+    saveDocs();
+    const fileNote = ["photo", "voice", "scan"].includes(kind)
+      ? " This is a capture record with its source note/link — the file itself is not uploaded or stored in Docs."
+      : "";
+    return { ok: true, result: { capture, note: `Capture in the inbox.${fileNote} File it into a page when you know where it belongs.` } };
+  });
+  registerLensAction("docs", "herb-capture-file", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const capture = doc.captures.find((c) => c.id === params.id);
+    if (!capture) return { ok: false, error: "capture not found" };
+    if (capture.status === "filed") return { ok: false, error: "Capture is already filed into a page — not filed twice." };
+    const page = dcPages(s, userId).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const provenance = `Capture: ${capture.title}${capture.body ? ` — ${capture.body}` : ""}${capture.url ? ` — source ${capture.url}` : ""} (${capture.kind}, captured ${capture.createdAt.slice(0, 10)})`;
+    const block = capture.url
+      ? { id: dcId("bl"), type: "embed", text: provenance, checked: false, data: { kind: "link", url: capture.url }, createdAt: dcNow() }
+      : { id: dcId("bl"), type: "quote", text: provenance, checked: false, data: {}, createdAt: dcNow() };
+    page.blocks.push(block);
+    page.updatedAt = dcNow();
+    capture.status = "filed";
+    capture.filedPageId = page.id;
+    capture.blockId = block.id;
+    saveDocs();
+    return { ok: true, result: { capture, block, note: `Capture filed into “${page.title}” as a block with its provenance. The inbox count drops by one.` } };
+  });
+  registerLensAction("docs", "herb-capture-delete", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const doc = herbDoc(s, dcActor(ctx));
+    const i = doc.captures.findIndex((c) => c.id === params.id);
+    if (i < 0) return { ok: false, error: "capture not found" };
+    const [removed] = doc.captures.splice(i, 1);
+    saveDocs();
+    return { ok: true, result: { deleted: removed.id, note: removed.status === "filed" ? "Capture record deleted. The block already filed into the page stays — delete that block on the page if you want it gone." : "Capture deleted from the inbox." } };
+  });
+
+  registerLensAction("docs", "herb-share-set", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const visibility = ["private", "link", "public"].includes(params.visibility) ? params.visibility : null;
+    if (!visibility) return { ok: false, error: "Visibility must be private, link or public." };
+    if (params.role != null && !["view", "edit"].includes(params.role)) return { ok: false, error: "Share role must be view or edit." };
+    const role = params.role || "view";
+    const m = dcShares(s);
+    const prior = m.get(page.id);
+    const share = {
+      pageId: page.id, visibility, role,
+      token: visibility === "private" ? null
+        : (prior?.token && isStrongShareToken(prior.token, "shr") ? prior.token : newShareToken("shr")),
+      invites: prior?.invites || [],
+      updatedAt: dcNow(),
+    };
+    m.set(page.id, share);
+    saveDocs();
+    const view = herbShareView(s, page.id);
+    return {
+      ok: true,
+      result: {
+        share: view, shareUrl: view.shareUrl, loanTag: view.loanTag,
+        note: visibility === "private"
+          ? "Page is private again — the loan tag is removed and the old link no longer reads it."
+          : `Loan tag on: anyone with the link can read “${page.title}”. The link is read-only — ${role === "edit" ? "the edit role is recorded intent and does not grant editing" : "view only"}.`,
+      },
+    };
+  });
+  registerLensAction("docs", "herb-share-invite", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const invitee = dcClean(params.invitee, 120);
+    if (!invitee) return { ok: false, error: "Invitee name or team required." };
+    if (params.role != null && !["view", "edit"].includes(params.role)) return { ok: false, error: "Invite role must be view or edit." };
+    const role = params.role || "view";
+    const m = dcShares(s);
+    let share = m.get(page.id);
+    if (!share) {
+      share = { pageId: page.id, visibility: "private", role: "view", token: null, invites: [], updatedAt: dcNow() };
+      m.set(page.id, share);
+    }
+    const existing = (share.invites || []).find((iv) => iv.invitee.toLowerCase() === invitee.toLowerCase());
+    if (existing) { existing.role = role; existing.accessGranted = false; }
+    else share.invites.push({ id: dcId("inv"), invitee, role, invitedAt: dcNow(), accessGranted: false });
+    share.updatedAt = dcNow();
+    saveDocs();
+    return { ok: true, result: { share: herbShareView(s, page.id), note: `“${invitee}” is on the collaborator list as ${role}. They are not notified and gain no access from this list — share the read-only link if they should read the page.` } };
+  });
+  registerLensAction("docs", "herb-share-revoke", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const page = dcPages(s, dcActor(ctx)).find((p) => p.id === params.pageId);
+    if (!page) return { ok: false, error: "page not found" };
+    const share = dcShares(s).get(page.id);
+    if (!share) return { ok: false, error: "no share settings" };
+    const before = (share.invites || []).length;
+    share.invites = (share.invites || []).filter((iv) => iv.id !== params.inviteId);
+    if (share.invites.length === before) return { ok: false, error: "invite not found" };
+    share.updatedAt = dcNow();
+    saveDocs();
+    return { ok: true, result: { share: herbShareView(s, page.id), note: "Removed from the collaborator list. They never had access from the list, so nothing else changes." } };
+  });
+
+  registerLensAction("docs", "herb-search", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const q = dcClean(params.query, 100).toLowerCase();
+    if (!q) return { ok: false, error: "Search query required." };
+    const results = [];
+    for (const sp of doc.spaces) {
+      if (sp.name.toLowerCase().includes(q) || String(sp.description || "").toLowerCase().includes(q)) {
+        results.push({ id: sp.id, kind: "space", title: sp.name, snippet: sp.description || "", matchedIn: "name" });
+      }
+    }
+    for (const p of dcPages(s, userId)) {
+      const titleHit = p.title.toLowerCase().includes(q);
+      const blockHit = p.blocks.find((b) => String(b.text || "").toLowerCase().includes(q));
+      if (titleHit || blockHit) {
+        results.push({ id: p.id, kind: "page", title: p.title, snippet: blockHit ? String(blockHit.text).slice(0, 160) : "", matchedIn: titleHit ? "title" : "content" });
+      }
+    }
+    for (const d of dcDatabases(s, userId)) {
+      const nameHit = d.name.toLowerCase().includes(q);
+      const colHit = d.columns.find((c) => c.name.toLowerCase().includes(q));
+      let cellHit = null;
+      if (!nameHit && !colHit) {
+        for (const row of d.rows) {
+          const v = Object.values(row.cells || {}).find((x) => typeof x === "string" && x.toLowerCase().includes(q));
+          if (v) { cellHit = v; break; }
+        }
+      }
+      if (nameHit || colHit || cellHit) {
+        results.push({ id: d.id, kind: "database", title: d.name, snippet: cellHit ? cellHit.slice(0, 160) : colHit ? `Column: ${colHit.name}` : "", matchedIn: nameHit ? "title" : colHit ? "column" : "content" });
+      }
+    }
+    for (const c of doc.captures) {
+      if (`${c.title} ${c.body || ""}`.toLowerCase().includes(q)) {
+        results.push({ id: c.id, kind: "capture", title: c.title, snippet: String(c.body || "").slice(0, 160), matchedIn: c.title.toLowerCase().includes(q) ? "title" : "content" });
+      }
+    }
+    return { ok: true, result: { results, count: results.length, note: `Showing ${results.length} match${results.length === 1 ? "" : "es"} across your spaces, pages, databases and captures.` } };
+  });
+  registerLensAction("docs", "herb-export", (ctx, _a, _params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const board = herbBoard(ctx);
+    const payload = {
+      provenance: `Docs Herbarium export ${new Date().toISOString()} — operator records from Concord: your spaces, pages, databases and captures. Share links and invitee names are excluded; share state is summarized as visibility/role/invite counts only.`,
+      spaces: board.spaces,
+      pages: dcPages(s, userId).map((p) => ({
+        ...p, spaceId: doc.pageSpace[p.id] || null,
+        versions: dcSnapshotList(s, p.id).map((sn, i, list) => ({
+          id: sn.id, version: `v${list.length - i}`, label: sn.label, title: sn.title,
+          blocks: sn.blocks, wordCount: sn.wordCount, blockCount: sn.blockCount, createdAt: sn.createdAt,
+        })),
+        comments: dcCommentList(s, p.id),
+        shareSummary: (() => { const v = herbShareView(s, p.id); return { visibility: v.visibility, role: v.role, inviteView: v.inviteView, inviteEdit: v.inviteEdit }; })(),
+      })),
+      databases: board.databases,
+      captures: board.captures,
+      aggregate: board.aggregate,
+    };
+    return { ok: true, result: { filename: "docs-herbarium.json", content: JSON.stringify(payload, null, 2), provenance: payload.provenance, note: "Export downloaded with provenance. Share links and invitee names are excluded." } };
+  });
+  registerLensAction("docs", "herb-import", (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const pages = dcPages(s, userId);
+    const rows = Array.isArray(params.rows) ? params.rows : null;
+    if (!rows) return { ok: false, error: "Import rows must be a list of pages." };
+    let imported = 0; let deduped = 0; const rejected = [];
+    rows.forEach((row, idx) => {
+      if (idx >= 200) { rejected.push({ row: idx + 1, reason: "Import limit is 200 pages per import." }); return; }
+      if (!row || typeof row !== "object" || (row.title != null && typeof row.title !== "string")
+          || (row.body != null && typeof row.body !== "string")
+          || (row.spaceName != null && typeof row.spaceName !== "string")) {
+        rejected.push({ row: idx + 1, reason: "Title, body and space name must be text." }); return;
+      }
+      if (typeof row.title === "string" && row.title.trim().length > 200) {
+        rejected.push({ row: idx + 1, reason: "Page title limit is 200 characters — row not truncated or imported." }); return;
+      }
+      const title = dcClean(row.title, 200);
+      if (!title) { rejected.push({ row: idx + 1, reason: "Page title required." }); return; }
+      if (typeof row.body === "string" && row.body.trim().length > 20000) {
+        rejected.push({ row: idx + 1, reason: "Page body limit is 20,000 characters — row not truncated or imported." }); return;
+      }
+      const body = dcClean(row?.body, 20000);
+      const paras = body ? body.split(/\n{2,}/).map((para) => para.trim()).filter(Boolean) : [];
+      if (paras.length > 200) {
+        rejected.push({ row: idx + 1, reason: `Body has ${paras.length} paragraphs — import limit is 200 paragraphs per page; row not truncated or imported.` }); return;
+      }
+      if (paras.some((para) => para.length > 8000)) {
+        rejected.push({ row: idx + 1, reason: "A paragraph exceeds 8,000 characters — row not truncated or imported." }); return;
+      }
+      const spaceName = dcClean(row?.spaceName, 120);
+      if (typeof row.spaceName === "string" && row.spaceName.trim().length > 120) {
+        rejected.push({ row: idx + 1, reason: "Space name limit is 120 characters — row not imported." }); return;
+      }
+      const space = spaceName ? doc.spaces.find((sp) => sp.name.toLowerCase() === spaceName.toLowerCase()) : null;
+      if (spaceName && !space) {
+        rejected.push({ row: idx + 1, reason: `Space “${spaceName}” does not exist — row not filed unassigned or imported. Create the space first.` }); return;
+      }
+      if (pages.some((p) => p.title.toLowerCase() === title.toLowerCase())) { deduped++; return; }
+      const blocks = paras.map((text) => ({ id: dcId("bl"), type: "paragraph", text, checked: false, data: {}, createdAt: dcNow() }));
+      const page = { id: dcId("pg"), title, icon: "📄", parentId: null, blocks, createdAt: dcNow(), updatedAt: dcNow() };
+      pages.push(page);
+      if (space) doc.pageSpace[page.id] = space.id;
+      imported++;
+    });
+    saveDocs();
+    return { ok: true, result: { imported, deduped, rejected, note: "Imported pages carry no version slip until you save a version. Duplicates skipped, rejections named." } };
+  });
+  registerLensAction("docs", "herb-calendar", async (ctx, _a, params = {}) => {
+    const s = getDocsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const doc = herbDoc(s, dcActor(ctx));
+    const date = dcClean(params.date, 20);
+    const title = dcClean(params.title, 160) || "Docs page review";
+    if (!herbDateOk(date)) return { ok: false, error: "Calendar date must be a real date." };
+    const key = `${date}|${title.toLowerCase()}`;
+    const marker = `docs-herbarium:${key}`;
+    const existing = doc.calendarLinks[key];
+    if (existing?.confirmed) {
+      // Verify the event still exists; heal exactly one if conclusively
+      // gone (stable marker + conclusive-total rule, as Language).
+      const search = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      if (search) {
+        let alive = false; let conclusive = true;
+        for (const query of [title, existing.marker || "Pages stay in Docs"]) {
+          try {
+            const sr = await search(ctx, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (sr?.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => e.id === existing.eventId)) alive = true;
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch (_e) { conclusive = false; }
+        }
+        if (!alive && conclusive) delete doc.calendarLinks[key];
+      }
+      if (doc.calendarLinks[key]?.confirmed) {
+        return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: existing.eventId, note: "Already in Calendar for that date and title — not added twice." } };
+      }
+    }
+    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!create) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this is a record only, no calendar entry or reminder was created." } };
+    try {
+      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
+        title, start: `${date}T09:00:00`, end: `${date}T09:30:00`,
+        description: `Docs Herbarium page review. Pages stay in Docs. [${marker}]`,
+      });
+      const eventId = r?.result?.event?.id || r?.result?.id || null;
+      if (r?.ok === false || !eventId) return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — no reminder is claimed." } };
+      doc.calendarLinks[key] = { confirmed: true, eventId, marker, at: dcNow() };
+      saveDocs();
+      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "Page review block in Calendar. In-app only — no push reminder is claimed." } };
+    } catch (_e) {
+      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — no reminder is claimed." } };
+    }
+  });
+
+  // Full-collector export: own buckets exactly once, share token and
+  // invitee names masked, raw docsLens state leg excluded.
+  registerLensExportProvider("docs", (ctx) => {
+    const s = getDocsState();
+    if (!s) return [];
+    const userId = dcActor(ctx);
+    const doc = herbDoc(s, userId);
+    const rows = [];
+    for (const sp of doc.spaces) rows.push({ id: sp.id, type: "space", title: sp.name, content: sp.description || "", data: { ...sp } });
+    for (const p of dcPages(s, userId)) {
+      rows.push({ id: p.id, type: "page", title: p.title, content: p.blocks.map((b) => b.text || "").filter(Boolean).join("\n"), data: { ...p, spaceId: doc.pageSpace[p.id] || null } });
+      for (const sn of dcSnapshotList(s, p.id)) {
+        rows.push({ id: sn.id, type: "version", title: sn.label, content: (sn.blocks || []).map((b) => b.text || "").filter(Boolean).join("\n"), data: { pageId: p.id, label: sn.label, title: sn.title, blocks: sn.blocks, createdAt: sn.createdAt } });
+      }
+      for (const c of dcCommentList(s, p.id)) {
+        rows.push({ id: c.id, type: "comment", title: c.kind, content: c.text, data: { pageId: p.id, kind: c.kind, blockId: c.blockId, suggestedText: c.suggestedText, resolved: c.resolved, acceptedAt: c.acceptedAt || null, createdAt: c.createdAt } });
+      }
+      const v = herbShareView(s, p.id);
+      if (v.visibility !== "private" || v.inviteView + v.inviteEdit > 0) {
+        rows.push({ id: `share-${p.id}`, type: "share-summary", title: p.title, content: `${v.visibility} / ${v.role} / ${v.inviteView} view invites / ${v.inviteEdit} edit invites (list only, no access granted)`, data: { pageId: p.id, visibility: v.visibility, role: v.role, inviteView: v.inviteView, inviteEdit: v.inviteEdit } });
+      }
+    }
+    for (const d of dcDatabases(s, userId)) rows.push({ id: d.id, type: "database", title: d.name, content: `${d.rows.length} rows`, data: { ...d } });
+    for (const c of doc.captures) rows.push({ id: c.id, type: "capture", title: c.title, content: c.body || "", data: { ...c } });
+    for (const [key, link] of Object.entries(doc.calendarLinks)) {
+      if (link?.confirmed) rows.push({ id: `calendar-${key}`, type: "calendar-link", title: key, content: "Confirmed in Calendar", data: { key, eventId: link.eventId, at: link.at } });
+    }
+    return rows;
+  }, { excludeStateLeg: true });
+
 }

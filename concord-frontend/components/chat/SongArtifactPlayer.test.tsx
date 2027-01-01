@@ -80,7 +80,7 @@ describe('SongArtifactPlayer', () => {
     expect(action).toBe('bounce');
     expect(input.projectId).toBe('proj_test');
     expect(String(input.audioDataUrl)).toMatch(/^data:audio\/wav;base64,/);
-    const link = await findByText('download saved WAV');
+    const link = await findByText('download the saved song');
     expect(link.getAttribute('href')).toBe('/api/artifacts/a1/download');
   });
 
@@ -97,5 +97,19 @@ describe('SongArtifactPlayer', () => {
     const { findByText, queryByTestId } = render(<SongArtifactPlayer artifact={makeArtifact()} />);
     expect(await findByText('OfflineAudioContext unavailable')).toBeTruthy();
     expect(queryByTestId('song-audio')).toBeNull();
+  });
+
+  it('names the instruments, and saves a long song as an MP3', async () => {
+    const big = new Blob([new Uint8Array(6 * 1024 * 1024 + 1)], { type: 'audio/wav' });
+    h.renderSongToWav.mockResolvedValueOnce({ blob: big }).mockResolvedValue({ blob: new Blob(['mp3'], { type: 'audio/mpeg' }) });
+    h.lensRun.mockResolvedValue({ data: { ok: true, result: { render: { downloadUrl: '/api/artifacts/a/download' } } } });
+    const song = { title: 'T', genre: 'jazz', bpm: 90, key: 'C', scale: 'major', bars: 4, durationSec: 8, tracks: [{ name: 'Melody', role: 'melody' as const, preset: 'rec:flute', sound: 'Flute', notes: [] }, { name: 'Bass', role: 'bass' as const, preset: 'rec:upright-bass', sound: 'Upright bass', notes: [] }] };
+    const { findByTestId, getByTestId, getByText, findByText } = render(<SongArtifactPlayer artifact={makeArtifact({ song })} />);
+    await findByTestId('song-audio');
+    expect(getByTestId('song-sounds').textContent).toBe('Flute, Upright bass');
+    fireEvent.click(getByText('Save to Concord'));
+    await findByText('download the saved song');
+    expect(h.renderSongToWav).toHaveBeenLastCalledWith(song, { format: 'mp3' });
+    expect(h.lensRun.mock.calls[0][2].audioDataUrl).toMatch(/^data:audio\/mpeg/);
   });
 });

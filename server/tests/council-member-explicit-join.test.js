@@ -47,7 +47,8 @@ describe("council explicit membership (FIX-council-008)", () => {
     assert.equal(j2.result.total, 1, "re-joining must not duplicate the member");
     const list = call("member-list", ctxB);
     assert.equal(list.result.total, 1);
-    assert.equal(list.result.members[0].userId, "user_a");
+    assert.equal(list.result.members[0].isMe, false, "account ids are not listed (lens 21)");
+    assert.equal("userId" in list.result.members[0], false);
   });
 
   it("member-leave removes only the caller's own record", () => {
@@ -58,7 +59,7 @@ describe("council explicit membership (FIX-council-008)", () => {
     assert.equal(left.ok, true);
     assert.equal(left.result.total, 1);
     const list = call("member-list", ctxA);
-    assert.equal(list.result.members[0].userId, "user_b", "the other member is untouched");
+    assert.equal(list.result.members[0].isMe, false, "the other member is untouched; ids stay hidden");
   });
 
   it("leaving while not a member is a no-op success; anon cannot join or leave", () => {

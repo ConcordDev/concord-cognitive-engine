@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<title>Nonprofit — The Giving Tree concept board (illustrative)</title>
+<rect width="1440" height="900" fill="#FBF6E9"/>
+<text x="60" y="90" font-family="Georgia,serif" font-size="52" fill="#2F5D33">Nonprofit — The Giving Tree</text>
+<text x="60" y="140" font-family="sans-serif" font-size="24" fill="#5C4B38">Archetype: Giving Tree &amp; Stewardship Record · illustrative board, not product data</text>
+<text x="60" y="200" font-family="sans-serif" font-size="22" fill="#3B2F23">A leaf appears only when a donation is confirmed — nothing grows on a typed number.</text>
+<text x="60" y="240" font-family="sans-serif" font-size="22" fill="#3B2F23">Payments are not open yet — this is a record of giving, no money moves here.</text>
+<rect x="60" y="300" width="100" height="64" rx="10" fill="#FBF6E9" stroke="#D8C9A3"/><text x="60" y="388" font-family="monospace" font-size="15" fill="#3B2F23">#FBF6E9</text><rect x="180" y="300" width="100" height="64" rx="10" fill="#2F5D33" stroke="#D8C9A3"/><text x="180" y="388" font-family="monospace" font-size="15" fill="#3B2F23">#2F5D33</text><rect x="300" y="300" width="100" height="64" rx="10" fill="#6FA84F" stroke="#D8C9A3"/><text x="300" y="388" font-family="monospace" font-size="15" fill="#3B2F23">#6FA84F</text><rect x="420" y="300" width="100" height="64" rx="10" fill="#6B4A2F" stroke="#D8C9A3"/><text x="420" y="388" font-family="monospace" font-size="15" fill="#3B2F23">#6B4A2F</text><rect x="540" y="300" width="100" height="64" rx="10" fill="#F2994A" stroke="#D8C9A3"/><text x="540" y="388" font-family="monospace" font-size="15" fill="#3B2F23">#F2994A</text><rect x="660" y="300" width="100" height="64" rx="10" fill="#D8C9A3" stroke="#D8C9A3"/><text x="660" y="388" font-family="monospace" font-size="15" fill="#3B2F23">#D8C9A3</text>
+<rect x="60" y="440" width="860" height="360" rx="16" fill="#EAF3E2"/>
+<text x="90" y="500" font-family="sans-serif" font-size="24" fill="#2F5D33">Campaigns + donors · giving tree · page/grants/volunteers/receipts rail</text>
+<text x="90" y="545" font-family="sans-serif" font-size="22" fill="#3B2F23">Bases kept apart, never summed; segments sum; queues reconcile.</text>
+<text x="90" y="590" font-family="sans-serif" font-size="22" fill="#3B2F23">Sent only on delivery acceptance; receipts make no tax claim.</text>
+<text x="90" y="635" font-family="sans-serif" font-size="22" fill="#3B2F23">Rooms once: Campaigns · Donors · Giving page · Grants · Volunteers · Receipts</text>
+<rect x="980" y="440" width="390" height="360" rx="16" fill="#FFFDF4" stroke="#D8C9A3"/>
+<text x="1010" y="490" font-family="sans-serif" font-size="22" fill="#3B2F23">Phone 390 — single column,</text>
+<text x="1010" y="530" font-family="sans-serif" font-size="22" fill="#3B2F23">tree collapses, controls first,</text>
+<text x="1010" y="570" font-family="sans-serif" font-size="22" fill="#3B2F23">no horizontal scroll.</text>
+<text x="60" y="860" font-family="sans-serif" font-size="18" fill="#5C4B38">States: empty sapling · signed-out · draft page · refusal · source unavailable. AA contrast, keyboard path, reduced motion.</text>
+</svg>

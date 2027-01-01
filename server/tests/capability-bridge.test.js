@@ -225,8 +225,9 @@ describe("scanRecentDuplicates", () => {
 
   it("finds near-duplicate pairs among recent DTUs", () => {
     const STATE = makeState();
-    STATE.dtus.set("a", makeDtu("a", "introduction to machine learning algorithms", ["ml", "intro"]));
-    STATE.dtus.set("b", makeDtu("b", "introduction to machine learning basics", ["ml", "intro"]));
+    // The newer of a pair comes first, so the two need different times.
+    STATE.dtus.set("a", makeDtu("a", "introduction to machine learning algorithms", ["ml", "intro"], { createdAt: "2026-01-02T00:00:00.000Z" }));
+    STATE.dtus.set("b", makeDtu("b", "introduction to machine learning basics", ["ml", "intro"], { createdAt: "2026-01-01T00:00:00.000Z" }));
     STATE.dtus.set("c", makeDtu("c", "cooking pasta recipes", ["food"]));
     const r = scanRecentDuplicates(STATE, { threshold: 0.5 });
     assert.ok(r.duplicatePairs.length >= 1);

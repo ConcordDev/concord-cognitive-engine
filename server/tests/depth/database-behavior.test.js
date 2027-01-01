@@ -102,7 +102,7 @@ describe("database — stateless analyzer calc contracts (exact values)", () => 
       data: { changes: [{ type: "add", table: "t", column: "c" }] },
     });
     assert.equal(r.result.highRiskChanges, 0);
-    assert.equal(r.result.estimatedDowntime, "Zero (online migration)");
+    assert.equal(r.result.estimatedDowntime, "Zero (online migration, bench estimate, not measured)");
   });
 
   it("indexRecommendation: WHERE/ORDER BY/JOIN columns become deduped B-tree suggestions", async () => {
@@ -117,7 +117,7 @@ describe("database — stateless analyzer calc contracts (exact values)", () => 
     const cols = r.result.recommendations.map((x) => x.column).sort();
     assert.deepEqual(cols, ["created_at", "email", "user_id"]); // email deduped to one entry
     assert.equal(r.result.suggestedIndexes, 3);
-    assert.equal(r.result.estimatedSpeedup, "60-150% faster queries"); // 3*20 - 3*50
+    assert.equal(r.result.estimatedSpeedup, "60-150% faster queries (heuristic estimate, not measured)"); // 3*20 - 3*50, labelled
   });
 });
 
@@ -168,13 +168,15 @@ describe("database — visual schema designer CRUD (shared ctx round-trips)", ()
     assert.equal(t.result.table.name, "my_table_");
   });
 
-  it("column-add: unknown type defaults to text; column-delete removes it", async () => {
+  it("column-add: unknown type refused strict; column-delete removes it", async () => {
     const sc = await lensRun("database", "schema-create", { params: { name: "ColDB" } }, ctx);
     const schemaId = sc.result.schema.id;
     const t = await lensRun("database", "table-add", { params: { schemaId, name: "orders" } }, ctx);
     const tableId = t.result.table.id;
-    const col = await lensRun("database", "column-add", { params: { schemaId, tableId, name: "price", type: "bogus" } }, ctx);
-    assert.equal(col.result.column.type, "text"); // unknown type → text
+    const badCol = await lensRun("database", "column-add", { params: { schemaId, tableId, name: "price", type: "bogus" } }, ctx);
+    assert.equal(badCol.result.ok, false); // unknown type refused, never coerced
+    const col = await lensRun("database", "column-add", { params: { schemaId, tableId, name: "price", type: "numeric" } }, ctx);
+    assert.equal(col.result.column.type, "numeric");
     assert.equal(col.result.column.nullable, true); // default
     const colId = col.result.column.id;
     const dup = await lensRun("database", "column-add", { params: { schemaId, tableId, name: "price" } }, ctx);
@@ -200,7 +202,8 @@ describe("database — visual schema designer CRUD (shared ctx round-trips)", ()
     const sc = await lensRun("database", "schema-create", { params: { name: "RelDB" } }, ctx);
     const schemaId = sc.result.schema.id;
     await lensRun("database", "table-add", { params: { schemaId, name: "users" } }, ctx);
-    await lensRun("database", "table-add", { params: { schemaId, name: "posts" } }, ctx);
+    const postsT = await lensRun("database", "table-add", { params: { schemaId, name: "posts" } }, ctx);
+    await lensRun("database", "column-add", { params: { schemaId, tableId: postsT.result.table.id, name: "author_id", type: "integer" } }, ctx);
     const rel = await lensRun("database", "relation-add", {
       params: { schemaId, fromTable: "posts", fromColumn: "author_id", toTable: "users", toColumn: "id", kind: "one_to_many" },
     }, ctx);
@@ -225,22 +228,24 @@ describe("database — visual schema designer CRUD (shared ctx round-trips)", ()
     assert.match(bad.result.error, /both tables must exist/);
   });
 
-  it("relation-add: an invalid kind defaults to one_to_many", async () => {
+  it("relation-add: an invalid kind is refused strict", async () => {
     const sc = await lensRun("database", "schema-create", { params: { name: "KindDB" } }, ctx);
     const schemaId = sc.result.schema.id;
-    await lensRun("database", "table-add", { params: { schemaId, name: "a" } }, ctx);
+    const aT = await lensRun("database", "table-add", { params: { schemaId, name: "a" } }, ctx);
     await lensRun("database", "table-add", { params: { schemaId, name: "b" } }, ctx);
+    await lensRun("database", "column-add", { params: { schemaId, tableId: aT.result.table.id, name: "bid", type: "integer" } }, ctx);
     const rel = await lensRun("database", "relation-add", {
       params: { schemaId, fromTable: "a", toTable: "b", fromColumn: "bid", kind: "many_to_one_typo" },
     }, ctx);
-    assert.equal(rel.result.relation.kind, "one_to_many");
+    assert.equal(rel.result.ok, false); // invalid kind refused, never defaulted
   });
 
   it("table-delete also drops relations touching that table", async () => {
     const sc = await lensRun("database", "schema-create", { params: { name: "DropDB" } }, ctx);
     const schemaId = sc.result.schema.id;
     const t1 = await lensRun("database", "table-add", { params: { schemaId, name: "parent" } }, ctx);
-    await lensRun("database", "table-add", { params: { schemaId, name: "child" } }, ctx);
+    const childT = await lensRun("database", "table-add", { params: { schemaId, name: "child" } }, ctx);
+    await lensRun("database", "column-add", { params: { schemaId, tableId: childT.result.table.id, name: "pid", type: "integer" } }, ctx);
     await lensRun("database", "relation-add", { params: { schemaId, fromTable: "child", toTable: "parent", fromColumn: "pid" } }, ctx);
     const del = await lensRun("database", "table-delete", { params: { schemaId, tableId: t1.result.table.id } }, ctx);
     assert.equal(del.result.deleted, t1.result.table.id);
@@ -254,6 +259,7 @@ describe("database — visual schema designer CRUD (shared ctx round-trips)", ()
     const schemaId = sc.result.schema.id;
     const t = await lensRun("database", "table-add", { params: { schemaId, name: "books" } }, ctx);
     await lensRun("database", "column-add", { params: { schemaId, tableId: t.result.table.id, name: "title", type: "varchar", nullable: false } }, ctx);
+    await lensRun("database", "column-add", { params: { schemaId, tableId: t.result.table.id, name: "author_id", type: "integer" } }, ctx);
     await lensRun("database", "table-add", { params: { schemaId, name: "authors" } }, ctx);
     await lensRun("database", "relation-add", { params: { schemaId, fromTable: "books", toTable: "authors", fromColumn: "author_id", toColumn: "id" } }, ctx);
     const exp = await lensRun("database", "schema-export-sql", { params: { id: schemaId } }, ctx);
@@ -268,8 +274,9 @@ describe("database — visual schema designer CRUD (shared ctx round-trips)", ()
     const d = await depthCtx("database-dash");
     const sc = await lensRun("database", "schema-create", { params: { name: "DashDB" } }, d);
     const schemaId = sc.result.schema.id;
-    await lensRun("database", "table-add", { params: { schemaId, name: "x" } }, d);
+    const xT = await lensRun("database", "table-add", { params: { schemaId, name: "x" } }, d);
     await lensRun("database", "table-add", { params: { schemaId, name: "y" } }, d);
+    await lensRun("database", "column-add", { params: { schemaId, tableId: xT.result.table.id, name: "yid", type: "integer" } }, d);
     await lensRun("database", "relation-add", { params: { schemaId, fromTable: "x", toTable: "y", fromColumn: "yid" } }, d);
     const dash = await lensRun("database", "schema-dashboard", {}, d);
     assert.equal(dash.result.schemas, 1);
@@ -299,12 +306,12 @@ describe("database — connection manager + dataset store (shared ctx)", () => {
     assert.ok(!("password" in c.result.connection));
   });
 
-  it("connection-create: blank name rejected; unknown engine falls back to in-memory", async () => {
+  it("connection-create: blank name and unknown engine rejected strict", async () => {
     const bad = await lensRun("database", "connection-create", { params: { name: "" } }, ctx);
     assert.equal(bad.result.ok, false);
     assert.match(bad.result.error, /connection name required/);
     const fb = await lensRun("database", "connection-create", { params: { name: "Q", engine: "oracle" } }, ctx);
-    assert.equal(fb.result.connection.engine, "in-memory");
+    assert.equal(fb.result.ok, false); // unknown engine refused, never coerced
   });
 
   it("connection-create → list → update → test → delete round-trips", async () => {
@@ -314,7 +321,7 @@ describe("database — connection manager + dataset store (shared ctx)", () => {
     const list = await lensRun("database", "connection-list", {}, ctx);
     assert.ok(list.result.connections.some((x) => x.id === id));
     const upd = await lensRun("database", "connection-update", { params: { id, host: "db.example.com", color: "#ff0000" } }, ctx);
-    assert.equal(upd.result.connection.host, "db.example.com");
+    assert.equal("host" in upd.result.connection, false, "summary masked: host never shown");
     assert.equal(upd.result.connection.color, "#ff0000");
     const test = await lensRun("database", "connection-test", { params: { id } }, ctx);
     assert.equal(test.result.connected, true);
@@ -325,14 +332,18 @@ describe("database — connection manager + dataset store (shared ctx)", () => {
     assert.match(bad.result.error, /connection not found/);
   });
 
-  it("dataset-create coerces types + defaults a single id col; duplicate dataset rejected", async () => {
+  it("dataset-create refuses bogus column types + defaults a single id col; duplicate dataset rejected", async () => {
     const c = await lensRun("database", "connection-create", { params: { name: "DS-Conn", readOnly: false } }, ctx);
     const connectionId = c.result.connection.id;
-    const ds = await lensRun("database", "dataset-create", {
+    const badDs = await lensRun("database", "dataset-create", {
       params: { connectionId, name: "people", columns: [{ name: "age", type: "bogus" }, { name: "name", type: "text" }] },
     }, ctx);
+    assert.equal(badDs.result.ok, false); // bogus type refused, never coerced
+    const ds = await lensRun("database", "dataset-create", {
+      params: { connectionId, name: "people", columns: [{ name: "age", type: "integer" }, { name: "name", type: "text" }] },
+    }, ctx);
     assert.equal(ds.result.dataset.name, "people");
-    assert.equal(ds.result.dataset.columns[0].type, "text"); // bogus → text
+    assert.equal(ds.result.dataset.columns[0].type, "integer");
     assert.equal(ds.result.dataset.rows.length, 0);
     const dup = await lensRun("database", "dataset-create", { params: { connectionId, name: "people" } }, ctx);
     assert.equal(dup.result.ok, false);
@@ -371,14 +382,16 @@ describe("database — connection manager + dataset store (shared ctx)", () => {
     assert.match(bad.result.error, /read-only/);
   });
 
-  it("dataset-list + dataset-move + dataset-delete round-trip; canvas coords clamp", async () => {
+  it("dataset-list + dataset-move + dataset-delete round-trip; out-of-range coords refused", async () => {
     const c = await lensRun("database", "connection-create", { params: { name: "Canvas-Conn", readOnly: false } }, ctx);
     const connectionId = c.result.connection.id;
     const ds = await lensRun("database", "dataset-create", { params: { connectionId, name: "boxes" } }, ctx);
     const datasetId = ds.result.dataset.id;
-    const move = await lensRun("database", "dataset-move", { params: { connectionId, datasetId, x: 99999, y: -50 } }, ctx);
-    assert.equal(move.result.x, 4000); // clamped to max
-    assert.equal(move.result.y, 0);    // clamped to min
+    const badMove = await lensRun("database", "dataset-move", { params: { connectionId, datasetId, x: 99999, y: -50 } }, ctx);
+    assert.equal(badMove.result.ok, false); // out of range refused, never clamped silently
+    const move = await lensRun("database", "dataset-move", { params: { connectionId, datasetId, x: 4000, y: 0 } }, ctx);
+    assert.equal(move.result.x, 4000);
+    assert.equal(move.result.y, 0);
     const list = await lensRun("database", "dataset-list", { params: { connectionId } }, ctx);
     assert.ok(list.result.datasets.some((d) => d.id === datasetId && d.x === 4000));
     const del = await lensRun("database", "dataset-delete", { params: { connectionId, datasetId } }, ctx);

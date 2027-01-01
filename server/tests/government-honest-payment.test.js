@@ -122,7 +122,7 @@ describe("INC-61 government payments — fake card charges", () => {
     assert.equal(foreignIntent.ok, false);
     assert.equal(foreignIntent.error, "payment not found");
     assert.equal(JSON.stringify(foreignIntent).includes("acct1"), false);
-    const foreignRefund = call("payments-refund", acct2, { paymentId, reason: "nope" });
+    const foreignRefund = await call("payments-refund", acct2, { paymentId, reason: "nope" });
     assert.equal(foreignRefund.ok, false);
     assert.match(foreignRefund.error, /not found/);
     assert.equal(JSON.stringify(foreignRefund).includes("acct1"), false);
@@ -241,6 +241,11 @@ describe("INC-61 government payments — fake card charges", () => {
       if (u === "https://api.stripe.com/v1/payment_intents/pi_gov_other") {
         return { ok: true, json: async () => ({ id: "pi_gov_other", status: "succeeded", amount: 4000, currency: "usd", metadata: { concord_user_id: "someone_else", concord_payment_id: paymentId, concord_purpose: "government_fee" } }) };
       }
+      if (u === "https://api.stripe.com/v1/refunds" && opts?.method === "POST") {
+        assert.match(String(opts.body), /payment_intent=pi_gov_ok/);
+        assert.match(String(opts.body), /reverse_transfer=true/);
+        return { ok: true, json: async () => ({ id: "re_gov_ok", status: "succeeded" }) };
+      }
       throw new Error(`unexpected fetch ${u}`);
     };
 
@@ -286,13 +291,13 @@ describe("INC-61 government payments — fake card charges", () => {
     assert.equal(again.ok, false);
     assert.equal(again.error, "payment already confirmed");
 
-    const refunded = call("payments-refund", acct1, { paymentId, reason: "duplicate" });
+    const refunded = await call("payments-refund", acct1, { paymentId, reason: "duplicate" });
     assert.equal(refunded.ok, true);
     assert.equal(refunded.result.payment.status, "refunded");
     assert.equal(permitOf(acct1, permitId).paid, false);
 
     const pendingRefund = call("payments-checkout", acct1, { kind: "permit", refId: permitId });
-    const refused = call("payments-refund", acct1, { paymentId: pendingRefund.result.payment.id });
+    const refused = await call("payments-refund", acct1, { paymentId: pendingRefund.result.payment.id });
     assert.equal(refused.ok, false);
     assert.equal(refused.error, "only succeeded payments can be refunded");
   });

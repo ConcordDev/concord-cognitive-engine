@@ -1,0 +1,20 @@
+/* Mind — the Weather Inside. Lens-only tokens for the panels around the
+   mood map. The map itself is a dusk landscape illustration and keeps
+   its own colours in both themes. Care rule: no alarm red anywhere.
+   Day: morning mist and sage. Night: stone grey and mist. */
+.wi-root {
+  --wi-bg: #eef1ee;
+  --wi-card: #f8faf8;
+  --wi-ink: #1f2a24;
+  --wi-sage-deep: #d5e3d8;
+  --wi-on-apricot: #2b1d10;
+  color-scheme: light;
+}
+html:not(.light) .wi-root {
+  --wi-bg: #1c1f1e;
+  --wi-card: #252a28;
+  --wi-ink: #e9edea;
+  --wi-sage-deep: #33463a;
+  --wi-on-apricot: #2b1d10;
+  color-scheme: dark;
+}

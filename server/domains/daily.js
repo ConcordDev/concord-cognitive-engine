@@ -7,6 +7,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { riskCheck } from "../lib/risk-check.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerDailyActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("daily", "dailySummary", (ctx, artifact, params = {}) => {
@@ -151,6 +152,43 @@ export default function registerDailyActions(registerLensAction) {
   const dyList = (m, k) => { if (!m.has(k)) m.set(k, []); return m.get(k); };
   // Read-only twin: never creates the caller's bucket, so read paths (weeklyReview) do not mutate persisted STATE.
   const dyPeek = (m, k) => m.get(k) || [];
+  // Real calendar day only (2026-02-30 is not a day a diary can hold).
+  const dyValidDay = (value) => {
+    if (!dyExplicitDay(value)) return null;
+    const [y, m, d] = value.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? value : null;
+  };
+  // Media provenance: uploaded bytes live behind /api/artifact/<id>/stream;
+  // an https URL is a recorded link (contents unverified); a data: image/audio
+  // is a legacy inline attachment. Anything else (javascript:, data:text/html,
+  // plain http) is dropped, never stored.
+  const dyMediaClean = (media) => (Array.isArray(media) ? media.map((m) => {
+    const url = String(m?.url || "").trim();
+    const kind = ["image", "audio", "video", "link"].includes(m?.kind) ? m.kind : "image";
+    let source = null;
+    if (/^\/api\/artifact\/[A-Za-z0-9_-]+\/(stream|thumbnail)$/.test(url)) source = "uploaded";
+    else if (/^https:\/\/[^\s]+$/.test(url) && url.length <= 600) source = "recorded-link";
+    else if (/^data:(image\/(png|jpeg|webp|gif)|audio\/[a-z0-9.+-]+);base64,[A-Za-z0-9+/=]+$/i.test(url) && url.length <= 3_000_000) source = "inline-legacy";
+    if (!source) return null;
+    return { id: dyClean(m?.id, 40) || dyId("md"), kind, url, caption: dyClean(m?.caption, 200), source };
+  }).filter(Boolean).slice(0, 12) : []);
+  // Place is always the writer's own record (opt-in, never tracked). Weather
+  // is either user-recorded words or a named external source WITH the time it
+  // was read — an unsourced "18C rain" presented as fact is refused.
+  const dyPlaceWeather = (params) => {
+    const location = dyClean(params.location ?? params.place, 80) || null;
+    const weather = dyClean(params.weather, 80) || null;
+    let weatherSource = dyClean(params.weatherSource, 60) || null;
+    let weatherAt = null;
+    if (weather && !weatherSource) weatherSource = "user-recorded";
+    if (weather && weatherSource !== "user-recorded") {
+      const at = params.weatherAt ? new Date(params.weatherAt) : null;
+      if (!at || Number.isNaN(at.getTime())) return { error: "weather from an external source needs the time it was read (weatherAt)" };
+      weatherAt = at.toISOString();
+    }
+    return { location, placeSource: location ? "user-recorded" : null, weather, weatherSource: weather ? weatherSource : null, weatherAt };
+  };
   // Deterministic non-reversible hash for passcode locks (no crypto import needed
   // in the macro layer; this is a soft client-side privacy gate, not a secret store).
   function dyHash(str) {
@@ -235,6 +273,36 @@ export default function registerDailyActions(registerLensAction) {
     return list;
   }
 
+
+  // Generic shell Export truth (standing check, inheritance AUDIT-2 seam):
+  // provider rows are the caller's OWN diary records (Studio entries,
+  // journals, habits AND their check-ins) with the diary-text warning;
+  // excludeStateLeg keeps the raw dailyLens leg out of the same download
+  // — it would duplicate entries and could carry the passcode lock record
+  // (hash/hint). The bag's only other key is locks, deliberately withheld;
+  // check-ins must ride here or they ride nothing (Daily AUDIT-1 P2-1).
+  // Older Today-panel entries/sessions/reminders ride the collector's
+  // artifact leg (owner-scoped lens.list), so nothing own is dropped.
+  function dailyExportRows(ctx) {
+    const userId = ctx?.actor?.userId || ctx?.userId || null;
+    if (!userId) return [];
+    const bag = globalThis._concordSTATE?.dailyLens;
+    if (!bag) return [];
+    const peek = (m) => (m instanceof Map ? m.get(userId) || [] : []);
+    const warning = "This file contains your diary text. Keep it somewhere private.";
+    const rows = [];
+    for (const e of peek(bag.entries)) rows.push({ id: e.id, title: e.title || e.date, type: "diary-entry", createdAt: e.createdAt, updatedAt: e.updatedAt, data: { ...e, exportWarning: warning } });
+    for (const j of peek(bag.journals)) rows.push({ id: j.id, title: j.name, type: "journal", createdAt: j.createdAt, updatedAt: j.createdAt, data: { ...j } });
+    for (const h of peek(bag.habits)) rows.push({ id: h.id, title: h.name, type: "habit", createdAt: h.createdAt || null, updatedAt: h.updatedAt || h.createdAt || null, data: { ...h } });
+    const habitName = new Map(peek(bag.habits).map((h) => [h.id, h.name]));
+    for (const c of peek(bag.checkins)) {
+      const name = habitName.get(c.habitId) || null;
+      rows.push({ id: `checkin:${c.habitId}:${c.date}`, title: name ? `${name} — ${c.date}` : `Habit check-in — ${c.date}`, type: "habit-checkin", createdAt: c.at || null, updatedAt: c.at || null, data: { ...c, habitName: name } });
+    }
+    return rows;
+  }
+  registerLensExportProvider("daily", dailyExportRows, { excludeStateLeg: true });
+
   registerLensAction("daily", "prompt-today", (_ctx, _a, _params = {}) => {
     const dayIdx = Math.floor(Date.now() / 86400000) % PROMPTS.length;
     return { ok: true, result: { prompt: PROMPTS[dayIdx], date: dyToday() } };
@@ -272,7 +340,11 @@ export default function registerDailyActions(registerLensAction) {
     const journal = askedJournal ? journals.find((j) => j.id === params.journalId) : null;
     if (askedJournal && !journal) return { ok: false, error: "journal not found" };
     const journalId = journal ? journal.id : journals[0].id;
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : dyToday();
+    const date = params.date == null || params.date === "" ? dyClientToday(params) : dyValidDay(params.date);
+    if (!date) return { ok: false, error: "date must be a real calendar day (YYYY-MM-DD)" };
+    if (date > dyClientToday(params)) return { ok: false, error: "future entries are not saved — a diary page fills when the day arrives" };
+    const pw = dyPlaceWeather(params);
+    if (pw.error) return { ok: false, error: pw.error };
     const mood = params.mood != null && Number.isFinite(Number(params.mood))
       ? Math.max(1, Math.min(5, Math.round(Number(params.mood)))) : null;
     const entry = {
@@ -282,18 +354,14 @@ export default function registerDailyActions(registerLensAction) {
       body,
       mood,
       tags: Array.isArray(params.tags) ? params.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10) : [],
-      media: Array.isArray(params.media)
-        ? params.media.map((m) => ({
-            id: dyId("md"),
-            kind: ["image", "audio", "video", "link"].includes(m?.kind) ? m.kind : "image",
-            url: dyClean(m?.url, 600),
-            caption: dyClean(m?.caption, 200),
-          })).filter((m) => m.url).slice(0, 12)
-        : [],
+      media: dyMediaClean(params.media),
       template: dyClean(params.template, 40) || null,
       date,
-      weather: dyClean(params.weather, 40) || null,
-      location: dyClean(params.location, 80) || null,
+      weather: pw.weather,
+      weatherSource: pw.weatherSource,
+      weatherAt: pw.weatherAt,
+      location: pw.location,
+      placeSource: pw.placeSource,
       createdAt: dyNow(),
       updatedAt: dyNow(),
     };
@@ -334,20 +402,35 @@ export default function registerDailyActions(registerLensAction) {
     const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const entry = dyList(s.entries, dyActor(ctx)).find((e) => e.id === params.id);
     if (!entry) return { ok: false, error: "entry not found" };
-    if (params.body != null) entry.body = dyClean(params.body, 20000) || entry.body;
-    if (params.title != null) entry.title = dyClean(params.title, 160);
-    // null clears a mood; leaving it out keeps it.
-    if (params.mood !== undefined) entry.mood = params.mood !== null && Number.isFinite(Number(params.mood)) ? Math.max(1, Math.min(5, Math.round(Number(params.mood)))) : null;
-    if (Array.isArray(params.tags)) entry.tags = params.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10);
-    if (Array.isArray(params.media)) {
-      entry.media = params.media.map((m) => ({
-        id: dyClean(m?.id, 40) || dyId("md"),
-        kind: ["image", "audio", "video", "link"].includes(m?.kind) ? m.kind : "image",
-        url: dyClean(m?.url, 600),
-        caption: dyClean(m?.caption, 200),
-      })).filter((m) => m.url).slice(0, 12);
+    // Validate-then-mutate (standing check): compute the whole next state
+    // and refuse BEFORE touching the stored entry — a refused date/weather
+    // change must not leave a half-applied body/title/mood/tags/media edit.
+    const next = { ...entry };
+    if (params.body != null) next.body = dyClean(params.body, 20000) || entry.body;
+    if (params.title != null) next.title = dyClean(params.title, 160);
+    // null clears a mood; leaving it out keeps it. (main)
+    if (params.mood !== undefined) next.mood = params.mood !== null && Number.isFinite(Number(params.mood)) ? Math.max(1, Math.min(5, Math.round(Number(params.mood)))) : null;
+    if (Array.isArray(params.tags)) next.tags = params.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10);
+    if (Array.isArray(params.media)) next.media = dyMediaClean(params.media);
+    if (params.date != null) {
+      const nd = dyValidDay(params.date);
+      if (!nd) return { ok: false, error: "date must be a real calendar day (YYYY-MM-DD)" };
+      if (nd > dyClientToday(params)) return { ok: false, error: "future entries are not saved — a diary page fills when the day arrives" };
+      next.date = nd;
     }
-    entry.updatedAt = dyNow();
+    if (params.location != null || params.place != null || params.weather != null) {
+      const pw = dyPlaceWeather({
+        location: params.location ?? params.place ?? entry.location,
+        weather: params.weather ?? entry.weather,
+        weatherSource: params.weatherSource ?? entry.weatherSource,
+        weatherAt: params.weatherAt ?? entry.weatherAt,
+      });
+      if (pw.error) return { ok: false, error: pw.error };
+      next.location = pw.location; next.placeSource = pw.placeSource;
+      next.weather = pw.weather; next.weatherSource = pw.weatherSource; next.weatherAt = pw.weatherAt;
+    }
+    next.updatedAt = dyNow();
+    Object.assign(entry, next);
     saveDaily();
     return { ok: true, result: { entry, riskFlag: riskCheck([params.title != null ? entry.title : "", params.body != null ? entry.body : ""]).flag } };
   });
@@ -508,8 +591,9 @@ export default function registerDailyActions(registerLensAction) {
     }
     const cells = [];
     let writtenDays = 0;
+    const anchor = dyClientToday(params);
     for (let i = days - 1; i >= 0; i--) {
-      const date = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      const date = dyShiftDay(anchor, -i);
       const d = byDate[date];
       if (d) writtenDays += 1;
       cells.push({
@@ -655,7 +739,7 @@ export default function registerDailyActions(registerLensAction) {
   registerLensAction("daily", "lock-status", (ctx, _a, _params = {}) => {
     const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const lock = s.locks.get(dyActor(ctx));
-    return { ok: true, result: { locked: !!lock, hint: lock?.hint || null } };
+    return { ok: true, result: { locked: !!lock, hint: lock?.hint || null, note: "Hide on this device only — this is not encryption. Entries are private to your account and stored on Concord's server, not encrypted." } };
   });
 
   registerLensAction("daily", "lock-set", (ctx, _a, params = {}) => {
@@ -824,6 +908,101 @@ export default function registerDailyActions(registerLensAction) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // ─── Five-Year Diary page / import / export ─────────────────────────────
+  // One date page, five year slots. Blank years stay blank; days-written
+  // dots count distinct written days in the month and reconcile with the
+  // caption. No streak is computed or returned here.
+
+  registerLensAction("daily", "diary-page", (ctx, _a, params = {}) => {
+    const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const date = dyValidDay(params.date) || dyClientToday(params);
+    if (date > dyClientToday(params)) return { ok: false, error: "that day has not arrived yet — a diary page fills when the day comes" };
+    const [year, month, day] = date.split("-").map(Number);
+    const entries = dyUnionEntries(dyActor(ctx));
+    const slots = [];
+    for (let back = 0; back < 5; back++) {
+      const y = year - back;
+      let slotDate = `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      let adjusted = false;
+      if (!dyValidDay(slotDate)) { slotDate = `${y}-02-28`; adjusted = true; } // Feb 29 -> Feb 28, labelled
+      slots.push({
+        year: y, date: slotDate, adjusted,
+        entries: entries.filter((e) => e.date === slotDate)
+          .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))),
+      });
+    }
+    const monthPrefix = date.slice(0, 7);
+    const writtenDates = [...new Set(entries.filter((e) => e.date.startsWith(monthPrefix)).map((e) => e.date))].sort();
+    const totalDays = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return { ok: true, result: {
+      date, timezone: dyClean(params.timezone, 60) || null, slots,
+      daysWrittenThisMonth: { written: writtenDates.length, totalDays, dates: writtenDates },
+      privacy: "Private to you. Stored on Concord's server, not encrypted.",
+    } };
+  });
+
+  registerLensAction("daily", "diary-import", (ctx, _a, params = {}) => {
+    const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = dyActor(ctx);
+    const rows = Array.isArray(params.entries) ? params.entries.slice(0, 2000) : null;
+    if (!rows) return { ok: false, error: "entries array required" };
+    const today = dyClientToday(params);
+    const journals = ensureDefaultJournal(s, userId);
+    const mine = dyList(s.entries, userId);
+    const keyOf = (e) => `${e.date}\n${e.title || ""}\n${e.body}`;
+    const seen = new Set(dyUnionEntries(userId).map(keyOf));
+    let imported = 0, deduped = 0;
+    const rejected = [];
+    rows.forEach((row, index) => {
+      const body = dyClean(row?.body ?? row?.text, 20000);
+      const date = dyValidDay(row?.date);
+      if (!body) { rejected.push({ index, reason: "no entry text" }); return; }
+      if (!date) { rejected.push({ index, reason: "date is not a real calendar day" }); return; }
+      if (date > today) { rejected.push({ index, reason: "future date" }); return; }
+      const title = dyClean(row?.title, 160);
+      const key = keyOf({ date, title, body });
+      if (seen.has(key)) { deduped += 1; return; }
+      const pw = dyPlaceWeather(row || {});
+      if (pw.error) { rejected.push({ index, reason: pw.error }); return; }
+      seen.add(key);
+      mine.push({
+        id: dyId("en"), journalId: journals[0].id, title, body,
+        mood: row?.mood != null && Number.isFinite(Number(row.mood)) ? Math.max(1, Math.min(5, Math.round(Number(row.mood)))) : null,
+        tags: Array.isArray(row?.tags) ? row.tags.map((t) => dyClean(t, 30).toLowerCase()).filter(Boolean).slice(0, 10) : [],
+        media: dyMediaClean(row?.media), template: null, date,
+        weather: pw.weather, weatherSource: pw.weatherSource, weatherAt: pw.weatherAt,
+        location: pw.location, placeSource: pw.placeSource,
+        source: "import", createdAt: dyNow(), updatedAt: dyNow(),
+      });
+      imported += 1;
+    });
+    saveDaily();
+    return { ok: true, result: { imported, deduped, rejected } };
+  });
+
+  registerLensAction("daily", "diary-export", (ctx, _a, params = {}) => {
+    const s = getDailyState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const entries = dyUnionEntries(dyActor(ctx))
+      .sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt)));
+    const warning = "This file contains your diary text. Keep it somewhere private.";
+    const provenance = { source: "Concord Daily — your own records", exportedAt: dyNow(), entryCount: entries.length };
+    if (params.format === "markdown") {
+      const lines = ["# Five-Year Diary", "", warning, "Private to you. Stored on Concord's server, not encrypted.", ""];
+      for (const e of entries) {
+        lines.push(`## ${e.date}${e.title ? ` — ${e.title}` : ""}`, "", e.body, "");
+        if (e.location) lines.push(`Place (recorded by you): ${e.location}`, "");
+        if (e.weather) lines.push(`Weather (${e.weatherSource || "user-recorded"}${e.weatherAt ? `, ${e.weatherAt}` : ""}): ${e.weather}`, "");
+        for (const m of e.media || []) lines.push(`- [${m.kind} · ${m.source || "recorded"}] ${m.caption || ""} ${m.url}`.trim());
+        if ((e.tags || []).length) lines.push("", `Tags: ${e.tags.map((t) => `#${t}`).join(" ")}`);
+        lines.push("", "---", "");
+      }
+      const content = lines.join("\n");
+      return { ok: true, result: { format: "markdown", filename: `five-year-diary-${dyClientToday(params)}.md`, content, entryCount: entries.length, warning, provenance, bytes: Buffer.byteLength(content, "utf8") } };
+    }
+    const content = JSON.stringify({ provenance, warning, entries }, null, 2);
+    return { ok: true, result: { format: "json", filename: `five-year-diary-${dyClientToday(params)}.json`, content, entryCount: entries.length, warning, provenance, bytes: Buffer.byteLength(content, "utf8") } };
+  });
 
   // feed — ingest inspirational quotes (ZenQuotes) as visible DTUs.
   registerLensAction("daily", "feed", async (ctx, _a, params = {}) => {

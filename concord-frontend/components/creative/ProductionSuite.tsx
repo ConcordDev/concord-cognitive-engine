@@ -312,29 +312,29 @@ function ReviewTab() {
         </div>
         {showNew && (
           <div className={`${PANEL} space-y-2`}>
-            <input
-              ref={fileInputRef} type="file" accept="video/*,image/*" className="hidden"
-              onChange={(e) => { if (e.target.files?.length) void handleFiles(e.target.files); e.target.value = ''; }}
-            />
-            <div
+            {/* The whole box is the label: a click or tap anywhere opens the picker. */}
+            <label
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
               onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) void handleFiles(e.dataTransfer.files); }}
-              className={`rounded-lg border-2 border-dashed p-3 text-center text-xs transition-colors ${dragOver ? 'border-violet-500 bg-violet-500/10' : 'border-zinc-700'}`}
+              data-testid="production-asset-drop"
+              className={`block min-h-11 rounded-lg border-2 border-dashed p-3 text-center text-xs transition-colors focus-within:ring-2 focus-within:ring-violet-500 ${uploading ? 'cursor-wait' : 'cursor-pointer hover:border-zinc-500 hover:bg-white/[0.02]'} ${dragOver ? 'border-violet-500 bg-violet-500/10' : 'border-zinc-700'}`}
             >
+              <input
+                ref={fileInputRef} type="file" accept="video/*,image/*" className="sr-only" aria-label="Video or image file"
+                disabled={uploading}
+                onChange={(e) => { if (e.target.files?.length) void handleFiles(e.target.files); e.target.value = ''; }}
+              />
               {uploading ? (
-                <p className="text-zinc-400">Uploading…</p>
+                <span className="block text-zinc-400">Uploading…</span>
               ) : src && src.startsWith('/api/artifact/') ? (
-                <p className="text-emerald-400">File uploaded — {kind} ready below.</p>
+                <span className="block text-emerald-400">File uploaded — {kind} ready below. Choose another to replace it.</span>
               ) : (
-                <p className="text-zinc-400">
-                  Drop a video or image here or{' '}
-                  <button type="button" onClick={() => fileInputRef.current?.click()} className="min-h-11 text-violet-400 underline underline-offset-2">
-                    browse files
-                  </button>
-                </p>
+                <span className="block text-zinc-400">
+                  Drop a video or image here or <span className="text-violet-400 underline underline-offset-2">browse files</span>
+                </span>
               )}
-            </div>
+            </label>
             {uploadErr && <p className="text-xs text-rose-400">{uploadErr}</p>}
             <input className={INPUT} placeholder="Asset name" value={name} onChange={(e) => setName(e.target.value)} />
             <div className="flex gap-2">

@@ -344,6 +344,9 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
     ["mul095", "server/server.js", "confidence * 0.95", "confidence decay"],
     ["mul095", "server/domains/marketplace.js", "suggestedPrice", "price suggestion 5% under median, not a fee split"],
     ["mul095", "server/domains/marketplace.js", "aggressive:", "pricing-strategy suggestion under min, not a fee split"],
+    ["mul095", "concord-frontend/lib/world-lens/creature-anatomy.ts", "under * 0.95", "creature body taper, geometry"],
+    ["mul095", "concord-frontend/lib/world-lens/creature-anatomy.ts", "add(add(e, look, r * 0.95)", "eye glint position, geometry"],
+    ["pct95", "concord-frontend/components/analytics/GreenBar.tsx", "BOOTSTRAP 95% CI", "bootstrap confidence interval, not a creator share"],
     ["mul095", "server/domains/marketplace.js", "competitive:", "pricing-strategy suggestion under median, not a fee split"],
   ];
   const allowed = (pattern, rel, line) => {

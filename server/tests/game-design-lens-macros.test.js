@@ -122,7 +122,7 @@ describe("game-design — game project CRUD + dashboard", () => {
   });
 
   it("game-create rejects an empty title; game-get/update/delete reject unknown ids", () => {
-    assert.equal(call("game-create", ctxA, { title: "   " }).error, "game title required");
+    assert.match(call("game-create", ctxA, { title: "   " }).message, /Game title required/); // lens16 strict
     assert.equal(call("game-get", ctxA, { id: "ghost" }).error, "game not found");
     assert.equal(call("game-update", ctxA, { id: "ghost", title: "x" }).error, "game not found");
     assert.equal(call("game-delete", ctxA, { id: "ghost" }).error, "game not found");
@@ -184,24 +184,25 @@ describe("game-design — GDD sections (add / reorder / validation)", () => {
   it("gdd-add rejects a missing game and an empty title", () => {
     assert.equal(call("gdd-add", ctxA, { gameId: "ghost", title: "x" }).error, "game not found");
     const id = makeGame(ctxA);
-    assert.equal(call("gdd-add", ctxA, { gameId: id, title: "  " }).error, "section title required");
+    assert.match(call("gdd-add", ctxA, { gameId: id, title: "  " }).message, /Section title required/); // lens16 strict
   });
 });
 
 describe("game-design — mechanics + entities + balance report", () => {
-  it("mechanic-add pins the category enum; an unknown category falls back to core", () => {
+  it("mechanic-add pins the category enum; an unknown category is refused (lens16 strict)", () => {
     const id = makeGame(ctxA);
     const ok = call("mechanic-add", ctxA, { gameId: id, name: "Grapple", category: "exploration" });
     assert.equal(ok.result.mechanic.category, "exploration");
     const fb = call("mechanic-add", ctxA, { gameId: id, name: "???", category: "not-a-cat" });
-    assert.equal(fb.result.mechanic.category, "core", "unknown category clamps to core");
+    assert.equal(fb.ok, false, "unknown category refused, not clamped");
   });
 
-  it("entity-add rounds + floors stats at zero; entity-field-set coerces by field type", () => {
+  it("entity-add refuses fractional/negative stats (lens16 strict); entity-field-set coerces by field type", () => {
     const id = makeGame(ctxA);
-    const e = call("entity-add", ctxA, { gameId: id, name: "Slime", kind: "enemy", health: 20.7, damage: -5, speed: 3 });
-    assert.equal(e.result.entity.health, 21, "health rounds");
-    assert.equal(e.result.entity.damage, 0, "negative damage floors to 0");
+    assert.equal(call("entity-add", ctxA, { gameId: id, name: "Slime", kind: "enemy", health: 20.7 }).ok, false);
+    assert.equal(call("entity-add", ctxA, { gameId: id, name: "Slime", kind: "enemy", damage: -5 }).ok, false);
+    const e = call("entity-add", ctxA, { gameId: id, name: "Slime", kind: "enemy", health: 21, damage: 0, speed: 3 });
+    assert.equal(e.result.entity.health, 21);
     assert.equal(e.result.entity.kind, "enemy");
 
     const eid = e.result.entity.id;
@@ -245,7 +246,7 @@ describe("game-design — mechanics + entities + balance report", () => {
 });
 
 describe("game-design — level tilemap editor (paint / validate / resize / export)", () => {
-  it("level-create seeds two tile layers with the right cell count; clamps cols/rows", () => {
+  it("level-create seeds two tile layers; out-of-band cols/rows refused (lens16 strict)", () => {
     const id = makeGame(ctxA);
     const r = call("level-create", ctxA, { gameId: id, name: "Cavern", cols: 10, rows: 6 });
     assert.equal(r.ok, true);
@@ -255,10 +256,7 @@ describe("game-design — level tilemap editor (paint / validate / resize / expo
     assert.equal(lvl.layers.length, 2);
     assert.equal(lvl.layers[0].tiles.length, 60, "10x6 = 60 cells");
 
-    // cols below the 4..64 clamp floor snaps to 4.
-    const tiny = call("level-create", ctxA, { gameId: id, cols: 1, rows: 1 });
-    assert.equal(tiny.result.level.cols, 4);
-    assert.equal(tiny.result.level.rows, 4);
+    assert.equal(call("level-create", ctxA, { gameId: id, cols: 1, rows: 1 }).ok, false);
   });
 
   it("level-paint validates the tile id against the valid set and the index range", () => {
@@ -272,10 +270,8 @@ describe("game-design — level tilemap editor (paint / validate / resize / expo
     assert.equal(p.result.index, 7);
     assert.equal(p.result.tile, "grass");
 
-    // an unknown tile id resolves to null (cleared cell), not the raw string.
     const bad = call("level-paint", ctxA, { levelId: lvl.id, layerId, index: 8, tile: "no-such-tile" });
-    assert.equal(bad.ok, true);
-    assert.equal(bad.result.tile, null, "invalid tile id is rejected → null, never persisted raw");
+    assert.equal(bad.ok, false, "ghost tile refused whole (lens16), cell not erased");
 
     // an out-of-range index is rejected.
     const oor = call("level-paint", ctxA, { levelId: lvl.id, layerId, index: 999, tile: "grass" });
@@ -288,7 +284,7 @@ describe("game-design — level tilemap editor (paint / validate / resize / expo
     assert.equal(got.layers[0].tiles[8], null);
   });
 
-  it("level-paint-batch counts only the in-range cells it actually painted", () => {
+  it("level-paint-batch is atomic: out-of-range cell refuses whole batch (lens16)", () => {
     const id = makeGame(ctxA);
     const lvl = call("level-create", ctxA, { gameId: id, cols: 4, rows: 4 }).result.level;
     const layerId = lvl.layers[0].id;
@@ -296,11 +292,11 @@ describe("game-design — level tilemap editor (paint / validate / resize / expo
       levelId: lvl.id, layerId,
       cells: [{ index: 0, tile: "stone" }, { index: 5, tile: "water" }, { index: 999, tile: "grass" }],
     });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.painted, 2, "the index-999 cell is skipped, not painted");
+    assert.equal(r.ok, false);
     const got = call("level-get", ctxA, { id: lvl.id }).result.level;
-    assert.equal(got.layers[0].tiles[0], "stone");
-    assert.equal(got.layers[0].tiles[5], "water");
+    assert.equal(got.layers[0].tiles[0], null, "atomic: nothing painted");
+    const ok = call("level-paint-batch", ctxA, { levelId: lvl.id, layerId, cells: [{ index: 0, tile: "stone" }, { index: 5, tile: "water" }] });
+    assert.equal(ok.result.painted, 2);
   });
 
   it("level-resize preserves overlapping cells and grows/shrinks the grid", () => {
@@ -659,30 +655,17 @@ describe("game-design — degrade-graceful + fail-CLOSED on poisoned numerics", 
     assert.equal(call("tile-palette", ctxA, {}).ok, true);
   });
 
-  it("level-create clamps poisoned cols/rows into the 4..64 band — no runaway grid is minted", () => {
+  it("level-create refuses poisoned cols/rows — no runaway grid (lens16 strict)", () => {
     const id = makeGame(ctxA);
-    for (const poison of [1e308, Infinity, NaN, -1, 1e9]) {
-      const r = call("level-create", ctxA, { gameId: id, cols: poison, rows: poison });
-      assert.equal(r.ok, true, `level-create ok for poison=${String(poison)}`);
-      const lvl = r.result.level;
-      assert.ok(lvl.cols >= 4 && lvl.cols <= 64, `cols clamped: ${lvl.cols}`);
-      assert.ok(lvl.rows >= 4 && lvl.rows <= 64, `rows clamped: ${lvl.rows}`);
-      // the allocated tile array is bounded — Infinity*Infinity never reaches the fill.
-      assert.equal(lvl.layers[0].tiles.length, lvl.cols * lvl.rows);
-      assert.ok(Number.isFinite(lvl.layers[0].tiles.length));
+    for (const poison of [1e308, Infinity, NaN, -1, 1e9, "12", true]) {
+      assert.equal(call("level-create", ctxA, { gameId: id, cols: poison, rows: 8 }).ok, false, String(poison));
     }
   });
 
-  it("entity stats stay finite + non-negative under poisoned numeric input", () => {
+  it("entity stats refuse poisoned numeric input (lens16 strict)", () => {
     const id = makeGame(ctxA);
-    for (const poison of [1e308, Infinity, NaN, -50]) {
-      const e = call("entity-add", ctxA, { gameId: id, name: "Poison", health: poison, damage: poison, speed: poison });
-      assert.equal(e.ok, true);
-      for (const k of ["health", "damage", "speed"]) {
-        const v = e.result.entity[k];
-        assert.ok(Number.isFinite(v) || v === 0 || v >= 0, `${k} is bounded for poison=${String(poison)}: ${v}`);
-        assert.ok(v >= 0, `${k} never negative`);
-      }
+    for (const poison of [1e308, Infinity, NaN, -50, "0x10", true]) {
+      assert.equal(call("entity-add", ctxA, { gameId: id, name: "Poison", health: poison }).ok, false, String(poison));
     }
   });
 

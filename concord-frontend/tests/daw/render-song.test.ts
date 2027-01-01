@@ -3,9 +3,12 @@
  * records what the real Concord Studio engines schedule, so we can check the
  * notes and the looped drum pattern, and that a real WAV Blob comes out.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderSongToWav } from '@/lib/daw/render-song';
 import type { ComposedSong } from '@/lib/daw/render-song';
+
+const h = vi.hoisted(() => ({ exportProject: vi.fn() }));
+vi.mock('@/lib/daw/render', () => ({ exportProject: (...a: unknown[]) => h.exportProject(...a) }));
 
 type Rec = { kind: string; start: number; freq?: number };
 let recs: Rec[] = [];
@@ -117,5 +120,36 @@ describe('renderSongToWav', () => {
     await renderSongToWav(base(), { sampleRate: 22050, channels: 1 });
     expect(ctxArgs[0]).toBe(1);
     expect(ctxArgs[2]).toBe(22050);
+  });
+});
+
+describe('a song on recorded instruments', () => {
+  const song: ComposedSong = {
+    title: 'Drift', genre: 'jazz', bpm: 90, key: 'D', scale: 'minor', bars: 4, durationSec: 10.7,
+    mixer: { levels: { melody: 3, drums: -5 } },
+    tracks: [
+      { name: 'Melody', role: 'melody', preset: 'rec:tenor-sax', sound: 'Tenor sax', notes: [{ pitch: 62, startBeat: 0, lengthBeats: 1.5, velocity: 90 }] },
+      { name: 'Drums', role: 'drums', preset: 'drums:kit-jazz', sound: 'Jazz drums', notes: [{ pitch: 36, startBeat: 0, lengthBeats: 0.25, velocity: 100 }] },
+    ],
+  };
+
+  it('goes through the Studio exporter with its own sounds, notes and levels', async () => {
+    const wav = new Blob(['x'], { type: 'audio/wav' });
+    h.exportProject.mockResolvedValue({ mix: { blob: wav } });
+    const r = await renderSongToWav(song);
+    expect(r).toEqual({ blob: wav, durationSec: 10.7 });
+    const [project, , o] = h.exportProject.mock.calls[0];
+    expect(project.tracks.map((t: { instrumentId: string; volume: number }) => [t.instrumentId, t.volume])).toEqual([['rec:tenor-sax', 3], ['drums:kit-jazz', -5]]);
+    expect(project.tracks[0].clips[0].midiNotes[0]).toMatchObject({ pitch: 62, lengthBeats: 1.5, velocity: 90 });
+    expect([project.bpm, project.transport.bpm]).toEqual([90, 90]);
+    expect(o).toMatchObject({ format: 'wav', target: { lufs: -14 } });
+    expect(recs).toEqual([]);
+    await renderSongToWav(song, { format: 'mp3' });
+    expect(h.exportProject.mock.lastCall?.[2]).toMatchObject({ format: 'mp3' });
+  });
+
+  it('says which sound would not load instead of playing something else', async () => {
+    h.exportProject.mockRejectedValue(new Error('Could not load Tenor sax. Check your connection and export again.'));
+    await expect(renderSongToWav(song)).rejects.toThrow('Could not load Tenor sax');
   });
 });

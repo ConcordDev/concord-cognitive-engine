@@ -67,7 +67,8 @@ describe("database.relations + SQL export", () => {
   it("adds a relation only when both tables exist", () => {
     const sc = newSchema();
     call("table-add", ctxA, { schemaId: sc.id, name: "users" });
-    call("table-add", ctxA, { schemaId: sc.id, name: "posts" });
+    const posts = call("table-add", ctxA, { schemaId: sc.id, name: "posts" }).result.table;
+    call("column-add", ctxA, { schemaId: sc.id, tableId: posts.id, name: "user_id", type: "integer" });
     const r = call("relation-add", ctxA, { schemaId: sc.id, fromTable: "posts", fromColumn: "user_id", toTable: "users", toColumn: "id" });
     assert.equal(r.ok, true);
     assert.equal(call("relation-add", ctxA, { schemaId: sc.id, fromTable: "posts", fromColumn: "x", toTable: "ghost" }).ok, false);

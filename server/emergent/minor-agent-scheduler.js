@@ -61,6 +61,13 @@ export class MinorAgentScheduler {
   async tickAll() {
     // No demand (lib/background-ai.js): claim no tasks, write nothing.
     if (!backgroundAiOpen()) { this.flushLastActive(); return; }
+    // One round at a time: a round with many citizens can take longer than the interval.
+    if (this._ticking) return;
+    this._ticking = true;
+    try { await this._tickRound(); } finally { this._ticking = false; }
+  }
+
+  async _tickRound() {
     const entries = [...this.agents.entries()];
     for (let i = 0; i < entries.length; i += this._maxConcurrent) {
       const batch = entries.slice(i, i + this._maxConcurrent);

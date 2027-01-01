@@ -191,16 +191,18 @@ describe("inheritance — asset inventory value conservation (no fabricated CC)"
 
 describe("inheritance — executor consent workflow", () => {
   it("invite → respond → all-consented gate computes correctly", () => {
-    const x1 = call("assign_executor", ctxA, { name: "Orin", role: "executor" });
-    const x2 = call("assign_executor", ctxA, { name: "Kel", role: "co_executor" });
+    const x1 = call("assign_executor", ctxA, { name: "Orin", role: "executor", executorUserId: "user_b" });
+    const x2 = call("assign_executor", ctxA, { name: "Kel", role: "co_executor", executorUserId: "user_b" });
     assert.equal(x1.result.executor.consentStatus, "pending");
 
     let le = call("list_executors", ctxA, {});
     assert.equal(le.result.consentSummary.pending, 2);
     assert.equal(le.result.fullyConsented, false);
 
-    call("respond_executor_consent", ctxA, { executorId: x1.result.executor.id, decision: "accepted" });
-    const r2 = call("respond_executor_consent", ctxA, { executorId: x2.result.executor.id, decision: "accepted" });
+    // Only the invited executor records consent (AUDIT-2); owner self-respond is refused.
+    assert.equal(call("respond_executor_consent", ctxA, { estateUserId: "user_a", executorId: x1.result.executor.id, decision: "accepted" }).ok, false);
+    call("respond_executor_consent", ctxB, { estateUserId: "user_a", executorId: x1.result.executor.id, decision: "accepted" });
+    const r2 = call("respond_executor_consent", ctxB, { estateUserId: "user_a", executorId: x2.result.executor.id, decision: "accepted" });
     assert.equal(r2.result.allExecutorsConsented, true);
 
     le = call("list_executors", ctxA, {});

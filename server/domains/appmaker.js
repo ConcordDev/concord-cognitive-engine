@@ -5,6 +5,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { assessPublicUrl, fetchPublicUrl, PUBLIC_URL_BLOCKED } from "../lib/public-fetch.js";
 import { APPMAKER_PREVIEW_RUNTIME, APPMAKER_RUNTIME_VERSION } from "../lib/appmaker-preview-runtime.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerAppmakerActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -417,6 +418,38 @@ export default function registerAppmakerActions(registerLensAction) {
     return "";
   }
   const amClean = (v, max = 160) => String(v == null ? "" : v).trim().slice(0, max);
+  // Standing family (Figma refine 15/50): strict/atomic, no coercion.
+  // Legacy records already stored are read back byte-for-byte; only
+  // new writes are refused. amStr: undefined/null -> {value:""} when
+  // optional; non-string or over-long -> error (never "[object Object]",
+  // never silent truncation).
+  const amErr = (message) => ({ ok: false, error: "invalid_input", message });
+  function amStr(v, max, label, required = false) {
+    if (v === undefined || v === null) return required ? { error: `${label} is required.` } : { value: "" };
+    if (typeof v !== "string") return { error: `${label} must be text.` };
+    const value = v.trim();
+    if (required && !value) return { error: `${label} is required.` };
+    if (value.length > max) return { error: `${label} is too long (${max} characters max) — nothing was saved.` };
+    return { value };
+  }
+  const amBool = (v, label, dflt) => v === undefined ? { value: dflt }
+    : typeof v === "boolean" ? { value: v } : { error: `${label} must be true or false.` };
+  const amNum = (v, label, min, max) => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max)
+    ? { value: v } : { error: `${label} must be a real number between ${min} and ${max}.` };
+  const amObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+  function amUrl(v, label) {
+    if (typeof v !== "string" || !v.trim() || v.trim().length > 400) return { error: `${label} must be a public http(s) URL.` };
+    let u; try { u = new URL(v.trim()); } catch { return { error: `${label} must be a public http(s) URL.` }; }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return { error: `${label} must start with http:// or https:// — other schemes are refused.` };
+    return { value: v.trim() };
+  }
+  const amCivil = (v) => {
+    if (typeof v !== "string") return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return (d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]) ? v : null;
+  };
   const amList = (m, k) => { if (!m.has(k)) m.set(k, []); return m.get(k); };
 
   function emptyProject(name) {
@@ -463,8 +496,12 @@ export default function registerAppmakerActions(registerLensAction) {
       const s = getAppState();
       if (!s) return { ok: false, error: "state_unavailable" };
       const userId = amActor(ctx);
-      const proj = emptyProject(params?.name || artifact?.data?.name);
-      if (params?.template) proj.template = amClean(params.template, 40);
+      const nameS = amStr(params?.name ?? artifact?.data?.name, 80, "App name");
+      if (nameS.error) return amErr(nameS.error);
+      const tplS = amStr(params?.template, 40, "Template");
+      if (tplS.error) return amErr(tplS.error);
+      const proj = emptyProject(nameS.value || "Untitled App");
+      if (tplS.value) proj.template = tplS.value;
       amList(s.projects, userId).unshift(proj);
       saveAppState();
       return { ok: true, result: { project: proj } };
@@ -518,6 +555,7 @@ export default function registerAppmakerActions(registerLensAction) {
       copy.createdAt = amNow();
       copy.updatedAt = amNow();
       copy.versions = [];
+      delete copy.importedFrom; delete copy.importHash;
       copy.deployment = { status: "undeployed", url: null, deployedAt: null };
       amList(s.projects, userId).unshift(copy);
       saveAppState();
@@ -536,8 +574,9 @@ export default function registerAppmakerActions(registerLensAction) {
       const userId = amActor(ctx);
       const proj = findProject(s, userId, amRecordId(params, "projectId"));
       if (!proj) return { ok: false, error: "project_not_found" };
-      const name = amClean(params?.name, 80);
-      if (!name) return { ok: false, error: "name_required" };
+      const nameS = amStr(params?.name, 80, "App name", true);
+      if (nameS.error) return { ok: false, error: "name_required", message: nameS.error };
+      const name = nameS.value;
       proj.name = name;
       proj.updatedAt = amNow();
       saveAppState();
@@ -558,8 +597,17 @@ export default function registerAppmakerActions(registerLensAction) {
       const idx = arr.findIndex((p) => p.id === projectId);
       if (idx < 0) return { ok: false, error: "project_not_found" };
       arr.splice(idx, 1);
+      if (s.kitReceipts instanceof Map) {
+        for (const k of [...s.kitReceipts.keys()]) if (k.startsWith(`calendar:${userId}:${projectId}:`)) s.kitReceipts.delete(k);
+      }
+      let listingsRemoved = 0;
+      if (Array.isArray(s.componentMarket)) {
+        const before = s.componentMarket.length;
+        s.componentMarket = s.componentMarket.filter((l) => !(l.publisherId === userId && l.sourceProjectId === projectId));
+        listingsRemoved = before - s.componentMarket.length;
+      }
       saveAppState();
-      return { ok: true, result: { deleted: projectId } };
+      return { ok: true, result: { deleted: projectId, listingsRemoved } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -581,8 +629,14 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!s) return { ok: false, error: "state_unavailable" };
       const proj = findProject(s, amActor(ctx), params?.projectId);
       if (!proj) return { ok: false, error: "project_not_found" };
-      const name = amClean(params?.name || `Page ${proj.pages.length + 1}`, 60);
-      const route = amClean(params?.route || `/${name.toLowerCase().replace(/\s+/g, "-")}`, 60);
+      const nameS = amStr(params?.name, 60, "Page name");
+      if (nameS.error) return amErr(nameS.error);
+      const name = nameS.value || `Page ${proj.pages.length + 1}`;
+      const routeS = amStr(params?.route, 60, "Page route");
+      if (routeS.error) return amErr(routeS.error);
+      const route = routeS.value || `/${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page"}`;
+      if (!/^\/[A-Za-z0-9/_-]*$/.test(route)) return amErr("Page route must start with / and contain only letters, numbers, - _ /.");
+      if (proj.pages.some((pg) => pg.route === route)) return amErr(`A page already uses route ${route}.`);
       const page = { id: amId("page"), name, route, elements: [] };
       proj.pages.push(page);
       proj.updatedAt = amNow();
@@ -590,6 +644,65 @@ export default function registerAppmakerActions(registerLensAction) {
       return { ok: true, result: { page, pages: proj.pages } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
+
+
+  // Validate a page's elements atomically. Returns {elements} sanitized
+  // or {error}. Binding refs must resolve inside the project (ghost
+  // refs refused); binding label is derived server-side, never trusted.
+  function amValidateElements(proj, raw) {
+    if (!Array.isArray(raw)) return { error: "Elements must be a list." };
+    if (raw.length > 500) return { error: "A page holds at most 500 parts — nothing was saved." };
+    const seen = new Set(); const out = [];
+    for (const el of raw) {
+      if (!amObj(el)) return { error: "Each part must be an object." };
+      const idS = amStr(el.id, 80, "Part id");
+      if (idS.error) return idS;
+      const id = idS.value || amId("el");
+      if (seen.has(id)) return { error: `Duplicate part id ${id} — nothing was saved.` };
+      seen.add(id);
+      if (!ELEMENT_PALETTE.some((e) => e.type === el.type)) return { error: `Unknown part type ${JSON.stringify(el.type)}.` };
+      const geo = {};
+      for (const [k, min, max] of [["x", -10000, 10000], ["y", -10000, 10000], ["w", 1, 10000], ["h", 1, 10000]]) {
+        const n = amNum(el[k], `Part ${k}`, min, max);
+        if (n.error) return n;
+        geo[k] = n.value;
+      }
+      if (el.props !== undefined && !amObj(el.props)) return { error: "Part props must be an object." };
+      const props = {};
+      for (const [k, v] of Object.entries(el.props || {})) {
+        if (["label", "text", "placeholder"].includes(k)) {
+          const s = amStr(v, 300, `Part ${k}`);
+          if (s.error) return s;
+          props[k] = s.value;
+        } else if (k === "src") {
+          if (v === "" || v === undefined) { props.src = ""; continue; }
+          if (typeof v === "string" && v.startsWith("data:image/")) { if (v.length > 200000) return { error: "Image data is too large." }; props.src = v; continue; }
+          const u = amUrl(v, "Image source");
+          if (u.error) return u;
+          props.src = u.value;
+        } else if (typeof v === "string" && v.length <= 300) props[k] = v;
+        else if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) props[k] = v;
+        else return { error: `Part prop ${k} must be short text, a number, or true/false.` };
+      }
+      const rec = { id, type: el.type, ...geo, props };
+      if (el.binding !== undefined && el.binding !== null) {
+        if (!amObj(el.binding)) return { error: "Part binding must be an object." };
+        const b = el.binding;
+        if (b.kind !== "table" && b.kind !== "connector") return { error: "Binding kind must be table or connector." };
+        const refS = amStr(b.refId, 80, "Binding source", true);
+        if (refS.error) return refS;
+        const src = b.kind === "table"
+          ? (proj.dataModel?.tables || []).find((x) => x.id === refS.value)
+          : (proj.connectors || []).find((x) => x.id === refS.value);
+        if (!src) return { error: `Binding source ${refS.value} does not exist in this app — nothing was saved.` };
+        const qS = amStr(b.query, 400, "Binding query");
+        if (qS.error) return qS;
+        rec.binding = { kind: b.kind, refId: refS.value, label: src.name, query: qS.value, boundAt: amNow() };
+      }
+      out.push(rec);
+    }
+    return { elements: out };
+  }
 
   /**
    * editor.savePage — persist the full element layout of a page.
@@ -603,30 +716,12 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!proj) return { ok: false, error: "project_not_found" };
       const page = proj.pages.find((p) => p.id === params?.pageId);
       if (!page) return { ok: false, error: "page_not_found" };
-      const elements = Array.isArray(params?.elements) ? params.elements : [];
-      page.elements = elements.slice(0, 500).map((el) => ({
-        id: el.id || amId("el"),
-        type: amClean(el.type || "container", 40),
-        x: Number.isFinite(+el.x) ? +el.x : 0,
-        y: Number.isFinite(+el.y) ? +el.y : 0,
-        w: Number.isFinite(+el.w) ? +el.w : 120,
-        h: Number.isFinite(+el.h) ? +el.h : 40,
-        props: typeof el.props === "object" && el.props ? el.props : {},
-        // FIX-app-maker-001: the save mapping used to rebuild each element
-        // from geometry+props only, silently stripping its data binding —
-        // a saved canvas came back with every binding gone. Preserve a
-        // sanitized binding.
-        ...(el.binding && typeof el.binding === "object" && (el.binding.kind === "table" || el.binding.kind === "connector")
-          ? { binding: {
-              kind: el.binding.kind,
-              refId: amClean(el.binding.refId || "", 80),
-              label: amClean(el.binding.label || "", 120),
-              ...(typeof el.binding.query === "string" ? { query: el.binding.query.slice(0, 500) } : {}),
-              ...(typeof el.binding.boundAt === "string" ? { boundAt: el.binding.boundAt } : {}),
-            } }
-          : {}),
-      }));
-      if (typeof params?.name === "string") page.name = amClean(params.name, 60);
+      const checked = amValidateElements(proj, params?.elements);
+      if (checked.error) return amErr(checked.error);
+      const nameS = amStr(params?.name, 60, "Page name");
+      if (nameS.error) return amErr(nameS.error);
+      page.elements = checked.elements;
+      if (nameS.value) page.name = nameS.value;
       proj.updatedAt = amNow();
       saveAppState();
       return { ok: true, result: { page, elementCount: page.elements.length } };
@@ -670,7 +765,9 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!s) return { ok: false, error: "state_unavailable" };
       const proj = findProject(s, amActor(ctx), params?.projectId);
       if (!proj) return { ok: false, error: "project_not_found" };
-      const name = amClean(params?.name || `Table${proj.dataModel.tables.length + 1}`, 50);
+      const nameS = amStr(params?.name, 50, "Table name");
+      if (nameS.error) return amErr(nameS.error);
+      const name = nameS.value || `Table${proj.dataModel.tables.length + 1}`;
       if (proj.dataModel.tables.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
         return { ok: false, error: "table_name_exists" };
       }
@@ -698,20 +795,31 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!proj) return { ok: false, error: "project_not_found" };
       const table = proj.dataModel.tables.find((t) => t.id === params?.tableId);
       if (!table) return { ok: false, error: "table_not_found" };
-      const fields = Array.isArray(params?.fields) ? params.fields : [];
-      table.fields = fields.slice(0, 80).map((f) => ({
-        id: f.id || amId("fld"),
-        name: amClean(f.name || "field", 50) || "field",
-        type: FIELD_TYPES.includes(f.type) ? f.type : "text",
-        required: !!f.required,
-        primary: !!f.primary,
-      }));
-      if (!table.fields.length) {
-        table.fields = [{ id: amId("fld"), name: "id", type: "text", required: true, primary: true }];
+      if (!Array.isArray(params?.fields) || !params.fields.length) return amErr("A table needs at least one field — nothing was saved.");
+      if (params.fields.length > 80) return amErr("A table holds at most 80 fields — nothing was saved.");
+      const seenF = new Set(); const fields = [];
+      for (const f of params.fields) {
+        if (!amObj(f)) return amErr("Each field must be an object.");
+        const fnS = amStr(f.name, 50, "Field name", true);
+        if (fnS.error) return amErr(fnS.error);
+        if (seenF.has(fnS.value.toLowerCase())) return amErr(`Duplicate field name ${fnS.value}.`);
+        seenF.add(fnS.value.toLowerCase());
+        if (!FIELD_TYPES.includes(f.type)) return amErr(`Unknown field type ${JSON.stringify(f.type)}.`);
+        const req = amBool(f.required, "Field required", false);
+        if (req.error) return amErr(req.error);
+        const pri = amBool(f.primary, "Field primary", false);
+        if (pri.error) return amErr(pri.error);
+        const fidS = amStr(f.id, 80, "Field id");
+        if (fidS.error) return amErr(fidS.error);
+        fields.push({ id: fidS.value || amId("fld"), name: fnS.value, type: f.type, required: req.value, primary: pri.value });
       }
-      if (typeof params?.name === "string" && params.name.trim()) {
-        table.name = amClean(params.name, 50);
+      const tnameS = amStr(params?.name, 50, "Table name");
+      if (tnameS.error) return amErr(tnameS.error);
+      if (tnameS.value && proj.dataModel.tables.some((x) => x.id !== table.id && x.name.toLowerCase() === tnameS.value.toLowerCase())) {
+        return { ok: false, error: "table_name_exists" };
       }
+      table.fields = fields;
+      if (tnameS.value) table.name = tnameS.value;
       proj.updatedAt = amNow();
       saveAppState();
       return { ok: true, result: { table } };
@@ -733,9 +841,13 @@ export default function registerAppmakerActions(registerLensAction) {
       proj.dataModel.relations = proj.dataModel.relations.filter(
         (r) => r.fromTable !== removed.id && r.toTable !== removed.id
       );
+      let bindingsRemoved = 0;
+      for (const pg of proj.pages || []) {for (const el of pg.elements || []) {
+        if (el.binding?.kind === "table" && el.binding.refId === removed.id) { delete el.binding; bindingsRemoved++; }
+      }}
       proj.updatedAt = amNow();
       saveAppState();
-      return { ok: true, result: { dataModel: proj.dataModel } };
+      return { ok: true, result: { dataModel: proj.dataModel, bindingsRemoved } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -752,14 +864,19 @@ export default function registerAppmakerActions(registerLensAction) {
       const from = tables.find((t) => t.id === params?.fromTable);
       const to = tables.find((t) => t.id === params?.toTable);
       if (!from || !to) return { ok: false, error: "table_not_found" };
-      const kind = ["one-to-one", "one-to-many", "many-to-many"].includes(params?.kind)
-        ? params.kind : "one-to-many";
+      if (from.id === to.id) return amErr("A table cannot relate to itself.");
+      const kind = params?.kind === undefined ? "one-to-many" : params.kind;
+      if (!["one-to-one", "one-to-many", "many-to-many"].includes(kind)) return amErr(`Unknown relation kind ${JSON.stringify(params?.kind)}.`);
+      const labelS = amStr(params?.label, 80, "Relation label");
+      if (labelS.error) return amErr(labelS.error);
+      const existingRel = proj.dataModel.relations.find((r) => r.fromTable === from.id && r.toTable === to.id && r.kind === kind);
+      if (existingRel) return { ok: true, result: { relation: existingRel, dataModel: proj.dataModel, deduped: true } };
       const rel = {
         id: amId("rel"),
         fromTable: from.id, toTable: to.id,
         fromName: from.name, toName: to.name,
         kind,
-        label: amClean(params?.label || `${from.name} → ${to.name}`, 80),
+        label: labelS.value || `${from.name} → ${to.name}`,
       };
       proj.dataModel.relations.push(rel);
       proj.updatedAt = amNow();
@@ -808,20 +925,41 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!s) return { ok: false, error: "state_unavailable" };
       const proj = findProject(s, amActor(ctx), params?.projectId);
       if (!proj) return { ok: false, error: "project_not_found" };
-      const wf = params?.workflow || {};
-      const trigger = WORKFLOW_TRIGGERS.includes(wf.trigger) ? wf.trigger : "button_click";
-      const steps = (Array.isArray(wf.steps) ? wf.steps : []).slice(0, 30).map((st) => ({
-        id: st.id || amId("step"),
-        action: WORKFLOW_ACTIONS.includes(st.action) ? st.action : "show_toast",
-        target: amClean(st.target || "", 80),
-        config: typeof st.params === "object" && st.params ? st.params
-          : (typeof st.config === "object" && st.config ? st.config : {}),
-      }));
+      const wf = params?.workflow;
+      if (!amObj(wf)) return amErr("Workflow must be an object.");
+      if (wf.id !== undefined && !(typeof wf.id === "string" && proj.workflows.some((w) => w.id === wf.id))) {
+        return { ok: false, error: "workflow_not_found", message: "That workflow does not exist in this app." };
+      }
+      const wnameS = amStr(wf.name, 80, "Workflow name");
+      if (wnameS.error) return amErr(wnameS.error);
+      const trigger = wf.trigger === undefined ? "button_click" : wf.trigger;
+      if (!WORKFLOW_TRIGGERS.includes(trigger)) return amErr(`Unknown workflow trigger ${JSON.stringify(wf.trigger)}.`);
+      const enabled = amBool(wf.enabled, "Workflow enabled", true);
+      if (enabled.error) return amErr(enabled.error);
+      if (wf.steps !== undefined && !Array.isArray(wf.steps)) return amErr("Workflow steps must be a list.");
+      if ((wf.steps || []).length > 30) return amErr("A workflow holds at most 30 steps.");
+      const steps = [];
+      for (const st of wf.steps || []) {
+        if (!amObj(st)) return amErr("Each workflow step must be an object.");
+        if (!WORKFLOW_ACTIONS.includes(st.action)) return amErr(`Unknown workflow action ${JSON.stringify(st.action)}.`);
+        const targetS = amStr(st.target, 80, "Workflow target");
+        if (targetS.error) return amErr(targetS.error);
+        // Workflow targets are NAMES by preview-runtime design (main
+        // contract): preview speaks honestly for an unknown navigate/
+        // call_api target and bridges row steps by name with an honest
+        // timeout. Ghost-ref strictness belongs on bindings/relations,
+        // whose refs must resolve — not on workflow target names.
+        const cfg = st.params !== undefined ? st.params : st.config;
+        if (cfg !== undefined && !amObj(cfg)) return amErr("Workflow step config must be an object.");
+        const sidS = amStr(st.id, 80, "Step id");
+        if (sidS.error) return amErr(sidS.error);
+        steps.push({ id: sidS.value || amId("step"), action: st.action, target: targetS.value, config: cfg || {} });
+      }
       const record = {
-        id: wf.id && proj.workflows.some((w) => w.id === wf.id) ? wf.id : amId("wf"),
-        name: amClean(wf.name || "Untitled Workflow", 80),
+        id: wf.id || amId("wf"),
+        name: wnameS.value || "Untitled Workflow",
         trigger,
-        enabled: wf.enabled !== false,
+        enabled: enabled.value,
         steps,
         updatedAt: amNow(),
       };
@@ -1028,6 +1166,12 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!fields.has(k)) return { error: `unknown field '${k}' for table '${tbl.name}'` };
       if (typeof v === "string" && v.length > 5000) return { error: `field '${k}' is too long (5000 characters max)` };
       if (v !== null && !["string", "number", "boolean"].includes(typeof v)) return { error: `field '${k}' must be a string, number or boolean` };
+      if (typeof v === "number" && !Number.isFinite(v)) return { error: `field '${k}' must be a real number` };
+      const ft = fields.get(k)?.type;
+      if (v !== null && ft === "number" && typeof v !== "number") return { error: `field '${k}' is a number field — give a real number` };
+      if (v !== null && ft === "boolean" && typeof v !== "boolean") return { error: `field '${k}' is a boolean field — give true or false` };
+      if (v !== null && ft === "date" && !amCivil(v)) return { error: `field '${k}' is a date field — give a real date (YYYY-MM-DD)` };
+      if (v !== null && ft === "url" && amUrl(v, `field '${k}'`).error) return { error: `field '${k}' must be an http(s) URL` };
       row[k] = v;
     }
     if (JSON.stringify(row).length > 16384) return { error: "row is too large (16 KB max)" };
@@ -1120,15 +1264,20 @@ export default function registerAppmakerActions(registerLensAction) {
       const proj = findProject(s, amActor(ctx), params?.projectId);
       if (!proj) return { ok: false, error: "project_not_found" };
       if (!proj.pages.length) return { ok: false, error: "no_pages_to_deploy" };
+      const labelS = amStr(params?.label, 60, "Snapshot label");
+      if (labelS.error) return amErr(labelS.error);
+      const snapBody = JSON.stringify({ pages: proj.pages, dataModel: proj.dataModel, workflows: proj.workflows.map(({ updatedAt, ...w }) => w), connectors: proj.connectors });
+      const latest = (proj.versions || [])[0];
+      if (latest && JSON.stringify(latest.snapshot) === snapBody && (!labelS.value || latest.label === labelS.value)) {
+        return { ok: true, result: { deployment: proj.deployment, version: { id: latest.id, label: latest.label }, deduped: true,
+          note: "Nothing changed since the last snapshot — no duplicate made." } };
+      }
       const buildId = Math.random().toString(36).slice(2, 8);
       const version = {
         id: amId("ver"),
-        label: params?.label ? amClean(params.label, 60) : `Snapshot ${proj.versions.length + 1}`,
+        label: labelS.value || `Snapshot ${proj.versions.length + 1}`,
         createdAt: amNow(),
-        snapshot: JSON.parse(JSON.stringify({
-          pages: proj.pages, dataModel: proj.dataModel,
-          workflows: proj.workflows, connectors: proj.connectors,
-        })),
+        snapshot: JSON.parse(snapBody),
         deployUrl: null,
       };
       proj.versions.unshift(version);
@@ -1170,13 +1319,20 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!s) return { ok: false, error: "state_unavailable" };
       const proj = findProject(s, amActor(ctx), params?.projectId);
       if (!proj) return { ok: false, error: "project_not_found" };
+      const labelS = amStr(params?.label, 60, "Snapshot label");
+      if (labelS.error) return amErr(labelS.error);
+      const snapBody = JSON.stringify({ pages: proj.pages, dataModel: proj.dataModel, workflows: proj.workflows.map(({ updatedAt, ...w }) => w), connectors: proj.connectors });
+      const latest = (proj.versions || [])[0];
+      if (latest && JSON.stringify(latest.snapshot) === snapBody && (!labelS.value || latest.label === labelS.value)) {
+        return { ok: true, result: { version: { id: latest.id, label: latest.label, createdAt: latest.createdAt }, deduped: true } };
+      }
       const version = {
         id: amId("ver"),
-        label: amClean(params?.label || `Snapshot ${proj.versions.length + 1}`, 60),
+        label: labelS.value || `Snapshot ${proj.versions.length + 1}`,
         createdAt: amNow(),
         snapshot: JSON.parse(JSON.stringify({
           pages: proj.pages, dataModel: proj.dataModel,
-          workflows: proj.workflows, connectors: proj.connectors,
+          workflows: proj.workflows.map(({ updatedAt, ...w }) => w), connectors: proj.connectors,
         })),
       };
       proj.versions.unshift(version);
@@ -1223,7 +1379,7 @@ export default function registerAppmakerActions(registerLensAction) {
         createdAt: amNow(),
         snapshot: JSON.parse(JSON.stringify({
           pages: proj.pages, dataModel: proj.dataModel,
-          workflows: proj.workflows, connectors: proj.connectors,
+          workflows: proj.workflows.map(({ updatedAt, ...w }) => w), connectors: proj.connectors,
         })),
       });
       const snap = JSON.parse(JSON.stringify(ver.snapshot));
@@ -1250,13 +1406,27 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!s) return { ok: false, error: "state_unavailable" };
       const proj = findProject(s, amActor(ctx), params?.projectId);
       if (!proj) return { ok: false, error: "project_not_found" };
-      const c = params?.component || {};
+      const c = params?.component;
+      if (!amObj(c)) return amErr("Component must be an object.");
+      if (c.id !== undefined && !(typeof c.id === "string" && proj.componentLibrary.some((x) => x.id === c.id))) {
+        return { ok: false, error: "component_not_found" };
+      }
+      const cnameS = amStr(c.name, 60, "Component name");
+      if (cnameS.error) return amErr(cnameS.error);
+      const baseType = c.baseType === undefined ? "container" : c.baseType;
+      if (!ELEMENT_PALETTE.some((e) => e.type === baseType)) return amErr(`Unknown component base type ${JSON.stringify(c.baseType)}.`);
+      if (c.props !== undefined && !amObj(c.props)) return amErr("Component props must be an object.");
+      if (c.style !== undefined && !amObj(c.style)) return amErr("Component style must be an object.");
+      for (const [k, v] of Object.entries(c.props || {})) {
+        if (k === "src" && v && amUrl(v, "Component image source").error && !(typeof v === "string" && v.startsWith("data:image/"))) return amErr("Component image source must be an http(s) URL.");
+        if (["label", "text"].includes(k) && amStr(v, 300, `Component ${k}`).error) return amErr(`Component ${k} must be short text.`);
+      }
       const record = {
-        id: c.id && proj.componentLibrary.some((x) => x.id === c.id) ? c.id : amId("cmp"),
-        name: amClean(c.name || "Component", 60),
-        baseType: amClean(c.baseType || "container", 40),
-        props: typeof c.props === "object" && c.props ? c.props : {},
-        style: typeof c.style === "object" && c.style ? c.style : {},
+        id: c.id || amId("cmp"),
+        name: cnameS.value || "Component",
+        baseType,
+        props: c.props || {},
+        style: c.style || {},
         updatedAt: amNow(),
       };
       const idx = proj.componentLibrary.findIndex((x) => x.id === record.id);
@@ -1327,22 +1497,35 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!s) return { ok: false, error: "state_unavailable" };
       const proj = findProject(s, amActor(ctx), params?.projectId);
       if (!proj) return { ok: false, error: "project_not_found" };
-      const c = params?.connector || {};
+      const c = params?.connector;
+      if (!amObj(c)) return amErr("Connector must be an object.");
+      if (c.id !== undefined && !(typeof c.id === "string" && proj.connectors.some((x) => x.id === c.id))) {
+        return { ok: false, error: "connector_not_found" };
+      }
       const kindEntry = CONNECTOR_KINDS.find((k) => k.kind === c.kind);
       if (!kindEntry) return { ok: false, error: "unknown_connector_kind" };
-      const endpoint = amClean(c.endpoint || "", 400);
+      const epS = amUrl(c.endpoint, "Connector endpoint");
+      if (epS.error) return amErr(epS.error);
+      const endpoint = epS.value;
+      const cnameS = amStr(c.name, 60, "Connector name");
+      if (cnameS.error) return amErr(cnameS.error);
+      const method = c.method === undefined ? "GET" : c.method;
+      if (!["GET", "POST", "PUT", "DELETE", "PATCH"].includes(method)) return amErr(`Unknown connector method ${JSON.stringify(c.method)}.`);
+      const authMode = c.authMode === undefined ? kindEntry.authModes[0] : c.authMode;
+      if (!kindEntry.authModes.includes(authMode)) return amErr(`Auth mode ${JSON.stringify(c.authMode)} is not available for ${kindEntry.label}.`);
+      if (c.credential !== undefined && c.credential !== null && typeof c.credential !== "string") return amErr("Credential must be text.");
       // INC-75: reject private/link-local/loopback/metadata hosts before they
       // are stored. The probe is guarded too; this stops the target being
       // saved in the first place.
       const assessed = await assessPublicUrl(endpoint);
       if (!assessed.ok) return { ok: false, error: PUBLIC_URL_BLOCKED };
       const record = {
-        id: c.id && proj.connectors.some((x) => x.id === c.id) ? c.id : amId("conn"),
-        name: amClean(c.name || kindEntry.label, 60),
+        id: c.id || amId("conn"),
+        name: cnameS.value || kindEntry.label,
         kind: c.kind,
         endpoint,
-        method: ["GET", "POST", "PUT", "DELETE", "PATCH"].includes(c.method) ? c.method : "GET",
-        authMode: kindEntry.authModes.includes(c.authMode) ? c.authMode : kindEntry.authModes[0],
+        method,
+        authMode,
         // Credentials masked — never stored plaintext beyond a label hint.
         credentialHint: c.credential ? `••••${String(c.credential).slice(-4)}` : null,
         status: "configured",
@@ -1381,10 +1564,14 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!proj) return { ok: false, error: "project_not_found" };
       const idx = proj.connectors.findIndex((x) => x.id === params?.connectorId);
       if (idx < 0) return { ok: false, error: "connector_not_found" };
-      proj.connectors.splice(idx, 1);
+      const [removedConn] = proj.connectors.splice(idx, 1);
+      let bindingsRemoved = 0;
+      for (const pg of proj.pages || []) {for (const el of pg.elements || []) {
+        if (el.binding?.kind === "connector" && el.binding.refId === removedConn.id) { delete el.binding; bindingsRemoved++; }
+      }}
       proj.updatedAt = amNow();
       saveAppState();
-      return { ok: true, result: { connectors: proj.connectors } };
+      return { ok: true, result: { connectors: proj.connectors, bindingsRemoved } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -1467,8 +1654,12 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!page) return { ok: false, error: "page_not_found" };
       const el = (page.elements || []).find((e) => e.id === params?.elementId);
       if (!el) return { ok: false, error: "element_not_found" };
-      const src = params?.source || {};
-      const kind = src.kind === "connector" ? "connector" : "table";
+      const src = params?.source;
+      if (!amObj(src)) return amErr("Binding source must be an object.");
+      if (src.kind !== "table" && src.kind !== "connector") return amErr("Binding kind must be table or connector.");
+      const kind = src.kind;
+      const queryS = amStr(src.query, 400, "Binding query");
+      if (queryS.error) return amErr(queryS.error);
       let label = "";
       if (kind === "table") {
         const tbl = proj.dataModel.tables.find((t) => t.id === src.refId);
@@ -1483,7 +1674,7 @@ export default function registerAppmakerActions(registerLensAction) {
         kind,
         refId: src.refId,
         label,
-        query: amClean(src.query || "", 400),
+        query: queryS.value,
         boundAt: amNow(),
       };
       proj.updatedAt = amNow();
@@ -1563,7 +1754,7 @@ export default function registerAppmakerActions(registerLensAction) {
       const startId = amId("qn");
       const graph = {
         id: amId("qg"),
-        title: amClean(params?.title || "Untitled Quest", 100) || "Untitled Quest",
+        title: (() => { const s = amStr(params?.title, 100, "Quest title"); if (s.error) throw new Error(s.error); return s.value || "Untitled Quest"; })(),
         createdAt: amNow(),
         updatedAt: amNow(),
         nodes: [{ id: startId, kind: "start", title: "Start", body: "", x: 80, y: 160 }],
@@ -1624,15 +1815,26 @@ export default function registerAppmakerActions(registerLensAction) {
     try {
       const g = findGraph(amActor(ctx), params?.graphId);
       if (!g) return { ok: false, error: "graph_not_found" };
-      const n = params?.node || {};
+      const n = params?.node;
+      if (!amObj(n)) return amErr("Node must be an object.");
+      if (n.id !== undefined && !(typeof n.id === "string" && g.nodes.some((x) => x.id === n.id))) return { ok: false, error: "node_not_found" };
+      const kind = n.kind === undefined ? "step" : n.kind;
+      if (!QUEST_NODE_KINDS.includes(kind)) return amErr(`Unknown node kind ${JSON.stringify(n.kind)}.`);
+      const ntS = amStr(n.title, 100, "Node title"); if (ntS.error) return amErr(ntS.error);
+      const nbS = amStr(n.body, 600, "Node body"); if (nbS.error) return amErr(nbS.error);
+      const nrS = amStr(n.reward, 120, "Node reward"); if (nrS.error) return amErr(nrS.error);
+      const nx = n.x === undefined ? { value: 200 } : amNum(n.x, "Node x", -10000, 10000);
+      if (nx.error) return amErr(nx.error);
+      const ny = n.y === undefined ? { value: 200 } : amNum(n.y, "Node y", -10000, 10000);
+      if (ny.error) return amErr(ny.error);
       const record = {
-        id: n.id && g.nodes.some((x) => x.id === n.id) ? n.id : amId("qn"),
-        kind: QUEST_NODE_KINDS.includes(n.kind) ? n.kind : "step",
-        title: amClean(n.title || "Node", 100) || "Node",
-        body: amClean(n.body || "", 600),
-        x: Number.isFinite(+n.x) ? +n.x : 200,
-        y: Number.isFinite(+n.y) ? +n.y : 200,
-        reward: amClean(n.reward || "", 120),
+        id: n.id || amId("qn"),
+        kind,
+        title: ntS.value || "Node",
+        body: nbS.value,
+        x: nx.value,
+        y: ny.value,
+        reward: nrS.value,
       };
       const idx = g.nodes.findIndex((x) => x.id === record.id);
       if (idx >= 0) g.nodes[idx] = record;
@@ -1678,7 +1880,7 @@ export default function registerAppmakerActions(registerLensAction) {
       const edge = {
         id: amId("qe"),
         from: from.id, to: to.id,
-        label: amClean(params?.label || "", 80),
+        label: (() => { const s = amStr(params?.label, 80, "Edge label"); if (s.error) throw new Error(s.error); return s.value; })(),
       };
       g.edges.push(edge);
       g.updatedAt = amNow();
@@ -1784,11 +1986,24 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!proj) return { ok: false, error: "project_not_found" };
       const comp = proj.componentLibrary.find((c) => c.id === params?.componentId);
       if (!comp) return { ok: false, error: "component_not_found" };
+      const mnameS = amStr(params?.name, 60, "Listing name");
+      if (mnameS.error) return amErr(mnameS.error);
+      const mdescS = amStr(params?.description, 240, "Listing description");
+      if (mdescS.error) return amErr(mdescS.error);
+      const mcatS = amStr(params?.category, 40, "Listing category");
+      if (mcatS.error) return amErr(mcatS.error);
+      const listingName = mnameS.value || comp.name;
+      const identical = getMarketplace().find((l) => l.publisherId === userId && l.sourceProjectId === proj.id
+        && l.sourceComponentId === comp.id && l.name === listingName
+        && JSON.stringify(l.props || {}) === JSON.stringify(comp.props || {}));
+      if (identical) return { ok: true, result: { listing: identical, deduped: true } };
       const listing = {
         id: amId("mkt"),
-        name: amClean(params?.name || comp.name, 60),
-        description: amClean(params?.description || "", 240),
-        category: amClean(params?.category || "general", 40),
+        name: listingName,
+        description: mdescS.value,
+        category: mcatS.value || "general",
+        sourceProjectId: proj.id,
+        sourceComponentId: comp.id,
         baseType: comp.baseType,
         props: JSON.parse(JSON.stringify(comp.props || {})),
         style: JSON.parse(JSON.stringify(comp.style || {})),
@@ -1808,14 +2023,20 @@ export default function registerAppmakerActions(registerLensAction) {
   registerLensAction("app-maker", "marketBrowse", (ctx, artifact, params) => {
     try {
       const market = getMarketplace();
-      const cat = params?.category ? amClean(params.category, 40) : null;
-      const q = params?.q ? amClean(params.q, 60).toLowerCase() : null;
+      const catS = amStr(params?.category, 40, "Category");
+      if (catS.error) return amErr(catS.error);
+      const qS = amStr(params?.q, 60, "Search");
+      if (qS.error) return amErr(qS.error);
+      const cat = catS.value || null;
+      const q = qS.value ? qS.value.toLowerCase() : null;
       let listings = market.slice();
       if (cat && cat !== "all") listings = listings.filter((l) => l.category === cat);
       if (q) listings = listings.filter((l) => l.name.toLowerCase().includes(q) || (l.description || "").toLowerCase().includes(q));
+      const me = amActor(ctx);
       listings = listings
         .sort((a, b) => (b.installs - a.installs) || b.publishedAt.localeCompare(a.publishedAt))
-        .slice(0, 100);
+        .slice(0, 100)
+        .map((l) => ({ ...l, mine: l.publisherId === me }));
       const categories = [...new Set(market.map((l) => l.category))];
       return { ok: true, result: { listings, count: listings.length, categories } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
@@ -1832,6 +2053,9 @@ export default function registerAppmakerActions(registerLensAction) {
       if (!proj) return { ok: false, error: "project_not_found" };
       const listing = getMarketplace().find((l) => l.id === params?.listingId);
       if (!listing) return { ok: false, error: "listing_not_found" };
+      const already = proj.componentLibrary.find((c) => c.fromMarketplace === listing.id
+        && JSON.stringify(c.props || {}) === JSON.stringify(listing.props || {}));
+      if (already) return { ok: true, result: { component: already, library: proj.componentLibrary, deduped: true } };
       const record = {
         id: amId("cmp"),
         name: listing.name,
@@ -1864,4 +2088,420 @@ export default function registerAppmakerActions(registerLensAction) {
       return { ok: true, result: { unpublished: params.listingId } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
+  // ─── Lively Studio kit board (approved look 2026-12-22 17:47 ET) ──
+  // One board over the real project substrate. Publish = confirmed
+  // snapshot only; deployment.url stays null, no hosted link is claimed.
+  // Snapshot diff counted from the two stored snapshots' element ids.
+  const KIT_STARTERS = [
+    { id: "inventory", label: "Inventory", blurb: "Stock list with locations and low-stock status",
+      table: { name: "Items", fields: [["name","text",true],["location","text",false],["quantity","number",false],["status","text",false]] },
+      elements: [["heading","Team Stock"],["input","Search items"],["button","Add item"],["table","Items"]],
+      workflow: { name: "Add item tap", trigger: "button_click", steps: [{ action: "show_toast", target: "Item added" }] } },
+    { id: "booking", label: "Booking", blurb: "Slots people can request, you confirm",
+      table: { name: "Bookings", fields: [["name","text",true],["slot","date",true],["status","text",false]] },
+      elements: [["heading","Book a slot"],["form","Request a booking"],["table","Bookings"]],
+      workflow: { name: "Booking request", trigger: "form_submit", steps: [{ action: "create_row", target: "Bookings" }] } },
+    { id: "habit", label: "Habit tracker", blurb: "A gentle daily check-in list",
+      table: { name: "Habits", fields: [["name","text",true],["done_on","date",false],["note","text",false]] },
+      elements: [["heading","Today's habits"],["list","Habits"],["button","Mark done"]],
+      workflow: { name: "Mark done tap", trigger: "button_click", steps: [{ action: "show_toast", target: "Nice — recorded" }] } },
+    { id: "rsvp", label: "Event RSVP", blurb: "Guest list with yes / maybe / no",
+      table: { name: "Guests", fields: [["name","text",true],["reply","text",false],["party_size","number",false]] },
+      elements: [["heading","You're invited"],["form","RSVP"],["table","Guests"]],
+      workflow: { name: "RSVP submit", trigger: "form_submit", steps: [{ action: "create_row", target: "Guests" }] } },
+    { id: "recipe", label: "Recipe box", blurb: "Recipes with ingredients and notes",
+      table: { name: "Recipes", fields: [["title","text",true],["ingredients","text",false],["minutes","number",false]] },
+      elements: [["heading","Recipe box"],["input","Search recipes"],["card","Featured recipe"],["list","Recipes"]],
+      workflow: { name: "Recipe search", trigger: "input_change", steps: [{ action: "set_state", target: "query" }] } },
+    { id: "club", label: "Club roster", blurb: "Members, roles and meeting notes",
+      table: { name: "Members", fields: [["name","text",true],["role","text",false],["joined","date",false]] },
+      elements: [["heading","Club roster"],["table","Members"],["button","Add member"]],
+      workflow: { name: "Add member tap", trigger: "button_click", steps: [{ action: "create_row", target: "Members" }] } },
+  ];
+  const kitPartNumbers = () => ELEMENT_PALETTE.map((el, i) => ({ ...el, part: 12 + i * 2 }));
+  function kitProjectSummary(p) {
+    const partCount = (p.pages || []).reduce((n, pg) => n + (pg.elements || []).length, 0);
+    const snapshotted = p.deployment?.status === "snapshotted" && (p.versions || []).length > 0;
+    return {
+      id: p.id, name: p.name, template: p.template || null,
+      createdAt: p.createdAt, updatedAt: p.updatedAt,
+      pageCount: (p.pages || []).length, tableCount: (p.dataModel?.tables || []).length,
+      workflowCount: (p.workflows || []).length, connectorCount: (p.connectors || []).length,
+      versionCount: (p.versions || []).length, partCount,
+      state: snapshotted ? "Snapshot confirmed" : "Draft",
+      publishWording: snapshotted
+        ? "Snapshot confirmed — saved in History. No hosted link exists yet, so there is no public URL to copy."
+        : "Draft — not published yet. Publishing saves a confirmed snapshot; it does not create a hosted link.",
+      deployment: { status: p.deployment?.status || "undeployed", url: null, deployedAt: p.deployment?.deployedAt || null },
+    };
+  }
+  function kitBoard(s, userId, projectId) {
+    const projects = s.projects.get(userId) || [];
+    const summaries = projects.map(kitProjectSummary);
+    const proj = (projectId && projects.find((p) => p.id === projectId)) || projects[0] || null;
+    let selected = null, steps, versionsDiff = [];
+    if (proj) {
+      const sum = kitProjectSummary(proj);
+      selected = {
+        ...sum,
+        pages: proj.pages, tables: proj.dataModel?.tables || [],
+        relations: proj.dataModel?.relations || [],
+        workflows: proj.workflows || [],
+        connectors: (proj.connectors || []).map((c) => ({
+          id: c.id, name: c.name, kind: c.kind, endpoint: c.endpoint, method: c.method,
+          authMode: c.authMode, status: c.status, lastTestedAt: c.lastTestedAt || null,
+          credentialStored: false,
+        })),
+        library: proj.componentLibrary || [],
+      };
+      const elIds = (snap) => new Set((snap?.pages || []).flatMap((pg) => (pg.elements || []).map((e) => e.id)));
+      versionsDiff = (proj.versions || []).map((v, i) => {
+        const cur = elIds(v.snapshot);
+        const older = proj.versions[i + 1] ? elIds(proj.versions[i + 1].snapshot) : null;
+        return {
+          id: v.id, label: v.label, createdAt: v.createdAt,
+          parts: cur.size,
+          added: older ? [...cur].filter((id) => !older.has(id)).length : null,
+          removed: older ? [...older].filter((id) => !cur.has(id)).length : null,
+          tables: v.snapshot?.dataModel?.tables?.length || 0,
+          workflows: v.snapshot?.workflows?.length || 0,
+          pages: v.snapshot?.pages?.length || 0,
+        };
+      });
+      steps = [
+        { n: 1, label: "Pick a starter", done: true, basis: proj.template ? `Started from the ${proj.template} starter` : "Started blank" },
+        { n: 2, label: "Add your data", done: selected.tables.length > 0, basis: `${selected.tables.length} table${selected.tables.length === 1 ? "" : "s"} in the data model (schema — rows live in preview sessions)` },
+        { n: 3, label: "Snap in parts", done: sum.partCount > 0, basis: `${sum.partCount} saved part${sum.partCount === 1 ? "" : "s"} across ${sum.pageCount} page${sum.pageCount === 1 ? "" : "s"}` },
+        { n: 4, label: "Make it yours", done: (proj.workflows || []).length > 0 || (proj.componentLibrary || []).length > 0 || sum.pageCount > 1, basis: `${sum.workflowCount} workflows · ${(proj.componentLibrary || []).length} saved components · ${sum.pageCount} pages` },
+        { n: 5, label: "Publish & share", done: sum.state === "Snapshot confirmed", basis: sum.state === "Snapshot confirmed" ? `${sum.versionCount} confirmed snapshot${sum.versionCount === 1 ? "" : "s"} in History` : "No snapshot confirmed yet — this step is drawn only when one is" },
+      ];
+    } else {
+      steps = [
+        { n: 1, label: "Pick a starter", done: false, basis: "No app yet" },
+        { n: 2, label: "Add your data", done: false, basis: "No app yet" },
+        { n: 3, label: "Snap in parts", done: false, basis: "No app yet" },
+        { n: 4, label: "Make it yours", done: false, basis: "No app yet" },
+        { n: 5, label: "Publish & share", done: false, basis: "Drawn only when a snapshot is confirmed" },
+      ];
+    }
+    return {
+      projects: summaries, total: summaries.length,
+      draftCount: summaries.filter((x) => x.state === "Draft").length,
+      snapshottedCount: summaries.filter((x) => x.state !== "Draft").length,
+      selected, steps, versionsDiff,
+      starters: KIT_STARTERS.map(({ id, label, blurb }) => ({ id, label, blurb })),
+      palette: kitPartNumbers(),
+      fieldTypes: FIELD_TYPES,
+      workflowTriggers: WORKFLOW_TRIGGERS, workflowActions: WORKFLOW_ACTIONS,
+      connectorKinds: CONNECTOR_KINDS,
+      note: "Draft until a snapshot is confirmed. Publish saves a snapshot in History — no hosted link exists yet, so nothing here is a public URL. A part snaps in only when its page is saved. Preview rows are session test data, marked TEST, never project records.",
+    };
+  }
+  registerLensAction("app-maker", "kit-board", (ctx, _a, params = {}) => {
+    const s = getAppState(); const userId = amActor(ctx);
+    if (params?.projectId !== undefined && params?.projectId !== null && params?.projectId !== "") {
+      if (typeof params.projectId !== "string" || !findProject(s, userId, params.projectId)) {
+        return { ok: false, error: "project_not_found", message: "That app does not exist in your studio." };
+      }
+    }
+    return { ok: true, result: kitBoard(s, userId, params?.projectId) };
+  });
+  registerLensAction("app-maker", "kit-starter", (ctx, _a, params = {}) => {
+    try {
+      const s = getAppState(); const userId = amActor(ctx);
+      const starter = KIT_STARTERS.find((t) => t.id === params?.template);
+      if (!starter) return { ok: false, error: "unknown_starter", message: "Pick one of the starters shown, or start blank." };
+      const snameS = amStr(params?.name, 80, "App name");
+      if (snameS.error) return amErr(snameS.error);
+      const proj = emptyProject(snameS.value || starter.label);
+      proj.template = starter.id;
+      const table = {
+        id: amId("tbl"), name: starter.table.name,
+        fields: starter.table.fields.map(([name, type, required], i) => ({
+          id: amId("fld"), name, type, required: !!required, primary: i === 0,
+        })),
+      };
+      proj.dataModel.tables.push(table);
+      proj.pages[0].elements = starter.elements.map(([type, label], i) => {
+        const pal = ELEMENT_PALETTE.find((e) => e.type === type) || ELEMENT_PALETTE[2];
+        const el = { id: amId("el"), type, x: 24, y: 24 + i * 76, w: pal.w, h: pal.h, props: { label } };
+        if (type === "table" || type === "list") el.binding = { kind: "table", refId: table.id, label: table.name, query: "", boundAt: amNow() };
+        return el;
+      });
+      proj.workflows.push({
+        id: amId("wf"), name: starter.workflow.name, trigger: starter.workflow.trigger,
+        enabled: true,
+        steps: starter.workflow.steps.map((st) => ({ id: amId("step"), action: st.action, target: st.target, config: {} })),
+        updatedAt: amNow(),
+      });
+      amList(s.projects, userId).unshift(proj);
+      saveAppState();
+      return { ok: true, result: { project: proj, board: kitBoard(s, userId, proj.id),
+        note: `${starter.label} starter created and saved — its parts are snapped in because the page was saved with them. It is a draft; nothing is published.` } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+  registerLensAction("app-maker", "kit-export", (ctx, _a, params = {}) => {
+    const s = getAppState();
+    const proj = findProject(s, amActor(ctx), params?.projectId);
+    if (!proj) return { ok: false, error: "project_not_found" };
+    const clean = JSON.parse(JSON.stringify(proj));
+    clean.connectors = (clean.connectors || []).map((c) => {
+      const { credentialHint, ...rest } = c;
+      try { const u = new URL(rest.endpoint); u.search = ""; u.hash = ""; rest.endpoint = u.toString(); } catch { /* legacy endpoint kept as stored */ }
+      return rest;
+    });
+    delete clean.versions;
+    const payload = {
+      kind: "concord-app-maker-export", version: 1, exportedAt: amNow(),
+      provenance: "Exported from App Maker Lively Studio. Draft/snapshot state travels with it; no hosted URL exists. Connector credentials are never stored or exported — endpoints only, review before sharing.",
+      project: clean,
+    };
+    return { ok: true, result: {
+      filename: `${proj.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "app"}-export.json`,
+      content: JSON.stringify(payload, null, 2),
+      note: "Take the code with you — export anytime. This file is your app definition (pages, tables, workflows, components). No credential material is in it.",
+    } };
+  });
+  registerLensAction("app-maker", "kit-import", (ctx, _a, params = {}) => {
+    try {
+      const s = getAppState(); const userId = amActor(ctx);
+      let payload = params?.content;
+      if (typeof payload === "string") {
+        if (payload.length > 2_000_000) return { ok: false, error: "invalid_import", message: "That export is over the 2 MB import cap — nothing was imported." };
+        try { payload = JSON.parse(payload); } catch { return { ok: false, error: "invalid_import", message: "That file is not valid JSON — nothing was imported." }; }
+      }
+      if (!amObj(payload) || payload.kind !== "concord-app-maker-export" || !amObj(payload.project)
+        || !Array.isArray(payload.project.pages) || !payload.project.pages.length) {
+        return { ok: false, error: "invalid_import", message: "That is not an App Maker export with pages — nothing was imported." };
+      }
+      const src = payload.project;
+      const KNOWN = ["id", "name", "template", "createdAt", "updatedAt", "pages", "dataModel", "workflows", "connectors", "componentLibrary", "versions", "deployment", "importedFrom", "importHash"];
+      const unknownBuckets = Object.keys(src).filter((k) => !KNOWN.includes(k));
+      const bad = (bucket, why) => ({ ok: false, error: "invalid_import", message: `Import refused whole: ${bucket} ${why} — nothing was imported.` });
+      const nameS = amStr(src.name, 80, "App name");
+      if (nameS.error) return bad("name", "must be short text");
+      if (src.pages.length > 100) return bad("pages", "is over the 100-page cap");
+      // Validate every bucket before creating anything (atomic).
+      const tablesRaw = src.dataModel?.tables ?? [];
+      const relationsRaw = src.dataModel?.relations ?? [];
+      if (src.dataModel !== undefined && !amObj(src.dataModel)) return bad("dataModel", "must be an object");
+      if (!Array.isArray(tablesRaw) || tablesRaw.length > 100) return bad("tables", "must be a list of at most 100");
+      if (!Array.isArray(relationsRaw) || relationsRaw.length > 200) return bad("relations", "must be a list of at most 200");
+      const workflowsRaw = src.workflows ?? [];
+      const connectorsRaw = src.connectors ?? [];
+      const libraryRaw = src.componentLibrary ?? [];
+      if (!Array.isArray(workflowsRaw) || workflowsRaw.length > 100) return bad("workflows", "must be a list of at most 100");
+      if (!Array.isArray(connectorsRaw) || connectorsRaw.length > 50) return bad("connectors", "must be a list of at most 50");
+      if (!Array.isArray(libraryRaw) || libraryRaw.length > 200) return bad("componentLibrary", "must be a list of at most 200");
+
+      const proj = emptyProject(nameS.value || "Imported app");
+      const tplS = amStr(src.template, 40, "Template");
+      if (tplS.error) return bad("template", "must be short text");
+      proj.template = tplS.value || null;
+      // Tables first so element bindings can resolve.
+      const tables = [];
+      for (const tb of tablesRaw) {
+        if (!amObj(tb)) return bad("tables", "contains a non-object");
+        const tnS = amStr(tb.name, 50, "Table name", true);
+        if (tnS.error) return bad("tables", "has a table without a valid name");
+        if (tables.some((x) => x.name.toLowerCase() === tnS.value.toLowerCase())) return bad("tables", `duplicates table ${tnS.value}`);
+        if (!Array.isArray(tb.fields) || !tb.fields.length || tb.fields.length > 80) return bad("tables", `table ${tnS.value} needs 1-80 fields`);
+        const fields = []; const seenF = new Set();
+        for (const f of tb.fields) {
+          if (!amObj(f)) return bad("tables", "contains a non-object field");
+          const fnS = amStr(f.name, 50, "Field name", true);
+          if (fnS.error || seenF.has(fnS.value.toLowerCase())) return bad("tables", `table ${tnS.value} has a bad or duplicate field`);
+          seenF.add(fnS.value.toLowerCase());
+          if (!FIELD_TYPES.includes(f.type)) return bad("tables", `field ${fnS.value} has unknown type`);
+          const req = amBool(f.required, "required", false); const pri = amBool(f.primary, "primary", false);
+          if (req.error || pri.error) return bad("tables", `field ${fnS.value} required/primary must be true or false`);
+          fields.push({ id: typeof f.id === "string" && f.id ? f.id : amId("fld"), name: fnS.value, type: f.type, required: req.value, primary: pri.value });
+        }
+        tables.push({ id: typeof tb.id === "string" && tb.id ? tb.id : amId("tbl"), name: tnS.value, fields });
+      }
+      proj.dataModel = { tables, relations: [] };
+      for (const r of relationsRaw) {
+        if (!amObj(r)) return bad("relations", "contains a non-object");
+        const from = tables.find((x) => x.id === r.fromTable); const to = tables.find((x) => x.id === r.toTable);
+        if (!from || !to || from.id === to.id) return bad("relations", "points at a table that is not in the import");
+        if (!["one-to-one", "one-to-many", "many-to-many"].includes(r.kind)) return bad("relations", "has an unknown kind");
+        proj.dataModel.relations.push({ id: typeof r.id === "string" && r.id ? r.id : amId("rel"),
+          fromTable: from.id, toTable: to.id, fromName: from.name, toName: to.name, kind: r.kind,
+          label: typeof r.label === "string" && r.label.length <= 80 ? r.label : `${from.name} → ${to.name}` });
+      }
+      const connectors = [];
+      for (const c of connectorsRaw) {
+        if (!amObj(c)) return bad("connectors", "contains a non-object");
+        const kindEntry = CONNECTOR_KINDS.find((k) => k.kind === c.kind);
+        if (!kindEntry) return bad("connectors", "has an unknown kind");
+        const epS = amUrl(c.endpoint, "Connector endpoint");
+        if (epS.error) return bad("connectors", "has an endpoint that is not http(s)");
+        const method = c.method === undefined ? "GET" : c.method;
+        if (!["GET", "POST", "PUT", "DELETE", "PATCH"].includes(method)) return bad("connectors", "has an unknown method");
+        const authMode = c.authMode === undefined ? kindEntry.authModes[0] : c.authMode;
+        if (!kindEntry.authModes.includes(authMode)) return bad("connectors", "has an unavailable auth mode");
+        const cnS = amStr(c.name, 60, "Connector name");
+        if (cnS.error) return bad("connectors", "has a bad name");
+        connectors.push({ id: typeof c.id === "string" && c.id ? c.id : amId("conn"), name: cnS.value || kindEntry.label,
+          kind: c.kind, endpoint: epS.value, method, authMode, credentialHint: null, status: "configured", updatedAt: amNow() });
+      }
+      proj.connectors = connectors;
+      const pages = [];
+      for (const pg of src.pages) {
+        if (!amObj(pg)) return bad("pages", "contains a non-object");
+        const pnS = amStr(pg.name, 60, "Page name");
+        if (pnS.error) return bad("pages", "has a bad page name");
+        const route = typeof pg.route === "string" && /^\/[A-Za-z0-9/_-]*$/.test(pg.route) ? pg.route : null;
+        if (!route) return bad("pages", "has a bad route");
+        const checked = amValidateElements(proj, pg.elements ?? []);
+        if (checked.error) return bad("pages", checked.error);
+        pages.push({ id: typeof pg.id === "string" && pg.id ? pg.id : amId("page"), name: pnS.value || "Page", route, elements: checked.elements });
+      }
+      if (new Set(pages.map((x) => x.id)).size !== pages.length) return bad("pages", "duplicates a page id");
+      proj.pages = pages;
+      const workflows = [];
+      for (const w of workflowsRaw) {
+        if (!amObj(w)) return bad("workflows", "contains a non-object");
+        if (!WORKFLOW_TRIGGERS.includes(w.trigger)) return bad("workflows", "has an unknown trigger");
+        const en = amBool(w.enabled, "enabled", true);
+        if (en.error) return bad("workflows", "enabled must be true or false");
+        const wnS = amStr(w.name, 80, "Workflow name");
+        if (wnS.error) return bad("workflows", "has a bad name");
+        if (!Array.isArray(w.steps ?? []) || (w.steps || []).length > 30) return bad("workflows", "steps must be a list of at most 30");
+        const steps = [];
+        for (const st of w.steps || []) {
+          if (!amObj(st) || !WORKFLOW_ACTIONS.includes(st.action)) return bad("workflows", "has an unknown step action");
+          const tgS = amStr(st.target, 80, "Workflow target");
+          if (tgS.error) return bad("workflows", "has a bad step target");
+          steps.push({ id: typeof st.id === "string" && st.id ? st.id : amId("step"), action: st.action, target: tgS.value, config: amObj(st.config) ? st.config : {} });
+        }
+        workflows.push({ id: typeof w.id === "string" && w.id ? w.id : amId("wf"), name: wnS.value || "Untitled Workflow", trigger: w.trigger, enabled: en.value, steps, updatedAt: amNow() });
+      }
+      proj.workflows = workflows;
+      const library = [];
+      for (const c of libraryRaw) {
+        if (!amObj(c)) return bad("componentLibrary", "contains a non-object");
+        const cnS = amStr(c.name, 60, "Component name");
+        if (cnS.error) return bad("componentLibrary", "has a bad name");
+        if (!ELEMENT_PALETTE.some((e) => e.type === c.baseType)) return bad("componentLibrary", "has an unknown base type");
+        library.push({ id: typeof c.id === "string" && c.id ? c.id : amId("cmp"), name: cnS.value || "Component",
+          baseType: c.baseType, props: amObj(c.props) ? c.props : {}, style: amObj(c.style) ? c.style : {}, updatedAt: amNow() });
+      }
+      proj.componentLibrary = library;
+      proj.versions = [];
+      proj.deployment = { status: "undeployed", url: null, deployedAt: null };
+      // Identical dedupe: same source id AND same content hash. A changed
+      // export from the same source imports as a new app.
+      const hashPages = proj.pages.map((pg) => ({ ...pg, elements: pg.elements.map((el) => el.binding ? { ...el, binding: { ...el.binding, boundAt: undefined } } : el) }));
+      const importHash = JSON.stringify({ name: proj.name, pages: hashPages, dataModel: proj.dataModel, workflows: proj.workflows.map(({ updatedAt, ...w }) => w), connectors: proj.connectors.map(({ updatedAt, ...c }) => c), componentLibrary: proj.componentLibrary.map(({ updatedAt, ...c }) => c) });
+      proj.importedFrom = typeof src.id === "string" && src.id ? src.id : null;
+      proj.importHash = importHash;
+      const existing = (s.projects.get(userId) || []).find((x) => x.importedFrom && proj.importedFrom
+        && x.importedFrom === proj.importedFrom && (!x.importHash || x.importHash === importHash));
+      const reconcile = {
+        pages: pages.length, tables: tables.length, relations: proj.dataModel.relations.length,
+        workflows: workflows.length, connectors: connectors.length, componentLibrary: library.length,
+        versions: 0, deployment: "reset to draft (does not travel)",
+        unknownBuckets, unknownIgnored: unknownBuckets.length,
+      };
+      if (existing) {return { ok: true, result: { deduped: true, project: existing, board: kitBoard(s, userId, existing.id), reconcile,
+        note: "Already imported — identical file, no duplicate made." } };}
+      amList(s.projects, userId).unshift(proj);
+      saveAppState();
+      return { ok: true, result: { deduped: false, project: proj, board: kitBoard(s, userId, proj.id), reconcile,
+        note: `Imported as a draft: ${pages.length} pages, ${tables.length} tables, ${workflows.length} workflows, ${connectors.length} connectors, ${library.length} components${unknownBuckets.length ? `; unknown buckets ignored by name: ${unknownBuckets.join(", ")}` : ""}. Snapshot history and publish state do not travel.` } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+  registerLensAction("app-maker", "kit-calendar", async (ctx, _a, params = {}) => {
+    const s = getAppState(); const userId = amActor(ctx);
+    const proj = findProject(s, userId, params?.projectId);
+    if (!proj) return { ok: false, error: "project_not_found" };
+    const date = amCivil(params?.date);
+    if (!date) return { ok: false, error: "invalid_date", message: "Give a real date (YYYY-MM-DD) for the reminder." };
+    let time = "09:00";
+    if (params?.time !== undefined && params?.time !== null && params?.time !== "") {
+      const m = typeof params.time === "string" && /^(\d{2}):(\d{2})$/.exec(params.time);
+      if (!m || +m[1] > 23 || +m[2] > 59) return { ok: false, error: "invalid_time", message: "Give a real time (HH:MM, 00:00-23:59) for the reminder." };
+      time = params.time;
+    }
+    const titleS = amStr(params?.title, 160, "Reminder title");
+    if (titleS.error) return amErr(titleS.error);
+    if (!(s.kitReceipts instanceof Map)) s.kitReceipts = new Map();
+    const title = titleS.value || `Publish snapshot: ${proj.name}`;
+    const key = `calendar:${userId}:${proj.id}:${title.toLowerCase()}:${date}:${time}`;
+    const marker = `app-maker:${proj.id}:${date}:${time}`;
+    if (s.kitReceipts.has(key)) {
+      const existing = s.kitReceipts.get(key);
+      const searchFn = globalThis.__concordLensActions?.get?.("calendar.events-search");
+      let verifiedAlive = false;
+      if (typeof searchFn === "function") {
+        let alive = false; let conclusive = true;
+        for (const query of [title, existing.marker || marker]) {
+          try {
+            const sr = await searchFn({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { query, limit: 100 });
+            if (!sr || sr.ok === false) { conclusive = false; continue; }
+            const events = sr?.result?.events || sr?.events || [];
+            const total = sr?.result?.total ?? sr?.total;
+            if (events.some((e) => (existing.eventId && e.id === existing.eventId) || String(e.description || "").includes(existing.marker || marker))) { alive = true; verifiedAlive = true; }
+            if (typeof total !== "number" || total > events.length) conclusive = false;
+          } catch { conclusive = false; }
+        }
+        if (!alive && conclusive) s.kitReceipts.delete(key); // heal exactly-one below
+      }
+      if (s.kitReceipts.has(key) && verifiedAlive) {
+        return { ok: true, result: { confirmed: true, deduped: true, note: "Already in Calendar for that app and date — verified alive, no duplicate made." } };
+      }
+      if (s.kitReceipts.has(key)) {
+        return { ok: true, result: { confirmed: false, deduped: false, note: "A Calendar receipt exists for that app and date but Calendar search could not verify the reminder is still there — it may have been moved or deleted. No duplicate was made and no reminder is confirmed." } };
+      }
+    }
+    const dispatch = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (!dispatch) return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar dispatch unavailable — record-only here. No reminder was created anywhere else." } };
+    const endTotal = (+time.slice(0, 2)) * 60 + (+time.slice(3, 5)) + 30;
+    const endTime = `${String(Math.floor(endTotal / 60) % 24).padStart(2, "0")}:${String(endTotal % 60).padStart(2, "0")}`;
+    let calEventId = null;
+    try {
+      const res = await dispatch({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, {
+        title, start: `${date}T${time}:00.000Z`, end: `${date}T${endTime}:00.000Z`, allDay: false,
+        description: `App Maker: publish a snapshot of ${proj.name}. Snapshot only — no hosted link is created. [${marker}]`,
+      });
+      if (res?.ok === false) throw new Error(res.error || "calendar refused");
+      calEventId = res?.result?.event?.id || res?.event?.id || null;
+    } catch {
+      return { ok: true, result: { confirmed: false, recordOnly: true, note: "Calendar did not confirm — record-only here. No reminder was created." } };
+    }
+    s.kitReceipts.set(key, { eventId: calEventId, marker, at: amNow() });
+    saveAppState();
+    return { ok: true, result: { confirmed: true, deduped: false, note: `Reminder in Calendar for ${date} at ${time}. It reminds you to snapshot — publishing still happens here.` } };
+  });
+
+  // Generic export: own apps exactly once; connector endpoints masked to
+  // host (query tokens never ride), credential hints excluded; raw
+  // state leg excluded so it cannot undo the masking.
+  registerLensExportProvider("app-maker", (ctx) => {
+    const s = getAppState();
+    const userId = amActor(ctx);
+    return (s.projects.get(userId) || []).map((proj) => {
+      const sum = kitProjectSummary(proj);
+      return {
+        id: proj.id, type: "app-maker-app", title: proj.name,
+        createdAt: proj.createdAt, updatedAt: proj.updatedAt,
+        content: `${proj.name} — ${sum.state}, ${sum.pageCount} pages, ${sum.partCount} saved parts, ${sum.tableCount} tables, ${sum.workflowCount} workflows, ${sum.versionCount} snapshots. No hosted URL exists.`,
+        data: {
+          name: proj.name, state: sum.state, template: proj.template || null,
+          pageCount: sum.pageCount, partCount: sum.partCount, tableCount: sum.tableCount,
+          workflowCount: sum.workflowCount, versionCount: sum.versionCount,
+          tables: (proj.dataModel?.tables || []).map((x) => x.name),
+          connectors: (proj.connectors || []).map((c) => {
+            let host = "";
+            try { host = new URL(c.endpoint).host; } catch { host = "endpoint withheld"; }
+            return { name: c.name, kind: c.kind, method: c.method, host, status: c.status };
+          }),
+          createdAt: proj.createdAt, updatedAt: proj.updatedAt,
+        },
+      };
+    });
+  }, { excludeStateLeg: true });
+
+
 }

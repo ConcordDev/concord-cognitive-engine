@@ -126,7 +126,8 @@ describe("forecast.hourly", () => {
     assert.equal(r.breakdown.length, 24);
     for (const h of r.breakdown) {
       assert.ok(h.clock_hour >= 0 && h.clock_hour <= 23);
-      assert.ok(h.confidence > 0 && h.confidence <= 1);
+      // No embodied baseline seeded: confidence is null, never an invented 0.6 (audit 7-10 P1).
+      assert.ok(h.confidence === null || (h.confidence > 0 && h.confidence <= 1));
     }
   });
 
