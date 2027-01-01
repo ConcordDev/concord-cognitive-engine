@@ -52,7 +52,7 @@ describe('DIY Workbench Drawer', () => {
   it('rooms once, tray progress 2 of 6 = 33%, have/need counts', async () => {
     render(<DiyWorkbench />);
     expect(await screen.findByText('Fix the garden gate')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /DIY — Make & Mend Workshop/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Workshop' })).toBeTruthy();
     expect(screen.getByText(/tick steps as you finish them/)).toBeTruthy();
     for (const label of ['Projects', 'Steps', 'Materials', 'Safety', 'Done']) {
       expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);

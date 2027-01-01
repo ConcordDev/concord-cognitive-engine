@@ -187,7 +187,7 @@ export function DiyWorkbench() {
   return (
     <div className="dw-root text-[color:var(--dw-ink)]">
       <header className="mb-3">
-        <h2 className="text-2xl font-extrabold">DIY — Make &amp; Mend Workshop</h2>
+        <h2 className="text-2xl font-extrabold">Workshop</h2>
         <p className="mt-1 max-w-3xl text-sm text-[color:var(--dw-ink-2)]">
           Plan a real project tray by tray: tick steps as you finish them, track materials
           have vs need, keep safety notes on the step they apply to, and hand a too-big job
