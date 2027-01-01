@@ -90,6 +90,30 @@ describe('the sheet', () => {
     fireEvent.change(screen.getByLabelText('Span'), { target: { value: '22' } });
     await waitFor(() => expect(screen.getByText('Not saved')).toBeTruthy(), { timeout: 3000 });
   });
+
+  it('names the saved sheet it opened and offers a clean one, so saved values never mix with new ones', async () => {
+    h.saved = { system: 'si', sheets: [{ id: 'a', f: { name: 'Shop beam', span: '6', axial: '800' } }] };
+    await open();
+    expect(await screen.findByText(/Opened your saved sheet “Shop beam”/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start a clean sheet' }));
+    expect((screen.getByLabelText('Span') as HTMLInputElement).value).toBe('');
+    expect(screen.queryByText(/Opened your saved sheet/)).toBeNull();
+  });
+
+  it('keeps the inputs locked until the saved pad has opened', async () => {
+    let release: (v: unknown) => void = () => {};
+    const { lensRun } = await import('@/lib/api/client');
+    const real = (lensRun as unknown as { getMockImplementation: () => (s: unknown) => unknown }).getMockImplementation();
+    vi.mocked(lensRun).mockImplementation(async (spec: { name: string }) => (spec.name === 'workspace-get'
+      ? new Promise((r) => { release = r; })
+      : real(spec)) as never);
+    render(<CalcPad />);
+    expect(await screen.findByText('Opening your saved sheets…')).toBeTruthy();
+    expect(screen.getByLabelText('Span').matches(':disabled')).toBe(true);
+    release({ data: { ok: true, error: null, result: { state: null } } });
+    await waitFor(() => expect(screen.getByLabelText('Span').matches(':disabled')).toBe(false));
+    vi.mocked(lensRun).mockImplementation(real as never);
+  });
 });
 
 describe('units and exports', () => {
