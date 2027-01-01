@@ -42,6 +42,12 @@ const PANELS: { id: Panel; label: string; icon: typeof Sigma }[] = [
   { id: 'history', label: 'History', icon: History },
 ];
 
+/** Plain names for the kinds of entry the history keeps. */
+export const HISTORY_KIND_WORDS: Record<string, string> = {
+  naturalQuery: 'Question', stepSolve: 'Solve', plot: 'Plot', unitConvert: 'Unit conversion',
+  symbolicCompute: 'Algebra', compute: 'Calculation',
+};
+
 export function SymbolicWorkbench() {
   const [panel, setPanel] = useState<Panel>('nlquery');
 
@@ -785,11 +791,11 @@ function HistoryPanel({ active }: { active: boolean }) {
             return (
             <div key={i} className="rounded border border-zinc-800 bg-zinc-900/40 px-2.5 py-1.5">
               <div className="flex items-center justify-between">
-                <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-indigo-300">
-                  {e.kind || 'compute'}
+                <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                  {HISTORY_KIND_WORDS[e.kind || ''] || 'Calculation'}
                 </span>
                 {e.at && (
-                  <span className="text-[9px] text-zinc-400">{new Date(e.at).toLocaleString()}</span>
+                  <span className="text-[10px] text-zinc-400">{new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 )}
               </div>
               <div className="mt-1 font-mono text-[11px] text-zinc-300 truncate">{e.input}</div>
