@@ -13,8 +13,8 @@
 // as the provider's balance.
 
 const MICROS = 1_000_000;
-// Cautious placeholders. The real amounts are set privately on the server.
-const DEFAULT_CAP_USD = 1;
+// Used when the server sets no amount of its own.
+const DEFAULT_CAP_USD = 3;
 const DEFAULT_LOW_USD = 10;
 
 const SCHEMA_SQL = `
