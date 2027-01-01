@@ -55,7 +55,7 @@ interface PageRow {
 }
 
 // Where the story walk's note went (P5): a tooltip, not a line at the top of the page.
-const TRAIL_NOTE = 'Narrative trail (the sibling tab) is a separate, authored story walk — pages written here do not appear there.';
+const TRAIL_NOTE = 'Narrative trail is a separate story walk. Pages written here do not appear there.';
 
 function csvCell(value: unknown): string {
   const s = value == null ? '' : String(value);
