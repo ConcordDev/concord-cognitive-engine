@@ -41,6 +41,7 @@ async function run(action: string, input: Record<string, unknown> = {}) {
 }
 
 const toolName = (tools: any[] | undefined, id: string) => tools?.find((x: any) => x.name === id)?.label || id.replace(/_/g, ' ');
+const isLive = (tools: any[] | undefined, id: string) => !!tools?.find((x: any) => x.name === id)?.live;
 
 function StepOutput({ output }: { output: any }) {
   if (!output) return null;
@@ -93,7 +94,7 @@ function ClothRun({ run: r, busy, onDecide, onStop, reason, setReason }: { run: 
         <strong className="text-[15px]">{r.agentName}</strong>
         <span className="text-[13px] opacity-75">{r.goal}</span>
         <span className="ml-auto rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] px-3 py-1 text-[12px] font-extrabold capitalize">{String(r.status).replace(/_/g, ' ')}</span>
-        <span className="text-[12px] opacity-65">{r.totalTokens} est. tokens</span>
+        <span className="text-[12px] opacity-65">{r.totalTokens} est. tokens this run</span>
         {r.status === 'waiting_approval' && (
           <button type="button" disabled={busy} onClick={onStop}
             className="min-h-11 rounded-full border-2 border-[color:var(--lm-frame-ink)] px-4 py-1.5 text-[13px] font-extrabold">
@@ -242,7 +243,7 @@ export function Loom() {
             </div>
             <span className="h-7 w-2.5 shrink-0 rounded bg-[color:var(--lm-wood)]" />
           </div>
-          <p className="mt-1.5 text-[13px]">{sel.budget.usedTokens} / {sel.budget.capTokens} est. tokens · {sel.budget.remainingTokens} left</p>
+          <p className="mt-1.5 text-[13px]">{sel.budget.usedTokens} of {sel.budget.capTokens} estimated tokens used across all runs · {sel.budget.remainingTokens} left</p>
         </>
       ) : <p className="mt-1 text-[13.5px]">No cap set for this agent.</p>}
       <p className="mt-1 text-[12.5px] opacity-70">{sel.budget.wording}</p>
@@ -444,7 +445,7 @@ export function Loom() {
                       <strong>{r.agentName}</strong><span className="opacity-75">{r.goal}</span>
                       <span className="ml-auto font-extrabold capitalize">{String(r.status).replace(/_/g, ' ')}</span>
                     </p>
-                    <p className="text-[12.5px] opacity-70">{r.stepCount} steps · {r.totalTokens} est. tokens{r.stoppedReason ? ` · ${r.stoppedReason}` : ''}</p>
+                    <p className="text-[12.5px] opacity-70">{r.stepCount} steps · {r.totalTokens} est. tokens this run{r.stoppedReason ? ` · ${r.stoppedReason}` : ''}</p>
                     <p className="mt-1 flex flex-wrap gap-1">
                       {r.steps.map((st: any) => (
                         <span key={st.index} className="rounded-full bg-[color:var(--lm-bg)] px-2 py-0.5 text-[11px] font-bold">
@@ -614,19 +615,22 @@ export function Loom() {
         <div className="mt-4">
           <div className={panel}>
             <h3 className="text-[19px] font-black">Characters</h3>
-            <p className="text-[13px] opacity-70">Templates are starting characters with real tool threads. Importing one threads a dormant agent you can rename; install counts are your own imports. Model names on templates are labels from the template record — runs use Concord's self-hosted/BYOK brains and say so when unavailable.</p>
+            <p className="text-[13px] opacity-70">Templates are starting agents. Importing one adds a paused agent you can rename, with only the tools that work today. The count is how many times you imported it.</p>
             <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {board.templates.map((t: any, i: number) => (
                 <div key={t.id} className="rounded-xl border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_20%,transparent)] bg-[color:var(--lm-row)] p-3" style={{ borderTop: `10px solid ${ROW_COLORS[i % ROW_COLORS.length]}` }}>
                   <p className="font-extrabold">{t.name} <span className="text-[12px] opacity-60">{t.type} · imported {t.installs}× by you</span></p>
                   <p className="mt-1 min-h-[40px] text-[13px] opacity-80">{t.description}</p>
                   <p className="flex flex-wrap gap-1">
-                    {t.tools.map((tool: string) => (
+                    {t.tools.filter((tool: string) => isLive(board.tools, tool)).map((tool: string) => (
                       <span key={tool} className="rounded-full border border-[color:color-mix(in_srgb,var(--lm-frame-ink)_30%,transparent)] bg-[color:var(--lm-card)] px-2 py-0.5 text-[11px] font-bold">
-                        {toolName(board.tools, tool)}{board.tools.find((x: any) => x.name === tool)?.live ? '' : ' · not connected'}
+                        {toolName(board.tools, tool)}
                       </span>
                     ))}
                   </p>
+                  {t.tools.some((tool: string) => !isLive(board.tools, tool)) && (
+                    <p className="mt-1 text-[12px] opacity-65">Leaves out {t.tools.filter((tool: string) => !isLive(board.tools, tool)).map((tool: string) => toolName(board.tools, tool)).join(', ')}, which isn&apos;t available yet.</p>
+                  )}
                   <button type="button" disabled={busy} className={`${ghost} mt-3`}
                     onClick={async () => {
                       const imp = await act(() => run('importTemplate', { templateId: t.id }));
@@ -634,7 +638,7 @@ export function Loom() {
                       const def = imp.agentDefinition;
                       await act(() => run('loom-agent-save', {
                         name: def.name, character: t.type, goal: def.goals?.[0] || def.description,
-                        tools: def.tools, budgetTokens: 5000, importedFrom: t.id,
+                        tools: (def.tools ?? []).filter((tool: string) => isLive(board.tools, tool)), budgetTokens: 5000, importedFrom: t.id,
                       }));
                       setTab('Agents');
                     }}>

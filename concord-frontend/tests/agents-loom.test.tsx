@@ -67,7 +67,7 @@ describe('agents loom', () => {
   it('token limit in estimated tokens, tools named in plain words, no raw ids', async () => {
     render(<Loom />);
     await screen.findAllByText(/Token limit for Sorter TEST/);
-    expect(screen.getByText(/12 \/ 5000 est\. tokens/)).toBeTruthy();
+    expect(screen.getAllByText(/12 of 5000 estimated tokens used/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Look in your cards').length).toBeGreaterThan(0);
     expect(screen.queryByText('dtu_read')).toBeNull();
     expect(document.body.textContent).not.toMatch(/warp|bobbin|shuttle/i);
@@ -137,5 +137,23 @@ describe('loom removal asks first', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove agent' }));
     await vi.waitFor(() => expect(removes()).toBe(1));
     confirmSpy.mockRestore();
+  });
+});
+
+describe('agents loom templates', () => {
+  it('a template shows only tools that work and imports only those', async () => {
+    const board = { ...BOARD, templates: [{ id: 't1', name: 'Editor', type: 'writer', installs: 0, description: 'Tidies cards', tools: ['dtu_read', 'dtu_update'] }] };
+    lensRun.mockImplementation(async (spec: any) => {
+      if (spec?.action === 'loom-board') return { data: { ok: true, result: board } };
+      if (spec?.action === 'importTemplate') return { data: { ok: true, result: { agentDefinition: { name: 'Editor', tools: ['dtu_read', 'dtu_update'], goals: ['Tidy'] } } } };
+      return { data: { ok: true, result: { note: 'Done.', board } } };
+    });
+    render(<Loom />);
+    await screen.findByText(/Stopped here for your approval/);
+    fireEvent.click(screen.getByRole('button', { name: /^Characters/ }));
+    await screen.findByText(/Leaves out Change a card, which isn.t available yet/);
+    expect(screen.getByText(/Tidies cards/).closest("div")!.textContent).not.toMatch(/not connected/);
+    fireEvent.click(screen.getByRole('button', { name: /Thread this character/ }));
+    await vi.waitFor(() => expect(lensRun).toHaveBeenCalledWith(expect.objectContaining({ action: 'loom-agent-save', input: expect.objectContaining({ tools: ['dtu_read'] }) })));
   });
 });
