@@ -100,7 +100,7 @@ export function FashionCalendarPanel({ onChange }: { onChange: () => void }) {
         <CalendarDays className="w-3.5 h-3.5 text-fuchsia-400" />
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value)}
           className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-100" />
-        <span className="text-[11px] text-zinc-400">{entries.length} wears logged</span>
+        <span className="text-[11px] text-zinc-400">{entries.length} {entries.length === 1 ? 'wear' : 'wears'} logged</span>
       </div>
 
       {loading ? (

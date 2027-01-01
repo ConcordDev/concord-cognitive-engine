@@ -451,10 +451,10 @@ export default function CleanersRail() {
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Plans · Capsule / Trip</h3>
                 {board.packing.slice(0, 2).map((p: any) => (
-                  <p key={p.id} className="mt-1.5 text-sm"><strong>{p.name}</strong>{p.destination ? ` — ${p.destination}` : ''} · {p.pieces.length} pieces listed</p>
+                  <p key={p.id} className="mt-1.5 text-sm"><strong>{p.name}</strong>{p.destination ? ` — ${p.destination}` : ''} · {p.pieces.length} {p.pieces.length === 1 ? 'piece' : 'pieces'} listed</p>
                 ))}
                 {board.capsules.slice(0, 2).map((c: any) => (
-                  <p key={c.id} className="mt-1.5 text-sm"><strong>{c.name}</strong> · {c.pieces.length}{c.targetSize ? ` of ${c.targetSize}` : ''} pieces</p>
+                  <p key={c.id} className="mt-1.5 text-sm"><strong>{c.name}</strong> · {c.pieces.length}{c.targetSize ? ` of ${c.targetSize}` : ''} {(c.targetSize || c.pieces.length) === 1 ? 'piece' : 'pieces'}</p>
                 ))}
                 {board.packing.length === 0 && board.capsules.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No capsule or trip list yet.</p>}
                 <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('plans')}>Open Plans</button>
@@ -464,9 +464,9 @@ export default function CleanersRail() {
                   <h3 className="font-extrabold">Pass on</h3>
                   <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Pieces that don't earn their place, reasons stated.</p>
                   {board.declutter.slice(0, 3).map((d: any) => (
-                    <p key={d.id} className="mt-1.5 text-sm"><strong>{d.name}</strong><span className="block text-xs text-[color:var(--cr-muted)]">{d.timesWorn} wears · {d.reasons.join('; ')}</span></p>
+                    <p key={d.id} className="mt-1.5 text-sm"><strong>{d.name}</strong><span className="block text-xs text-[color:var(--cr-muted)]">{d.timesWorn} {d.timesWorn === 1 ? 'wear' : 'wears'} · {d.reasons.join('; ')}</span></p>
                   ))}
-                  <p className="mt-1 text-sm">{board.declutter.length} pieces to review</p>
+                  <p className="mt-1 text-sm">{board.declutter.length} {board.declutter.length === 1 ? 'piece' : 'pieces'} to review</p>
                   <button type="button" className={btnLink} onClick={() => setRoom('passon')}>Review</button>
                 </div>
                 <div className={`${panel} p-4`}>
@@ -639,7 +639,7 @@ export default function CleanersRail() {
                     }}>
                     Wear this today →
                   </button>
-                  <p className="mt-1 text-center text-xs text-[color:var(--cr-muted)]">Records {pick.pieces.length} wears · updates rail tags · already-logged pieces never double-count</p>
+                  <p className="mt-1 text-center text-xs text-[color:var(--cr-muted)]">Records {pick.pieces.length} {pick.pieces.length === 1 ? 'wear' : 'wears'} · updates rail tags · already-logged pieces never double-count</p>
                 </div>
               )}
             </div>
@@ -652,7 +652,7 @@ export default function CleanersRail() {
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                       <strong>{o.name}</strong>
                       <span className={chip}>{o.occasion}</span>
-                      <span className="text-xs text-[color:var(--cr-muted)]">{o.timesWorn} wears{o.lastWorn ? ` · last ${o.lastWorn}` : ''}</span>
+                      <span className="text-xs text-[color:var(--cr-muted)]">{o.timesWorn} {o.timesWorn === 1 ? 'wear' : 'wears'}{o.lastWorn ? ` · last ${o.lastWorn}` : ''}</span>
                     </p>
                     <p className="mt-0.5 text-sm text-[color:var(--cr-ink-2)]">
                       {o.pieces.map((p: any) => `${p.name} (${p.stateLabel})`).join(' · ') || 'No pieces left on the rail'}

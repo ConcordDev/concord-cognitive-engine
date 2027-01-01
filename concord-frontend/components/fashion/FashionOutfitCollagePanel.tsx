@@ -234,7 +234,7 @@ export function FashionOutfitCollagePanel({ onChange }: { onChange?: () => void 
               <button type="button" onClick={() => openOutfit(o)}
                 className="w-full text-left bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 hover:border-fuchsia-700/50">
                 <p className="text-sm font-semibold text-zinc-100 truncate">{o.name}</p>
-                <p className="text-[10px] text-zinc-400 capitalize">{o.occasion} · {o.itemIds.length} items</p>
+                <p className="text-[10px] text-zinc-400 capitalize">{o.occasion} · {o.itemIds.length} {o.itemIds.length === 1 ? 'item' : 'items'}</p>
               </button>
             </li>
           ))}

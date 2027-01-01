@@ -93,4 +93,10 @@ describe('Experience and Writing say what they are', () => {
     expect(src).toContain("label: 'Step by step'");
     expect(src).not.toContain('Solution · {res.kind}');
   });
+  it('Fashion counts use the singular for one', () => {
+    const src = read('components/fashion/CleanersRail.tsx');
+    expect(src).not.toMatch(/\{o\.timesWorn\} wears/);
+    expect(src).not.toMatch(/\{d\.timesWorn\} wears/);
+    expect(read('components/fashion/FashionCalendarPanel.tsx')).not.toMatch(/\{entries\.length\} wears/);
+  });
 });
