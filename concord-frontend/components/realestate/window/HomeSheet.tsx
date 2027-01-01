@@ -54,6 +54,8 @@ export default function HomeSheet({ home, w, money, act, busy, go, reload, back 
         <span className={css.row}>
           {home.listingUrl && <a className={css.btn} href={home.listingUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden />See the listing</a>}
           <button type="button" className={css.btn} onClick={() => setEditing(true)}>Change</button>
+          <Remove what={nameOf(home)} label="Delete" busy={busy} also="Its photos, notes, viewings, offers and papers go with it."
+            onYes={() => void act(async () => { await run('place-delete', { id: home.id }); back(); return `${nameOf(home)} was deleted.`; })} />
         </span>
       </div>
       {facts(home) && <p className={css.facts}>{facts(home)}</p>}
