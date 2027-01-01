@@ -11,7 +11,7 @@ import { Loader2, LogIn, LogOut, Coffee, Check, Download } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { announcePunch, StampMark } from './StampMark';
-import { downloadFile, fmtInZone, hoursHm, plural } from './hrFormat';
+import { downloadFile, fmtInZone, hoursHm, plural, adoptDeviceZone } from './hrFormat';
 
 interface Employee { id: string; name: string; status?: string }
 interface ClockEntry {
@@ -46,7 +46,7 @@ export function HrClockPanel() {
     ]);
     setEmployees(((e.data?.result?.employees as Employee[]) || []).filter((x) => x.status !== 'terminated'));
     setEntries((t.data?.result?.entries as ClockEntry[]) || []);
-    setTimeZone((t.data?.result?.timeZone as string) || 'UTC');
+    setTimeZone(await adoptDeviceZone((t.data?.result?.timeZone as string) || 'UTC', t.data?.result?.timeZoneSet as boolean | undefined, (z) => lensRun('hr', 'hr-settings-set', { timeZone: z })));
     setPending((t.data?.result?.pendingApproval as number) || 0);
     setSheet(w.data?.ok ? { weekStart: w.data.result.weekStart, rows: w.data.result.rows } : null);
     setLoading(false);

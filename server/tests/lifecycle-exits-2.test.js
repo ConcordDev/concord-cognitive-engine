@@ -68,12 +68,14 @@ test("debug: metric-clear clears only the named metric in the named project (FIX
   assert.equal(noMetric.ok, false);
 });
 
-test("hr: permanent delete refuses an active employee, removes a terminated one with their rows (FIX-hr-003)", async () => {
+test("hr: permanent delete refuses an active employee with history, removes a terminated one with their rows (FIX-hr-003)", async () => {
   const add = await call("hr.employee-add", { name: "Pat Example", email: "pat@example.com" });
   assert.equal(add.ok, true);
   const id = add.result.employee.id;
   const taskAdd = await call("hr.onboarding-task-add", { employeeId: id, task: "Sign forms" });
   assert.equal(taskAdd.ok, true);
+  const punched = await call("hr.clock-in", { employeeId: id });
+  assert.equal(punched.ok, true, punched.error);
 
   const early = await call("hr.employee-delete", { id });
   assert.equal(early.ok, false);
@@ -122,3 +124,21 @@ test("legacy: deleting a codebase cascades its debt snapshots only (FIX-legacy-0
   assert.equal(snaps.filter((s) => s.codebaseId === cbId).length, 0);
   assert.equal(snaps.length, 1); // the manual snapshot survives
 });
+
+test("hr: an active record with no time cards or time off, added by mistake, can be deleted", async () => {
+  const add = await call("hr.employee-add", { name: "Typo Person", email: "typo@example.com" });
+  const id = add.result.employee.id;
+  const del = await call("hr.employee-delete", { id });
+  assert.equal(del.ok, true, del.error);
+  assert.equal((await call("hr.employee-detail", { id })).ok, false);
+});
+
+test("hr: time cards report whether the business chose a time zone", async () => {
+  const before = await call("hr.timeclock-list", {});
+  assert.equal(before.result.timeZoneSet, false);
+  await call("hr.hr-settings-set", { timeZone: "America/New_York" });
+  const after = await call("hr.timeclock-list", {});
+  assert.equal(after.result.timeZone, "America/New_York");
+  assert.equal(after.result.timeZoneSet, true);
+});
+

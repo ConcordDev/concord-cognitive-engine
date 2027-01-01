@@ -710,8 +710,12 @@ export default function registerHRActions(registerLensAction) {
     const userId = hrAid(ctx);
     const emp = findEmployee(s, userId, params.id);
     if (!emp) return { ok: false, error: "employee not found" };
-    if (emp.status !== "terminated") {
-      return { ok: false, error: "only a terminated (former) employee can be permanently deleted — offboard them first" };
+    // An active record with no punches and no time-off history was made
+    // by mistake and can go; anyone with history is offboarded first.
+    const hasHistory = ((s.timeclock instanceof Map ? s.timeclock.get(userId) : null) || []).some((c) => c.employeeId === emp.id)
+      || ((s.timeoff instanceof Map ? s.timeoff.get(userId) : null) || []).some((r) => r.employeeId === emp.id);
+    if (emp.status !== "terminated" && hasHistory) {
+      return { ok: false, error: `${emp.name} has time cards or time off on record, so offboard them instead. A former employee's record can be deleted.` };
     }
     const emps = s.employees.get(userId) || [];
     const i = emps.findIndex((e) => e.id === emp.id);
@@ -1231,6 +1235,9 @@ export default function registerHRActions(registerLensAction) {
   }
 
   const hrTimeZone = (s, userId) => (s.hrSettings.get(userId) || {}).timeZone || "UTC";
+  // Whether the business chose a time zone; until it does, the app adopts
+  // the owner's own (from their device) instead of showing UTC.
+  const hrTimeZoneSet = (s, userId) => !!(s.hrSettings.get(userId) || {}).timeZone;
 
   // Builds a pay run from the clock and the people. Pure of side effects: callers decide whether to save.
   function buildPayRun(s, userId, params) {
@@ -1579,7 +1586,8 @@ export default function registerHRActions(registerLensAction) {
 
   registerLensAction("hr", "hr-settings-get", (ctx) => {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    return { ok: true, result: { settings: { timeZone: hrTimeZone(s, hrAid(ctx)) } } };
+    const userId = hrAid(ctx);
+    return { ok: true, result: { settings: { timeZone: hrTimeZone(s, userId), timeZoneSet: hrTimeZoneSet(s, userId) } } };
   });
   registerLensAction("hr", "hr-settings-set", (ctx, _a, params = {}) => {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1610,7 +1618,7 @@ export default function registerHRActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        entries, timeZone: tz,
+        entries, timeZone: tz, timeZoneSet: hrTimeZoneSet(s, userId),
         totalHours,
         pendingApproval: entries.filter((e) => e.clockOut && !e.approved && countsFor(e)).length,
         openShifts: entries.filter((e) => !e.clockOut && countsFor(e)).length,
