@@ -42,8 +42,8 @@ function setViewport(width: number, height: number) {
  * would sit below that cap once the fields exceed it.
  */
 function createButtonBottom(viewportHeight: number) {
-  const dialog = screen.getByRole('dialog', { name: 'Create New DTU' });
-  const submit = screen.getByRole('button', { name: 'Create DTU' });
+  const dialog = screen.getByRole('dialog', { name: 'New card' });
+  const submit = screen.getByRole('button', { name: 'Save card' });
   const scroller = dialog.querySelector('.overflow-y-auto');
   expect(scroller).toBeInstanceOf(HTMLElement);
   const footer = submit.parentElement;
@@ -73,7 +73,7 @@ describe('DTUQuickCreate', () => {
     setViewport(1280, 800);
     renderCreate({ defaultTags: ['usability', 'test'] });
 
-    const dialog = screen.getByRole('dialog', { name: 'Create New DTU' });
+    const dialog = screen.getByRole('dialog', { name: 'New card' });
     expect(dialog.parentElement?.parentElement).toBe(document.body);
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(dialog.className).toContain('max-h-[calc(100dvh-2rem)]');
@@ -117,12 +117,11 @@ describe('DTUQuickCreate', () => {
     });
     const tier = screen.getAllByRole('combobox').find((el) => (el as HTMLSelectElement).value === 'regular');
     fireEvent.change(tier!, { target: { value: 'shadow' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Make global' }));
     fireEvent.click(screen.getByRole('button', { name: /Local/ }));
     fireEvent.change(screen.getByLabelText('Content class'), { target: { value: 'media' } });
     fireEvent.click(screen.getByLabelText(/Marketplace sale/));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const arg = create.mock.calls[0][0];
@@ -131,7 +130,7 @@ describe('DTUQuickCreate', () => {
       content: 'Browser-created note',
       tags: ['usability', 'test'],
       source: 'chat-lens',
-      isGlobal: true,
+      isGlobal: false,
       contentClass: 'media',
     });
     expect(arg.licenseScopes).toEqual(expect.arrayContaining(['private', 'marketplace_sale']));
@@ -139,7 +138,7 @@ describe('DTUQuickCreate', () => {
     expect(arg.license.scopes).toEqual(arg.licenseScopes);
     expect(arg.meta).toMatchObject({ contentClass: 'media', tier: 'shadow', visibilityScope: 'local' });
 
-    await waitFor(() => expect(addToast).toHaveBeenCalledWith({ type: 'success', message: 'DTU created successfully' }));
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith({ type: 'success', message: 'Card saved to your Binder.' }));
     expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 
@@ -151,7 +150,7 @@ describe('DTUQuickCreate', () => {
       target: { value: 'Only the thought' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Global/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     const arg = create.mock.calls[0][0];
@@ -164,12 +163,12 @@ describe('DTUQuickCreate', () => {
 
   it('does not submit blank content', () => {
     const { onClose } = renderCreate();
-    const submit = screen.getByRole('button', { name: 'Create DTU' });
+    const submit = screen.getByRole('button', { name: 'Save card' });
     expect(submit).toBeDisabled();
     fireEvent.click(submit);
     fireEvent.change(screen.getByPlaceholderText('The thought content...'), { target: { value: '   ' } });
-    expect(screen.getByRole('button', { name: 'Create DTU' })).toBeDisabled();
-    fireEvent.submit(screen.getByRole('dialog', { name: 'Create New DTU' }));
+    expect(screen.getByRole('button', { name: 'Save card' })).toBeDisabled();
+    fireEvent.submit(screen.getByRole('dialog', { name: 'New card' }));
     expect(create).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -178,8 +177,8 @@ describe('DTUQuickCreate', () => {
     create.mockRejectedValue(new Error('nope'));
     const { onSuccess } = renderCreate();
     fireEvent.change(screen.getByPlaceholderText('The thought content...'), { target: { value: 'Will fail' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create DTU' }));
-    await waitFor(() => expect(addToast).toHaveBeenCalledWith({ type: 'error', message: 'Failed to create DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith({ type: 'error', message: "The card didn't save. Try again." }));
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
@@ -188,18 +187,18 @@ describe('DTUQuickCreate', () => {
     create.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve; }));
     renderCreate();
     fireEvent.change(screen.getByPlaceholderText('The thought content...'), { target: { value: 'Pending' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Create DTU' }).querySelector('.animate-spin')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Save card' }).querySelector('.animate-spin')).toBeTruthy();
     });
-    expect(screen.getByRole('button', { name: 'Create DTU' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save card' })).toBeDisabled();
     resolveCreate({ data: { id: 'dtu-pending' } });
     await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' })));
   });
 
   it('closes from Cancel, the header control, and the backdrop', () => {
     const { onClose, unmount } = renderCreate();
-    const dialog = screen.getByRole('dialog', { name: 'Create New DTU' });
+    const dialog = screen.getByRole('dialog', { name: 'New card' });
     const backdrop = dialog.parentElement?.querySelector('.absolute.inset-0') as HTMLElement;
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));

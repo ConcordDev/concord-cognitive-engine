@@ -46,7 +46,7 @@ test.describe('DTU quick-create submit stays in the viewport', () => {
       // still fail strict mode.
       const open = page.getByTestId('bd-new').filter({ visible: true });
       await expect(open).toBeVisible({ timeout: 60_000 });
-      const dialog = page.getByRole('dialog', { name: 'Create New DTU' });
+      const dialog = page.getByRole('dialog', { name: 'New card' });
       // A click before hydration does nothing; retry until the dialog opens.
       await expect(async () => {
         await open.click();
@@ -56,7 +56,7 @@ test.describe('DTU quick-create submit stays in the viewport', () => {
       await dialog.getByPlaceholder('The thought content...').fill('Usability note for the quick-create dialog');
       await dialog.getByPlaceholder('research, science, hypothesis').fill('usability, test');
 
-      const submit = dialog.getByRole('button', { name: 'Create DTU' });
+      const submit = dialog.getByRole('button', { name: 'Save card' });
       await expect(submit).toBeEnabled();
       await assertFullyInViewport(page, submit);
       // The reported failure was click() → "element is outside of the viewport".

@@ -36,7 +36,6 @@ function DTUQuickCreate({ onClose, onSuccess, source, defaultTags }: DTUQuickCre
   const [content, setContent] = useState('');
   const [tagsInput, setTagsInput] = useState(defaultTags?.join(', ') || '');
   const [tier, setTier] = useState<DTUTier>('regular');
-  const [isGlobal, setIsGlobal] = useState(false);
   const [visibilityScope, setVisibilityScope] = useState<VisibilityScope>('private');
   const [contentClass, setContentClass] = useState<ContentClass>('generic');
   const [licenseScopes, setLicenseScopes] = useState<string[]>(['private']);
@@ -68,7 +67,7 @@ function DTUQuickCreate({ onClose, onSuccess, source, defaultTags }: DTUQuickCre
         content,
         tags: tags.length > 0 ? tags : undefined,
         source: source || 'manual',
-        isGlobal: isGlobal || visibilityScope === 'global',
+        isGlobal: visibilityScope === 'global',
         contentClass: licensePayload.contentClass,
         licenseScopes: licensePayload.licenseScopes,
         scopes: licensePayload.scopes,
@@ -77,14 +76,14 @@ function DTUQuickCreate({ onClose, onSuccess, source, defaultTags }: DTUQuickCre
       });
     },
     onSuccess: () => {
-      addToast({ type: 'success', message: 'DTU created successfully' });
+      addToast({ type: 'success', message: 'Card saved to your Binder.' });
       queryClient.invalidateQueries({ queryKey: ['dtus-browser'] });
       queryClient.invalidateQueries({ queryKey: ['dtus-recent'] });
       queryClient.invalidateQueries({ queryKey: ['lensDTUs'] });
       onSuccess?.();
     },
     onError: () => {
-      addToast({ type: 'error', message: 'Failed to create DTU' });
+      addToast({ type: 'error', message: 'The card didn\'t save. Try again.' });
     },
   });
 
@@ -117,7 +116,7 @@ function DTUQuickCreate({ onClose, onSuccess, source, defaultTags }: DTUQuickCre
         <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b border-lattice-border">
           <div className="flex items-center gap-2">
             <Zap className="w-5 h-5 text-neon-blue" />
-            <h2 id="dtu-quick-create-title" className="font-semibold">Create New DTU</h2>
+            <h2 id="dtu-quick-create-title" className="font-semibold">New card</h2>
           </div>
           <button
             type="button"
@@ -173,31 +172,17 @@ function DTUQuickCreate({ onClose, onSuccess, source, defaultTags }: DTUQuickCre
             />
           </div>
 
-          {/* Tier + Global toggle */}
-          <div className="flex items-center gap-4">
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-400 mb-1">Tier</label>
-              <select
-                value={tier}
-                onChange={(e) => setTier(e.target.value as DTUTier)}
-                className="w-full rounded-lg border border-lattice-border bg-lattice-deep px-3 py-2 text-sm"
-              >
-                <option value="regular">Regular</option>
-                <option value="shadow">Shadow</option>
-              </select>
-            </div>
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-400 mb-1">Scope</label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isGlobal}
-                  onChange={(e) => setIsGlobal(e.target.checked)}
-                  className="rounded border-lattice-border bg-lattice-deep"
-                />
-                <span className="text-sm text-gray-300">Make global</span>
-              </label>
-            </div>
+          <div>
+            <label htmlFor="dtu-quick-kind" className="block text-sm font-medium text-gray-400 mb-1">Kind of card</label>
+            <select
+              id="dtu-quick-kind"
+              value={tier}
+              onChange={(e) => setTier(e.target.value as DTUTier)}
+              className="w-full rounded-lg border border-lattice-border bg-lattice-deep px-3 py-2 text-sm"
+            >
+              <option value="regular">Regular card</option>
+              <option value="shadow">Draft, kept out of search</option>
+            </select>
           </div>
 
           {/* Phase P — 5-tier federation visibility (private / local /
@@ -239,7 +224,7 @@ function DTUQuickCreate({ onClose, onSuccess, source, defaultTags }: DTUQuickCre
             ) : (
               <Plus className="w-4 h-4" />
             )}
-            Create DTU
+            Save card
           </button>
         </div>
       </form>
