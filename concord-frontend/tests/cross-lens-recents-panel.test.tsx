@@ -45,7 +45,7 @@ describe('CrossLensRecentsPanel', () => {
     lensRun.mockResolvedValue({ data: { ok: false, error: 'missing_lens_id', result: null } });
     render(<CrossLensRecentsPanel lensId="code" hideWhenEmpty={false} />);
     // Quiet read-path failures should not surface as error text.
-    expect(await screen.findByText(/No DTUs surfaced/)).toBeInTheDocument();
+    expect(await screen.findByText(/No cards from your other apps/)).toBeInTheDocument();
     expect(screen.queryByText('missing_lens_id')).not.toBeInTheDocument();
   });
 
@@ -55,9 +55,9 @@ describe('CrossLensRecentsPanel', () => {
       .mockResolvedValueOnce({ data: { ok: true, result: { ok: true, surfaces: [] } } });
     render(<CrossLensRecentsPanel lensId="code" hideWhenEmpty={false} />);
     expect(await screen.findByText(/Could not load recents: offline/)).toBeInTheDocument();
-    expect(screen.queryByText(/No DTUs surfaced/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No cards from your other apps/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Refresh items from other lenses/i }));
-    expect(await screen.findByText(/No DTUs surfaced/)).toBeInTheDocument();
+    expect(await screen.findByText(/No cards from your other apps/)).toBeInTheDocument();
   });
 
   it('does not call the macro when lensId is missing', async () => {

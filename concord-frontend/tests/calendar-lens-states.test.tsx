@@ -205,7 +205,7 @@ describe('calendar lens — four UX states', () => {
     await waitFor(() => expect(queryByText(/No events scheduled yet/i)).toBeNull());
     // Switch to the agenda view, which lists all upcoming events regardless of
     // the visible month, then assert the real event row is rendered.
-    await act(async () => { fireEvent.click(getByText('agenda')); });
+    await act(async () => { fireEvent.click(getByText('Agenda')); });
     await waitFor(() => expect(getAllByText(/Quarterly launch/).length).toBeGreaterThan(0));
   });
 
@@ -246,7 +246,7 @@ describe('calendar lens — recurring events edit like Google Calendar', () => {
   async function openSecondOccurrence() {
     setBackend({ events: [occurrence('01'), occurrence('02')] });
     const utils = render(<CalendarLensPage />);
-    const agenda = await utils.findByText('agenda');
+    const agenda = await utils.findByText('Agenda');
     await act(async () => { fireEvent.click(agenda); });
     await waitFor(() => expect(utils.getAllByText(/Standup/).length).toBeGreaterThan(1));
     await act(async () => { fireEvent.click(utils.getAllByText(/Standup/)[1]); });
