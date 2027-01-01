@@ -129,8 +129,8 @@ export function SituationRoom() {
   const select = (k: string | null) => { setSelected(k); setOpenStory(null); if (narrow && k) setMobile('dossier'); };
   const feed = data?.feed;
   const feedLine = !feed ? 'Connecting…'
-    : feed.status === 'fresh' ? `Live · pulled ${since(feed.fetchedAt)} ago`
-    : feed.status === 'stale' ? `Delayed · last pull ${since(feed.fetchedAt)} ago`
+    : feed.status === 'fresh' ? (since(feed.fetchedAt) ? `Live · pulled ${since(feed.fetchedAt) === 'now' ? 'just now' : `${since(feed.fetchedAt)} ago`}` : 'Live')
+    : feed.status === 'stale' ? (since(feed.fetchedAt) ? `Delayed · last pull ${since(feed.fetchedAt)} ago` : 'Delayed')
     : unavailableLine(feed.reasons, feed.retryAt);
 
   return (
