@@ -51,7 +51,9 @@ describe('the title of an app with older pages inside it', () => {
   it('is a plain title when there is nothing else inside, on account pages, and on Home', () => {
     for (const [path, name] of [['/lenses/music', 'Music'], ['/lenses/settings', 'Settings'], ['/hub', 'Concord']]) {
       at(path);
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(name);
+      // Home's title is its h1; inside an app the page carries the h1 and the top bar names it in plain text.
+      if (path === '/hub') expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(name);
+      else { expect(screen.queryByRole('heading', { level: 1 })).toBeNull(); expect(screen.getByText(name)).toBeInTheDocument(); }
       expect(screen.queryByRole('button')).toBeNull();
       cleanup();
     }
@@ -59,6 +61,6 @@ describe('the title of an app with older pages inside it', () => {
 
   it('uses the shelf name', () => {
     at('/lenses/cognition');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mind of Concord');
+    expect(screen.getByText('Mind of Concord')).toBeInTheDocument();
   });
 });
