@@ -83,7 +83,7 @@ describe('OperationsApp', () => {
   it('Stock board marks a part below its reorder point', async () => {
     render(<OperationsApp home="stock" />);
     expect(await screen.findByText('OAK-LEG')).toBeInTheDocument();
-    expect(screen.getByLabelText('low').closest('.db-flap')).toHaveClass('db-flap-bad');
+    expect(screen.getByText('low').closest('.db-flap')).toHaveClass('db-flap-bad');
   });
 
   it('Ship board shows a by-hand tag and the drawer lists the checkpoint history', async () => {
