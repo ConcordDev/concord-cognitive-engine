@@ -348,9 +348,12 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
     }
     return out;
   }, [budgetItems, houseJobs.jobs, petItems, calendarItems]);
+  // Overdue jobs first, then the ones due in the next 30 days.
   const upcomingMaintenance = useMemo(
-    () => houseJobs.jobs.filter(j => !j.done && j.daysUntil !== null && j.daysUntil >= 0 && j.daysUntil <= 30),
+    () => houseJobs.jobs.filter(j => !j.done && j.daysUntil !== null && j.daysUntil <= 30)
+      .sort((a, b) => (a.daysUntil ?? 0) - (b.daysUntil ?? 0)),
     [houseJobs.jobs]);
+  const overdueMaintenance = upcomingMaintenance.filter(j => (j.daysUntil ?? 0) < 0).length;
 
   const chorePointsByPerson = useMemo(() => {
     const points: Record<string, { points: number; hours: number; completed: number }> = {};
@@ -609,17 +612,17 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
           <p className={ds.textMuted}>{petItems.length} pet{petItems.length !== 1 ? 's' : ''}</p>
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-red-400')}>
-          <div className="flex items-center gap-2 mb-1"><AlertTriangle className="w-4 h-4 text-red-400" /><span className={ds.textMuted}>Overdue Chores</span></div>
+          <div className="flex items-center gap-2 mb-1"><AlertTriangle className="w-4 h-4 text-red-400" /><span className={ds.textMuted}>Overdue chores</span></div>
           <p className={ds.heading2}>{overdueChores.length}</p>
           <p className={ds.textMuted}>{choreItems.filter(i => i.meta.status === 'active').length} active</p>
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-yellow-400')}>
-          <div className="flex items-center gap-2 mb-1"><Wrench className="w-4 h-4 text-yellow-400" /><span className={ds.textMuted}>Maintenance Due</span></div>
+          <div className="flex items-center gap-2 mb-1"><Wrench className="w-4 h-4 text-yellow-400" /><span className={ds.textMuted}>Maintenance due</span></div>
           <p className={ds.heading2}>{upcomingMaintenance.length}</p>
-          <p className={ds.textMuted}>next 30 days</p>
+          <p className={cn(ds.textMuted, overdueMaintenance > 0 && 'text-red-400')}>{overdueMaintenance > 0 ? `${overdueMaintenance} overdue, ` : ''}next 30 days</p>
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-green-400')}>
-          <div className="flex items-center gap-2 mb-1"><DollarSign className="w-4 h-4 text-green-400" /><span className={ds.textMuted}>Bills Due</span></div>
+          <div className="flex items-center gap-2 mb-1"><DollarSign className="w-4 h-4 text-green-400" /><span className={ds.textMuted}>Bills due</span></div>
           <p className={ds.heading2}>{billsDueIn30.length}</p>
           <p className={ds.textMuted}>next 30 days</p>
         </div>
@@ -732,9 +735,9 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
         </div>
 
         <div className={ds.panel}>
-          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><Wrench className="w-5 h-5 text-orange-400" /> Upcoming Maintenance</h3>
+          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><Wrench className="w-5 h-5 text-orange-400" /> Maintenance due</h3>
           {upcomingMaintenance.length === 0 ? (
-            <p className={ds.textMuted}>No maintenance due in the next 30 days.</p>
+            <p className={ds.textMuted}>No maintenance overdue or due in the next 30 days.</p>
           ) : (
             <div className="space-y-2">
               {upcomingMaintenance.slice(0, 5).map(m => {
@@ -743,7 +746,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
                   <div key={m.id} className="flex items-center justify-between p-2 rounded-lg bg-orange-500/10 border border-orange-500/20">
                     <div><p className="text-sm text-white">{m.task}</p><p className={ds.textMuted}>{m.area}</p></div>
                     <span className={cn('text-xs font-medium', daysLeft <= 7 ? 'text-red-400' : 'text-orange-400')}>
-                      {daysLeft === 0 ? 'today' : `${daysLeft}d left`}
+                      {daysLeft < 0 ? `${-daysLeft} day${daysLeft === -1 ? '' : 's'} overdue` : daysLeft === 0 ? 'today' : `${daysLeft}d left`}
                     </span>
                   </div>
                 );
