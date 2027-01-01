@@ -317,9 +317,9 @@ export default function GivingTree() {
                     <p className="text-[13px] font-bold text-[color:var(--gt-mute)]">+{filteredCampaigns.length - shownCampaigns.length} more campaign(s) — search to narrow ({shownCampaigns.length} of {filteredCampaigns.length} shown)</p>
                   ) : null}
                 </div>
-                <p className="mt-3 border-t border-dashed border-[color:var(--gt-line)] pt-2 text-[12.5px] text-[color:var(--gt-mute)]">
-                  Campaign basis: {money(counts.campaignRaised)} across {counts.campaignDonations ?? 0} recorded donation(s),
-                  including {counts.anonymousCampaignGifts ?? 0} anonymous. Donor, page and event totals are separate bases below — never summed.
+                <p className="mt-3 border-t border-dashed border-[color:var(--gt-line)] pt-2 text-[14px]" data-testid="gt-total-raised">
+                  <b>Raised for campaigns: {money(counts.campaignRaised)}</b> from {counts.campaignDonations ?? 0} donation{(counts.campaignDonations ?? 0) === 1 ? '' : 's'}{counts.anonymousCampaignGifts ? `, ${counts.anonymousCampaignGifts} anonymous` : ''}.
+                  <span className="block text-[12.5px] text-[color:var(--gt-mute)]">Giving page and event totals are shown on their own, since a gift can appear in more than one.</span>
                 </p>
               </div>
               <div className={cardCls}>
@@ -700,7 +700,7 @@ export default function GivingTree() {
               <div className="mt-5 border-t border-[color:var(--gt-line)] pt-3 text-[13px] text-[color:var(--gt-mute)]">
                 <p><span className="font-bold text-[color:var(--gt-ink)]">Bases, kept apart:</span> campaign {money(counts.campaignRaised)} ·
                   donor gifts {money(counts.donorGiftTotal)} · giving pages {money(counts.pageRaised)} ·
-                  events {money(counts.eventRaised)}. These may overlap and are never summed.</p>
+                  events {money(counts.eventRaised)}. A gift can appear in more than one of these, so they aren&apos;t added together.</p>
               </div>
             </div>
           </div>

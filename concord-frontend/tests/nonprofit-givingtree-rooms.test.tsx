@@ -91,6 +91,7 @@ describe('Giving Tree rooms send what the forms hold', () => {
   it('Campaigns: plant a campaign, record a donation, set a goal, delete only after confirm', async () => {
     render(<GivingTree />);
     await screen.findByText('Giving Tree — overview');
+    expect(screen.getByTestId('gt-total-raised').textContent).toMatch(/Raised for campaigns: \$?400(\.00)? from 3 donations/);
     await openRoom('Campaigns');
     fill('Campaign name', 'Winter coat drive');
     fill('Campaign goal', '1500');
