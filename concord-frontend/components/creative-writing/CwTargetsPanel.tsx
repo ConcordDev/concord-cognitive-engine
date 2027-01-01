@@ -74,7 +74,7 @@ export function CwTargetsPanel({ projectId }: { projectId: string }) {
               style={{ width: `${Math.min(100, progress.projectProgressPct || 0)}%` }} />
           </div>
         ) : (
-          <p className="text-[10px] text-zinc-400">Set a project word target in the Manuscript Studio header.</p>
+          <p className="text-[10px] text-zinc-400">Set a project word target at the top of the Manuscript.</p>
         )}
         <p className="text-[10px] text-zinc-400 mt-1.5">
           {progress.docsMet} of {progress.docsWithTargets} scene targets met ·

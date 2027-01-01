@@ -71,7 +71,7 @@ export default function ExperienceLensPage() {
       <NorthStarFrame
         lensId="experience"
         crumb="Experience"
-        subtitle="UX research suite and a verifiable career portfolio"
+        subtitle="Your career portfolio and resume, with tools for UX research"
         actions={
           <>
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />

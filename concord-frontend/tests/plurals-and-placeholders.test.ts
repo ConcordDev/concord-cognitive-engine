@@ -26,3 +26,10 @@ describe('plain names for rooms and headings', () => {
     expect(read('components/astronomy/Dome.tsx')).not.toContain('never claims a position');
   });
 });
+
+describe('Experience and Writing say what they are', () => {
+  it('uses plain subtitles and section names', () => {
+    expect(read('app/lenses/experience/page.tsx')).toContain('Your career portfolio and resume');
+    expect(read('components/creative-writing/CreativeWritingSection.tsx')).not.toContain('Manuscript Studio');
+  });
+});
