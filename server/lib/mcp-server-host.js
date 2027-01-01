@@ -288,12 +288,13 @@ const EXPOSED_TOOLS = [
   // tools for provisioners. Dispatched in-process, not via runMacro.
   {
     name: "concord.ops.business.create",
-    description: "Create a business record owned by your operator account.",
+    description: "Create a business record owned by your operator account. Give hours by day, like {\"monday\": \"9am-5pm\"}, and timezone, like America/New_York, so the agent can say whether it is open right now.",
     domain: "ops", macro: "business.create", opsTool: true, requiresAuth: true,
     inputSchema: {
       name: z.string(), type: z.string(),
       owner_contact: z.object({ name: z.string().optional(), email: z.string().optional(), phone: z.string().optional() }), escalation_contact: z.object({ name: z.string().optional(), email: z.string().optional(), phone: z.string().optional() }),
       hours: z.union([z.string(), z.record(z.string(), z.string())]),
+      timezone: z.string().optional(),
     },
   },
   {
@@ -304,12 +305,13 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.agent.configure",
-    description: "Configure agent mode (shared or branded), greeting, avatar, tone, and never-say phrases. Unspecified fields keep their stored values; null clears an optional field.",
+    description: "Configure agent mode (shared or branded), greeting, avatar, tone, timezone (like America/New_York), and never-say phrases. Unspecified fields keep their stored values; null clears an optional field.",
     domain: "ops", macro: "agent.configure", opsTool: true, requiresAuth: true,
     inputSchema: {
       business_id: z.string(), mode: z.enum(["shared", "branded"]).optional(),
       branded_name: z.string().nullable().optional(), greeting: z.string().nullable().optional(),
       avatar_url: z.string().nullable().optional(), tone: z.string().nullable().optional(),
+      timezone: z.string().nullable().optional(),
       never_say: z.array(z.string()).nullable().optional(),
     },
   },

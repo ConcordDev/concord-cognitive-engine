@@ -57,7 +57,26 @@ function slotConfig(env, prefix) {
   };
 }
 
-function buildMessages({ business, question, knowledge, tools = false }) {
+const MAX_HISTORY_CHARS = 4000;
+/** The conversation so far, newest kept first when it is long, as alternating turns starting with the customer. */
+function pastTurns(history) {
+  const turns = [];
+  let room = MAX_HISTORY_CHARS;
+  for (const m of [...(history || [])].reverse()) {
+    const text = String(m.body || "").slice(0, 800);
+    room -= text.length;
+    if (room < 0) break;
+    const role = m.role === "customer" ? "user" : "assistant";
+    const content = m.role === "owner" ? `[from the owner] ${text}` : text;
+    if (turns[0]?.role === role) turns[0].content = `${content}\n${turns[0].content}`;
+    else turns.unshift({ role, content });
+  }
+  if (turns[0]?.role === "assistant") turns.shift();
+  return turns;
+}
+
+function buildMessages({ business, question, knowledge, history = [], clock = null, tools = false }) {
+  const past = pastTurns(history);
   const profile = [
     `Business: ${business?.name || "the business"} (${business?.type || "business"})`,
     business?.config?.branded_name ? `Agent name: ${business.config.branded_name}` : "",
@@ -66,6 +85,7 @@ function buildMessages({ business, question, knowledge, tools = false }) {
     ...Object.entries(business?.hours || {})
       .filter(([day]) => day !== "summary")
       .map(([day, hours]) => `${day} hours: ${hours}`),
+    clock ? `Right now at the business it is ${clock.time} on ${clock.date}. ${clock.line}` : "Today's date and the time at the business aren't known.",
   ].filter(Boolean).join("\n");
   // Relevance-select knowledge under the prompt cap: entries sharing
   // question tokens first, so a long first entry cannot hide the
@@ -88,10 +108,14 @@ function buildMessages({ business, question, knowledge, tools = false }) {
     if (text) pieces.push(text);
     remaining -= text.length;
   }
-  const system = TASK_PROMPTS.opsBusinessAgent({ profile, knowledge: pieces.join("\n\n"), tools });
+  const system = TASK_PROMPTS.opsBusinessAgent({ profile, knowledge: pieces.join("\n\n"), tools, conversation: past.length > 0 });
+  const asked = String(question || "").slice(0, 1000);
+  // Two messages in a row from the customer go as one turn.
+  const earlier = past.at(-1)?.role === "user" ? `${past.pop().content}\n` : "";
   return [
     { role: "system", content: system },
-    { role: "user", content: String(question || "").slice(0, 1000) },
+    ...past,
+    { role: "user", content: earlier + asked },
   ];
 }
 
@@ -139,7 +163,7 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
   ].filter(Boolean);
   const toolsFor = (slot) => (tools && TOOL_PROVIDERS.has(slot.provider) ? tools : null);
 
-  /** One slot's attempt: { answer }, { escalate: true }, or null to try the next slot. */
+  /** One slot's attempt: { answer, handoff }, { escalate: true }, or null to try the next slot. */
   async function attempt(slot, { acceptable, ...input }, onCost, deadline) {
     const use = toolsFor(slot);
     const messages = buildMessages({ ...input, tools: !!use });
@@ -185,14 +209,18 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
         continue;
       }
 
-      const answer = String(result.text || "").trim().slice(0, MAX_ANSWER_CHARS);
-      if (!answer) return null;
+      const said = String(result.text || "").trim().slice(0, MAX_ANSWER_CHARS);
+      if (!said) return null;
+      // A last line of HANDOFF: the owner is needed for the rest of the message.
+      const answer = said.replace(/\n+\W*HANDOFF\b.*$/s, "").trim();
+      const handoff = answer !== said;
+      if (/^\W*HANDOFF\b/.test(answer) || !answer) return { escalate: true };
       // A grounded "I don't know" is terminal: do not spend a second
       // call asking the fallback to guess from the same knowledge.
       if (/^ESCALATE\b/i.test(answer)) return { escalate: true };
       const wrong = use ? unsupportedNumbers(answer, known) : [];
       const blocked = !wrong.length && use && acceptable && !acceptable(answer);
-      if (!wrong.length && !blocked) return { answer };
+      if (!wrong.length && !blocked) return { answer, handoff };
       const check = wrong.length ? "numbers" : "wording";
       if (sentBack.has(check)) return null;
       sentBack.add(check);
@@ -206,12 +234,13 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
     return null;
   }
 
-  const answerer = async function opsAgentAnswerer({ business, question, knowledge, onCost, acceptable } = {}) {
+  const answerer = async function opsAgentAnswerer({ business, question, knowledge, history, clock, onCost, onEscalate, acceptable } = {}) {
     if (!slots.length || !question) return null;
     const deadline = now() + MAX_ANSWER_MS;
     for (const slot of slots) {
-      const out = await attempt(slot, { business, question, knowledge, acceptable }, onCost, deadline);
-      if (out) return out.answer ? { answer: out.answer } : null;
+      const out = await attempt(slot, { business, question, knowledge, history, clock, acceptable }, onCost, deadline);
+      if (out?.escalate) onEscalate?.();
+      if (out) return out.answer ? { answer: out.answer, ...(out.handoff ? { handoff: true } : {}) } : null;
     }
     return null;
   };
