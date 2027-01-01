@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { adoptDeviceZone } from './hrFormat';
 import { PUNCH_EVENT } from './StampMark';
 
 interface Entry { id: string; employeeId: string; clockOut: string | null }
@@ -34,7 +35,7 @@ export function ClockMachine({ refreshKey = 0 }: { refreshKey?: number }) {
       const entries = (t.data?.result?.entries as Entry[]) || [];
       setTotal(people.length);
       setInNow(people.filter((p) => entries.some((x) => x.employeeId === p.id && !x.clockOut)).length);
-      setTz((t.data?.result?.timeZone as string) || 'UTC');
+      setTz(await adoptDeviceZone((t.data?.result?.timeZone as string) || 'UTC', t.data?.result?.timeZoneSet as boolean | undefined, (z) => lensRun('hr', 'hr-settings-set', { timeZone: z })));
     } catch {
       setTotal(null);
       setInNow(null);
