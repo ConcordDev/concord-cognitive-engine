@@ -77,4 +77,7 @@ describe('Experience and Writing say what they are', () => {
   it('Productivity says it is working while Confirm and file waits', () => {
     expect(read('components/productivity/TicklerFile.tsx')).toContain('{busy ? "Working…" : "Confirm and file"}');
   });
+  it('Animation names its new-animation title box', () => {
+    expect(read('components/animation/AnimationStudioSection.tsx')).toMatch(/Title of the new animation\s*<input id="anim-new-title"/);
+  });
 });

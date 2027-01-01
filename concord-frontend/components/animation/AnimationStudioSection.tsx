@@ -103,7 +103,7 @@ export function AnimationStudioSection({ onOpenScreening }: { onOpenScreening?: 
       <header className="flex items-baseline gap-3 border-b border-[var(--lt-line-2)] px-4 py-3">
         <Clapperboard className="h-5 w-5 self-center text-[var(--lt-red)]" />
         <h2 className="lt-title text-[18px] text-[var(--lt-graphite)]">Your shots</h2>
-        <span className="text-[12px] text-[var(--lt-muted)]">Frame by frame, on the light table</span>
+        <span className="text-[12px] text-[var(--lt-muted)]">Frame by frame, on the light table.</span>
       </header>
 
       <div className="p-4">
@@ -114,8 +114,9 @@ export function AnimationStudioSection({ onOpenScreening }: { onOpenScreening?: 
             {/* New animation */}
             <section className="bg-[var(--lt-paper-2,rgba(24,24,27,0.7))] border border-[var(--lt-line-2,#27272a)] rounded-xl p-3 space-y-2">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <input id="anim-new-title" placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]" />
+                <label className="flex flex-col gap-1 text-[11px] text-[var(--lt-muted)]">Title of the new animation
+                <input id="anim-new-title" placeholder="A ball bouncing" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]" /></label>
                 <select value={form.preset} aria-label="Canvas preset" onChange={(e) => setForm({ ...form, preset: Number(e.target.value) })}
                   className="min-h-11 bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]">
                   {presets.length === 0
