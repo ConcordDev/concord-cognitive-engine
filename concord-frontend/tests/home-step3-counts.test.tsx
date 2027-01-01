@@ -13,6 +13,10 @@ vi.mock('@/lib/hooks/use-lens-data', () => ({
     refetch: vi.fn(), create: createSpy, update: updateSpy, remove: vi.fn(),
   }),
 }));
+const jobsState: { jobs: unknown[] } = { jobs: [] };
+vi.mock('@/components/home-improvement/useHouseJobs', () => ({
+  useHouseJobs: () => ({ jobs: jobsState.jobs, overdueCount: 0, upcomingCount: 0, loaded: true, reload: vi.fn(async () => {}) }),
+}));
 vi.mock('@/lib/hooks/use-lens-artifacts', () => ({ useRunArtifact: () => vi.fn(async () => ({})) }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensIdentity', () => ({ useLensIdentity: () => ({}) }));
@@ -65,16 +69,26 @@ const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n)
 const mk = (id: string, title: string, data: Record<string, unknown>) => ({ id, title, data, meta: { status: 'planned' }, createdAt: '', updatedAt: '' });
 
 describe('Home step 3 — counts match the lists under them', () => {
-  beforeEach(() => { vi.clearAllMocks(); for (const k of Object.keys(itemsByType)) delete itemsByType[k]; });
+  beforeEach(() => { vi.clearAllMocks(); jobsState.jobs = []; for (const k of Object.keys(itemsByType)) delete itemsByType[k]; });
 
   it('a rent bill due in 3 days counts as 1 bill due, and house jobs are called house jobs', () => {
     itemsByType.BudgetEntry = [mk('b1', 'Rent', { amount: 1200, dueDate: inDays(3), entryType: 'expense', isPaid: false })];
     itemsByType.MaintenanceItem = [mk('m1', 'Filter', { dueDate: inDays(3) })];
     render(<HouseholdHome />);
-    const tile = screen.getAllByText('Bills Due')[0].closest('div')!.parentElement!;
+    const tile = screen.getAllByText('Bills due')[0].closest('div')!.parentElement!;
     expect(tile).toHaveTextContent('1');
     expect(screen.getByText('House jobs')).toBeInTheDocument();
     expect(screen.queryByText('Rooms')).toBeNull();
+  });
+
+  it('overdue house jobs count on the dashboard and list first', () => {
+    const job = (id: string, task: string, d: number) => ({ id, task, season: '', intervalDays: 90, dueDate: inDays(d), lastDone: '', area: 'House', daysUntil: d, overdue: d < 0, done: false });
+    jobsState.jobs = [job('m2', 'Filter', 3), job('m1', 'Smoke alarms', -7)];
+    render(<HouseholdHome />);
+    const tile = screen.getAllByText('Maintenance due')[0].closest('div')!.parentElement!;
+    expect(tile).toHaveTextContent('2');
+    expect(tile).toHaveTextContent('1 overdue, next 30 days');
+    expect(screen.getByText('7 days overdue')).toBeInTheDocument();
   });
 
   it('Remaining stays hidden until income exists', () => {
