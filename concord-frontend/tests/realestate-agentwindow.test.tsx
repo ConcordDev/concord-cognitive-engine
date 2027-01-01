@@ -64,6 +64,8 @@ describe('Estate Agent Window', () => {
     expect(within(sheet).getByText(/Down \$15,000 since/)).toBeTruthy();
     expect(within(sheet).getByText('$3,052.42')).toBeTruthy();
     expect(within(sheet).getByText(/Not counted yet: home insurance/)).toBeTruthy();
+    // The headline itself says what the monthly figure leaves out.
+    expect(within(sheet).getByText(/a month, before home insurance/)).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Rule out' }));
     await waitFor(() => expect(sent('place-verdict')).toEqual([{ id: 'p1', verdict: 'no' }]));
     await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Photo 2' })).toBeTruthy());

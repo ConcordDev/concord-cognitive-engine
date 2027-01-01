@@ -79,7 +79,7 @@ export default function ListingsRoom(p: RoomProps & { reload: () => Promise<void
                   <strong>{h.price ? money(h.price) : 'No price yet'}</strong>
                   <b>{nameOf(h)}</b>
                   <span>{facts(h) || h.area || h.address}</span>
-                  <small>{h.monthly ? `${h.monthly.notCounted.length ? 'From ' : ''}${money(Math.round(h.monthly.total))} a month` : h.area}</small>
+                  <small>{h.monthly ? `${money(Math.round(h.monthly.total))} a month${h.monthly.notCounted.length ? `, before ${h.monthly.notCounted.join(' and ')}` : ''}` : h.area}</small>
                 </span>
                 <Sash verdict={h.verdict} />
                 <i className={css.lamp} aria-hidden />

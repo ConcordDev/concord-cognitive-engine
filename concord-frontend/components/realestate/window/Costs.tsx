@@ -46,7 +46,7 @@ export default function Costs({ home, loan, money, reload, edit }: { home: Home;
       <div>
         {m ? (
           <>
-            <p className={css.total}>{m.notCounted.length > 0 && 'From '}<b>{money(m.total)}</b> a month</p>
+            <p className={css.total}><b>{money(m.total)}</b> a month{m.notCounted.length > 0 && `, before ${m.notCounted.join(' and ')}`}</p>
             <CostBar m={m} />
             <dl className={css.parts}>{PARTS.filter(([k]) => (m[k] as number) > 0).map(([k, word]) => <div key={k}><dt><i data-part={k} aria-hidden />{word}</dt><dd>{money(m[k] as number)}</dd></div>)}</dl>
             <p className={css.note}>Deposit {money(m.deposit)}, borrowing {money(m.borrowed)}. Interest over the whole loan comes to {money(m.interestOverTerm)}.</p>
