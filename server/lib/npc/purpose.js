@@ -70,21 +70,34 @@ export function buildingTypeForRoom(roomType) {
 
 // Deterministic, spread-out position for a settlement building so a town reads
 // as laid-out, not stacked. Seeded by (world, building_type, index).
-function placePosition(worldId, key, idx) {
+function placePosition(worldId, key, idx, centre) {
   const h = crypto.createHash("sha1").update(`${worldId}::${key}::${idx}`).digest();
   const ang = (h.readUInt32BE(0) / 0xffffffff) * Math.PI * 2;
-  const rad = 20 + (h[4] / 255) * 80; // 20–100m ring around the town centre
-  return { x: Math.cos(ang) * rad, z: Math.sin(ang) * rad };
+  const rad = (centre.city ? 130 : 20) + (h[4] / 255) * 80; // an 80m band around the town centre, outside a built city's own streets
+  return { x: centre.x + Math.cos(ang) * rad, z: centre.z + Math.sin(ang) * rad };
+}
+
+const plainName = (buildingType) => buildingType.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+
+/**
+ * The middle of the town people live in. A world with a laid-out city (world-seeder.js) is centred on it; homes used to
+ * go around 0,0 whatever the map, which left the hub's people over a kilometre from the city. Otherwise 0,0.
+ */
+export function settlementCentre(db, worldId) {
+  const city = safe(() => db.prepare("SELECT building_type, name, x, z FROM world_buildings WHERE world_id = ? AND is_seed = 1 AND building_type <> 'house'").all(worldId), []).filter((b) => b.name !== plainName(b.building_type));
+  if (city.length < 10) return { x: 0, z: 0, city: false };
+  const mean = (k) => city.reduce((t, b) => t + b[k], 0) / city.length;
+  return { x: mean("x"), z: mean("z"), city: true };
 }
 
 function buildingCols(db) {
   return safe(() => new Set(db.prepare(`PRAGMA table_info(world_buildings)`).all().map((c) => c.name)), new Set());
 }
 
-function placeBuilding(db, worldId, buildingType, idx) {
-  const pos = placePosition(worldId, buildingType, idx);
+function placeBuilding(db, worldId, buildingType, idx, centre) {
+  const pos = placePosition(worldId, buildingType, idx, centre);
   const id = `wb_${crypto.randomUUID()}`;
-  const name = `${buildingType.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase())}`;
+  const name = plainName(buildingType);
   const ok = safe(() => {
     db.prepare(`
       INSERT INTO world_buildings (id, world_id, building_type, name, x, y, z, owner_type, is_seed, state)
@@ -133,16 +146,17 @@ export function buildSettlement(db, worldId, opts = {}) {
   }, Object.create(null));
 
   let placed = 0;
+  const centre = settlementCentre(db, worldId);
   // One workplace building per needed type (idempotent).
   for (const bt of neededBuildingTypes) {
     if ((existingByType[bt] || 0) > 0) continue;
-    if (placeBuilding(db, worldId, bt, 0)) placed++;
+    if (placeBuilding(db, worldId, bt, 0, centre)) placed++;
   }
   // Homes: enough houses for the population (everyone, incl. roamers, sleeps).
   const housesNeeded = Math.max(1, Math.ceil(npcs.length / HOUSE_CAPACITY));
   const housesHave = existingByType["house"] || 0;
   for (let i = housesHave; i < housesNeeded; i++) {
-    if (placeBuilding(db, worldId, "house", i)) placed++;
+    if (placeBuilding(db, worldId, "house", i, centre)) placed++;
   }
   return { ok: true, placed, settlers, neededBuildingTypes: [...neededBuildingTypes] };
 }

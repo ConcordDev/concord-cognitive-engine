@@ -52,6 +52,7 @@ import { getVillageGossipFeed } from "./npc-relationships.js";
 import { getTombsForWorld } from "./npc-legacy.js";
 import { listActiveBosses } from "./world-bosses.js";
 import { snapshotCreatures, snapshotEcology } from "./concordia-creatures.js";
+import { breakTheDay } from "./npc-interruptions.js";
 import { notePlayerWorld } from "./world-loader.js";
 import { listResidentsForGateway } from "./world-npc-snapshot.js";
 import { dispatchConcordiaSystem, concordiaSystemCatalog, forgetConcordiaSystemUser } from "./concordia-integration-index.js";
@@ -925,6 +926,8 @@ function isBinaryMovePayload(p) {
             text: typeof data.text === "string" ? data.text : "",
             requestId,
           });
+          // Talking holds them where they are, as it does on the web.
+          if (result?.ok) breakTheDay(db, { worldId: data.worldId, what: "talk", targetIds: [data.npcId], actorId: client.userId });
           send(client.ws, "dialogue:data", result && typeof result === "object"
             ? result
             : { ok: false, reason: "dialogue_failed", requestId });

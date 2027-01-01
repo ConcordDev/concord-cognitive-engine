@@ -9,6 +9,7 @@
 
 import crypto from "crypto";
 import logger from "../logger.js";
+import { breakTheDay } from "./npc-interruptions.js";
 
 const MIGRATION_CHANCE    = 0.08;  // 8% of high-affinity NPCs escape death by migrating
 const DISREPAIR_RATE      = 0.05;  // per tick — full disrepair in ~20 ticks (days)
@@ -69,6 +70,9 @@ export async function triggerNPCDeath(db, npcId, killerId, realtimeEmit) {
       legacy.onNpcDeath?.(db, npc, { cause: "combat", killerId, asLeader: !!npc.settlement_role });
     } catch { /* legacy tables optional on minimal builds */ }
   })();
+
+  // Family keep vigil, guards come and whoever saw it gets away. Never throws.
+  breakTheDay(db, { worldId: npc.world_id, what: 'killed', targetIds: [npcId], actorId: killerId, actorKind: String(killerId || '').startsWith('npc') ? 'npc' : 'player' });
 
   // Quest impact — mark quests from this NPC as needing alternative path
   _impactQuests(db, npcId);

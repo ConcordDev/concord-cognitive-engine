@@ -2,7 +2,8 @@
 //
 // Phase H — primary populator. Every 15 min (~60 ticks) tops each
 // active world's factions to the density target declared in
-// loops.json#npcDensity.targetPerFaction, biased by archetype need.
+// loops.json#npcDensity.targetPerFaction, biased by archetype need, up to the
+// whole-world limit in lib/concordia-crowd.js.
 //
 // Per spawn:
 //   1. generateNpc({ factionId, seed, worldId }) — existing helper.
@@ -23,6 +24,7 @@ import crypto from "node:crypto";
 import { generateNpc, persistGeneratedNpc, FACTION_PROFILES } from "../lib/npc-generator.js";
 import { getNpcDensityTarget, getWorldVoice, isLoopEnabledForWorld } from "../lib/world-flavor.js";
 import { composeDeterministicBackstory, composeLlmBackstory } from "../lib/npc-backstory.js";
+import { factionShare, worldsToFill } from "../lib/concordia-crowd.js";
 import { getArchetypeNeeds, ARCHETYPE_LIST } from "../lib/archetype-needs.js";
 
 const MAX_PER_PASS = Number(process.env.CONCORD_WORLD_POPULATION_PER_PASS) || 30;
@@ -40,10 +42,11 @@ export async function runWorldPopulationCycle(ctx = {}) {
   // Otherwise iterate all worlds (parent-side fallback when sharding off).
   let activeWorlds;
   if (ctx.worldId) {
-    activeWorlds = [ctx.worldId];
+    // A shard only knows its own world, which may be a person's or a retired one.
+    try { activeWorlds = worldsToFill(db).filter((id) => id === ctx.worldId); } catch { activeWorlds = [ctx.worldId]; }
   } else {
     try {
-      activeWorlds = db.prepare(`SELECT id FROM worlds LIMIT 20`).all().map(r => r.id).filter(Boolean);
+      activeWorlds = worldsToFill(db);
     } catch {
       try {
         activeWorlds = db.prepare(`
@@ -64,7 +67,7 @@ export async function runWorldPopulationCycle(ctx = {}) {
     // Phase G — respect per-world loop enabled flag.
     if (!isLoopEnabledForWorld(worldId, "world-population-cycle")) continue;
 
-    const targetPerFaction = getNpcDensityTarget(worldId, 50);
+    const targetPerFaction = factionShare(getNpcDensityTarget(worldId, 50), factionIds.length);
     const worldVoice = getWorldVoice(worldId);
     perWorldStats[worldId] = { spawned: 0, target: targetPerFaction };
 

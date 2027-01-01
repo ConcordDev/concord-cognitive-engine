@@ -1550,7 +1550,7 @@
     "is_immortal": false,
     "quest_giver": false,
     "level": 14,
-    "world_id": "concordia",
+    "world_id": "concordia-hub",
     "link_walker": true,
     "reputation": 78,
     "appearance": {
@@ -1667,7 +1667,7 @@
     "is_immortal": false,
     "quest_giver": false,
     "level": 11,
-    "world_id": "concordia",
+    "world_id": "concordia-hub",
     "link_walker": true,
     "reputation": 65,
     "appearance": {

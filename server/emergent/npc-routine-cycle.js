@@ -8,6 +8,11 @@
 //      (NPCs the player can see should move first).
 //   3. For each NPC: ensure today's schedule exists, then advance.
 //
+// People with a standing day (lib/npc-day.js) are walked through it by the
+// simulator. This cycle leaves their position alone and only writes what their
+// work leaves in the air; moving them here too had two systems pulling one
+// person to two places.
+//
 // Bounded at MAX_NPCS_PER_PASS to keep tick cost predictable.
 // Kill-switch: CONCORD_NPC_ROUTINES=0.
 //
@@ -19,7 +24,11 @@ import {
   advanceRoutine,
   persistScheduleForNpc,
   currentDaySeed,
+  leaveSignals,
+  getActiveRoutine,
 } from "../lib/npc-routines.js";
+import { STANDING_DAY } from "../lib/npc-day.js";
+import { isPeopleArchetype } from "../lib/npc-kind.js";
 import { decayStress } from "../lib/npc-stress.js";
 import { decayOpinions } from "../lib/npc-opinions.js";
 
@@ -90,7 +99,20 @@ export async function runNpcRoutineCycle({ db, state: _state, tickCount: _t } = 
 
     for (const npc of npcs) {
       if (stats.advanced >= MAX_NPCS_PER_PASS) break;
+      if (!isPeopleArchetype(npc.archetype)) continue; // animals have no market day; creature-behaviors.js moves them
       try {
+        const standing = db.prepare(`
+          SELECT 1 FROM npc_schedules WHERE npc_id = ? AND day_seed = ? LIMIT 1
+        `).get(npc.id, STANDING_DAY);
+        if (standing) {
+          const at = getActiveRoutine(db, npc.id);
+          stats.advanced++;
+          if (at?.arrived_at) {
+            stats.arrived++;
+            stats.signalsWritten += await leaveSignals(db, npc, at.activity_kind, at.target_x, at.target_z);
+          }
+          continue;
+        }
         // Ensure today's schedule exists. Cheap upsert via UNIQUE constraint.
         const has = db.prepare(`
           SELECT 1 FROM npc_schedules WHERE npc_id = ? AND day_seed = ? LIMIT 1

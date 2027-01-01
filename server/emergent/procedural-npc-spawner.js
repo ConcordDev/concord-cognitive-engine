@@ -19,6 +19,7 @@ import crypto from "node:crypto";
 import logger from "../logger.js";
 import { generateNpc, persistGeneratedNpc, FACTION_PROFILES } from "../lib/npc-generator.js";
 import { seedNPCAsymmetry } from "../lib/npc-asymmetry.js";
+import { factionShare, worldsToFill } from "../lib/concordia-crowd.js";
 import { seedSecretForNpc } from "../lib/secrets.js";
 
 const FACTION_TARGET = Number(process.env.CONCORD_FACTION_TARGET_POPULATION || 8);
@@ -39,7 +40,7 @@ export async function runProceduralNpcSpawner({ db } = {}) {
 
   let activeWorlds = [];
   try {
-    activeWorlds = db.prepare(`SELECT id FROM worlds LIMIT 20`).all().map(r => r.id).filter(Boolean);
+    activeWorlds = worldsToFill(db);
   } catch {
     try {
       activeWorlds = db.prepare(`
@@ -66,7 +67,7 @@ export async function runProceduralNpcSpawner({ db } = {}) {
         alive = r?.n || 0;
       } catch { continue; }
 
-      const deficit = Math.max(0, FACTION_TARGET - alive);
+      const deficit = Math.max(0, factionShare(FACTION_TARGET, factionIds.length) - alive);
       if (deficit === 0) continue;
 
       // Determine the next available seed index by counting prior

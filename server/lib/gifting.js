@@ -10,6 +10,7 @@
 
 import { courtInteraction } from "./romance-engine.js";
 import { npcNameFromRow } from "./npc-name.js";
+import { breakTheDay } from "./npc-interruptions.js";
 
 // item name → coarse category (keyword match, longest-intent first).
 const CATEGORY_KEYWORDS = [
@@ -95,7 +96,7 @@ export function giveGift(db, { userId, npcId, itemId, worldId = "concordia-hub" 
   // Look up the NPC (archetype + any authored gift_preferences via meta).
   let npc = null;
   try {
-    npc = db.prepare(`SELECT id, archetype, npc_type, state FROM world_npcs WHERE id = ?`).get(npcId) || null;
+    npc = db.prepare(`SELECT * FROM world_npcs WHERE id = ?`).get(npcId) || null;
     if (npc) npc.name = npcNameFromRow(npc); // world_npcs has no `name` column — derive from state
   } catch { /* world_npcs optional */ }
   if (!npc) return { ok: false, reason: "npc_not_found" };
@@ -121,6 +122,8 @@ export function giveGift(db, { userId, npcId, itemId, worldId = "concordia-hub" 
   // Shift affinity through the existing courtship path (auto-promotes status).
   let aff = { ok: false };
   try { aff = courtInteraction(db, userId, "npc", npcId, sentiment); } catch { /* courtship table optional */ }
+
+  if (reaction === "loved" || reaction === "liked") breakTheDay(db, { worldId: npc.world_id || worldId, what: "gift", targetIds: [npcId], actorId: userId });
 
   return {
     ok: true,
