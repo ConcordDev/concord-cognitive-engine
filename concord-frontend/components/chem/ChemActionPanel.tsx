@@ -169,7 +169,7 @@ export function ChemActionPanel() {
     try {
       const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Chem — ${formula || 'lab'}`, tags: ['chem', 'lab', phResult?.classification].filter((t): t is string => !!t), source: 'chem:lab:mint', meta: { visibility: 'private', consent: { allowCitations: false }, chem: { formula, mw: mwResult, molarity: molarityResult, ph: phResult, dilution: dilutionResult, analysis: analyzeResult, reaction: balanceResult, solution: solutionResult } } }, 'formula', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
-      if (id) { setMintedDtuId(id); pipe.publish('chem.mintedDtuId', id, { label: `Lab DTU ${id.slice(0, 8)}…` }); ok(`Lab DTU ${id}`); } else err('No DTU id.');
+      if (id) { setMintedDtuId(id); pipe.publish('chem.mintedDtuId', id, { label: `Saved lab card` }); ok(`Saved as a private card in your Binder.`); } else err("That didn't save. Try again.");
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actAgent() {
@@ -183,26 +183,26 @@ export function ChemActionPanel() {
   }
 
   const actions = [
-    { id: 'eq' as ActionId, label: 'Flame T', desc: 'equilibrium (Cantera)', icon: FlaskConical, accent: '#ef4444', handler: actEquilibrium },
-    { id: 'mw' as ActionId, label: 'MW', desc: 'molecular-weight', icon: Scale, accent: '#10b981', handler: actMW },
-    { id: 'molarity' as ActionId, label: 'Molarity', desc: 'calc-molarity M=mol/L', icon: Beaker, accent: '#3b82f6', handler: actMolarity },
-    { id: 'ph' as ActionId, label: 'pH', desc: 'calc-ph from conc.', icon: FlaskConical, accent: '#f59e0b', handler: actPh },
-    { id: 'dilution' as ActionId, label: 'Dilution', desc: 'M1V1=M2V2', icon: Droplets, accent: '#06b6d4', handler: actDilution },
-    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId || 'Private lab DTU', icon: Sparkles, accent: '#8b5cf6', handler: actMint },
-    { id: 'agent' as ActionId, label: 'Brief', desc: 'Agent: use + safety', icon: Wand2, accent: '#eab308', handler: actAgent },
+    { id: 'eq' as ActionId, label: 'Flame T', desc: 'Adiabatic flame temperature', icon: FlaskConical, accent: '#ef4444', handler: actEquilibrium },
+    { id: 'mw' as ActionId, label: 'Molar mass', desc: 'Grams per mole', icon: Scale, accent: '#10b981', handler: actMW },
+    { id: 'molarity' as ActionId, label: 'Molarity', desc: 'Moles per litre', icon: Beaker, accent: '#3b82f6', handler: actMolarity },
+    { id: 'ph' as ActionId, label: 'pH', desc: 'From concentration', icon: FlaskConical, accent: '#f59e0b', handler: actPh },
+    { id: 'dilution' as ActionId, label: 'Dilution', desc: 'M1V1 = M2V2', icon: Droplets, accent: '#06b6d4', handler: actDilution },
+    { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Save', desc: mintedDtuId ? 'In your Binder' : 'A private card', icon: Sparkles, accent: '#8b5cf6', handler: actMint },
+    { id: 'agent' as ActionId, label: 'Brief', desc: 'Uses and one safety note', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
   return (
     <div className="rounded-lg border border-emerald-500/20 bg-zinc-950/60 p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-emerald-500/10 pb-2">
         <FlaskConical className="h-4 w-4 text-emerald-400" />
-        <h3 className="text-sm font-semibold text-white">Chem bench</h3>
+        <h3 className="text-sm font-semibold text-white">Calculators</h3>
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">analyze · balance · solution · molarity · pH · dilution</span>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <div className="space-y-1.5">
-          <div className="text-[10px] uppercase tracking-wider text-lime-400 font-semibold">Analyze (molecularAnalysis)</div>
+          <div className="text-[10px] uppercase tracking-wider text-lime-400 font-semibold">Analyze a formula</div>
           <div className="flex gap-1">
             <input type="text" aria-label="Analyze formula" value={analyzeFormula}onChange={(e) => setAnalyzeFormula(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" placeholder="C6H12O6" />
             <button type="button" disabled={!!busy} onClick={actAnalyze} className="px-2 rounded bg-lime-500/20 text-lime-300 hover:bg-lime-500/30 text-[11px] disabled:opacity-40">
@@ -211,7 +211,7 @@ export function ChemActionPanel() {
           </div>
         </div>
         <div className="space-y-1.5">
-          <div className="text-[10px] uppercase tracking-wider text-fuchsia-400 font-semibold">Balance (balanceReaction)</div>
+          <div className="text-[10px] uppercase tracking-wider text-fuchsia-400 font-semibold">Balance an equation</div>
           <div className="flex gap-1">
             <input type="text" aria-label="Balance equation" value={balanceEquation}onChange={(e) => setBalanceEquation(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" placeholder="H2 + O2 -> H2O" />
             <button type="button" disabled={!!busy} onClick={actBalance} className="px-2 rounded bg-fuchsia-500/20 text-fuchsia-300 hover:bg-fuchsia-500/30 text-[11px] disabled:opacity-40">
@@ -220,7 +220,7 @@ export function ChemActionPanel() {
           </div>
         </div>
         <div className="space-y-1.5">
-          <div className="text-[10px] uppercase tracking-wider text-orange-400 font-semibold">Solution pH (solutionChemistry)</div>
+          <div className="text-[10px] uppercase tracking-wider text-orange-400 font-semibold">Solution pH</div>
           <div className="flex gap-1">
             <input type="text" aria-label="Solution concentration" value={solConcentration}onChange={(e) => setSolConcentration(e.target.value)} className="w-16 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white font-mono" placeholder="mol/L" />
             <select aria-label="Solution type" value={solType}onChange={(e) => setSolType(e.target.value as typeof solType)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-1 py-1.5 text-[11px] text-white">

@@ -87,7 +87,7 @@ describe('Reaction Chamber (S1)', () => {
   it('renders the balanced equation in the chamber and mints each product with its MW', async () => {
     render(<ReactionsPanel />);
     fireEvent.change(screen.getByPlaceholderText(/e\.g\., H2 \+ O2/), { target: { value: 'CH4 + O2 -> CO2 + H2O' } });
-    fireEvent.click(screen.getByRole('button', { name: /React/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Balance$/ }));
 
     const result = await screen.findByTestId('chem-chamber-result');
     expect(result).toHaveTextContent('CH4 + 2O2 → CO2 + 2H2O');
@@ -114,7 +114,7 @@ describe('Reaction Chamber (S1)', () => {
     });
     render(<ReactionsPanel />);
     fireEvent.change(screen.getByPlaceholderText(/e\.g\., H2 \+ O2/), { target: { value: 'banana -> split' } });
-    fireEvent.click(screen.getByRole('button', { name: /React/ }));
+    fireEvent.submit(screen.getByLabelText('Reaction formula').closest('form')!);
 
     expect(await screen.findByText(/could not parse "banana"/)).toBeTruthy();
     expect(createReaction).not.toHaveBeenCalled();
