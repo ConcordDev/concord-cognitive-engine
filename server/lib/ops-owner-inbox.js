@@ -1,7 +1,7 @@
 // What a business owner can do from their own chat: answer a waiting customer, see who is
 // waiting, close one, or save an answer so the agent knows it from then on.
 import { deliver } from "./ops-outbox.js";
-import { saveMessage } from "./ops-client-records.js";
+import { isHere, isVisitor, saveMessage } from "./ops-client-records.js";
 import { blankSensitive, withoutContact } from "./ops-safe-text.js";
 import { ownerMessage } from "./ops-agent-wording.js";
 import { nameOf, waitingList, waitingQuestions } from "./ops-escalations.js";
@@ -20,6 +20,9 @@ const nobody = (ref) => `There's no customer under number ${ref}. Send "waiting"
 async function sendToCustomer(db, row, business, { text, file }, deps) {
   const customer = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(row.customer_id);
   if (!customer) return nobody(row.ref);
+  const other = [customer.phone, customer.email].filter(Boolean).join(" or ");
+  const visitor = isVisitor(customer.identity);
+  if (visitor && file) return `The website chat can't show files yet. Answer in words${other ? `, or reach them at ${other}` : ""}.`;
   const { text: words, removed } = blankSensitive(text);
   const send = (payload) => deliver(db, { business_id: row.business_id, customer_id: customer.customer_id, to: customer.identity, payload }, deps);
   const results = [];
@@ -27,7 +30,6 @@ async function sendToCustomer(db, row, business, { text, file }, deps) {
   if (file) results.push(await send({ copy: file }));
   const name = nameOf(customer);
   if (results.some((r) => r.state === "failed")) {
-    const other = [customer.phone, customer.email].filter(Boolean).join(" or ");
     return `I couldn't reach ${name}. They may have blocked this chat.${other ? ` You can try ${other}.` : ""}`;
   }
   saveMessage(db, customer, "owner", words || "(sent a file)", { kind: file ? "file" : "text" }, deps);
@@ -35,7 +37,9 @@ async function sendToCustomer(db, row, business, { text, file }, deps) {
     .run(words.slice(0, 2000) || null, Math.floor((deps.now ? deps.now() : Date.now()) / 1000), row.id);
   const late = results.some((r) => r.state === "waiting");
   return [
-    late ? `${name} can't be reached this minute. I'll keep trying for a day.` : `Sent to ${name}.`,
+    late ? `${name} can't be reached this minute. I'll keep trying for a day.`
+      : !visitor || isHere(customer.customer_id, deps) ? `Sent to ${name}.${visitor ? " They have the chat open." : ""}`
+        : `Saved for ${name}. They'll see it when they come back to your website. ${other ? `To reach them now, use ${other}.` : "They left no phone number or email."}`,
     removed.length ? "I blanked out a private number in it." : "",
     words ? `To teach me this answer, send "save ${row.ref}".` : "",
   ].filter(Boolean).join(" ");

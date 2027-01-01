@@ -5,6 +5,7 @@ import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 import { payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
+import { bookingAlerts, shopSlug, tellShopOfBooking } from "../lib/ops-booking-alert.js";
 export default function registerServicesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("services", "scheduleOptimize", (ctx, artifact, _params) => {
@@ -1381,12 +1382,14 @@ export default function registerServicesActions(registerLensAction) {
       const open = minsFromHHMM(params.open || "09:00"), close = minsFromHHMM(params.close || "17:00");
       if (open == null || close == null || close <= open) return { ok: false, error: "closing time must be after opening time" };
       const days = Math.min(90, Math.max(1, Math.round(Number(params.daysAhead) || 30)));
+      const shop = params.shop ? shopSlug(params.shop) : null;
+      if (params.shop && !shop) return { ok: false, error: "paste the chat agent's page link, or its short name" };
       const link = {
         id: svcId("bl"), token: randomBytes(24).toString("base64url"), businessName, services,
         staff: (Array.isArray(params.staff) ? params.staff : []).map((x) => clean(x, 60)).filter(Boolean).slice(0, 20),
         open: hhmmFromMins(open), close: hhmmFromMins(close), daysAhead: days,
         expiresAt: params.expiresInDays ? new Date(Date.now() + Math.min(365, Math.max(1, Number(params.expiresInDays))) * LINK_DAY).toISOString() : null,
-        revokedAt: null, createdAt: new Date().toISOString(), bookedCount: 0,
+        revokedAt: null, createdAt: new Date().toISOString(), bookedCount: 0, ...(shop ? { shop } : {}),
       };
       svcList(s.bookingLinks, userId).push(link);
       return { ok: true, result: { link } };
@@ -1395,7 +1398,7 @@ export default function registerServicesActions(registerLensAction) {
 
   registerLensAction("services", "booking-link-list", (ctx) => {
     try {
-      const links = svcList(svcStore().bookingLinks, svcActor(ctx));
+      const links = svcList(svcStore().bookingLinks, svcActor(ctx)).map((l) => (l.shop ? { ...l, alerts: bookingAlerts(globalThis._concordDB, l.shop, l.token) } : l));
       return { ok: true, result: { links, count: links.length } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
@@ -1468,7 +1471,9 @@ export default function registerServicesActions(registerLensAction) {
       link.bookedCount += 1;
       // A signed-in action is saved by /api/lens/run; this one arrives on a public route, so save it here.
       globalThis._concordSaveStateDebounced?.();
-      return { ok: true, result: { booked: { service: booking.service, date, time: booking.time, duration: booking.duration, businessName: link.businessName }, note: "Concord does not send confirmations. The business will see your booking; keep this page's details." } };
+      let told = false;
+      try { told = !!link.shop && tellShopOfBooking(globalThis._concordDB, { shop: link.shop, token: link.token, booking }); } catch { /* the booking stands; the note says only what is true */ }
+      return { ok: true, result: { booked: { service: booking.service, date, time: booking.time, duration: booking.duration, businessName: link.businessName }, note: `Concord does not send confirmations. ${told ? "The business is being told about your booking now" : "The business will see your booking"}; keep this page's details.` } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 

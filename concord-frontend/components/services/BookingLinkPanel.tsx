@@ -12,7 +12,13 @@ interface Link {
   id: string; token: string; businessName: string; open: string; close: string;
   services: { name: string; duration: number; price: number }[];
   revokedAt: string | null; bookedCount: number;
+  alerts?: 'on' | 'no_owner' | 'not_linked';
 }
+const ALERTS = {
+  on: 'Telegram alerts on',
+  no_owner: 'No alerts yet: the owner has not connected Telegram to the chat agent',
+  not_linked: "No alerts yet: set this link as the chat agent's booking page",
+};
 interface Row { name: string; duration: string; price: string }
 
 export function BookingLinkPanel() {
@@ -21,6 +27,7 @@ export function BookingLinkPanel() {
   const [rows, setRows] = useState<Row[]>([{ name: '', duration: '30', price: '' }]);
   const [open, setOpen] = useState('09:00');
   const [close, setClose] = useState('17:00');
+  const [shop, setShop] = useState('');
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -31,10 +38,11 @@ export function BookingLinkPanel() {
 
   const create = async () => {
     const services = rows.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), duration: Number(x.duration) || 30, price: Number(x.price) || 0 }));
-    const r = await lensRun('services', 'booking-link-create', { businessName, services, open, close });
+    const r = await lensRun('services', 'booking-link-create', { businessName, services, open, close, ...(shop.trim() ? { shop: shop.trim() } : {}) });
     if (r.data?.ok === false) { setMsg({ tone: 'bad', text: r.data?.error || 'Could not make the link.' }); return; }
     setMsg({ tone: 'ok', text: 'Booking link made. Copy it and share it.' });
     setBusinessName('');
+    setShop('');
     setRows([{ name: '', duration: '30', price: '' }]);
     await refresh();
   };
@@ -65,6 +73,9 @@ export function BookingLinkPanel() {
         <label className="flex items-center gap-2 text-xs text-zinc-400">Opens <input type="time" value={open} onChange={(e) => setOpen(e.target.value)} className={input} /></label>
         <label className="flex items-center gap-2 text-xs text-zinc-400">Closes <input type="time" value={close} onChange={(e) => setClose(e.target.value)} className={input} /></label>
       </div>
+      <label className="block text-xs text-zinc-400">Chat agent page, if this business has one. The owner then gets each booking on Telegram.
+        <input aria-label="Chat agent page" placeholder="https://concord-os.org/ask/shop-name" value={shop} onChange={(e) => setShop(e.target.value)} className={`${input} mt-1 block w-full`} />
+      </label>
       {rows.map((r, i) => (
         <div key={i} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input aria-label={`Service ${i + 1} name`} placeholder="Service" value={r.name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className={input} />
@@ -80,7 +91,7 @@ export function BookingLinkPanel() {
       <ul className="space-y-2">
         {links.map((l) => (
           <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-200">
-            <span className="flex-1">{l.businessName} · {l.services.map((s) => s.name).join(', ')} · {l.bookedCount} booked</span>
+            <span className="flex-1">{l.businessName} · {l.services.map((s) => s.name).join(', ')} · {l.bookedCount} booked{l.alerts && !l.revokedAt ? <span className="block text-xs text-zinc-400">{ALERTS[l.alerts]}</span> : null}</span>
             {l.revokedAt ? <span className="text-xs text-zinc-500">Turned off</span> : (
               <>
                 <button type="button" onClick={() => void copy(l)} className="rounded border border-white/20 px-2 py-1 text-xs">Copy link</button>

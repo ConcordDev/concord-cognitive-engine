@@ -2,6 +2,7 @@
 // them, and the alerts that tell the owner. An alert that doesn't get through is tried again
 // by flushAlerts(), together with whatever else is waiting by then.
 import crypto from "node:crypto";
+import { isVisitor } from "./ops-client-records.js";
 import { deliver } from "./ops-outbox.js";
 import { isUrgent } from "./ops-safe-text.js";
 
@@ -87,7 +88,7 @@ export const ownerOf = (db, businessId) => db.prepare(
   "SELECT redeemed_by FROM ops_pairings WHERE business_id = ? AND redeemed_by IS NOT NULL ORDER BY redeemed_at DESC, rowid DESC LIMIT 1").get(businessId)?.redeemed_by || null;
 
 const LABEL = { emergency: "URGENT", complaint: "Complaint", callback: "Wants to hear from you", booking: "Wants to book", quote: "Wants a quote", media: "Sent a file", question: "Question" };
-export const nameOf = (customer) => customer?.name || "A customer";
+export const nameOf = (customer) => customer?.name || (isVisitor(customer?.identity) ? "A website visitor" : "A customer");
 const quoted = (text, max) => `“${String(text).slice(0, max)}${String(text).length > max ? "…" : ""}”`;
 
 function describe(db, row, { full }) {
@@ -134,7 +135,11 @@ export const alertOwner = (db, business, { escalationId = null, askerIdentity = 
   if (about?.notified_at) { await forwardFiles(db, business.business_id, about, owner, deps); return true; }
 
   const recentlyAlerted = about?.customer_id && db.prepare("SELECT 1 FROM ops_escalations WHERE customer_id = ? AND notified_at > ? LIMIT 1").get(about.customer_id, sec(deps) - 120);
-  const atOnce = about && (about.kind === "emergency" || (isUrgent(about.kind) && !recentlyAlerted));
+  // However many strangers shout at once, the owner's phone buzzes a few times in ten minutes, not for
+  // each one. The rest share the next alert. Emergencies get more room before they have to share.
+  const buzzes = db.prepare(`SELECT COUNT(DISTINCT COALESCE(substr(alert_message_id, 2, instr(substr(alert_message_id, 2), ',') - 1), notified_at)) AS n
+    FROM ops_escalations WHERE business_id = ? AND notified_at > ?`).get(business.business_id, sec(deps) - 600).n;
+  const atOnce = about && (about.kind === "emergency" ? buzzes < 10 : isUrgent(about.kind) && !recentlyAlerted && buzzes < 5);
   if (!atOnce && !claimWindow(db, business.business_id, deps)) return false;
 
   const rows = db.prepare("SELECT * FROM ops_escalations WHERE business_id = ? AND customer_id IS NOT NULL AND status = 'open' AND notified_at IS NULL ORDER BY (id = ?) DESC, rowid LIMIT ?")
@@ -167,6 +172,21 @@ async function forwardFiles(db, businessId, row, owner, deps) {
     // So a reply to the picture finds its customer too.
     if (out.message_id) db.prepare("UPDATE ops_escalations SET alert_message_id = COALESCE(alert_message_id, ',') || ? WHERE id = ?").run(`${out.message_id},`, row.id);
   }
+}
+
+/**
+ * A customer who was already passed on has now left a way to reach them: tell the owner,
+ * even if they answered already.
+ * @returns {Promise<boolean>} whether the owner has it
+ */
+export async function tellContact(db, business, customer, deps = {}) {
+  const row = db.prepare("SELECT ref, notified_at FROM ops_escalations WHERE customer_id = ? ORDER BY (status = 'open') DESC, rowid DESC LIMIT 1").get(customer.customer_id);
+  const owner = ownerOf(db, business.business_id);
+  // Not told about them yet: the alert that is still to come carries the details.
+  if (!row?.notified_at || !owner || typeof deps.transmit !== "function") return false;
+  const reach = [customer.phone && `Phone: ${customer.phone}`, customer.email && `Email: ${customer.email}`].filter(Boolean).join("\n");
+  const out = await deliver(db, { business_id: business.business_id, customer_id: customer.customer_id, to: owner, payload: { text: `#${row.ref} ${nameOf(customer)} left a way to reach them.\n${reach}` } }, deps);
+  return out.state === "sent";
 }
 
 /** Alert owners about anything still waiting to be told. */

@@ -78,8 +78,8 @@ describe('middleware: guest entry (GB-1536)', () => {
     expect(r.search).toBe(`?from=${encodeURIComponent(p)}`);
   });
 
-  it.each(['/meet/book_abc123', '/invite/inv_abc123'])(
-    'signed-out %s (Calendar token page) renders without /login and without the guest flag',
+  it.each(['/meet/book_abc123', '/invite/inv_abc123', '/ask/shine-detailing'])(
+    'signed-out %s (a page for somebody with no account) renders without /login and without the guest flag',
     (p) => {
       const r = middleware(req(p));
       expect(mockRedirect).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe('middleware: guest entry (GB-1536)', () => {
     },
   );
 
-  it.each(['/meet', '/invite', '/meeting', '/invites'])(
+  it.each(['/meet', '/invite', '/meeting', '/invites', '/ask', '/asking/shine'])(
     'bare/lookalike %s (no token) still redirects a guest to /login — the allowlist is only the token prefixes',
     (p) => {
       const r = middleware(req(p));

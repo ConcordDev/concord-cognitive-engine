@@ -27,6 +27,7 @@ import {
 import logger from "../logger.js";
 import { handlePairingStart, isPairingStartText, payloadCarriesLiveCode, spellsPairingCode, unpairPairedIdentity, handleCustomerStart, isCustomerStartText } from "../lib/ops-provisioning.js";
 import { createTelegramDesk } from "../lib/ops-telegram-desk.js";
+import createWebChatRouter from "./web-chat.js";
 
 /**
  * Create the channels router.
@@ -45,6 +46,7 @@ export default function createChannelsRouter({ STATE, requireAuth, realtimeEmit,
   // spend or double-send replies. Bounded, oldest evicted.
   const seenUpdateIds = new Set();
   const router = express.Router();
+  router.use("/web", createWebChatRouter({ getDb: () => STATE?.db || globalThis._concordDB, deps: desk.deps }));
 
   // Auth middleware for protected endpoints
   const auth = typeof requireAuth === "function"

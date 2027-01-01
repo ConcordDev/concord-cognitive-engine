@@ -238,6 +238,14 @@ const nextConfig = {
         ],
       },
       {
+        // The chat box for client websites: any site may load it, and an hour is the longest an old copy lives.
+        source: '/embed/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600' },
+          { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' },
+        ],
+      },
+      {
         // CC-SBX-03: the isolated runner frame is iframed by the Code lens
         // (same origin). Its CSP also says frame-ancestors 'self'.
         source: '/runner/frame.html',

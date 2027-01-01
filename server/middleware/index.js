@@ -13,6 +13,7 @@ import crypto from "crypto";
 import securityHeaders from './security-headers.js';
 import apiKeyAuth from './api-key-auth.js';
 import { dbMacroHttpGuard } from '../lib/db-macro-guard.js';
+import { isWebChatRequest } from './csrf.js';
 
 /**
  * Maximum nesting depth allowed in a parsed JSON request body. Deeply-nested
@@ -307,7 +308,9 @@ export default function configureMiddleware(app, deps) {
     allowedHeaders: ["Content-Type", "Authorization", "X-API-Key", "X-Requested-With", "X-Session-ID", "X-CSRF-Token", "X-XSRF-Token", "X-Request-ID", "Idempotency-Key"],
     exposedHeaders: ["X-Request-ID"],
   };
-  app.use(cors(corsOptions));
+  const siteCors = cors(corsOptions);
+  // The chat on client websites answers other sites by its own list (routes/web-chat.js).
+  app.use((req, res, next) => (isWebChatRequest(req.method, req.path) ? next() : siteCors(req, res, next)));
 
   app.use((req, res, next) => {
     const origin = req.headers.origin || "";
