@@ -6,6 +6,30 @@ import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import { Copy, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { MathFormula } from '@/components/math/MathFormula';
+
+// Math written as \( … \), \[ … \] or $$ … $$ is turned into a marked inline
+// code span, then drawn with KaTeX in the `code` renderer below. Fenced code
+// blocks are left alone.
+const MATH_INLINE = '\u2063m:';
+const MATH_BLOCK = '\u2063M:';
+
+export function markMath(text: string): string {
+  return text
+    .split(/(```[\s\S]*?(?:```|$))/)
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      const wrap = (tag: string, body: string) =>
+        body.includes('`') || !body.trim() ? null : '`' + tag + body.trim().replace(/\s*\n\s*/g, ' ') + '`';
+      return part
+        .replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (m, a, b) => {
+          const w = wrap(MATH_BLOCK, a ?? b);
+          return w ? `\n\n${w}\n\n` : m;
+        })
+        .replace(/\\\(([\s\S]+?)\\\)/g, (m, a) => wrap(MATH_INLINE, a) ?? m);
+    })
+    .join('');
+}
 
 interface MessageRendererProps {
   content: string;
@@ -61,6 +85,10 @@ export default function MessageRenderer({ content, className, streaming }: Messa
           ),
           code: ({ className: codeClassName, children, ...props }) => {
             const isInline = !codeClassName;
+            if (isInline && typeof children === 'string' && (children.startsWith(MATH_INLINE) || children.startsWith(MATH_BLOCK))) {
+              const block = children.startsWith(MATH_BLOCK);
+              return <MathFormula latex={children.slice(MATH_INLINE.length)} displayMode={block} className={block ? 'block my-2 overflow-x-auto' : 'inline'} />;
+            }
             if (isInline) {
               return (
                 <code className="px-1.5 py-0.5 bg-[var(--nb-wash,rgba(255,255,255,0.1))] rounded text-[0.9em] text-[color:var(--nb-blue,#00fff7)] font-mono" {...props}>
@@ -113,7 +141,7 @@ export default function MessageRenderer({ content, className, streaming }: Messa
           hr: () => <hr className="my-3 border-[color:var(--nb-rule,rgba(255,255,255,0.1))]" />,
         }}
       >
-        {content}
+        {markMath(content)}
       </ReactMarkdown>
       {streaming && (
         <span className="inline-block w-2 h-4 bg-[var(--nb-blue,rgba(0,255,247,0.6))] animate-pulse ml-0.5" />
