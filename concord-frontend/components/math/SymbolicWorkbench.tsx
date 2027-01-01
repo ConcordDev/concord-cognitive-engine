@@ -34,11 +34,11 @@ function recordHistory(entry: Record<string, unknown>): void {
 
 const PANELS: { id: Panel; label: string; icon: typeof Sigma }[] = [
   { id: 'nlquery', label: 'Ask', icon: Wand2 },
-  { id: 'symbolic', label: 'Symbolic CAS', icon: Sigma },
-  { id: 'solve', label: 'Step Solver', icon: ListOrdered },
+  { id: 'symbolic', label: 'Algebra', icon: Sigma },
+  { id: 'solve', label: 'Step by step', icon: ListOrdered },
   { id: 'plot', label: 'Plotter', icon: LineIcon },
   { id: 'units', label: 'Units', icon: Ruler },
-  { id: 'numbertheory', label: 'Number Theory', icon: Hash },
+  { id: 'numbertheory', label: 'Number theory', icon: Hash },
   { id: 'history', label: 'History', icon: History },
 ];
 
@@ -338,7 +338,7 @@ function SolvePanel() {
         <div className="space-y-2">
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
             <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">
-              Solution · {res.kind}
+              Solution · {String(res.kind).replace(/[-_]/g, ' ')}
             </div>
             <div className="font-mono text-lg text-emerald-200">{variable} = {fmtRoots(res.roots)}</div>
           </div>

@@ -110,7 +110,7 @@ describe('MathActionPanel numeric input', () => {
 });
 
 describe('SymbolicWorkbench panels', () => {
-  it.each(['Ask', 'Symbolic CAS', 'Step Solver', 'Plotter', 'Units', 'Number Theory', 'History'])('walks the %s panel', async (label) => {
+  it.each(['Ask', 'Algebra', 'Step by step', 'Plotter', 'Units', 'Number theory', 'History'])('walks the %s panel', async (label) => {
     render(<SymbolicWorkbench />);
     await settle();
     await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${label}$`) })[0]); });

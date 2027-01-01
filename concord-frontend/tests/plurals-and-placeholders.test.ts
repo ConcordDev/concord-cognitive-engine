@@ -88,4 +88,9 @@ describe('Experience and Writing say what they are', () => {
     expect(read('lib/lens-registry.ts')).toMatch(/id: 'law-enforcement',\s*name: 'Public Safety'/);
     expect(read('app/lenses/law-enforcement/page.tsx')).toContain("label: 'Quick analysis'");
   });
+  it('Math tabs and results use plain words', () => {
+    const src = read('components/math/SymbolicWorkbench.tsx');
+    expect(src).toContain("label: 'Step by step'");
+    expect(src).not.toContain('Solution · {res.kind}');
+  });
 });
