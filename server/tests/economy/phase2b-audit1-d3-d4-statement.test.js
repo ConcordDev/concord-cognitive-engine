@@ -53,17 +53,17 @@ describe("phase2b audit1 D3: creative royalty linkage statement/books", () => {
   it("statement line + CSV royalties link by purchaseId; lines sum to totals", () => {
     creativeSale();
     const st = creatorStatement(db, "seller", {});
-    assert.equal(st.totals.royaltiesPaidCents, 1974);
-    assert.equal(st.totals.sellerProceedsCents, 7426);
+    assert.equal(st.totals.royaltiesPaidCents, 2016);
+    assert.equal(st.totals.sellerProceedsCents, 7584);
     assert.equal(st.lines.length, 1);
-    assert.equal(st.lines[0].royaltiesCents, 1974, "line royalties must link");
-    assert.equal(st.lines[0].netProceedsCents, 7426);
+    assert.equal(st.lines[0].royaltiesCents, 2016, "line royalties must link");
+    assert.equal(st.lines[0].netProceedsCents, 7584);
     assert.equal(
       st.lines.reduce((s, l) => s + l.netProceedsCents, 0),
       st.totals.sellerProceedsCents);
     const csv = statementToCsv(st);
     assert.match(csv, /royalties_cents/);
-    assert.match(csv, /,1974,7426,/);
+    assert.match(csv, /,2016,7584,/);
   });
 
   it("books sale entry carries 6410 royalty expense for creative shape", () => {
@@ -72,8 +72,8 @@ describe("phase2b audit1 D3: creative royalty linkage statement/books", () => {
     const sale = entries.find((e) => e.kind === "sale");
     assert.ok(sale, JSON.stringify(entries));
     const byCode = Object.fromEntries(sale.lines.map((l) => [l.accountCode, l]));
-    assert.equal(byCode["6410"]?.debitCents, 1974);
-    assert.equal(byCode["1020"].debitCents, 7426);
+    assert.equal(byCode["6410"]?.debitCents, 2016);
+    assert.equal(byCode["1020"].debitCents, 7584);
     assert.equal(byCode["4000"].creditCents, 10000);
   });
 
@@ -84,9 +84,9 @@ describe("phase2b audit1 D3: creative royalty linkage statement/books", () => {
     db.prepare("UPDATE royalty_allocations SET created_at = '2020-01-01 00:00:00'").run();
     const st = creatorStatement(db, "seller", { from: "2026-01-01", to: "2999-01-01" });
     assert.equal(st.lines.length, 1);
-    assert.equal(st.lines[0].royaltiesCents, 1974);
-    assert.equal(st.totals.royaltiesPaidCents, 1974);
-    assert.equal(st.totals.sellerProceedsCents, 7426);
+    assert.equal(st.lines[0].royaltiesCents, 2016);
+    assert.equal(st.totals.royaltiesPaidCents, 2016);
+    assert.equal(st.totals.sellerProceedsCents, 7584);
     assert.equal(st.lines[0].netProceedsCents, st.totals.sellerProceedsCents);
     // Allocation-date activity stated separately, honestly.
     assert.equal(st.totals.royaltiesAllocatedInPeriodCents, 0);
@@ -96,7 +96,7 @@ describe("phase2b audit1 D3: creative royalty linkage statement/books", () => {
 describe("phase2b audit1 D4: statement refunds", () => {
   it("sale then $94 refund: refund line+total, net payable reduced, CSV carries both", () => {
     creativeSale();
-    // Seller funds the refund from balance (proceeds were 74.26).
+    // Seller funds the refund from balance (proceeds were 75.84).
     db.prepare(`INSERT INTO economy_ledger
       (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
       VALUES ('seed2','TOKEN_PURCHASE',NULL,'seller',100,0,100,'complete','{}',datetime('now'),'seed:seller')`).run();
@@ -108,10 +108,10 @@ describe("phase2b audit1 D4: statement refunds", () => {
 
     const st = creatorStatement(db, "seller", {});
     assert.equal(st.totals.grossSalesCents, 10000);
-    assert.equal(st.totals.sellerProceedsCents, 7426);
+    assert.equal(st.totals.sellerProceedsCents, 7584);
     assert.equal(st.totals.refundsGivenCents, 9400);
     assert.equal(st.totals.refundsReceivedCents, 0);
-    assert.equal(st.netPayableCents, 7426 - 9400);
+    assert.equal(st.netPayableCents, 7584 - 9400);
     assert.equal(st.refundLines.length, 1);
     assert.equal(st.refundLines[0].direction, "given");
     assert.equal(st.refundLines[0].amountCents, 9400);
@@ -120,7 +120,7 @@ describe("phase2b audit1 D4: statement refunds", () => {
     const csv = statementToCsv(st);
     assert.match(csv, /refund_given/);
     assert.match(csv, /refunds_given_cents,9400/);
-    assert.match(csv, new RegExp(`net_payable_cents,${7426 - 9400}`));
+    assert.match(csv, new RegExp(`net_payable_cents,${7584 - 9400}`));
 
     // Buyer side: refund received stated, not blended into payable.
     const buyer = creatorStatement(db, "buyer", {});

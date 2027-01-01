@@ -5,30 +5,30 @@
 // transaction types onto registry policy.
 //
 // Schedule:
-//   - Marketplace sale: 6% flat total (one schedule, every rail).
-//   - Cash-out (WITHDRAWAL): 1% capped $25; $5 minimum, 48h hold,
+//   - Marketplace sale: 4% flat total (one schedule, every rail).
+//   - Cash-out (WITHDRAWAL): 2% capped $25; 15-coin minimum, 14-day hold,
 //     earned-only (withdrawals.js).
 //   - Royalty payout: the coin fee, taken when the royalty is credited.
 //   - Emergent internal transfer: 0% — emergent pool is 100% cited humans.
 //   - Typed TRANSFER circulation (tips-for-work / commission escrow):
 //     0% — plain P2P is disabled outright (noP2P policy, transfer.js);
-//     a commission release settles as MARKETPLACE_PURCHASE at 6% once.
+//     a commission release settles as MARKETPLACE_PURCHASE at 4% once.
 //   - music/art distribution types: no production writer; priced at the
-//     marketplace 6% so the same act can never charge less by
+//     marketplace 4% so the same act can never charge less by
 //     choosing a different type label.
 //
 // TOKEN_PURCHASE keeps the legacy rate; new checkouts are money-gated.
 
 import { ECONOMIC_POLICY, cashOutFeeCents } from "./policy-registry.js";
 
-export const MARKETPLACE_FEE_RATE = ECONOMIC_POLICY.marketplace.rate; // 0.06 flat total
-export const CASH_OUT_FEE_RATE = ECONOMIC_POLICY.cashOut.rate;        // 0.01
+export const MARKETPLACE_FEE_RATE = ECONOMIC_POLICY.marketplace.rate; // 0.04 flat total
+export const CASH_OUT_FEE_RATE = ECONOMIC_POLICY.cashOut.rate;        // 0.02
 export const CASH_OUT_FEE_CAP = ECONOMIC_POLICY.cashOut.feeCap;       // 25
 
-// Minimum external cash-out: $5. Config may raise the floor
+// Minimum external cash-out: 15 coins. Config may raise the floor
 // (MIN_WITHDRAW_TOKENS) but never lower it below that.
 // The $1 royalty micro-accrual threshold is separate (policy-registry):
-// it credits creator balance and never expires; $5 gates only the
+// it credits creator balance and never expires; the minimum gates only the
 // external withdrawal.
 export const MIN_WITHDRAW_COINS = ECONOMIC_POLICY.cashOut.minimum;
 export function minWithdrawCoins() {
@@ -59,6 +59,9 @@ export const PAYROLL_ACCOUNT_ID = "__PAYROLL__";
 // creator funds, and never counted as creator liability or reserve cash
 // beyond its own named balance.
 export const FRAUD_RESERVE_ACCOUNT_ID = "__FRAUD_RESERVE__";
+// Tax: the share of net profit held back for the tax bill. Nothing
+// spends from it automatically.
+export const TAX_ACCOUNT_ID = "__TAX__";
 
 /**
  * Reserved debit accounts (Gate 5 Act 2): platform system accounts that
@@ -84,6 +87,7 @@ export const RESERVED_DEBIT_ACCOUNTS = new Set([
   OPERATING_ACCOUNT_ID,
   PAYROLL_ACCOUNT_ID,
   FRAUD_RESERVE_ACCOUNT_ID,
+  TAX_ACCOUNT_ID,
   "__RESERVES__", // legacy name of the pool account (pre Gate 5 Act 1)
   "__CONCORD__",
 ]);
@@ -101,7 +105,7 @@ export const FEE_EXEMPT_TYPES = new Set([
 
 /**
  * Calculate fee for a transaction type and amount, in integer cents.
- * WITHDRAWAL is 1% capped at $25 (the cap binds above $2,500); every
+ * WITHDRAWAL is 2% capped at $25 (the cap binds above $1,250); every
  * other type is its flat registry rate. Fee rounds to the nearest cent;
  * net is the exact remainder, so fee + net always equals the amount.
  * @param {string} type — transaction type

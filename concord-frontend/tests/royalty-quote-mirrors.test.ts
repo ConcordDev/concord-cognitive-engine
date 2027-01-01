@@ -13,31 +13,31 @@ describe('royalty quote', () => {
     expect(chain('a')).toEqual([]);
   });
 
-  it('a $10 remix pays the source $1.97 of the $9.40 net', () => {
+  it('a $10 remix pays the source $2.01 of the $9.60 net', () => {
     const r = computeRoyaltyCascade(10, 'u-b', chain('b'), people);
-    expect(r).toMatchObject({ platformFee: 0.6, netRevenue: 9.4, creatorNet: 7.43 });
-    expect(r.distributions.map((d) => [d.recipientId, d.amount])).toEqual([['u-a', 1.97]]);
+    expect(r).toMatchObject({ platformFee: 0.4, netRevenue: 9.6, creatorNet: 7.59 });
+    expect(r.distributions.map((d) => [d.recipientId, d.amount])).toEqual([['u-a', 2.01]]);
   });
 
   it('caps a deep chain at 30% of net and loses no cent', () => {
     const r = computeRoyaltyCascade(10, 'u-d', chain('d'), people);
     const paid = r.distributions.reduce((s, d) => s + Math.round(d.amount * 100), 0);
-    expect(paid).toBe(282);
-    expect(paid + Math.round(r.creatorNet * 100) + 60).toBe(1000);
+    expect(paid).toBe(288);
+    expect(paid + Math.round(r.creatorNet * 100) + 40).toBe(1000);
     expect(r.distributions.map((d) => d.recipientId)).toEqual(['u-c', 'u-b', 'u-a']);
   });
 
   it('sellers owe themselves nothing, and people sharing a generation split its rate', () => {
     expect(computeRoyaltyCascade(10, 'u-a', chain('b'), people).distributions).toEqual([]);
     const both = [...chain('b'), { ...chain('b')[0], sourceArtifactId: 'c' }];
-    expect(computeRoyaltyCascade(100, 'x', both, people).distributions.map((d) => d.amount)).toEqual([9.87, 9.87]);
+    expect(computeRoyaltyCascade(100, 'x', both, people).distributions.map((d) => d.amount)).toEqual([10.08, 10.08]);
   });
 
   it('the preview names who is owed what', () => {
-    expect(previewRoyaltyObligations(10, chain('b'), people).obligations).toEqual([{ name: 'A', title: 'Song a', rate: '21.0%', amount: '$1.97' }]);
+    expect(previewRoyaltyObligations(10, chain('b'), people).obligations).toEqual([{ name: 'A', title: 'Song a', rate: '21.0%', amount: '$2.01' }]);
   });
 
   it('a sale quote rounds the fee once and leaves the exact remainder', () => {
-    expect(marketplaceQuoteCents(9.99)).toEqual({ grossCents: 999, feeCents: 60, netCents: 939 });
+    expect(marketplaceQuoteCents(9.99)).toEqual({ grossCents: 999, feeCents: 40, netCents: 959 });
   });
 });

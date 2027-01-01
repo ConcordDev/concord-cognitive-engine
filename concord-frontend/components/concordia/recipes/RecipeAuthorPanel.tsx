@@ -436,7 +436,7 @@ export default function RecipeAuthorPanel({ onPublished, onClose }: Props) {
             Saved as personal — id: <span className="font-mono">{lastCreatedId.slice(0, 16)}…</span>
           </div>
           <p className="text-[11px] text-white/60 mb-3">
-            Publish to the marketplace to enter the royalty cascade. 94% of every sale flows to creators;
+            Publish to the marketplace to enter the royalty cascade. 96% of every sale flows to creators;
             derivative works keep paying you forever (rate halves per generation, floor 0.05%).
           </p>
           <div className="flex flex-wrap items-center gap-2">

@@ -1,8 +1,8 @@
 /**
- * Phase 2a-2 pin (D12) — ruled 6% marketplace fee on EVERY rail, same act
- * same charge (the owner 2026-12-26): the DTU macro rail's 5%/95% split, the
+ * Phase 2a-2 pin (D12) — ruled 4% marketplace fee on EVERY rail, same act
+ * same charge (the owner 2027-01-01): the DTU macro rail's 5%/95% split, the
  * auction 5%, buy-order 0%, resident-earnings 95/5 and creative
- * marketplace's 2+4 presentation all unify at the policy-registry 6%.
+ * marketplace's 2+4 presentation all unify at the policy-registry 4%.
  * Quote amounts must equal settlement amounts.
  */
 import { describe, it, beforeEach, afterEach } from "node:test";
@@ -69,18 +69,18 @@ beforeEach(() => {
 });
 afterEach(() => { try { db?.close(); } catch { /* intentional */ } delete process.env.CONCORD_MONEY_LIVE; });
 
-describe("D12 — 6% on every marketplace rail", () => {
+describe("D12 — 4% on every marketplace rail", () => {
   it("quote = settlement on the ledger rail", () => {
-    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 6, net: 94, rate: 0.06 });
+    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 4, net: 96, rate: 0.04 });
   });
 
-  it("creative marketplace presents one 6% total, no 2+4 split", () => {
-    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.06);
-    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.06);
+  it("creative marketplace presents one 4% total, no 2+4 split", () => {
+    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.04);
+    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.04);
     assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, undefined);
     const preview = royaltyCascadePreview(100);
-    assert.equal(preview.totalFees, 6);
-    assert.equal(preview.creatorShareBeforeCascade, 94);
+    assert.equal(preview.totalFees, 4);
+    assert.equal(preview.creatorShareBeforeCascade, 96);
     assert.equal(preview.platformFee, undefined);
   });
 
@@ -90,7 +90,7 @@ describe("D12 — 6% on every marketplace rail", () => {
     assert.ok(!serverJs.includes("D12 (Phase 2"), "D12 deferral comment retired");
   });
 
-  it("auction settlement charges 6%: $100 bid -> $94 seller, $6 platform", async () => {
+  it("auction settlement charges 4%: $100 bid -> $96 seller, $4 platform", async () => {
     const { placeBid } = await import("../../lib/auctions.js");
     const { getBalance } = await import("../../economy/balances.js");
     db.prepare(`INSERT INTO auctions
@@ -100,32 +100,32 @@ describe("D12 — 6% on every marketplace rail", () => {
     assert.ok(placeBid(db, "auc1", "bidder", 100).ok);
     const r = settleAuction(db, "auc1", { reason: "ended" });
     assert.ok(r.ok, JSON.stringify(r));
-    assert.equal(r.platformFee, 6);
-    assert.equal(r.sellerPayout, 94);
-    assert.equal(getBalance(db, "seller").balance, 94);
-    assert.equal(getBalance(db, "__PLATFORM__").balance, 6);
+    assert.equal(r.platformFee, 4);
+    assert.equal(r.sellerPayout, 96);
+    assert.equal(getBalance(db, "seller").balance, 96);
+    assert.equal(getBalance(db, "__PLATFORM__").balance, 4);
     assert.equal(db.prepare("SELECT concordia_credits c FROM users WHERE id='seller'").get().c, 0);
   });
 
-  it("buy-order fill charges 6%: $100 fill -> $94 seller, $6 platform", async () => {
+  it("buy-order fill charges 4%: $100 fill -> $96 seller, $4 platform", async () => {
     const order = placeBuyOrder(db, "buyer", {
       itemKind: "dtu", itemDescriptor: "item2", unitPriceCc: 100, quantity: 1,
     });
     assert.ok(order.ok, JSON.stringify(order));
     const fill = fillBuyOrder(db, order.buyOrderId, "seller", 1);
     assert.ok(fill.ok, JSON.stringify(fill));
-    assert.equal(fill.platformFee, 6);
-    assert.equal(fill.sellerPayout, 94);
+    assert.equal(fill.platformFee, 4);
+    assert.equal(fill.sellerPayout, 96);
     const { getBalance } = await import("../../economy/balances.js");
-    assert.equal(getBalance(db, "seller").balance, 94);
+    assert.equal(getBalance(db, "seller").balance, 96);
     assert.equal(db.prepare("SELECT concordia_credits c FROM users WHERE id='seller'").get().c, 0);
   });
 
-  it("resident earnings route 94% to owner (6% platform)", () => {
+  it("resident earnings route 96% to owner (4% platform)", () => {
     const r = recordResidentEarnings(db, "npc1", 100,
       { payerId: "buyer", ownerId: "seller", refId: "d12:resident" });
     assert.ok(r.ok);
-    assert.equal(r.ownerShare, 94);
-    assert.equal(r.platformFee, 6);
+    assert.equal(r.ownerShare, 96);
+    assert.equal(r.platformFee, 4);
   });
 });

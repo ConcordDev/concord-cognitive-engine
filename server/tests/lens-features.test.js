@@ -484,9 +484,9 @@ describe("getFeatureById()", () => {
   });
 
   it("returns a feature from the invariant lens", () => {
-    const feat = getFeatureById("invariant", "94_pct_enforcement");
+    const feat = getFeatureById("invariant", "96_pct_enforcement");
     assert.ok(feat);
-    assert.equal(feat.id, "94_pct_enforcement");
+    assert.equal(feat.id, "96_pct_enforcement");
     assert.equal(feat.category, "economy");
   });
 
@@ -1168,7 +1168,7 @@ describe("Specific lens feature content verification", () => {
     const ids = features.map((f) => f.id);
     assert.ok(ids.includes("rule_engine_dashboard"));
     assert.ok(ids.includes("favoritism_detector"));
-    assert.ok(ids.includes("94_pct_enforcement"));
+    assert.ok(ids.includes("96_pct_enforcement"));
     assert.ok(ids.includes("sovereignty_lock_monitor"));
     assert.ok(ids.includes("data_selling_prevention"));
     assert.ok(ids.includes("anti_manipulation"));

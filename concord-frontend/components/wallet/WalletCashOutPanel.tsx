@@ -56,12 +56,12 @@ export function WalletCashOutPanel(_props: WalletPanelProps) {
             <p className="text-sm text-gray-300">
               Withdrawals are <span className="text-white font-medium">earned-only</span>. Purchased CC
               is closed-loop store credit and cannot be cashed out. Newly earned credits sit on a{' '}
-              <span className="text-white font-medium">48-hour hold</span> before they become withdrawable
+              <span className="text-white font-medium">14-day hold</span> before they become withdrawable
               (anti-refund-exploit gate). Peer transfers in are not earned.
             </p>
             <p className="text-xs text-gray-400 flex items-center gap-1">
               <Clock className="w-3 h-3" />
-              Cash-out fee 1% capped at $25. Minimum $5. Eligible now:{' '}
+              Cash-out fee 2% capped at $25. Minimum 15 CC. Eligible now:{' '}
               {(summary?.eligibleCashOut ?? 0).toLocaleString()} CC
               {summary && summary.onHold > 0
                 ? ` · ${summary.onHold.toLocaleString()} CC still settling`

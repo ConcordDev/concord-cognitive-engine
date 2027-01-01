@@ -7,7 +7,7 @@
 // (who wanted what, at what listed price) and returns a royalty-cascade
 // PREVIEW labelled estimate/record-only. No balance, ledger, licence, or
 // payout row is written — intent is not settlement. The preview quotes
-// the ruled 6% marketplace fee (policy-registry) as an estimate; the
+// the ruled 4% marketplace fee (policy-registry) as an estimate; the
 // quote equals what settlement will charge when money is on.
 // Price-0 free listings record the same intent with moneyMoved 0.
 

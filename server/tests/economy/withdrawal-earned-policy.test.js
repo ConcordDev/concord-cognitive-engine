@@ -7,7 +7,7 @@
  *     closed-loop and only redeems creator EARNINGS (money-transmitter
  *     risk-reducer; mirrors Roblox Earned-Robux / DevEx).
  *   - Earned CC (marketplace sale seller credit + ROYALTY_PAYOUT) IS
- *     withdrawable, after the 48h settlement hold.
+ *     withdrawable, after the 14-day settlement hold.
  *   - Peer TRANSFER-in is NOT earned (would reopen a buy → transfer → cash-out
  *     launder hole).
  *
@@ -74,13 +74,13 @@ function createTestDb() {
 }
 
 /**
- * Insert an EARNED credit row, backdated past the 48h hold by default.
+ * Insert an EARNED credit row, backdated past the 14-day hold by default.
  * Royalty rows are stamped the way the real royalty-cascade writer stamps
  * them (metadata role "royalty") — since C1, earnedWithdrawableBalance only
  * counts system-stamped royalty rows, so an unstamped seed would be a
  * fiction no production writer produces.
  */
-function seedEarned(db, userId, net, { hoursAgo = 72, type = "ROYALTY_PAYOUT" } = {}) {
+function seedEarned(db, userId, net, { hoursAgo = 15 * 24, type = "ROYALTY_PAYOUT" } = {}) {
   const ts = new Date(Date.now() - hoursAgo * 3600 * 1000)
     .toISOString().replace("T", " ").replace("Z", "");
   const from = type === "MARKETPLACE_PURCHASE" ? null : PLATFORM_ACCOUNT_ID;
@@ -123,8 +123,8 @@ describe("CC withdrawal policy — earned vs purchased", () => {
     assert.ok(req.ok, `expected ok, got ${req.error}`);
   });
 
-  it("freshly-earned CC is withheld for 48h", () => {
-    seedEarned(db, "creator2", 300, { hoursAgo: 2 });
+  it("freshly-earned CC is withheld for 14 days", () => {
+    seedEarned(db, "creator2", 300, { hoursAgo: 14 * 24 - 2 });
     const req = requestWithdrawal(db, { userId: "creator2", amount: 50 });
     assert.equal(req.ok, false);
     assert.equal(req.error, "insufficient_earned_balance");
@@ -144,7 +144,7 @@ describe("CC withdrawal policy — earned vs purchased", () => {
 
   it("peer TRANSFER-in is not withdrawable (anti-launder)", () => {
     // Simulate received transfer credit row (from another user).
-    const ts = new Date(Date.now() - 72 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
+    const ts = new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
     db.prepare(`INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, created_at)
       VALUES ('txn_xfer1','TRANSFER','other-user','launderer',100,0,100,'complete',?)`).run(ts);
     const req = requestWithdrawal(db, { userId: "launderer", amount: 50 });
@@ -191,7 +191,7 @@ describe("C1 — mislabeled transfer rows never become withdrawable", () => {
   });
 
   it("creative-marketplace royalty rows (from NULL, role creative_royalty_cascade) DO count", () => {
-    const ts = new Date(Date.now() - 72 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
+    const ts = new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
     db.prepare(`
       INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, ref_id, created_at)
       VALUES ('txn_creative_royalty', 'ROYALTY_PAYOUT', NULL, 'creator', 120, 0, 120, 'complete', ?, 'creative_royalty:buy1:art1', ?)
@@ -200,7 +200,7 @@ describe("C1 — mislabeled transfer rows never become withdrawable", () => {
   });
 
   it("royalty-cascade rows (from the seller, role royalty) DO count", () => {
-    const ts = new Date(Date.now() - 72 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
+    const ts = new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
     db.prepare(`
       INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, created_at)
       VALUES ('txn_cascade_royalty', 'ROYALTY_PAYOUT', 'seller-1', 'ancestor', 80, 0, 80, 'complete', ?, ?)
@@ -209,7 +209,7 @@ describe("C1 — mislabeled transfer rows never become withdrawable", () => {
   });
 
   it("an unstamped ROYALTY_PAYOUT row fails closed (no system royalty stamp, no earnings)", () => {
-    const ts = new Date(Date.now() - 72 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
+    const ts = new Date(Date.now() - 15 * 24 * 3600 * 1000).toISOString().replace("T", " ").replace("Z", "");
     db.prepare(`
       INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, created_at)
       VALUES ('txn_unstamped', 'ROYALTY_PAYOUT', ?, 'mystery', 90, 0, 90, 'complete', '{}', ?)

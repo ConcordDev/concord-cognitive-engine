@@ -134,10 +134,10 @@ describe("marketplace SQL-shadow hydration — raw INSERT INTO dtus victims", ()
     assert.equal(purchase.price, 15);
     // no lineage.parents on this row → empty royalty cascade, exactly the
     // same math as any native STATE.dtus DTU with no lineage: seller keeps
-    // the full 94% net, platform takes the 6% fee.
+    // the full 96% net, platform takes the 4% fee.
     assert.equal(purchase.breakdown.royaltiesPaid.length, 0);
-    assert.equal(purchase.breakdown.platformFee, 0.9);      // 15 * 0.06
-    assert.equal(purchase.breakdown.sellerReceived, 14.1);  // 15 * 0.94
+    assert.equal(purchase.breakdown.platformFee, 0.6);      // 15 * 0.04
+    assert.equal(purchase.breakdown.sellerReceived, 14.4);  // 15 * 0.96
     assert.equal(purchase.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     const saleRows = STATE.db.prepare(
       "SELECT metadata_json FROM economy_ledger WHERE ref_id = ?",
@@ -146,7 +146,7 @@ describe("marketplace SQL-shadow hydration — raw INSERT INTO dtus victims", ()
     for (const row of saleRows) {
       assert.equal(JSON.parse(row.metadata_json).policyVersion, POLICY_VERSION);
     }
-    assert.equal(bal(STATE, sellerId) - sellerBefore, 14.1, "seller wallet actually credited");
+    assert.equal(bal(STATE, sellerId) - sellerBefore, 14.4, "seller wallet actually credited");
     assert.equal(bal(STATE, buyer), 1000 - 15, "buyer wallet actually debited");
 
     // the purchased clone is a real, independent STATE.dtus entry carrying
@@ -194,8 +194,8 @@ describe("marketplace SQL-shadow hydration — raw INSERT INTO dtus victims", ()
     const purchase = await runMacro("marketplace", "purchaseWithRoyalties", { dtuId }, buyerCtx2);
     assert.equal(purchase.ok, true, `purchase failed: ${purchase.error}`);
     assert.equal(purchase.price, 8);
-    assert.equal(purchase.breakdown.sellerReceived, 7.52); // 8 * 0.94
-    assert.equal(purchase.breakdown.platformFee, 0.48);    // 8 * 0.06
+    assert.equal(purchase.breakdown.sellerReceived, 7.68); // 8 * 0.96
+    assert.equal(purchase.breakdown.platformFee, 0.32);    // 8 * 0.04
     assert.equal(bal(STATE, buyer2), 500 - 8);
   });
 

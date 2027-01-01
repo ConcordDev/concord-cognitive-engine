@@ -30,11 +30,13 @@ try {
 
 // Each invariant: name, actual (from the registry), expected (ruled).
 const inv = [
-  ["MARKETPLACE_FEE_RATE", policy.marketplace?.rate, 0.06],
-  ["CASH_OUT_FEE_RATE", policy.cashOut?.rate, 0.01],
+  ["MARKETPLACE_FEE_RATE", policy.marketplace?.rate, 0.04],
+  ["CASH_OUT_FEE_RATE", policy.cashOut?.rate, 0.02],
   ["CASH_OUT_FEE_CAP", policy.cashOut?.feeCap, 25],
-  ["CASH_OUT_MINIMUM", policy.cashOut?.minimum, 5],
-  ["WITHDRAWAL_HOLD_HOURS", policy.cashOut?.holdHours, 48],
+  ["CASH_OUT_MINIMUM", policy.cashOut?.minimum, 15],
+  ["WITHDRAWAL_HOLD_HOURS", policy.cashOut?.holdHours, 336],
+  ["FRAUD_RESERVE_SHARE", policy.allocation?.setAside?.fraudReserve, 0.10],
+  ["TAX_SHARE", policy.allocation?.setAside?.tax, 0.25],
   ["INITIAL_ROYALTY_RATE", policy.royalty?.initialRate, 0.21],
   ["ROYALTY_HALVING", policy.royalty?.halvingDivisor, 2],
   ["ROYALTY_FLOOR", policy.royalty?.floorRate, 0.0005],
@@ -68,8 +70,8 @@ const derived = [
     detail: `= ${(sellerFloorOfNet * 100).toFixed(2)}%`,
   },
   {
-    name: "seller keeps ≥ 65.80% of gross at the cap (94% net × 70% floor)",
-    ok: sellerFloorOfGross >= 0.658 - 1e-9,
+    name: "seller keeps ≥ 67.20% of gross at the cap (96% net × 70% floor)",
+    ok: sellerFloorOfGross >= 0.672 - 1e-9,
     detail: `= ${(sellerFloorOfGross * 100).toFixed(2)}%`,
   },
 ];

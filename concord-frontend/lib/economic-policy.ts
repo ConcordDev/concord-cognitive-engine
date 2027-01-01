@@ -1,6 +1,6 @@
 /**
  * Display mirror of server/economy/policy-registry.js (policy
- * economy-policy-2026-12-31-v2). The server registry
+ * economy-policy-2027-01-01-v3). The server registry
  * is the single source and settlement truth; these constants exist so
  * frontend quotes equal settlement before/without a server payload.
  * Pinned against the registry by
@@ -8,16 +8,16 @@
  * A parameter change is a new policy version on the server first.
  */
 export const ECONOMIC_POLICY_MIRROR = {
-  policyVersion: 'economy-policy-2026-12-31-v2',
-  marketplaceRate: 0.06, // 6% flat total, every rail; creator keeps 94%
-  creatorShareRate: 0.94,
+  policyVersion: 'economy-policy-2027-01-01-v3',
+  marketplaceRate: 0.04, // 4% flat total, every rail; creator keeps 96%
+  creatorShareRate: 0.96,
   transferRate: 0, // typed circulation 0%; plain P2P disabled at launch
   royaltyRate: 0.02, // coin fee, taken when a royalty is credited
-  cashOutRate: 0.01, // 1% of earned cash-out…
+  cashOutRate: 0.02, // 2% of earned cash-out…
   cashOutFeeCap: 25, // …capped at $25
-  minWithdrawCoins: 5, // $5 external withdrawal minimum
-  holdHours: 48,
-  // Royalty cascade on NET proceeds (after the 6% marketplace fee):
+  minWithdrawCoins: 15, // 15-coin external withdrawal minimum
+  holdHours: 336, // 14 days
+  // Royalty cascade on NET proceeds (after the 4% marketplace fee):
   // generation 0 = 21% of net, halving per generation, 0.05% floor,
   // pool capped at 30% of net, seller keeps at least 70% of net.
   royalty: {

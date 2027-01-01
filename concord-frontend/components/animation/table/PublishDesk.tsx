@@ -2,7 +2,7 @@
 
 /**
  * Publish a rendered animation: free for everyone, or sold in Concord Coin
- * (94% of each sale to you) with a short preview for everyone else — shorter
+ * (96% of each sale to you) with a short preview for everyone else — shorter
  * than the piece, enforced by the stream. The poster is an image you upload,
  * or the drawing open on the table.
  */

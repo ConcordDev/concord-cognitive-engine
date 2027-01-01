@@ -15,7 +15,8 @@ const REQUIRED_CONSTANTS = [
     // constants derive from it (no restated 2%+4% split to drift).
     file: "server/economy/policy-registry.js",
     rules: [
-      { name: "marketplace.rate", expected: "0.06", regex: /marketplace:\s*\{[^}]*rate:\s*([0-9.]+)/s },
+      { name: "marketplace.rate", expected: "0.04", regex: /marketplace:\s*\{[^}]*rate:\s*([0-9.]+)/s },
+      { name: "cashOut.holdHours", expected: "336", regex: /holdHours:\s*([0-9.]+)/ },
       { name: "royalty.initialRate", expected: "0.21", regex: /initialRate:\s*([0-9.]+)/ },
       { name: "royalty.floorRate", expected: "0.0005", regex: /floorRate:\s*([0-9.]+)/ },
       { name: "royalty.maxDepth", expected: "50", regex: /maxDepth:\s*([0-9.]+)/ },
@@ -30,7 +31,7 @@ const REQUIRED_CONSTANTS = [
   {
     file: "server/economy/withdrawals.js",
     rules: [
-      { name: "WITHDRAWAL_HOLD_HOURS", expected: "48", regex: /WITHDRAWAL_HOLD_HOURS\s*[:=]\s*([0-9.]+)/ },
+      { name: "WITHDRAWAL_HOLD_HOURS", expected: "336", regex: /WITHDRAWAL_HOLD_HOURS\s*[:=]\s*([0-9.]+)/ },
     ],
   },
 ];

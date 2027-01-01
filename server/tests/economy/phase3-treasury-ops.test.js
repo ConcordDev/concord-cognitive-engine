@@ -85,7 +85,7 @@ describe("phase3-1 treasury ops", () => {
     });
     assert.equal(d.grossFeeCents, 100000);
     assert.equal(d.distributableCents, 70000);
-    assert.equal(d.policyVersion, "economy-policy-2026-12-31-v2");
+    assert.equal(d.policyVersion, "economy-policy-2027-01-01-v3");
   });
 
   it("allocation idempotent + bounded; replay writes nothing", () => {
@@ -109,7 +109,9 @@ describe("phase3-1 treasury ops", () => {
   });
 
   it("disbursement: two-person admin, threshold receipt, money-off execute refuses, audit immutable", () => {
-    seedFee(5000);
+    // Operating gets 16.25% of this (25% of what is left after the 10% fraud
+    // reserve and 25% tax), which covers the 1200 disbursement below.
+    seedFee(8000);
     allocateDistributable(db, { actor: ADMIN1, sourceTxId: "alloc:d", segregatedCashCents: 0 });
     const req = requestDisbursement(db, { actor: ADMIN1, fromAccount: "__OPERATING__", amountCents: 120000, purpose: "hosting", refId: "disb:1" });
     assert.equal(req.ok, true, JSON.stringify(req));

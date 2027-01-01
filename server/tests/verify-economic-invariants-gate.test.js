@@ -33,8 +33,9 @@ const REAL_SCRIPT = path.join(REPO_ROOT, "scripts", "verify-economic-invariants.
 // Baseline registry — structurally faithful to the real ECONOMIC_POLICY
 // shape the script reads, holding every ruled constant exactly.
 const GOOD_POLICY = {
-  marketplace: { rate: 0.06 },
-  cashOut: { rate: 0.01, feeCap: 25, minimum: 5, holdHours: 48 },
+  marketplace: { rate: 0.04 },
+  cashOut: { rate: 0.02, feeCap: 25, minimum: 15, holdHours: 336 },
+  allocation: { setAside: { fraudReserve: 0.10, tax: 0.25 } },
   royalty: {
     initialRate: 0.21,
     halvingDivisor: 2,
@@ -98,7 +99,7 @@ describe("verify-economic-invariants.mjs — clean fixture (positive case)", () 
       assert.equal(res.code, 0, `expected exit 0; stderr:\n${res.stderr}`);
       const out = JSON.parse(res.stdout);
       assert.equal(out.ok, true);
-      assert.equal(out.invariants.length, 14);
+      assert.equal(out.invariants.length, 16);
       for (const inv of out.invariants) assert.equal(inv.ok, true, `${inv.name} should hold`);
       assert.equal(out.derived.length, 2);
       for (const d of out.derived) assert.equal(d.ok, true, `${d.name} should hold`);
@@ -145,6 +146,16 @@ describe("verify-economic-invariants.mjs — drift detection (negative cases)", 
       name: "WITHDRAWAL_HOLD_HOURS drifted (hold window shortened)",
       policy: drifted((p) => { p.cashOut.holdHours = 12; }),
       expectDrifted: "WITHDRAWAL_HOLD_HOURS",
+    },
+    {
+      name: "TAX_SHARE drifted (less held back for tax)",
+      policy: drifted((p) => { p.allocation.setAside.tax = 0.05; }),
+      expectDrifted: "TAX_SHARE",
+    },
+    {
+      name: "FRAUD_RESERVE_SHARE missing",
+      policy: drifted((p) => { delete p.allocation.setAside.fraudReserve; }),
+      expectDrifted: "FRAUD_RESERVE_SHARE",
     },
     {
       name: "NO_P2P_ENABLED drifted",
@@ -232,6 +243,6 @@ describe("verify-economic-invariants.mjs — live repo regression proof", () => 
     });
     const out = JSON.parse(stdout);
     assert.equal(out.ok, true, `live repo economic invariants should hold: ${JSON.stringify(out.invariants.filter((r) => !r.ok))}`);
-    assert.equal(out.invariants.length, 14);
+    assert.equal(out.invariants.length, 16);
   });
 });

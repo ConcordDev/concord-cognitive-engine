@@ -18,7 +18,7 @@ import crypto from "node:crypto";
 import logger from "../logger.js";
 import { publish as publishRuntimeEvent } from "./runtime/event-bus.js";
 import { requireActor, requireOwner } from "./lens-authz.js";
-import { calculateFee } from "../economy/fees.js";
+import { calculateFee, MARKETPLACE_FEE_RATE } from "../economy/fees.js";
 import { settleTransaction } from "../economy/transaction-engine.js";
 
 const SNIPE_WINDOW_S = Number(process.env.CONCORD_AUCTION_SNIPE_WINDOW_S) || 60;
@@ -280,7 +280,7 @@ export function settleAuction(db, auctionId, opts = {}) {
       if (!row || row.qty < 1) throw new Error("ownership_changed");
     }
 
-    // Release the hold: seller net + Concord's 6% (canonical CC
+    // Release the hold: seller net + Concord's 4% (canonical CC
     // escrow release, or Sparks net + fee sink for gameplay items).
     const release = _releaseSale(db, a.item_kind, a.seller_user_id,
       winningBid, `auction_settle:${auctionId}`,
@@ -443,7 +443,7 @@ function _getAuction(db, auctionId) {
 // legacy pre-2b hold to its owner — never to settle a sale.
 
 function _sparksSplit(gross) {
-  const fee = Math.round(gross * 0.06);
+  const fee = Math.round(gross * MARKETPLACE_FEE_RATE);
   return { fee, net: gross - fee };
 }
 
@@ -698,7 +698,7 @@ export function fillBuyOrder(db, buyOrderId, sellerId, quantity) {
     const fillQty = Math.min(quantity, remaining);
     const payment = Math.round(order.unit_price_cc * fillQty * 100) / 100;
     // Same act, same charge: a buy-order fill is a marketplace sale at
-    // the ruled 6% (previously the seller kept 100%).
+    // the ruled 4% (previously the seller kept 100%).
     const { fee: platformFee, net: sellerPayout } = order.item_kind === "inventory"
       ? _sparksSplit(payment)
       : calculateFee("MARKETPLACE_PURCHASE", payment);
@@ -728,7 +728,7 @@ export function fillBuyOrder(db, buyOrderId, sellerId, quantity) {
           (id, buy_order_id, seller_user_id, quantity, unit_price_cc)
         VALUES (?, ?, ?, ?, ?)
       `).run(fillId, buyOrderId, sellerId, fillQty, order.unit_price_cc);
-      // Release the escrowed payment: seller net + 6% fee (canonical
+      // Release the escrowed payment: seller net + 4% fee (canonical
       // CC escrow, or Sparks net + fee sink). Checked — a seller with
       // no wallet row rolls the whole fill back.
       const release = _releaseSale(db, order.item_kind, sellerId, payment,

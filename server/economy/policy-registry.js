@@ -13,7 +13,7 @@
 //  - Money stays OFF (money-gate.js); this registry prices, it does not
 //    enable. The deposit slot is never settled at.
 
-export const POLICY_VERSION = "economy-policy-2026-12-31-v2";
+export const POLICY_VERSION = "economy-policy-2027-01-01-v3";
 
 const freeze = (o) => Object.freeze(o);
 
@@ -40,19 +40,20 @@ export const ALLOCATION_STAGES = freeze([
 export const ECONOMIC_POLICY = freeze({
   version: POLICY_VERSION,
 
-  // Marketplace: 6% flat total, same act = same charge on every rail.
-  marketplace: freeze({ rate: 0.06 }),
+  // Marketplace: 4% flat total, same act = same charge on every rail.
+  marketplace: freeze({ rate: 0.04 }),
 
-  // Cash-out of EARNED funds only: 1% capped $25, $5 minimum, 48h hold.
+  // Cash-out of EARNED funds only: 2% capped $25, 15-coin minimum,
+  // 14-day hold.
   cashOut: freeze({
-    rate: 0.01,
+    rate: 0.02,
     feeCap: 25,
-    minimum: 5,
-    holdHours: 48,
+    minimum: 15,
+    holdHours: 336, // 14 days
     earnedOnly: true,
   }),
 
-  // Royalty cascade on NET proceeds (after the 6% marketplace fee).
+  // Royalty cascade on NET proceeds (after the 4% marketplace fee).
   royalty: freeze({
     initialRate: 0.21,          // generation 0 = directly cited creator(s)
     halvingDivisor: 2,
@@ -78,8 +79,12 @@ export const ECONOMIC_POLICY = freeze({
   // Allocation applies ONLY to distributable fee profit (fee revenue −
   // processor costs − Concord-borne refunds/chargebacks − fraud-reserve
   // contribution), never to gross fees and never to creator funds.
+  // Before the staged split, two shares of that profit are set aside:
+  // the fraud reserve (on top of any one-off contribution already
+  // declared) and money held back for tax. The stages divide the rest.
   allocation: freeze({
     basis: "distributable_fee_profit_only",
+    setAside: freeze({ fraudReserve: 0.10, tax: 0.25 }),
     stages: ALLOCATION_STAGES,
   }),
 
@@ -222,7 +227,7 @@ export function royaltyRateForGeneration(generation) {
   );
 }
 
-/** Cash-out fee in integer cents: 1% of amount, capped at $25. */
+/** Cash-out fee in integer cents: 2% of amount, capped at $25. */
 export function cashOutFeeCents(amountCents) {
   const cents = Math.round(Number(amountCents));
   if (!Number.isFinite(cents) || cents < 0) throw new Error(`invalid_amount:${amountCents}`);
@@ -237,7 +242,7 @@ export function royaltyPayoutFeeCents(amountCents) {
   return Math.round(cents * ECONOMIC_POLICY.royalty.payoutFeeRate);
 }
 
-/** Marketplace fee in integer cents: 6% flat total. */
+/** Marketplace fee in integer cents: 4% flat total. */
 export function marketplaceFeeCents(grossCents) {
   const cents = Math.round(Number(grossCents));
   if (!Number.isFinite(cents) || cents < 0) throw new Error(`invalid_amount:${grossCents}`);

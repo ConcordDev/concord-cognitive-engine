@@ -43,6 +43,7 @@ import {
   OPERATING_ACCOUNT_ID,
   PAYROLL_ACCOUNT_ID,
   FRAUD_RESERVE_ACCOUNT_ID,
+  TAX_ACCOUNT_ID,
   RESERVED_DEBIT_ACCOUNTS,
   isReservedDebitAccount,
 } from "../../economy/fees.js";
@@ -133,17 +134,18 @@ describe("reserved-account guard (Gate 5 Act 2)", () => {
 
   it("the reserved set is exactly the platform accounts it protects — no drift, no escrow", () => {
     // The pool is TREASURY_ACCOUNT_ID since the Gate 5 Act 1 rename; the legacy
-    // "__RESERVES__" literal stays reserved too (6 entries).
+    // "__RESERVES__" literal stays reserved too.
     const expected = new Set([
       PLATFORM_ACCOUNT_ID,
       TREASURY_ACCOUNT_ID,
       OPERATING_ACCOUNT_ID,
       PAYROLL_ACCOUNT_ID,
       FRAUD_RESERVE_ACCOUNT_ID, // Phase 3-2 fraud reserve
+      TAX_ACCOUNT_ID, // money held back for tax
       "__RESERVES__",
       CONCORD_SYSTEM_ID,
     ]);
-    assert.equal(expected.size, 7);
+    assert.equal(expected.size, 8);
     assert.equal(RESERVED_DEBIT_ACCOUNTS.size, expected.size);
     for (const id of expected) {
       assert.ok(isReservedDebitAccount(id), `${id} must be a reserved debit account`);
@@ -202,15 +204,17 @@ describe("reserved-account guard (Gate 5 Act 2)", () => {
     assert.equal(getBalance(db, "claimer").balance, 300);
   });
 
-  it("fee-split distribution allocates declared distributable profit 50/25/25 bootstrap (ruled)", () => {
+  it("fee-split distribution allocates declared distributable profit: 10% fraud, 25% tax, rest 50/25/25", () => {
     const gross = distributeFee(db, { feeAmount: 100, sourceTxId: "fee_gross" });
     assert.equal(gross.ok, false, "gross-fee allocation refused");
     seedPlatformFees(db, 100);
     const r = distributeFee(db, { distributableFeeProfit: 100, reserveMonths: 0, sourceTxId: "fee_src_1" });
     assert.equal(r.ok, true);
     const balances = getFeeSplitBalances(db);
-    assert.equal(balances.treasury, 50);
-    assert.equal(balances.operating, 25);
-    assert.equal(balances.payroll, 25);
+    assert.equal(balances.treasury, 32.5);
+    assert.equal(balances.operating, 16.25);
+    assert.equal(balances.payroll, 16.25);
+    assert.equal(balances.fraudReserve, 10);
+    assert.equal(balances.tax, 25);
   });
 });

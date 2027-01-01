@@ -49,12 +49,12 @@ describe("phase5 creator shop: open, publish+price, purchase, reconcile, stateme
     const buy = purchaseListing(db, { buyerId: "shop_buyer", listingId: id, refId: "p5:shop-sale" });
     assert.equal(buy.ok, true, JSON.stringify(buy));
     assert.equal(bal("shop_buyer"), 90000);
-    assert.equal(bal("shop_seller"), 9400, "seller net after 6%");
-    assert.equal(bal("__PLATFORM__"), 600);
+    assert.equal(bal("shop_seller"), 9600, "seller net after 4%");
+    assert.equal(bal("__PLATFORM__"), 400);
     // Duplicate purchase event idempotent.
     const dup = purchaseListing(db, { buyerId: "shop_buyer", listingId: id, refId: "p5:shop-sale" });
     assert.ok(dup.ok === true || dup.error, JSON.stringify(dup));
-    assert.equal(bal("shop_seller"), 9400, "no double credit");
+    assert.equal(bal("shop_seller"), 9600, "no double credit");
 
     // Reconcile against processor fixture record.
     const evt = ingestStripeEvent(db, { id: "evt_shop", type: "checkout.session.completed", created: 1766793600,
@@ -66,21 +66,23 @@ describe("phase5 creator shop: open, publish+price, purchase, reconcile, stateme
     const st = creatorStatement(db, "shop_seller");
     assert.equal(st.ok, true, JSON.stringify(st));
     assert.equal(st.totals.grossSalesCents, 10000);
-    assert.equal(st.totals.marketplaceFeeCents, 600);
-    assert.equal(st.totals.sellerProceedsCents, 9400);
-    assert.equal(st.netPayableCents, 9400);
+    assert.equal(st.totals.marketplaceFeeCents, 400);
+    assert.equal(st.totals.sellerProceedsCents, 9600);
+    assert.equal(st.netPayableCents, 9600);
     assert.equal(st.taxes.amountCents, 0);
     assert.ok(statementToCsv(st).includes("10000") || statementToCsv(st).length > 0);
 
-    // Withdraw: 48h hold first, then 1% fee / $5 min.
-    assert.equal(requestWithdrawal(db, { userId: "shop_seller", amount: 94 }).ok, false, "48h hold");
-    db.exec("UPDATE economy_ledger SET created_at=datetime('now','-3 days') WHERE to_user_id='shop_seller'");
-    assert.equal(earnedWithdrawableBalance(db, "shop_seller").eligible, 94);
-    assert.equal(requestWithdrawal(db, { userId: "shop_seller", amount: 4 }).error, "below_minimum_withdrawal");
-    const wd = requestWithdrawal(db, { userId: "shop_seller", amount: 94 });
+    // Withdraw: 14-day hold first, then 2% fee / 15-coin minimum.
+    assert.equal(requestWithdrawal(db, { userId: "shop_seller", amount: 96 }).ok, false, "14-day hold");
+    db.exec("UPDATE economy_ledger SET created_at=datetime('now','-13 days') WHERE to_user_id='shop_seller'");
+    assert.equal(requestWithdrawal(db, { userId: "shop_seller", amount: 96 }).ok, false, "day 13 is still held");
+    db.exec("UPDATE economy_ledger SET created_at=datetime('now','-15 days') WHERE to_user_id='shop_seller'");
+    assert.equal(earnedWithdrawableBalance(db, "shop_seller").eligible, 96);
+    assert.equal(requestWithdrawal(db, { userId: "shop_seller", amount: 14.99 }).error, "below_minimum_withdrawal");
+    const wd = requestWithdrawal(db, { userId: "shop_seller", amount: 96 });
     assert.equal(wd.ok, true, JSON.stringify(wd));
-    assert.equal(wd.withdrawal.fee, 0.94);
-    assert.equal(wd.withdrawal.net, 93.06);
+    assert.equal(wd.withdrawal.fee, 1.92);
+    assert.equal(wd.withdrawal.net, 94.08);
 
     // Exit: shop export complete, no tax id.
     const exp = shopExport(db, "shop_seller");

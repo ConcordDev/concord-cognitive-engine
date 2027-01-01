@@ -50,7 +50,7 @@ describe("phase2b audit1 D8: resident replay no double count", () => {
     assert.equal(replay.ok, true, JSON.stringify(replay));
     assert.equal(
       db.prepare("SELECT earnings_cc AS e FROM ai_residents WHERE npc_id='npc1'").get().e,
-      94);
+      96);
   });
 });
 

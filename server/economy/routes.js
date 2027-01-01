@@ -295,7 +295,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       // so any account could "buy" from any other for any sum — and the
       // seller credit counts as earned, withdrawable CC. That turned it into
       // a cash-out path for purchased coin (buy CC, pay your own second
-      // account, withdraw after 48h). A sale now has to be a real published
+      // account, withdraw after 14 days). A sale now has to be a real published
       // listing: the seller and the price come from the listing, never the
       // client, and a buyer can never be its own seller.
       const listingId = String(req.body.listing_id || req.body.listingId || "");
@@ -1889,11 +1889,14 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         treasury: Math.round(splitBalances.treasury * 100) / 100,
         operating: Math.round(splitBalances.operating * 100) / 100,
         payroll: Math.round(splitBalances.payroll * 100) / 100,
+        fraudReserve: Math.round(splitBalances.fraudReserve * 100) / 100,
+        tax: Math.round(splitBalances.tax * 100) / 100,
         // Ruled allocation: distributable fee profit only, staged by
         // reserve position (policy registry — never 80/10/10 gross).
         allocation: {
           basis: ECONOMIC_POLICY.allocation.basis,
           policyVersion: POLICY_VERSION,
+          setAside: ECONOMIC_POLICY.allocation.setAside,
           stages: ECONOMIC_POLICY.allocation.stages,
         },
         platformBalance: Math.round(splitBalances.platform * 100) / 100,

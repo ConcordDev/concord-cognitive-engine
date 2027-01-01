@@ -795,7 +795,7 @@ registerHeartbeat("event-reminder-sweep", {
 
 // Phase V1 — auction settler (~1min cadence). Auctions whose ends_at
 // passed get settled: winner gets the item, seller gets payout minus
-// the ruled 6% marketplace fee (policy-registry).
+// the ruled 4% marketplace fee (policy-registry).
 registerHeartbeat("auction-settler", {
   frequency: 4,
   scope: "global",
@@ -50961,7 +50961,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     return { ok: true, purchasedDtuId: clone.id, price: 0, royalties: [], grantedScopes: clone.license.scopes };
   }
 
-  // 6% marketplace fee, royalties through THE
+  // 4% marketplace fee, royalties through THE
   // royalty engine on net (gen 0 = 21% of net, pool cap 30% of net,
   // seller floor 70% of net). Quote amounts are settlement amounts.
   const sellerIdPaid = dtu.marketplace.seller || dtu.meta?.createdBy || dtu.ownerId;
@@ -50997,7 +50997,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   let royaltySettlement = { payouts: [] };
   if (db && !reviewedOffer) {
     // Canonical settlement (Phase 2b-1): buyer debit, seller credit
-    // (earned-stamped MARKETPLACE_PURCHASE), 6% fee and royalty legs
+    // (earned-stamped MARKETPLACE_PURCHASE), 4% fee and royalty legs
     // in one engine settle — no wallet-bridge TRANSFER rows. The
     // in-memory wallet cache syncs from the ledger on read.
     const settled = settleTransaction(db, {
@@ -64107,7 +64107,7 @@ app.get("/api/creator/influence-drift", asyncHandler(async (_req, res) => {
   const cd = await import("./lib/creator-dashboard.js");
   res.json(cd.computeInfluenceDrift(STATE));
 }));
-// Withdrawal eligibility — turns the 48h hold gate into a tangible
+// Withdrawal eligibility — turns the 14-day hold gate into a tangible
 // "eligible vs pending" surface for the creator dashboard.
 app.get("/api/creator/withdrawal-status", requireAuth(), asyncHandler(async (req, res) => {
   const cd = await import("./lib/creator-dashboard.js");
@@ -72046,8 +72046,8 @@ app.get("/api/economy/balance", requireAuth(), (req, res) => {
 
 // GET /api/economy/fees — return the public fee schedule.
 // This endpoint serves the one public model from
-// server/economy/policy-registry.js — 6% flat marketplace total, cash-out
-// 1% capped $25 ($5 minimum), royalty payout at the coin fee, allocation staged on
+// server/economy/policy-registry.js — 4% flat marketplace total, cash-out
+// 2% capped $25 (15-coin minimum), royalty payout at the coin fee, allocation staged on
 // distributable fee profit only. server/economy/routes.js serves the
 // identical payload for the same path.
 app.get("/api/economy/fees", (req, res) => {
@@ -90793,11 +90793,11 @@ const STRIPE_ENABLED = _economyStripeSecretKey() !== '';
 const ECONOMIC_CONFIG = Object.freeze({
   // Derived from the policy registry via fees.js — never restated here.
   TOKEN_PURCHASE_FEE: FEES.TOKEN_PURCHASE,
-  MARKETPLACE_FEE: FEES.MARKETPLACE_PURCHASE, // 6% flat total
+  MARKETPLACE_FEE: FEES.MARKETPLACE_PURCHASE, // 4% flat total
 
   // The platform has no subscriptions and no ads; the only tier is
   // free. Marketplace sales charge the one public model (server/economy/fees.js,
-  // 6% flat total at transaction) and royalties run through
+  // 4% flat total at transaction) and royalties run through
   // server/economy/royalty-cascade.js, the schedule of record.
 
   // The only tier. Kept as a table because wallet records carry a tier
@@ -92856,7 +92856,7 @@ app.post('/api/artistry/marketplace/purchase', (req, res) => {
       // State Machine: transition to PAID (balance validated, about to settle)
       try { transitionPurchase(db, purchaseId, 'PAID', { reason: 'balance_validated', actor: 'system' }); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
-      // 2. Calculate marketplace fee (ruled 6% flat total, fees.js / policy-registry)
+      // 2. Calculate marketplace fee (ruled 4% flat total, fees.js / policy-registry)
       const { fee: marketplaceFee } = calculateFee('MARKETPLACE_PURCHASE', price);
       const afterFee = Math.round((price - marketplaceFee) * 100) / 100;
 
@@ -97702,7 +97702,7 @@ register("bounty", "resolve", (_ctx, input = {}) => {
     db.prepare(`UPDATE autofix_proposals SET status = 'resolved', pr_url = ? WHERE id = ?`).run(prUrl, autofixId);
     return { ok: true, autofixId, winningChoice, paid: totalPaid, winnerCount: winners.length, currency: "CC" };
   } catch (err) { return { ok: false, error: String(err?.message || err) }; }
-}, { note: "Resolve a bounty after maintainer merge. Pays winners proportionally; 6% platform cut on losing pool (ruled marketplace rate)." });
+}, { note: "Resolve a bounty after maintainer merge. Pays winners proportionally; 4% platform cut on losing pool (ruled marketplace rate)." });
 
 // HV-13 port gate (Mega Plan v2 §6): the propose_from_fix macro registers
 // only when CONCORD_BOUNTY_PROPOSE_FROM_FIX=1 — off by default, the macro

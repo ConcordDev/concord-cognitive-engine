@@ -23,6 +23,16 @@ describe('TreasuryPanel', () => {
     expect(container.textContent).toContain('$200');
     expect(container.textContent).toContain('$12');
   });
+  it('shows the fraud reserve and the tax money apart from the staged split', async () => {
+    m.get.mockResolvedValue({ data: {
+      ...DATA, totalBalance: 200, treasury: 65, operating: 32.5, payroll: 32.5, fraudReserve: 20, tax: 50,
+      allocation: { ...DATA.allocation, setAside: { fraudReserve: 0.1, tax: 0.25 } },
+    } });
+    show();
+    expect(await screen.findByText(/First 10% goes to the fraud reserve and 25% is held for tax/)).toBeInTheDocument();
+    expect(screen.getByText('Fraud reserve').parentElement!.textContent).toMatch(/\$20.*10/);
+    expect(screen.getByText('Held for tax').parentElement!.textContent).toMatch(/\$50.*25/);
+  });
   it('says so when it cannot load, instead of showing zeros', async () => {
     m.get.mockImplementation(async () => { throw new Error('no access'); });
     show();

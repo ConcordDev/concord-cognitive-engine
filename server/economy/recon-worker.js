@@ -431,7 +431,7 @@ export function evaluateDepositControl(db, { userId, amountCents, method = null 
   };
 }
 
-/** Withdrawal control: $5 minimum + velocity + risk hold.
+/** Withdrawal control: 15-coin minimum + velocity + risk hold.
  *  Earned-only/hold enforcement stays in withdrawals.js. */
 export function evaluateWithdrawalControl(db, { userId, amountCents } = {}) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) return { ok: false, error: "invalid_amount_cents" };

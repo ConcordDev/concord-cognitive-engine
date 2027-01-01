@@ -174,16 +174,16 @@ describe("auctions — real sqlite round-trip", () => {
     assert.equal(a.ends_at, endSoon + 60, "snipe extends by 60s");
   });
 
-  it("settle pays seller bid - 6% ruled fee, transfers DTU, writes price-history", () => {
+  it("settle pays seller bid - 4% ruled fee, transfers DTU, writes price-history", () => {
     fund(db, "bidder", 1000);
     fund(db, "seller", 0);
     const c = createAuction(db, "seller", { itemKind: "dtu", itemId: "dtu_1", startCc: 100, worldId: "tunya" });
     placeBid(db, c.auctionId, "bidder", 200);
     const s = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(s.ok, true);
-    assert.equal(s.platformFee, 12);      // 6% ruled fee of 200
-    assert.equal(s.sellerPayout, 188);
-    assert.equal(balance(db, "seller"), 188, "200 - 6% ruled fee");
+    assert.equal(s.platformFee, 8);       // 4% ruled fee of 200
+    assert.equal(s.sellerPayout, 192);
+    assert.equal(balance(db, "seller"), 192, "200 - 4% ruled fee");
     // DTU ownership really transferred.
     assert.equal(db.prepare(`SELECT creator_id FROM dtus WHERE id = 'dtu_1'`).get().creator_id, "bidder");
     // Auction marked sold.
@@ -203,7 +203,7 @@ describe("auctions — real sqlite round-trip", () => {
     assert.equal(r.ok, true);
     assert.equal(r.settled, true);
     assert.equal(db.prepare(`SELECT status FROM auctions WHERE id = ?`).get(c.auctionId).status, "sold");
-    assert.equal(balance(db, "seller"), 470, "500 - 6% ruled fee");
+    assert.equal(balance(db, "seller"), 480, "500 - 4% ruled fee");
   });
 
   it("sweepEndedAuctions settles past-deadline auctions", () => {

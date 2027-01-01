@@ -110,9 +110,9 @@ export function formatTxType(type: string): string {
  * economy/policy-registry.js via lib/economic-policy.ts) — server
  * stays source of truth. The ledger-summary endpoint returns the same
  * rates; these constants are the fallback before it loads and are
- * pinned by tests: marketplace 6% flat total, typed transfer
- * 0% (plain P2P disabled), royalty payout at the coin fee, cash-out 1% capped $25,
- * $5 minimum, 48h earned hold.
+ * pinned by tests: marketplace 4% flat total, typed transfer
+ * 0% (plain P2P disabled), royalty payout at the coin fee, cash-out 2% capped $25,
+ * 15-coin minimum, 14-day earned hold.
  */
 export const LEDGER_FEES = {
   transferRate: ECONOMIC_POLICY_MIRROR.transferRate,

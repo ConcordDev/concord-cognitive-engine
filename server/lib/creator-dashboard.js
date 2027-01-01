@@ -248,7 +248,7 @@ export function computeTrendingCitations(STATE) {
 /**
  * Withdrawal eligibility for the creator dashboard.
  *
- * The 48-hour hold (`server/economy/withdrawals.js#WITHDRAWAL_HOLD_HOURS`)
+ * The 14-day hold (`server/economy/withdrawals.js#WITHDRAWAL_HOLD_HOURS`)
  * is a constitutional anti-refund-exploit invariant. This helper turns
  * the gate into a tangible "what's available, what's still held"
  * surface so creators see exactly when their earnings unlock.
@@ -284,7 +284,7 @@ export function computeWithdrawalEligibility(db, userId) {
     // Eligible-to-withdraw uses the SAME earned-only, settled, claim-netted
     // logic as the withdrawal endpoint (economy/withdrawals.js) so this surface
     // never promises an amount requestWithdrawal would reject. Only EARNED CC
-    // (marketplace sales + royalties), held 48h, is withdrawable; purchased CC
+    // (marketplace sales + royalties), held 14 days, is withdrawable; purchased CC
     // is spend-only store credit. Capped by live balance (can't withdraw coin
     // already spent on-platform).
     const earned = earnedWithdrawableBalance(db, userId);
@@ -323,7 +323,7 @@ export function computeWithdrawalEligibility(db, userId) {
       ).all(userId);
     } catch { /* table may not exist on minimal builds */ }
 
-    const minWithdraw = minWithdrawCoins(); // ruled $5 minimum (config can only raise it)
+    const minWithdraw = minWithdrawCoins(); // ruled 15-coin minimum (config can only raise it)
 
     return {
       ok: true,

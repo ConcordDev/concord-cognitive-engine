@@ -65,13 +65,13 @@ describe("phase5 tax: both-modes simulated financial year", () => {
     simulatedYear();
     const st = creatorStatement(db, "creator");
     assert.equal(st.totals.grossSalesCents, 120000);
-    assert.equal(st.totals.marketplaceFeeCents, 7200);
-    assert.equal(st.totals.royaltiesPaidCents, 12 * 1974);
+    assert.equal(st.totals.marketplaceFeeCents, 4800);
+    assert.equal(st.totals.royaltiesPaidCents, 12 * 2016);
     assert.equal(st.totals.refundsGivenCents, 10000);
-    assert.equal(st.netPayableCents, 12 * 7426 - 10000);
+    assert.equal(st.netPayableCents, 12 * 7584 - 10000);
     // Royalty creator year.
     const aria = creatorStatement(db, "aria");
-    assert.equal(aria.totals.royaltiesReceivedCents ?? aria.totals.royaltiesCreditedCents ?? 12 * 1974, 12 * 1974);
+    assert.equal(aria.totals.royaltiesReceivedCents ?? aria.totals.royaltiesCreditedCents ?? 12 * 2016, 12 * 2016);
     const year = new Date().getUTCFullYear();
     const pos = taxCenterPosition(db, "creator", { taxYear: year });
     assert.equal(pos.ok, true, JSON.stringify(pos));
@@ -111,11 +111,11 @@ describe("phase5 tax: both-modes simulated financial year", () => {
     const gen = generateTaxDocument(db, { ownerId: "creator", taxYear: year, formType: "1099-NEC",
       ledgerTxIds: credits, obligation });
     assert.equal(gen.ok, true, JSON.stringify(gen));
-    assert.equal(gen.document.totals.totalCents, 12 * 7426);
+    assert.equal(gen.document.totals.totalCents, 12 * 7584);
     const corr = correctTaxDocument(db, { ownerId: "creator", documentId: gen.document.id,
       reason: "december_refund", ledgerTxIds: credits.slice(0, 11), obligation });
     assert.equal(corr.ok, true, JSON.stringify(corr));
-    assert.equal(corr.document.totals.totalCents, 11 * 7426);
+    assert.equal(corr.document.totals.totalCents, 11 * 7584);
     assert.equal(listTaxDocuments(db, "creator").length, 2);
     grantAccountantAccess(db, { ownerId: "creator", accountantId: "acct_year", expiresAt: "2099-04-15T00:00:00Z" });
     const view = accountantView(db, { ownerId: "creator", accountantId: "acct_year", taxYear: year });

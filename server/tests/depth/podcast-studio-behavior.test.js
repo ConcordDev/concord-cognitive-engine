@@ -354,12 +354,12 @@ describe("tips and the supporter pass", () => {
     assert.equal(r.ok, true, r.error);
     assert.equal(r.result.supporter, true);
     assert.equal(wallet("pc-pay-fan"), 6);
-    // The creator's share is the 94% net of the 4 CC pass (6% fee),
+    // The creator's share is the 96% net of the 4 CC pass (4% fee),
     // with nothing above the price minted.
     const gained = wallet("pc-pay-creator");
-    assert.equal(gained, 3.76);
-    assert.equal(r.result.breakdown.platformFee, 0.24);
-    assert.equal(r.result.breakdown.sellerReceived, 3.76);
+    assert.equal(gained, 3.84);
+    assert.equal(r.result.breakdown.platformFee, 0.16);
+    assert.equal(r.result.breakdown.sellerReceived, 3.84);
     assert.equal(r.result.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     assert.equal(viewerMayStreamFull(STATE, media(locked.mediaId), "pc-pay-fan"), true);
     const t = (await run("transcript-get", { episodeId: locked.id }, fan)).result;

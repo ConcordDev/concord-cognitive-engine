@@ -10,7 +10,7 @@
 //   - tips in Concord Coin (the platform tipContent path: a TRANSFER on the
 //     ledger, recorded in the tips table)
 //   - a supporter pass per show, sold through the one marketplace money path
-//     (purchaseWithRoyalties: 94% creator pool, 6% marketplace fee), unlocking the
+//     (purchaseWithRoyalties: 96% creator pool, 4% marketplace fee), unlocking the
 //     show's supporters-only episodes. The audio of those episodes is gated by
 //     the media stream route itself (a priced commercial tier → non-holders get
 //     the preview window), so the lock is server-side, not a UI pretence.
@@ -452,7 +452,7 @@ export default function registerPodcastStudio(registerLensAction, h) {
         tips,
         supporters: supportersOf(s, show.id).length,
         passPriceCC: pass ? pass.priceCC : null,
-        note: "Tips arrive as spendable CC. Pass sales are marketplace sales: 94% to you, 6% marketplace fee, withdrawable after the 48-hour hold.",
+        note: "Tips arrive as spendable CC. Pass sales are marketplace sales: 96% to you, 4% marketplace fee, withdrawable after the 14-day hold.",
       },
     };
   });

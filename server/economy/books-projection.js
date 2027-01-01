@@ -201,7 +201,7 @@ export function projectLedgerEvents(db, userId, { from = null, to = null } = {})
       const proceeds = gross - fee - royalties;
       push(group, "sale", date, `Concord sale ${group}`, [
         line("1020", proceeds, 0, "Seller proceeds"),
-        line("6400", fee, 0, "Marketplace fee 6%"),
+        line("6400", fee, 0, "Marketplace fee 4%"),
         line("6410", royalties, 0, "Royalties paid"),
         line("4000", 0, gross, "Gross sale"),
       ]);
@@ -222,7 +222,7 @@ export function projectLedgerEvents(db, userId, { from = null, to = null } = {})
         (s, k) => s + (royBySource.get(k) || 0), 0);
       push(group, "sale", date, `Concord escrow release sale ${group}`, [
         line("1020", gross - fee - royalties, 0, "Seller proceeds"),
-        line("6400", fee, 0, "Marketplace fee 6%"),
+        line("6400", fee, 0, "Marketplace fee 4%"),
         line("6410", royalties, 0, "Royalties paid"),
         line("4000", 0, gross, "Gross sale"),
       ]);
@@ -243,7 +243,7 @@ export function projectLedgerEvents(db, userId, { from = null, to = null } = {})
       const fee = cents(debit.fee);
       push(group, "withdrawal", date, `Concord cash-out ${group}`, [
         line("1000", gross - fee, 0, "Cash received"),
-        line("6420", fee, 0, "Cash-out fee 1%"),
+        line("6420", fee, 0, "Cash-out fee 2%"),
         line("1020", 0, gross, "Concord balance withdrawn"),
       ]);
       continue;

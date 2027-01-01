@@ -284,7 +284,7 @@ describe("POST /api/connective-tissue/dtu/purchase — buyer (payer) must be the
     assert.equal(status, 200);
     assert.equal(body.ok, true, body.error);
     assert.equal(getBalance(db, "attacker").balance, 885.4); // 1000 bought, 1.46% purchase fee, 100 spent
-    assert.equal(getBalance(db, "victim").balance, 1079.4, "seller is credited the price less the 6% fee");
+    assert.equal(getBalance(db, "victim").balance, 1081.4, "seller is credited the price less the 4% fee");
   });
 
   it("refuses a seller the listing does not name, so a purchase cannot be a disguised transfer", async () => {

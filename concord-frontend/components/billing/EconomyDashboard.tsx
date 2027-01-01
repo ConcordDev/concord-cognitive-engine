@@ -84,7 +84,7 @@ export function EconomyDashboard() {
           <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Cell label="Marketplace purchase" value={fmtPct(feeRates.MARKETPLACE_PURCHASE)} />
-              <Cell label="Cash-out (1% cap $25)" value={fmtPct(feeRates.WITHDRAWAL)} />
+              <Cell label="Cash-out (2% cap $25)" value={fmtPct(feeRates.WITHDRAWAL)} />
               <Cell label="Royalty payout" value={fmtPct(feeRates.ROYALTY_PAYOUT)} />
               <Cell label="Distribution (music/art)" value={fmtPct(feeRates.musicDistribution)} />
             </div>

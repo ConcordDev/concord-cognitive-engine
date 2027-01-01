@@ -482,7 +482,7 @@ export function registerDurableEndpoints(app, db) {
       if (existing) return res.json({ ok: true, message: "Already entitled", entitlement_id: existing.id });
 
       // Paid content is never free: settle FIRST (money gate, balance,
-      // 6% marketplace fee inside executeMarketplacePurchase), grant only
+      // 4% marketplace fee inside executeMarketplacePurchase), grant only
       // after verified settlement. The refId makes a retry after a failed
       // entitlement insert idempotent — settlement is never charged twice.
       // Price-0 grants with no ledger movement, money on or off.

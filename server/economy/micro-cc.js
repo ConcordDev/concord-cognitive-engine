@@ -43,7 +43,7 @@ export function stripeCentsToMicro(cents, tokensPerUsd = 1) {
 /**
  * Calculate fee using integer arithmetic only.
  * Rate is expressed as basis points divided by 100.
- * e.g., 6% = 600 bps → fee = amount * 600 / 10000
+ * e.g., 4% = 400 bps → fee = amount * 400 / 10000
  *
  * @param {number} amountMicro — amount in micro-CC (integer)
  * @param {number} rateBps — rate in basis points (e.g., 600 for 6%)
@@ -56,8 +56,8 @@ export function calculateFeeMicro(amountMicro, rateBps) {
 }
 
 // Fee rates in basis points
-// Derived from the policy registry: marketplace 6%
-// flat, cash-out 1% (the $25 cap is applied in fees.js calculateFee —
+// Derived from the policy registry: marketplace 4%
+// flat, cash-out 2% (the $25 cap is applied in fees.js calculateFee —
 // this bps table alone cannot express the cap, so WITHDRAWAL pricing
 // must go through calculateFee), royalty payouts at the coin fee,
 // emergent/typed-transfer 0%.
@@ -65,12 +65,12 @@ export function calculateFeeMicro(amountMicro, rateBps) {
 export const FEE_RATES_BPS = {
   TOKEN_PURCHASE: 146,        // legacy 1.46% deposit rate
   TRANSFER: 0,
-  WITHDRAWAL: 100,            // 1%, capped $25 in fees.js
-  MARKETPLACE_PURCHASE: 600,  // 6% flat total
+  WITHDRAWAL: 200,            // 2%, capped $25 in fees.js
+  MARKETPLACE_PURCHASE: 400,  // 4% flat total
   EMERGENT_TRANSFER: 0,
   ROYALTY_PAYOUT: 200,        // coin fee on payout
-  musicDistribution: 600,
-  artDistribution: 600,
+  musicDistribution: 400,
+  artDistribution: 400,
 };
 
 /**
@@ -153,8 +153,8 @@ export function microToApiOutput(micro) {
 //
 // const saleAmount = ccToMicro(100);                    // 100_000_000 micro
 // const { fee, net } = calculateFeeForType("MARKETPLACE_PURCHASE", saleAmount);
-// // fee = 6_000_000 (6%)
-// // net = 94_000_000
+// // fee = 4_000_000 (4%)
+// // net = 96_000_000
 // // Exact. No floating point. No drift. Ever.
 
 export { MICRO };

@@ -38,7 +38,7 @@ beforeEach(() => {
       listing_id TEXT, amount REAL, status TEXT, marketplace_fee REAL,
       seller_net REAL, total_royalties REAL, created_at TEXT, tax_id TEXT);
     INSERT INTO purchases VALUES
-      ('p1','pur1','buyer','seller','lst1',100,'SETTLED',6,74.26,19.74,datetime('now'),'SECRET-TAX-ID');
+      ('p1','pur1','buyer','seller','lst1',100,'SETTLED',4,75.84,20.16,datetime('now'),'SECRET-TAX-ID');
     INSERT INTO economy_ledger
       (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
       VALUES ('seed1','TOKEN_PURCHASE',NULL,'buyer',1000,0,1000,'complete','{"taxId":"SECRET-TAX-ID"}',datetime('now'),'seed:buyer');
@@ -51,10 +51,10 @@ beforeEach(() => {
     royaltyRefId: "sale:1:royalties", sourceTxId: "sale:1", contentId: "dtu1",
   });
   assert.equal(sale.ok, true, JSON.stringify(sale));
-  // Completed cash-out record $50 gross, $0.50 fee, $49.50 net.
+  // Completed cash-out record $50 gross, $1 fee, $49 net.
   db.prepare(`INSERT INTO economy_withdrawals
     (id,user_id,amount,fee,net,status,processed_at,created_at)
-    VALUES ('wd1','seller',50,0.5,49.5,'complete',datetime('now'),datetime('now'))`).run();
+    VALUES ('wd1','seller',50,1,49,'complete',datetime('now'),datetime('now'))`).run();
 });
 afterEach(() => {
   db.close();
@@ -67,26 +67,26 @@ describe("phase2b-2 creator statements + export", () => {
     const st = creatorStatement(db, "seller", {});
     assert.equal(st.ok, true, JSON.stringify(st));
     assert.equal(st.totals.grossSalesCents, 10000);
-    assert.equal(st.totals.marketplaceFeeCents, 600);
-    assert.equal(st.totals.royaltiesPaidCents, 1974);
-    assert.equal(st.totals.sellerProceedsCents, 7426);
+    assert.equal(st.totals.marketplaceFeeCents, 400);
+    assert.equal(st.totals.royaltiesPaidCents, 2016);
+    assert.equal(st.totals.sellerProceedsCents, 7584);
     assert.equal(st.totals.cashOutGrossCents, 5000);
-    assert.equal(st.totals.cashOutFeeCents, 50);
-    assert.equal(st.totals.cashOutNetCents, 4950);
+    assert.equal(st.totals.cashOutFeeCents, 100);
+    assert.equal(st.totals.cashOutNetCents, 4900);
     // Taxes separate, never blended into net payable.
     assert.equal(st.taxes.amountCents, 0);
     assert.match(st.taxes.basis, /separate/);
-    assert.equal(st.netPayableCents, 7426);
-    assert.equal(st.sellerBalanceCents, 7426);
+    assert.equal(st.netPayableCents, 7584);
+    assert.equal(st.sellerBalanceCents, 7584);
     assert.ok(st.policyVersion);
     assert.equal(st.lines.length, 1);
     assert.equal(st.lines[0].grossCents, 10000);
-    assert.equal(st.lines[0].feeCents, 600);
-    assert.equal(st.lines[0].netProceedsCents, 7426);
+    assert.equal(st.lines[0].feeCents, 400);
+    assert.equal(st.lines[0].netProceedsCents, 7584);
     assert.equal(st.lines[0].payerId, "buyer");
     // Aria sees royalties received.
     const aria = creatorStatement(db, "aria", {});
-    assert.equal(aria.totals.royaltiesReceivedCents, 1974);
+    assert.equal(aria.totals.royaltiesReceivedCents, 2016);
   });
 
   it("period filter excludes out-of-period sales honestly", () => {
@@ -94,7 +94,7 @@ describe("phase2b-2 creator statements + export", () => {
     assert.equal(st.totals.grossSalesCents, 0);
     assert.equal(st.lines.length, 0);
     // Balance is current, not period-scoped, and labelled so.
-    assert.equal(st.sellerBalanceCents, 7426);
+    assert.equal(st.sellerBalanceCents, 7584);
     assert.match(st.basis, /balance.*current/i);
   });
 
@@ -103,8 +103,8 @@ describe("phase2b-2 creator statements + export", () => {
     assert.match(csv, /gross_cents/);
     assert.match(csv, /10000/);
     assert.match(csv, /taxes_separate_cents,0/);
-    assert.match(csv, /net_payable_cents,7426/);
-    assert.match(csv, /cash_out_fee_cents,50/);
+    assert.match(csv, /net_payable_cents,7584/);
+    assert.match(csv, /cash_out_fee_cents,100/);
   });
 
   it("complete records export: ledger/withdrawals/royalties, tax IDs scrubbed", () => {
@@ -135,7 +135,7 @@ describe("phase2b-2 creator statements + export", () => {
     const before = db.prepare("SELECT COUNT(*) n FROM economy_ledger").get().n;
     const cl = accountClosureExport(db, "seller");
     assert.equal(cl.ok, true);
-    assert.equal(cl.outstanding.balanceCents, 7426);
+    assert.equal(cl.outstanding.balanceCents, 7584);
     assert.match(cl.handling.financialHistory, /retained|never deleted/i);
     assert.match(cl.handling.positiveBalance, /payable|escheat/i);
     assert.ok(!/concord revenue/i.test(cl.handling.positiveBalance.replace(/never[^.]*concord revenue/i, "")));

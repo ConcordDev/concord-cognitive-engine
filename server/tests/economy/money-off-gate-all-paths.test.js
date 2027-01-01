@@ -98,9 +98,9 @@ describe("money-off gate all paths (slice 5)", () => {
     const seed = db.prepare("SELECT id FROM economy_ledger WHERE to_user_id='alice' LIMIT 1").get();
     const rev = executeReversal(db, { originalTxId: seed.id, reason: "test" });
     assert.equal(rev.ok, true, JSON.stringify(rev));
-    // earned withdrawal: settled marketplace credit >48h ago
+    // earned withdrawal: settled marketplace credit >14 days ago
     db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
-      VALUES ('earn1','MARKETPLACE_PURCHASE',NULL,'carol',100,0,100,'complete','{"role":"credit"}',datetime('now','-72 hours'))`).run();
+      VALUES ('earn1','MARKETPLACE_PURCHASE',NULL,'carol',100,0,100,'complete','{"role":"credit"}',datetime('now','-15 days'))`).run();
     const wd = requestWithdrawal(db, { userId: "carol", amount: 50 });
     assert.equal(wd.ok, true, JSON.stringify(wd));
     // already-paid Stripe checkout settles (internal carve-out from verified webhook; D11)

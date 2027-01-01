@@ -641,8 +641,8 @@ describe("distributeRoyalties", () => {
     assert.equal(result.payouts.length, 1);
     assert.equal(result.payouts[0].recipientId, "uA");
 
-    // Ruled: gen0 = 21% of NET (94) = 19.74.
-    const expectedAmount = 19.74;
+    // Ruled: gen0 = 21% of NET (96) = 20.16.
+    const expectedAmount = 20.16;
     assert.equal(result.payouts[0].amount, expectedAmount);
     assert.equal(result.totalRoyalties, expectedAmount);
   });
@@ -666,10 +666,10 @@ describe("distributeRoyalties", () => {
 
     assert.ok(payoutB);
     assert.ok(payoutA);
-    // Ruled, cap binds (>=2 gens): pool 30% of net 940 = 282,
-    // pro-rata halving: gen0 188, gen1 94.
-    assert.equal(payoutB.amount, 188);
-    assert.equal(payoutA.amount, 94);
+    // Ruled, cap binds (>=2 gens): pool 30% of net 960 = 288,
+    // pro-rata halving: gen0 192, gen1 96.
+    assert.equal(payoutB.amount, 192);
+    assert.equal(payoutA.amount, 96);
 
     // Total should be sum
     assert.equal(result.totalRoyalties, Math.round((payoutB.amount + payoutA.amount) * 100) / 100);
@@ -999,14 +999,14 @@ describe("Royalty Edge Cases — Small and Large Amounts", () => {
 
     assert.equal(result.ok, true);
     assert.equal(result.payouts.length, 1);
-    const expected = 197400; // 21% of net 940,000 (ruled gen0)
+    const expected = 201600; // 21% of net 960,000 (ruled gen0)
     assert.equal(result.payouts[0].amount, expected);
   });
 
   it("handles fractional cent amounts correctly (rounding behavior)", () => {
     seedLineage(db, "B", "A", 1, "uB", "uA");
 
-    // Ruled: net 7.30 (fee 0.47), gen0 pool floor(730*21%)=153c.
+    // Ruled: net 7.46 (fee 0.31), gen0 pool floor(746*21%)=156c.
     const result = distributeRoyalties(db, {
       contentId: "B",
       transactionAmount: 7.77,
@@ -1016,7 +1016,7 @@ describe("Royalty Edge Cases — Small and Large Amounts", () => {
 
     assert.equal(result.ok, true);
     if (result.payouts.length > 0) {
-      const expectedAmount = 1.53;
+      const expectedAmount = 1.56;
       assert.equal(result.payouts[0].amount, expectedAmount);
     }
   });
