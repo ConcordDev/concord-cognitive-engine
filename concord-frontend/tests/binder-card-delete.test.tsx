@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const apiDelete = vi.hoisted(() => vi.fn());
 const writeAddress = vi.hoisted(() => vi.fn());
+const order = vi.hoisted(() => [] as string[]);
 const CARD = { id: 'dtu_test1', title: 'T4 Model DTU Test', summary: 's', shelf: 'works', shelfReason: 'r', isMine: true, owner: 'me', published: false, cites: 0, builtOn: 0, check: null, needsCheck: false, kind: 'record', domain: 'ml', tier: 'regular', image: null, design: { frame: 'plain', palette: 'ink', accent: null, layout: 'std', typeface: 'serif', subtitle: null, coverDtuId: null, coverMediaId: null }, foil: false, createdAt: null };
 vi.mock('@/lib/api/client', () => ({ api: { delete: (...a: unknown[]) => apiDelete(...a), get: vi.fn(async () => ({ data: {} })), post: vi.fn(async () => ({ data: {} })) } }));
 vi.mock('@/components/dtus/binder/bd', () => ({
@@ -16,9 +17,9 @@ vi.mock('@/components/dtus/binder/bd', () => ({
     if (action === 'card-connections') return { ok: true, result: { connections: [] }, error: null };
     return { ok: true, result: {}, error: null };
   }),
-  changed: () => {},
+  changed: () => { order.push('changed'); },
   says: (r: { error: string | null }) => r.error || 'That did not work.',
-  writeAddress: (...a: unknown[]) => writeAddress(...a),
+  writeAddress: (...a: unknown[]) => { order.push('closed'); return writeAddress(...a); },
 }));
 vi.mock('@/components/dtus/binder/CardFace', () => ({ CardFace: () => <div>card face</div> }));
 vi.mock('@/components/dtus/binder/Designer', () => ({ Designer: () => <div>designer</div> }));
@@ -27,6 +28,7 @@ import { CardStage } from '@/components/dtus/binder/CardStage';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  order.length = 0;
   apiDelete.mockResolvedValue({ data: { ok: true } });
 });
 
@@ -42,6 +44,8 @@ describe('binder card delete (FIX-ml-011)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm delete T4 Model DTU Test' }));
     await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/dtus/dtu_test1'));
     await waitFor(() => expect(writeAddress).toHaveBeenCalledWith({ card: null }));
+    // The card closes before the shelf reloads, so nothing asks for the deleted card.
+    expect(order).toEqual(['closed', 'changed']);
   });
 
   it('cancel leaves the card undeleted', async () => {
