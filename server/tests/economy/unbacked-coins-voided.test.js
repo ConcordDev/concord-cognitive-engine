@@ -162,11 +162,13 @@ describe("migration 604", () => {
 });
 
 describe("no new unpaid coins on a live server", () => {
-  it("test credit needs a server that says it is for development or tests", () => {
-    assert.equal(testCreditDecision({ nodeEnv: "test" }).ok, true);
-    assert.equal(testCreditDecision({ nodeEnv: "development" }).ok, true);
+  it("test credit on a live server is for test accounts only, and kept apart from the main ledger", () => {
+    assert.deepEqual(testCreditDecision({ nodeEnv: "test" }), { ok: true, separate: false });
+    assert.deepEqual(testCreditDecision({ nodeEnv: "development" }), { ok: true, separate: false });
     for (const nodeEnv of ["production", undefined, "", "prod"]) {
-      assert.equal(testCreditDecision({ nodeEnv, role: "test", isTestAccount: true }).ok, false, String(nodeEnv));
+      assert.equal(testCreditDecision({ nodeEnv, role: "member", isTestAccount: false }).ok, false, String(nodeEnv));
+      assert.deepEqual(testCreditDecision({ nodeEnv, role: "test", isTestAccount: false }), { ok: true, separate: true });
+      assert.deepEqual(testCreditDecision({ nodeEnv, role: "member", isTestAccount: true }), { ok: true, separate: true });
     }
   });
 

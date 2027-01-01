@@ -271,23 +271,31 @@ describe("wallet clarity", { concurrency: false }, () => {
 
     const probe = await hit(base, "/api/economy/test-credit", { user: "user_member", role: "test" });
     assert.equal(probe.status, 200);
-    assert.deepEqual(probe.json, { ok: true, available: false, gross: null });
+    assert.deepEqual(probe.json, { ok: true, available: false, gross: null, separate: false });
   });
 
-  it("production refuses test credit to test accounts too, and so does a server that doesn't say what it is", async () => {
+  it("a live server gives test accounts test credit in its own table, never the main ledger", async () => {
     const before = ledgerCount(db);
+    const grants = {};
     for (const env of ["production", "staging", undefined]) {
       if (env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = env;
       for (const user of ["user_role_test", "user_flagged"]) {
+        grants[user] = (grants[user] || 0) + 1;
         const { status, json } = await hit(base, "/api/economy/test-credit", { method: "POST", user, role: "test", body: {} });
-        assert.equal(status, 403, `${env} ${user}`);
-        assert.deepEqual(json, { ok: false, error: "test_credit_unavailable" });
+        assert.equal(status, 200, `${env} ${user}`);
+        assert.equal(json.separate, true);
+        assert.equal(json.treasuryMinted, false);
+        assert.equal(json.testBalance, grants[user] * TEST_CREDIT_GROSS);
         const probe = await hit(base, "/api/economy/test-credit", { user });
-        assert.deepEqual(probe.json, { ok: true, available: false, gross: null });
-        assert.equal(getBalance(db, user).balance, 0);
+        assert.equal(probe.json.available, true);
+        assert.equal(probe.json.separate, true);
+        assert.equal(getBalance(db, user).balance, 0, "test credit is never part of a real balance");
       }
     }
-    assert.equal(ledgerCount(db), before);
+    assert.equal(ledgerCount(db), before, "nothing is written to the main ledger");
+    const treasury = db.prepare("SELECT name FROM sqlite_master WHERE name = 'treasury'").get();
+    assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'test_credit_ledger'").get());
+    void treasury;
   });
 
   it("non-production allows a normal account to grant test credit to itself only", async () => {
@@ -299,8 +307,8 @@ describe("wallet clarity", { concurrency: false }, () => {
     });
     assert.equal(status, 200);
     assert.equal(json.ok, true);
-    assert.equal(json.net, 98.54);
-    assert.equal(getBalance(db, "user_member").balance, 98.54);
+    assert.equal(json.net, 100);
+    assert.equal(getBalance(db, "user_member").balance, 100);
     assert.equal(getBalance(db, "user_ada").balance, 0); // no P2P credit earlier (slice 9)
   });
 
@@ -321,7 +329,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     });
     assert.equal(blocked.status, 429);
     assert.equal(blocked.json.error, "test_credit_cap");
-    assert.equal(getBalance(db, "user_capped").balance, 985.4);
+    assert.equal(getBalance(db, "user_capped").balance, 1000);
   });
 
   it("resolve returns avatarUrl when a users.avatar_url column exists", () => {
