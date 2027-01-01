@@ -156,6 +156,8 @@ describe("plan jobs end with a dated plan document", () => {
   });
 
   it("the final step writes the plan, completes the job and creates the document", async () => {
+    const newYorkDate = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "America/New_York" });
+    const startedOn = newYorkDate();
     const db = setup();
     const job = startLongTask(db, { userId: "u1", goal: "plan a 2-week build of a desktop robot arm", maxTurns: 40, origin: { surface: "chat", sessionId: "chat-9" } });
     db.prepare(`UPDATE agent_marathon_sessions SET total_turns = 35 WHERE id = ?`).run(job.jobId);
@@ -172,7 +174,8 @@ describe("plan jobs end with a dated plan document", () => {
     assert.equal(s.total_turns, 36);
     assert.equal(m.docs.length, 1);
     assert.match(m.docs[0].input.title, /^Plan: /);
-    assert.match(m.docs[0].input.body, /Written [A-Z][a-z]{2} \d+, 2026/);
+    // the day it was written, in New York; either side of midnight if the test crosses it
+    assert.ok([startedOn, newYorkDate()].some((d) => m.docs[0].input.body.includes(`Written ${d}.`)), m.docs[0].input.body.slice(0, 200));
     assert.match(m.docs[0].input.body, /Mon Oct 19: order MG996R/);
     assert.ok(m.docs[0].input.tags.includes("plan-document"));
     assert.equal(JSON.parse(s.meta_json).report.kind, "plan");
