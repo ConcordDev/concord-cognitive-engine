@@ -1,7 +1,7 @@
 // Almanac build (dossier steps 2, 7-14): booking links that work for
 // other people, real invites, real sharing, group free time, server
 // reminders, subscribe feed, ICS recurrence round-trip.
-import { describe, it, beforeEach } from "node:test";
+import { describe, it, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import registerCalendarActions from "../domains/calendar.js";
 
@@ -23,7 +23,8 @@ function seedUsers() {
 }
 beforeEach(seedUsers);
 
-// A future Monday (2027-01-04) so slots are never in the past.
+// Monday 2027-01-04. The clock is pinned before it, because past slots can't be booked.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T12:00:00Z") });
 const DAY = "2027-01-04";
 
 describe("step 2: honest sharing names", () => {

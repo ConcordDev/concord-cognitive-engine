@@ -3,7 +3,7 @@
 // cancelling restores both, and deleting a schedule takes its booking
 // events with it.
 
-import { describe, it, beforeEach } from "node:test";
+import { describe, it, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 
 import registerCalendarActions from "../domains/calendar.js";
@@ -14,6 +14,8 @@ const ctx = { actor: { userId: "cal-u1" }, userId: "cal-u1" };
 const call = (n, p) => map.get(n)(ctx, { data: p }, p);
 
 // Monday 2027-01-04, schedule 9:00–12:00, 60-min slots (server-local frame).
+// The clock is pinned before it, because past slots can't be booked.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T12:00:00Z") });
 const DAY = "2027-01-04";
 let scheduleId;
 
