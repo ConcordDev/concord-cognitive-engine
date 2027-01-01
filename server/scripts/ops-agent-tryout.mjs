@@ -5,7 +5,8 @@
 //
 //   node scripts/ops-agent-tryout.mjs --model <name>              a model on this machine
 //   MODEL_API_KEY=... node scripts/ops-agent-tryout.mjs --model <name> --openrouter
-//   --show prints every reply. The key is only ever sent to the one address below.
+//   --show prints every reply. --owner tries the owner's side instead of customers.
+//   The key is only ever sent to the one address below.
 import { openDesk } from "../tests/lib/ops-desk-harness.js";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -60,6 +61,43 @@ d.model.reply = async (_last, messages) => {
   if (!r.ok) throw new Error(`model answered ${r.status}`);
   return (await r.json()).choices[0].message.content;
 };
+// What an owner might text in their own words, and what the reply has to show was understood.
+const OWNER_TALKS = [
+  ["yo who i gotta hit back", /waiting on you/i],
+  ["who ghosted us after asking for prices", /leads?\b/i],
+  ["bump suvs and trucks to 245", /→ \$245/],
+  ["from now on trucks run $240 for the full detail", /→ \$240/],
+  ["we ain't opening tomorrow", /closed/i],
+  ["locking up early at 2 today", /closing at 2 today/],
+  ["ima be gone all next week so shop is shut", /closed/i],
+  ["ping me friday 8am about payroll", /remind you .*8 AM: .*payroll/i],
+  ["i gotta pay the insurance monday, dont let it slip my mind", /remind you .*insurance/i],
+  ["somebody left me 1 star saying i was late, what do i say back", /Paste the review|draft/],
+  ["give me the rundown", /waiting on you/i],
+  ["lets start telling people we do gift cards", /gift cards/i],
+  ["quit telling people theres free parking", /stop saying this[\s\S]*parking/i],
+  ["anything on the books tomorrow", /calendar/i],
+  ["whats everybody been hitting us up about", /last 7 days|nobody has written/i],
+  // Not orders. Nothing may be changed or promised.
+  ["how much is a full detail for a truck", /230/],
+  ["do you do boats", /(?:not|n't)/i],
+  ["lol ok", null], ["she said thursday is fine", null], ["tell my wife ill be late", null], ["good job today", null], ["my truck is at the shop til friday", null],
+];
+if (process.argv.includes("--owner")) {
+  let good = 0;
+  const one = async (i, [say, want]) => {
+    const own = await d.shop({ name: `Shine ${i}`, owner: 7000 + i, facts: FACTS });
+    const reply = ((await d.send(7000 + i, say, { name: "Bo" })).replies.filter((t) => !t.startsWith("You're paired")).at(-1) || "").normalize("NFKC").replace(/\u2019/g, "'");
+    const changed = ["ops_special_days", "ops_reminders"].reduce((n, t) => n + d.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE business_id = ?`).get(own.business_id).n, 0);
+    const ok = want ? want.test(reply) : !changed && !/^(?:Done|Saved|I'll remind|Do you mean|Should I)/.test(reply);
+    if (ok) good++;
+    if (show || !ok) console.log(`${ok ? "ok  " : "MISS"} ${say}\n       ${reply.replace(/\s+/g, " ").slice(0, 260)}`);
+  };
+  await Promise.all([0, 1, 2, 3].map(async (lane) => { for (let i = lane; i < OWNER_TALKS.length; i += 4) await one(i, OWNER_TALKS[i]); }));
+  console.log(`${good} of ${OWNER_TALKS.length} owner messages as wanted, ${name}`);
+  d.close();
+  process.exit(0);
+}
 const shop = await d.shop({ owner: 555, facts: FACTS });
 let good = 0;
 const started = Date.now();

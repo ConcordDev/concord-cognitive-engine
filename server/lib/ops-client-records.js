@@ -66,6 +66,50 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_ops_files_created ON ops_files(created_at);
   CREATE INDEX IF NOT EXISTS idx_ops_files_person ON ops_files(business_id, identity);
+  CREATE INDEX IF NOT EXISTS idx_ops_messages_business ON ops_messages(business_id, created_at);
+  -- Days that differ from the usual hours. Both times empty means closed.
+  CREATE TABLE IF NOT EXISTS ops_special_days (
+    business_id TEXT NOT NULL,
+    day         TEXT NOT NULL,
+    open_min    INTEGER,
+    close_min   INTEGER,
+    reason      TEXT,
+    created_at  INTEGER NOT NULL,
+    PRIMARY KEY (business_id, day)
+  );
+  CREATE TABLE IF NOT EXISTS ops_reminders (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    business_id TEXT NOT NULL,
+    identity    TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    due_at      INTEGER NOT NULL,
+    repeat      TEXT CHECK (repeat IN ('daily', 'weekly')),
+    status      TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'sent', 'cancelled')),
+    created_at  INTEGER NOT NULL,
+    done_at     INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_reminders_due ON ops_reminders(due_at) WHERE status = 'waiting';
+  CREATE INDEX IF NOT EXISTS idx_ops_reminders_business ON ops_reminders(business_id, status);
+  -- What the assistant asked the owner, and what it changed, with how to put it back.
+  CREATE TABLE IF NOT EXISTS ops_owner_asks (
+    id           TEXT PRIMARY KEY,
+    business_id  TEXT NOT NULL,
+    identity     TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    undo_json    TEXT,
+    created_at   INTEGER NOT NULL,
+    done_at      INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_owner_asks_who ON ops_owner_asks(business_id, identity, created_at);
+  CREATE INDEX IF NOT EXISTS idx_ops_owner_asks_age ON ops_owner_asks(created_at);
+  CREATE TABLE IF NOT EXISTS ops_owner_settings (
+    business_id  TEXT PRIMARY KEY,
+    brief_on     INTEGER NOT NULL DEFAULT 1,
+    brief_minute INTEGER NOT NULL DEFAULT 420,
+    brief_day    TEXT,
+    briefs       INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 const sec = (deps) => Math.floor((deps?.now ? deps.now() : Date.now()) / 1000);
@@ -85,6 +129,10 @@ export function ensureClientRecordsSchema(db) {
   if (!has.has("answer")) db.exec("ALTER TABLE ops_escalations ADD COLUMN answer TEXT");
   if (!has.has("closed_at")) db.exec("ALTER TABLE ops_escalations ADD COLUMN closed_at INTEGER");
   if (!has.has("alert_message_id")) db.exec("ALTER TABLE ops_escalations ADD COLUMN alert_message_id TEXT");
+  const known = new Set(db.prepare("PRAGMA table_info(ops_customers)").all().map((c) => c.name));
+  if (!known.has("booked_at")) db.exec("ALTER TABLE ops_customers ADD COLUMN booked_at INTEGER");
+  if (!known.has("followed_up_at")) db.exec("ALTER TABLE ops_customers ADD COLUMN followed_up_at INTEGER");
+  if (!known.has("no_follow_up")) db.exec("ALTER TABLE ops_customers ADD COLUMN no_follow_up INTEGER NOT NULL DEFAULT 0");
   // One open row per question per person. The old rule was per question, so a second customer
   // with the same words was silently folded into the first one's and never got an answer.
   db.exec(`
@@ -189,6 +237,9 @@ export function cleanClientRecords(db, deps = {}) {
     ops_outbox: drop("DELETE FROM ops_outbox WHERE rowid IN (SELECT rowid FROM ops_outbox WHERE status != 'waiting' AND finished_at < ? LIMIT 2000)", now - 30 * 86400),
     // A photo outlives the day of retries only if nobody is paired to get it.
     ops_files: drop("DELETE FROM ops_files WHERE rowid IN (SELECT rowid FROM ops_files WHERE created_at < ? LIMIT 200)", now - 30 * 86400),
+    ops_owner_asks: drop("DELETE FROM ops_owner_asks WHERE rowid IN (SELECT rowid FROM ops_owner_asks WHERE created_at < ? LIMIT 2000)", now - 30 * 86400),
+    ops_reminders: drop("DELETE FROM ops_reminders WHERE rowid IN (SELECT rowid FROM ops_reminders WHERE status != 'waiting' AND done_at < ? LIMIT 2000)", now - 30 * 86400),
+    ops_special_days: drop("DELETE FROM ops_special_days WHERE rowid IN (SELECT rowid FROM ops_special_days WHERE day < date(?, 'unixepoch') LIMIT 2000)", now - 30 * 86400),
   };
 }
 

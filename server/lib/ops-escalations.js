@@ -2,6 +2,7 @@
 // them, and the alerts that tell the owner. An alert that doesn't get through is tried again
 // by flushAlerts(), together with whatever else is waiting by then.
 import crypto from "node:crypto";
+import { ago } from "./ops-days.js";
 import { isVisitor } from "./ops-client-records.js";
 import { deliver } from "./ops-outbox.js";
 import { isUrgent } from "./ops-safe-text.js";
@@ -87,17 +88,17 @@ export function openQuestion(db, { businessId, operatorId, question, customer = 
 export const ownerOf = (db, businessId) => db.prepare(
   "SELECT redeemed_by FROM ops_pairings WHERE business_id = ? AND redeemed_by IS NOT NULL ORDER BY redeemed_at DESC, rowid DESC LIMIT 1").get(businessId)?.redeemed_by || null;
 
-const LABEL = { emergency: "URGENT", complaint: "Complaint", callback: "Wants to hear from you", booking: "Wants to book", quote: "Wants a quote", media: "Sent a file", question: "Question" };
+export const LABEL = { emergency: "URGENT", complaint: "Complaint", callback: "Wants to hear from you", booking: "Wants to book", quote: "Wants a quote", media: "Sent a file", question: "Question" };
 export const nameOf = (customer) => customer?.name || (isVisitor(customer?.identity) ? "A website visitor" : "A customer");
-const quoted = (text, max) => `“${String(text).slice(0, max)}${String(text).length > max ? "…" : ""}”`;
+export const quoted = (text, max) => `“${String(text).slice(0, max)}${String(text).length > max ? "…" : ""}”`;
 
-function describe(db, row, { full }) {
+function describe(db, row, { full, now = null }) {
   const customer = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(row.customer_id);
   const reach = [customer?.phone && `Phone: ${customer.phone}`, customer?.email && `Email: ${customer.email}`].filter(Boolean).join("  ");
   const before = full ? db.prepare("SELECT body FROM ops_messages WHERE customer_id = ? AND role = 'customer' ORDER BY id DESC LIMIT 4").all(row.customer_id)
     .map((m) => m.body).filter((b) => !row.question.includes(b)).slice(0, 2).reverse() : [];
   return [
-    `#${row.ref} ${LABEL[row.kind] || LABEL.question} · ${nameOf(customer)}`,
+    `#${row.ref} ${LABEL[row.kind] || LABEL.question} · ${nameOf(customer)}${now ? ` · ${ago(row.created_at, now)}` : ""}`,
     quoted(row.question, full ? 1500 : 250),
     before.length ? `Earlier: ${before.map((b) => quoted(b, 200)).join(" ")}` : "",
     reach,
@@ -108,11 +109,14 @@ function describe(db, row, { full }) {
 export const waitingQuestions = (db, businessId, limit = MAX_IN_ALERT) => db.prepare(
   "SELECT * FROM ops_escalations WHERE business_id = ? AND customer_id IS NOT NULL AND status = 'open' ORDER BY rowid LIMIT ?").all(businessId, limit);
 
-export function waitingList(db, businessId) {
+export const waitingCount = (db, businessId) => db.prepare(
+  "SELECT COUNT(*) AS n FROM ops_escalations WHERE business_id = ? AND customer_id IS NOT NULL AND status = 'open'").get(businessId).n;
+
+export function waitingList(db, businessId, deps) {
   const rows = waitingQuestions(db, businessId);
   if (!rows.length) return "Nobody is waiting on you.";
-  const total = db.prepare("SELECT COUNT(*) AS n FROM ops_escalations WHERE business_id = ? AND customer_id IS NOT NULL AND status = 'open'").get(businessId).n;
-  return [`Waiting on you: ${total}`, ...rows.map((r) => describe(db, r, { full: false })), `To answer, send the number, a colon and your answer, like "${rows[0].ref}: yes, Saturday works".`].join("\n\n");
+  const total = waitingCount(db, businessId);
+  return [`Waiting on you: ${total}`, ...rows.map((r) => describe(db, r, { full: false, now: sec(deps) })), `To answer, send the number, a colon and your answer, like "${rows[0].ref}: yes, Saturday works".`].join("\n\n");
 }
 
 function claimWindow(db, businessId, deps) {

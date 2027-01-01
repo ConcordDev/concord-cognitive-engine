@@ -7,7 +7,7 @@ import { customerFor, findCustomer, finishArrival, forgetCustomer, keepFile, mes
 import { blankSensitive, cleanPhone, findContact } from "./ops-safe-text.js";
 import { contactThanks } from "./ops-agent-wording.js";
 import { tellContact } from "./ops-escalations.js";
-import { shopClock } from "./ops-shop-clock.js";
+import { businessClock } from "./ops-special-days.js";
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const no = (status, error) => ({ status, body: { ok: false, error } });
@@ -64,7 +64,7 @@ const shown = (rows) => rows.map((m) => ({ id: m.id, from: FROM[m.role], text: m
 
 /** What the page needs to draw the chat, and what was said before. */
 function hello({ business, customer, db }, _said, deps) {
-  const clock = shopClock({ hours: business.hours, timezone: business.config.timezone, now: deps.now?.() });
+  const clock = businessClock(db, business, deps);
   const keep = Number(process.env.OPS_CUSTOMER_MESSAGES_DAYS);
   return yes({
     shop: business.config.branded_name || business.name,

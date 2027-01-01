@@ -86,6 +86,7 @@ function buildMessages({ business, question, knowledge, history = [], clock = nu
       .filter(([day]) => day !== "summary")
       .map(([day, hours]) => `${day} hours: ${hours}`),
     business?.config?.booking_url ? `Booking page, where customers pick a time themselves: ${business.config.booking_url}` : "",
+    clock?.changes?.length ? `Changes to the usual hours, which come before them: ${clock.changes.join(" ")}` : "",
     clock ? `Right now at the business it is ${clock.time} on ${clock.date}. ${clock.line}` : "Today's date and the time at the business aren't known.",
   ].filter(Boolean).join("\n");
   // Relevance-select knowledge under the prompt cap: entries sharing
@@ -246,6 +247,30 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
     return null;
   };
   answerer.configured = slots.length > 0;
+
+  const asMessages = ({ system, text }) => [{ role: "system", content: system }, { role: "user", content: String(text || "").slice(0, 2000) }];
+  /**
+   * One short piece of writing for the owner, such as a draft reply. Numbers must come from what
+   * they sent, and `check` can turn a draft down. Null when no slot gives one that passes.
+   */
+  answerer.write = async ({ system, text, check = () => true, onCost }) => {
+    const messages = asMessages({ system, text });
+    const known = messages.flatMap((m) => numbersIn(m.content));
+    for (const slot of slots) {
+      let result = null;
+      try {
+        result = await chat({
+          provider: slot.provider, apiKey: slot.apiKey, slot: "utility", modelId: slot.modelId, baseUrl: slot.baseUrl, messages,
+          opts: { temperature: 0.2, maxTokens: MAX_ANSWER_TOKENS, timeoutMs: slot.timeoutMs, ...(slot.routing ? { routing: slot.routing } : {}) },
+        });
+      } catch { result = null; }
+      onCost?.(callMicros(slot, messages, result, null));
+      const said = result?.ok ? String(result.text || "").trim().slice(0, MAX_ANSWER_CHARS) : "";
+      if (said && !unsupportedNumbers(said, known).length && check(said)) return said;
+    }
+    return null;
+  };
+  answerer.writeWorstMicros = (input) => slots.reduce((sum, slot) => sum + worstMicros(slot, asMessages(input)), 0);
   answerer.worstCaseMicros = (input) => slots.reduce((sum, slot) => {
     const use = toolsFor(slot);
     return sum + worstAnswerMicros(slot, buildMessages({ ...input, tools: !!use }), use);

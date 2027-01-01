@@ -1,16 +1,34 @@
-// What a business owner can do from their own chat: answer a waiting customer, see who is
-// waiting, close one, or save an answer so the agent knows it from then on.
+// What a business owner can do from their own chat with waiting customers: answer one, close
+// one, or save an answer so the agent knows it from then on. Everything else they can ask for
+// is in ops-owner-assistant.js.
 import { deliver } from "./ops-outbox.js";
 import { isHere, isVisitor, saveMessage } from "./ops-client-records.js";
 import { blankSensitive, withoutContact } from "./ops-safe-text.js";
 import { ownerMessage } from "./ops-agent-wording.js";
-import { nameOf, waitingList, waitingQuestions } from "./ops-escalations.js";
+import { nameOf, waitingQuestions } from "./ops-escalations.js";
+import { ownerAnswered, ownerRequest, ownerTapped } from "./ops-owner-assistant.js";
 
-const HELP = `You can send me:
-"waiting" to see who is waiting on you
+const HELP = `Just text me. For example:
+
+Customers
+"who's waiting on me?"
 "3: your answer" to answer number 3, or reply to the alert
-"save 3" to teach me the answer you gave to number 3
-"close 3" to close number 3 without answering
+"save 3" to teach me that answer, "close 3" to close it
+"which leads haven't booked?"
+"what did people ask this week?"
+
+Your shop
+"SUV is $210 now"
+"closed Monday for the holiday", "closing at 3 today"
+"tell customers we take Venmo"
+"undo" to put the last change back
+
+You
+"what's on today?"
+"remind me to order towels Friday at 9"
+"write a reply to this review: ..."
+"morning brief", "brief at 6:30"
+
 Anything else, and I answer it the way I'd answer a customer.`;
 
 const byRef = (db, businessId, ref) => db.prepare("SELECT * FROM ops_escalations WHERE business_id = ? AND ref = ? AND customer_id IS NOT NULL").get(businessId, Number(ref));
@@ -52,21 +70,32 @@ function save(db, row, addKnowledge) {
   return done.then((r) => (r?.ok ? "Saved. I'll use that answer from now on." : "I couldn't save that. Please try again later."));
 }
 
+/** Waiting customers with this first name, for "tell Ana Saturday works". */
+function waitingNamed(db, businessId, name) {
+  const first = (s) => String(s || "").trim().toLowerCase().split(/\s+/)[0];
+  return waitingQuestions(db, businessId, 50).filter((r) => first(db.prepare("SELECT name FROM ops_customers WHERE customer_id = ?").get(r.customer_id)?.name) === first(name));
+}
+
 /**
- * Handle one message from the owner. Returns what to say back, or null when it is an
- * ordinary message that the agent should answer the way it would answer a customer.
- * @param {{ business: object, text: string, replyTo?: any, file?: object, addKnowledge: (text: string) => Promise<object> }} message
+ * Handle one message from the owner. Returns what to say back, as text or as { text, buttons },
+ * or null when it is an ordinary message that the agent should answer the way it would answer a
+ * customer.
+ * @param {{ business: object, identity: string, text: string, replyTo?: any, file?: object, tap?: string, edited?: boolean,
+ *   addKnowledge: (text: string) => Promise<object>, write?: (job: object) => Promise<string | null> }} message
  */
-export async function ownerMessageReply(db, { business, text, replyTo = null, file = null, addKnowledge }, deps) {
+export async function ownerMessageReply(db, { business, identity, text, replyTo = null, file = null, tap = null, edited = false, addKnowledge, write }, deps) {
   const id = business.business_id;
   const said = String(text || "").trim();
+  const from = { db, business, identity, addKnowledge, write };
+  if (tap) return ownerTapped(from, tap, deps);
   if (replyTo && (said || file)) {
     const rows = byAlert(db, id, replyTo);
     if (rows.length > 1) return `That message is about more than one customer. Start with the number, like "${rows[0].ref}: your answer".`;
     if (rows.length) return sendToCustomer(db, rows[0], business, { text: said, file }, deps);
   }
-  if (/^\/?(?:help|commands)\W*$/i.test(said)) return HELP;
-  if (/^\/?(?:waiting|who(?:'s| is) waiting|inbox|list)\W*$/i.test(said)) return waitingList(db, id);
+  if (/^\/?(?:help|commands|what can (?:you|u) do)\W*$/i.test(said)) return HELP;
+  const settled = file ? null : await ownerAnswered(from, said, deps);
+  if (settled) return settled;
   const order = /^\/?(close|done|save)\s+(?:number\s+)?#?(\d{1,6})\W*$/i.exec(said);
   if (order) {
     const row = byRef(db, id, order[2]);
@@ -81,7 +110,14 @@ export async function ownerMessageReply(db, { business, text, replyTo = null, fi
     const row = byRef(db, id, answer[1]);
     return row ? sendToCustomer(db, row, business, { text: answer[2].trim(), file }, deps) : nobody(answer[1]);
   }
+  const named = /^(?:tell|answer|reply to|let)\s+(\p{L}[\p{L}'’-]*)(?:\s+know)?\s*[,:]?\s+(?:that\s+)?([\s\S]{2,})$/iu.exec(said);
+  // Customers pick their own names, so "everyone" and the like never mean one of them.
+  const people = named && !/^(?:people|customers|clients|folks|every(?:one|body)|any(?:one|body)|callers|them|they|him|her|me|us|that|this|to)$/i.test(named[1]) ? waitingNamed(db, id, named[1]) : [];
+  if (people.length === 1) return sendToCustomer(db, people[0], business, { text: named[2].trim(), file }, deps);
+  if (people.length > 1) return `More than one question is waiting under that name. Use the number, like "${people[0].ref}: ${named[2].trim().slice(0, 60)}". Send "waiting" to see them.`;
   if (file) return "Which customer is that for? Reply to their alert with the file, or put their number first in the caption.";
+  const asked = said ? await ownerRequest(from, said, deps, { edited }) : null;
+  if (asked) return asked;
   // A statement while someone waits is probably an answer. Ask, rather than send it to the wrong person.
   const question = /\?\s*$/.test(said) || /^(?:who|what|when|where|why|how|do|does|did|can|could|is|are|will|would|should|have|has)\b/i.test(said);
   const [next] = question ? [] : waitingQuestions(db, id, 1);

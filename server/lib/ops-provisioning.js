@@ -23,11 +23,13 @@ import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./s
 import { reserveAiSpend } from "./ops-ai-budget.js";
 import { buildServiceOrder, OPS_SALE_PURPOSE } from "../economy/operator-sales.js";
 import { blankSensitive, findContact, kindOf, languageOf } from "./ops-safe-text.js";
-import { shopClock, openNowAnswer, validTimezone } from "./ops-shop-clock.js";
+import { changedDayAnswer, hoursNote, openNowAnswer, validTimezone } from "./ops-shop-clock.js";
+import { businessClock } from "./ops-special-days.js";
+import { findPrice, readPriceChange } from "./ops-price-change.js";
 import { ensureClientRecordsSchema, customerFor, findCustomer, forgetCustomer, noteContact, isVisitor, recentMessages, saveMessage } from "./ops-client-records.js";
 import { alertOwner, inOrder, openQuestion } from "./ops-escalations.js";
 import { ownerMessageReply } from "./ops-owner-inbox.js";
-import { blankedNotice, forgottenReceipt, mediaReply, passedOn, wantsForgetting } from "./ops-agent-wording.js";
+import { blankedNotice, followUpsStopped, forgottenReceipt, mediaReply, passedOn, wantsForgetting, wantsNoFollowUp } from "./ops-agent-wording.js";
 
 export const OPS_SCOPE = "ops:provision";
 export const OPS_KEY_PREFIX = "cops_";
@@ -1176,10 +1178,10 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   const neverSay = business.config?.never_say || [];
   const { customer = null, history = [] } = opts;
   const kind = customer ? kindOf(question) : "question";
-  const clock = shopClock({ hours: business.hours, timezone: business.config?.timezone, now: deps.now?.() });
+  const clock = businessClock(db, business, deps);
   // Complaints, call-back requests and the like reach the owner even when the agent has an answer.
   const answered = (answer, source, needsOwner) => {
-    if (customer && needsOwner) return handOff(db, row, business, { actor, question, customer, kind, answer, source }, deps, opts);
+    if (customer && (needsOwner || opts.forOwner)) return handOff(db, row, business, { actor, question, customer, kind: kind === "question" && opts.forOwner ? "callback" : kind, answer, source }, deps, opts);
     return { ok: true, business_id: capField(row.business_id, 64), answer, source, escalated: false };
   };
   if (kind === "emergency") return handOff(db, row, business, { actor, question, customer, kind }, deps, opts);
@@ -1225,7 +1227,7 @@ async function agentTest(db, actor, args, deps, opts = {}) {
     // The AI read it and chose the owner. Matching words in a saved fact don't overrule that.
     if (wantsOwner && customer) return handOff(db, row, business, { actor, question, customer, kind }, deps, opts);
   }
-  const openNow = applyNeverSay(openNowAnswer(question, clock) || "", neverSay);
+  const openNow = applyNeverSay(openNowAnswer(question, clock) || changedDayAnswer(question, clock) || "", neverSay);
   if (openNow) return answered(openNow, "profile", kind !== "question");
 
   const qTokens = new Set(tokens(question));
@@ -1270,9 +1272,20 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   const numbersGrounded = best && questionNumbers.every((n) => best.text.includes(n));
   const negated = NEGATION_RE.test(question) || (best && NEGATION_RE.test(best.text));
   if (strongOverlap && numbersGrounded && !negated) {
-    return answered(applyNeverSay(best.text, neverSay).slice(0, 4000), best.source, kind !== "question");
+    return answered(applyNeverSay([best.text, hoursNote(question, clock)].filter(Boolean).join(" "), neverSay).slice(0, 4000), best.source, kind !== "question");
   }
   return handOff(db, row, business, { actor, question, customer, kind }, deps, opts);
+}
+
+/** A short piece of writing for the owner by the hosted AI, from the same monthly budget as answers. Null when it can't or may not. */
+async function writeWithAi(db, row, deps, job) {
+  const active = row.payment_status === "paid" || !!row.payment_override_by;
+  if (!active || !deps.answerer?.configured || typeof deps.answerer.write !== "function") return null;
+  const budget = reserveAiSpend(db, row, deps.answerer.writeWorstMicros(job), deps);
+  if (!budget) return null;
+  if (!reserveGatewayCall(db, row.business_id, deps)) { budget.settle(0); return null; }
+  let cost = 0;
+  try { return await deps.answerer.write({ ...job, onCost: (micros) => { cost += micros; } }); } catch { cost = NaN; return null; } finally { budget.settle(cost); }
 }
 
 /**
@@ -2844,12 +2857,14 @@ export function unpairPairedIdentity(db, redeemedBy, deps = {}) {
  * Answer one message from a paired owner identity through the
  * business agent (same honesty/never-say/escalation rules as
  * agent.test), or carry out what they asked: answering a waiting
- * customer, listing who waits (lib/ops-owner-inbox.js). `replyTo` is
- * the alert they replied to and `file` a file they sent. Returns null
+ * customer, changing a price, closing for a day and so on
+ * (lib/ops-owner-inbox.js, lib/ops-owner-assistant.js). `replyTo` is the
+ * alert they replied to, `file` a file they sent and `tap` a button they
+ * pressed. The answer may come with `buttons`. Returns null
  * when the identity is not paired, so the caller falls through to its
  * normal pipeline. Audited per message.
  */
-export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {}, { replyTo = null, file = null } = {}) {
+export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {}, { replyTo = null, file = null, tap = null, edited = false } = {}) {
   const row = pairedBusinessForIdentity(db, redeemedBy);
   if (!row) return null;
   if (row.payment_status !== "paid" && !row.payment_override_by) {
@@ -2859,8 +2874,8 @@ export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {
       answer: "This business link isn't active right now. Please check the link and try again.",
     };
   }
-  const question = String(text || "").trim().slice(0, replyTo || file ? 4000 : 1000);
-  if (!question && !file) return null;
+  const question = String(text || "").trim().slice(0, 4000);
+  if (!question && !file && !tap) return null;
   const actor = { operatorId: row.operator_id, userId: String(redeemedBy).slice(0, 200) };
   // A pairing code embedded in a paired message is swallowed here too:
   // it must never reach the agent or be persisted as an escalation.
@@ -2884,14 +2899,18 @@ export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {
   }
   const business = publicBusiness(row);
   const reply = await ownerMessageReply(db, {
-    business, text: question, replyTo, file,
+    business, identity: actor.userId, text: question, replyTo, file, tap, edited,
+    write: (job) => writeWithAi(db, row, deps, job),
     addKnowledge: (words) => knowledgeAdd(db, actor, { business_id: row.business_id, text: words }, deps),
   }, deps);
-  const result = reply ? { ok: true, business_id: row.business_id, answer: reply, source: "owner_inbox", escalated: false }
-    : question ? await agentTest(db, actor, { business_id: row.business_id, question: blankSensitive(question).text }, deps, { alertEscalations: true, askerIdentity: actor.userId })
+  const { text: said, buttons } = typeof reply === "string" ? { text: reply } : reply || {};
+  const result = said ? { ok: true, business_id: row.business_id, answer: said, source: "owner_inbox", escalated: false }
+    : question ? await agentTest(db, actor, { business_id: row.business_id, question: blankSensitive(question).text.slice(0, 1000) }, deps, { alertEscalations: true, askerIdentity: actor.userId })
       : { ok: true, business_id: row.business_id, answer: null };
+  // The owner is the team, so "I've passed it to the team" would tell them nothing.
+  if (!said && result.escalated) result.answer = "I don't know that one yet. If a customer asks, I'll pass it on to you. To teach me, send \"tell customers\" and then the answer. Send \"help\" to see what else I can do.";
   audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps);
-  return { ...result, slug: row.slug, redeemed_by: actor.userId };
+  return { ...result, ...(buttons ? { buttons } : {}), slug: row.slug, redeemed_by: actor.userId };
 }
 
 // ── Customer routing ─────────────────────────────────────────────────────
@@ -3062,17 +3081,35 @@ async function answerCustomer(db, row, identity, rawText, deps, { name = null, m
   }
 
   const language = customer.language || "en";
-  const opts = { alertEscalations: true, askerIdentity: identity, customer, history, language };
+  // What they say back to a follow-up is for the owner, who asked.
+  const followed = known?.followed_up_at > nowSec(deps) - 14 * 86400 && history.at(-1)?.role === "owner";
+  const opts = { alertEscalations: true, askerIdentity: identity, customer, history, language, forOwner: followed };
   const onlyPrivate = removed.length > 0 && !question.replace(/\[[^\]]*removed\]/g, "").replace(/[^\p{L}]/gu, "");
   let result;
   if (/^\/(?:start|help)\b/i.test(question)) result = say(welcome(business));
   else if (media) result = await answerFile(db, row, business, { actor, question, media, customer }, deps, opts);
   else if (onlyPrivate) result = say("");
+  else if (wantsNoFollowUp(question) || (followed && /^\W*(?:no|nope|no,? thanks?|no,? thank you|not interested|no gracias|non merci)\W*$/i.test(question))) {
+    if (roomToday) db.prepare("UPDATE ops_customers SET no_follow_up = 1 WHERE customer_id = ?").run(customer.customer_id);
+    result = say(followUpsStopped(language, business.config?.branded_name || business.name));
+  } else if ((result = notTheirPrice(db, row, business, question))) result = say(result);
   else result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, opts);
 
   if (removed.length) result = { ...result, answer: [result.answer, blankedNotice(language)].filter(Boolean).join("\n\n") };
   if (result.answer) saveMessage(db, customer, "agent", result.answer, {}, deps);
   return done(result);
+}
+
+/**
+ * "SUV is $210 now" from a customer. Only the owner sets prices, so say the saved one.
+ * Null unless it names a price we have and gives a different amount.
+ */
+function notTheirPrice(db, row, business, question) {
+  const claim = readPriceChange(question);
+  if (!claim) return null;
+  const facts = db.prepare("SELECT id, content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100").all(row.business_id);
+  const saved = findPrice(facts, claim).flat().find((p) => p.sentence !== p.next);
+  return saved ? applyNeverSay(`I can't change prices here. What I have is: ${saved.sentence}`, business.config?.never_say || []).slice(0, 1000) : null;
 }
 
 /** A photo, recording, file, contact card or place: the owner gets it, and words sent with it are answered. */

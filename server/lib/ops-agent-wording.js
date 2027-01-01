@@ -17,6 +17,8 @@ const W = {
     card: "I blanked out the private number you sent. Please don't send card, ID or bank numbers here, and delete that message on your side.",
     forgotten: (shop, n) => `Done. I deleted your ${n} saved messages, your contact details and your open questions with ${shop}. What was already sent to the team stays in their own chat. To talk again, open their link.`,
     from: (shop) => `From ${shop}:`,
+    followUp: (url) => `Hi! You asked us about our services recently. Are you still interested? ${url ? `You can pick a time here: ${url}` : "Just reply here and we'll take it from there."}`,
+    stopped: (shop) => `Okay. You won't get follow-up messages from ${shop}. You can still ask me anything here.`,
   },
   es: {
     unknown: "Todavía no tengo esa información.",
@@ -33,6 +35,8 @@ const W = {
     card: "Borré el número privado que envió. Por favor, no envíe aquí números de tarjeta, identificación o banco, y elimine ese mensaje.",
     forgotten: (shop, n) => `Listo. Borré sus ${n} mensajes guardados, sus datos de contacto y sus preguntas abiertas con ${shop}. Lo que ya se envió al equipo queda en su propio chat. Para hablar de nuevo, abra su enlace.`,
     from: (shop) => `De ${shop}:`,
+    followUp: (url) => `¡Hola! Hace poco nos preguntó por nuestros servicios. ¿Todavía le interesa? ${url ? `Puede elegir una hora aquí: ${url}` : "Responda aquí y seguimos con usted."}`,
+    stopped: (shop) => `De acuerdo. No recibirá más mensajes de seguimiento de ${shop}. Puede seguir preguntándome aquí.`,
   },
   fr: {
     unknown: "Je n'ai pas encore cette information.",
@@ -49,6 +53,8 @@ const W = {
     card: "J'ai masqué le numéro privé que vous avez envoyé. N'envoyez pas ici de numéro de carte, d'identité ou de banque, et supprimez ce message.",
     forgotten: (shop, n) => `C'est fait. J'ai supprimé vos ${n} messages enregistrés, vos coordonnées et vos questions ouvertes avec ${shop}. Ce qui a déjà été envoyé à l'équipe reste dans leur propre discussion. Pour reparler, ouvrez leur lien.`,
     from: (shop) => `De la part de ${shop} :`,
+    followUp: (url) => `Bonjour ! Vous nous avez posé une question récemment. Êtes-vous toujours intéressé ? ${url ? `Vous pouvez choisir un horaire ici : ${url}` : "Répondez ici et nous nous occupons de la suite."}`,
+    stopped: (shop) => `D'accord. Vous ne recevrez plus de relances de ${shop}. Vous pouvez toujours poser vos questions ici.`,
   },
   pt: {
     unknown: "Ainda não tenho essa informação.",
@@ -65,6 +71,8 @@ const W = {
     card: "Apaguei o número privado que você enviou. Não envie aqui números de cartão, documento ou banco, e apague essa mensagem.",
     forgotten: (shop, n) => `Pronto. Apaguei suas ${n} mensagens guardadas, seus contatos e suas perguntas abertas com ${shop}. O que já foi enviado à equipe fica na conversa deles. Para falar de novo, abra o link deles.`,
     from: (shop) => `De ${shop}:`,
+    followUp: (url) => `Olá! Você nos perguntou sobre nossos serviços recentemente. Ainda tem interesse? ${url ? `Você pode escolher um horário aqui: ${url}` : "Responda aqui e continuamos com você."}`,
+    stopped: (shop) => `Certo. Você não receberá mais mensagens de acompanhamento de ${shop}. Ainda pode me perguntar qualquer coisa aqui.`,
   },
   zh: {
     unknown: "我目前没有这方面的信息。",
@@ -81,6 +89,8 @@ const W = {
     card: "我已隐去您发送的私人号码。请不要在此发送银行卡、证件或银行账号，并请删除那条消息。",
     forgotten: (shop, n) => `已完成。我已删除您与${shop}的${n}条已保存消息、联系方式和未解决的问题。已发送给团队的内容仍保留在他们自己的聊天中。如需再次联系，请重新打开他们的链接。`,
     from: (shop) => `来自${shop}：`,
+    followUp: (url) => `您好！您最近向我们咨询过服务。您还感兴趣吗？${url ? `您可以在这里选择时间：${url}` : "直接在这里回复即可。"}`,
+    stopped: (shop) => `好的，您不会再收到${shop}的跟进消息。您仍然可以在这里提问。`,
   },
   vi: {
     unknown: "Tôi chưa có thông tin đó.",
@@ -97,6 +107,8 @@ const W = {
     card: "Tôi đã xóa số riêng tư bạn gửi. Vui lòng không gửi số thẻ, giấy tờ hoặc ngân hàng ở đây, và hãy xóa tin nhắn đó.",
     forgotten: (shop, n) => `Xong. Tôi đã xóa ${n} tin nhắn đã lưu, thông tin liên hệ và các câu hỏi đang mở của bạn với ${shop}. Những gì đã gửi cho nhóm vẫn còn trong cuộc trò chuyện của họ. Muốn trò chuyện lại, hãy mở liên kết của họ.`,
     from: (shop) => `Từ ${shop}:`,
+    followUp: (url) => `Xin chào! Gần đây bạn có hỏi về dịch vụ của chúng tôi. Bạn còn quan tâm không? ${url ? `Bạn có thể chọn giờ tại đây: ${url}` : "Hãy trả lời tại đây để chúng tôi hỗ trợ tiếp."}`,
+    stopped: (shop) => `Vâng. Bạn sẽ không nhận tin nhắn nhắc lại từ ${shop} nữa. Bạn vẫn có thể hỏi tôi tại đây.`,
   },
 };
 const words = (lang) => W[lang] || W.en;
@@ -127,6 +139,12 @@ export const contactThanks = (lang, name, { sent } = {}) => words(lang).gotConta
 export const blankedNotice = (lang) => words(lang).card;
 export const forgottenReceipt = (lang, shop, n) => words(lang).forgotten(shop, n);
 export const ownerMessage = (lang, shop, text) => `${words(lang).from(shop)}\n\n${text}`;
+/** A message to someone who asked and never booked. `words` are the owner's own, sent as they are. */
+export const followUpText = (lang, shop, { words: own = null, url = "" } = {}) => ownerMessage(lang, shop, own || words(lang).followUp(url));
+export const languageName = (lang) => ({ es: "Spanish", fr: "French", pt: "Portuguese", zh: "Chinese", vi: "Vietnamese" }[lang] || "");
+export const followUpsStopped = (lang, shop) => words(lang).stopped(shop);
 
 const FORGET = /^\W*(?:please\s+)?(?:\/forget(?:me)?|forget (?:about )?me|(?:delete|erase|remove) (?:all (?:of )?)?my (?:data|info|information|messages|details|chat|history)|olv[ií]d(?:ame|ate de m[ií])|(?:borra|borre|elimina|elimine) (?:todos )?mis (?:datos|mensajes)|oublie[zr]?[- ]moi|(?:supprime|supprimez|efface|effacez) (?:toutes )?mes (?:données|messages)|(?:apague|apaga|exclua|exclui) (?:todos )?(?:os )?meus (?:dados|mensagens)|删除我的(?:数据|信息|消息)|忘记我|xóa (?:dữ liệu|tin nhắn) của tôi)(?:\s+(?:please|por favor|s['’]il vous pla[iî]t))?\W*$/i;
 export const wantsForgetting = (text) => FORGET.test(String(text ?? "").normalize("NFC"));
+const STOP = /^\W*(?:(?:please )?stop(?: (?:messaging|texting|contacting|writing)(?: me)?)?|unsubscribe|opt ?out|no more messages|don['’]?t (?:message|text|contact) me(?: again| anymore)?|leave me alone|para(?:r)?|no me escriban m[aá]s|arr[eê]t(?:ez)?|parem?|停止|退订|dừng lại)\W*$/i;
+export const wantsNoFollowUp = (text) => STOP.test(String(text ?? "").normalize("NFC"));
