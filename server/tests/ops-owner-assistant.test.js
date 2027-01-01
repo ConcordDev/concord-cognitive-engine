@@ -3,6 +3,7 @@
 // model (tests/lib/ops-desk-harness.js).
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { understand } from "../lib/ops-owner-requests.js";
 import { openDesk } from "./lib/ops-desk-harness.js";
 
 const BO = 501, ANA = 601, LEO = 602;
@@ -439,5 +440,21 @@ describe("the owner's assistant", () => {
       await shop.enter(ANA + n);
       assert.match(await says(ANA, "SUV is $20 now", "Ana"), /I can't change prices here\. What I have is: Sedans are \$150, SUVs \$180, trucks \$200\./);
     });
+  });
+});
+
+describe("long odd texts", () => {
+  const today = "2026-12-31";
+  it("are read in no time, whatever words repeat in them", () => {
+    // Before the fix, 40 of these took hours each. A slow machine still does one in a few milliseconds.
+    for (const [start, again] of [["", "set my "], ["list ", "my list "], ["show me ", "my show me "], ["do i have", " any do i have"], ["", "the shop is "], ["", "we will be "], ["what are my ", "the my "], ["how many ", "any how many "], ["who ", "still all "]]) {
+      const from = performance.now();
+      understand(`${start}${again.repeat(40)}`, { today });
+      assert.ok(performance.now() - from < 2000, `"${start}${again}" repeated`);
+    }
+  });
+  it("and the ordinary wordings still mean what they did", () => {
+    for (const t of ["do i have any jobs today", "show me my schedule today", "list the appointments today", "what jobs do i have today", "how many bookings are there today", "my calendar today"]) assert.deepEqual(understand(t, { today }), { kind: "jobs", days: [today] }, t);
+    for (const t of ["set my time zone to pacific", "my timezone is pacific", "change our time zone to pacific", "set timezone pacific"]) assert.deepEqual(understand(t, { today }), { kind: "timezone", zone: "pacific" }, t);
   });
 });

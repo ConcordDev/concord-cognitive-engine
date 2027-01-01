@@ -5,6 +5,8 @@ import { readDays, readMinute, saysEveryWeek } from "./ops-days.js";
 import { readPriceChange } from "./ops-price-change.js";
 import { readDay } from "./ops-shop-clock.js";
 
+// In a repeated group, no choice may be made of others in it ("set my" next to "set" and "my"):
+// each way to split the words is tried in turn, and a long odd text would hold up the server.
 const LEAD_IN = /^(?:(?:hey|hi|ok|okay|yo|so|please|pls|also|btw|actually|alright|good morning|morning|can you|can u|could you|will you|i need you to|i want you to|go ahead and)[,!.\s]+)+/i;
 const LAST = /(?:[,\s]+(?:please|pls|thanks|thank you|thx))+[.!\s]*$/i;
 const PEOPLE = "(?:people|customers|clients|folks|everyone|everybody|them|they|callers|anyone|anybody)";
@@ -69,7 +71,7 @@ const period = (s) => PERIODS.find(([re]) => re.test(s))?.[1] || "week";
 const ASKED = new RegExp(`^(?:what (?:did|do|are|have|were|has|is) ${PEOPLE} (?:all |mostly |been |usually )*(?:ask|asking|asked|want|wanting|wanted|say|saying)\\b.*|(?:what|which|any) questions (?:did|have|were|are|came)\\b.*|how many (?:people|customers|messages|questions|new customers|new people)\\b.*|(?:(?:this|last) week(?:['’]?s)?|weekly|today['’]?s|monthly|my|the) (?:report|recap|summary|numbers|stats)|how (?:did we do|was|were things|is business|busy were we)\\b.*)$`, "i");
 const UNANSWERED = /^(?:what (?:could(?:n['’]?t| not)|can['’]?t|did(?:n['’]?t| not)|don['’]?t) you (?:answer|know|help with|have an answer for)\b.*|(?:what|which) questions (?:could(?:n['’]?t)|did(?:n['’]?t)|can['’]?t) you (?:answer|know)\b.*|unanswered(?: questions)?)$/i;
 const LEADS = new RegExp(`^(?:(?:which|what|any|show me(?: the| my)?|list(?: the| my)?|who are (?:the|my)) (?:of (?:the|my) )?(?:new |open |warm )?leads?\\b.*|(?:my |new |open )*leads|who (?:still )?(?:has(?:n['’]?t| not)|have(?:n['’]?t| not)|did(?:n['’]?t| not)|never) (?:yet )?book\\w*(?: yet)?|who (?:asked|wanted).{0,40}(?:but )?(?:did(?:n['’]?t| not)|never|has(?:n['’]?t)) book\\w*|follow up with (?:my |the |our )?leads?\\b.*|(?:message|text|follow up with) ${PEOPLE} (?:who|that) (?:has|have|did)(?:n['’]?t| not) book\\w*)$`, "i");
-const JOBS = /^(?:what(?:['’]?s| is)?(?: my| the)? (?:on|booked|lined up|scheduled?|calendar|(?:my |the )?day look(?:ing)? like|on (?:the|my) (?:books|schedule|calendar))(?: for me)?|(?:what |which |any |how many |do i have(?: any)? |show me (?:my |the )?|list (?:my |the )?|my |the )*(?:jobs?|appointments?|bookings?|schedule|calendar)(?: do i have| do we have| are there| are booked| look like| booked)*|who(?:['’]?s| is) (?:booked|coming(?: in| by)?|on the (?:schedule|books)|scheduled)(?: in)?|who do i have(?: booked| coming)?)$/i;
+const JOBS = /^(?:what(?:['’]?s| is)?(?: my| the)? (?:on|booked|lined up|scheduled?|calendar|(?:my |the )?day look(?:ing)? like|on (?:the|my) (?:books|schedule|calendar))(?: for me)?|(?:what |which |any |how many |do i have |show me |list |my |the )*(?:jobs?|appointments?|bookings?|schedule|calendar)(?: do i have| do we have| are there| are booked| look like| booked)*|who(?:['’]?s| is) (?:booked|coming(?: in| by)?|on the (?:schedule|books)|scheduled)(?: in)?|who do i have(?: booked| coming)?)$/i;
 const REVIEW = /^(?:(?:write|draft|make|create|give me|i need|need|help me(?: write| with)?|come up with)\b.{0,40}?\b(?:reply|response|answer|comeback)\b.{0,40}?\breview\b|(?:how (?:do|should) i )?(?:reply|respond|answer)(?: to)?\b.{0,30}?\breview\b)/i;
 const KNOW = new RegExp(`^(?:remember(?: this| that)?|save this|add this|learn(?: this| that)?|know that|note(?: that)?|(?:let|make sure) ${PEOPLE} know(?: that)?|tell (?:people|customers|clients|folks|everyone|everybody|anyone|callers)(?: who asks?| that asks?)?(?: that)?)\\s*[:,]?\\s+([\\s\\S]{6,})$`, "i");
 const FORGET = new RegExp(`^(?:forget(?: that| about)?|stop (?:saying|telling ${PEOPLE})(?: that| about)?|don['’]?t (?:say|tell ${PEOPLE})(?: that| about)?|we (?:don['’]?t|no longer) (?:do|offer|sell|have|take))\\s*[:,]?\\s+([\\s\\S]{3,}?)(?: (?:anymore|any more|now|any longer))?$`, "i");
@@ -115,7 +117,7 @@ export function understand(text, { today }) {
   if (/^(?:(?:what(?:['’]?s| are| is)|show(?: me)?|list|see|check|any|do i have any)\s+)?(?:my |the |all )*reminders?(?: do i have)?$/i.test(s)) return { kind: "reminders" };
   const drop = /^(?:cancel|delete|remove|stop|clear|forget) (?:my |the )?reminders?\s*#?(\d{1,6}|[\s\S]*)$/i.exec(s);
   if (drop) return { kind: "reminder-cancel", which: drop[1].replace(/^(?:to|about|for)\s+/i, "").trim() };
-  const zone = /^(?:(?:my|our|the|set|change|set my|set our) )*time ?zone(?: is| to|:)?\s+(.{2,40})$/i.exec(s);
+  const zone = /^(?:(?:my|our|the|set|change) )*time ?zone(?: is| to|:)?\s+(.{2,40})$/i.exec(s);
   if (zone) return { kind: "timezone", zone: zone[1] };
 
   const near = readDays(s, today);
