@@ -5,7 +5,7 @@ import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 import { payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
-import { bookingAlerts, shopSlug, tellShopOfBooking } from "../lib/ops-booking-alert.js";
+import { bookingAlerts, shopDay, shopSlug, tellShopOfBooking } from "../lib/ops-booking-alert.js";
 export default function registerServicesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("services", "scheduleOptimize", (ctx, artifact, _params) => {
@@ -1364,6 +1364,14 @@ export default function registerServicesActions(registerLensAction) {
     if (link.expiresAt && Date.parse(link.expiresAt) < Date.now()) return "expired";
     return "ok";
   }
+  /** Open times on this link's page, going by what the owner told their agent about the day. */
+  function pageSlots(s, { link, ownerId }, date, duration) {
+    const day = link.shop ? shopDay(globalThis._concordDB, link, date) : null;
+    if (day?.closed) return { slots: [], closed: true };
+    const open = day ? hhmmFromMins(day.open) : link.open, close = day ? hhmmFromMins(Math.min(day.close, 1439)) : link.close;
+    const { slots } = svcFreeSlots(s, ownerId, { date, duration, open, close, staff: link.staff.length ? link.staff : undefined });
+    return { slots: day ? slots.filter((x) => minsFromHHMM(x.time) >= day.open && minsFromHHMM(x.time) + duration <= day.close) : slots, closed: false };
+  }
   const linkView = (l) => ({
     businessName: l.businessName, services: l.services, staff: l.staff, open: l.open, close: l.close,
     daysAhead: l.daysAhead, expiresAt: l.expiresAt,
@@ -1419,7 +1427,7 @@ export default function registerServicesActions(registerLensAction) {
       const state = linkState(hit?.link);
       if (state === "unknown") return { ok: false, error: "link_not_found" };
       if (state !== "ok") return { ok: false, error: `link_${state}` };
-      const { link, ownerId } = hit;
+      const { link } = hit;
       const today = new Date().toISOString().slice(0, 10);
       const last = new Date(Date.now() + link.daysAhead * LINK_DAY).toISOString().slice(0, 10);
       const date = String(params.date || today);
@@ -1427,11 +1435,8 @@ export default function registerServicesActions(registerLensAction) {
         return { ok: true, result: { page: linkView(link), date, slots: [], reason: "date_out_of_range", firstDate: today, lastDate: last } };
       }
       const wanted = link.services.find((x) => x.name === params.service) || link.services[0];
-      const { slots } = svcFreeSlots(s, ownerId, {
-        date, duration: wanted.duration, open: link.open, close: link.close,
-        staff: link.staff.length ? link.staff : undefined,
-      });
-      return { ok: true, result: { page: linkView(link), date, service: wanted.name, slots: slots.map(({ staff, time, duration }) => ({ staff, time, duration })), firstDate: today, lastDate: last } };
+      const { slots, closed } = pageSlots(s, hit, date, wanted.duration);
+      return { ok: true, result: { page: linkView(link), date, service: wanted.name, slots: slots.map(({ staff, time, duration }) => ({ staff, time, duration })), firstDate: today, lastDate: last, ...(closed ? { reason: "closed_that_day" } : {}) } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -1457,7 +1462,8 @@ export default function registerServicesActions(registerLensAction) {
       if (start == null) return { ok: false, error: "valid time (HH:MM) required" };
       // The slot must be one the page actually offers right now — a hand-made time is refused.
       const staff = clean(params.staff, 60) || "Any";
-      const { slots } = svcFreeSlots(s, ownerId, { date, duration: service.duration, open: link.open, close: link.close, staff: link.staff.length ? link.staff : undefined });
+      const { slots, closed } = pageSlots(s, hit, date, service.duration);
+      if (closed) return { ok: false, error: "closed_that_day" };
       if (!slots.some((x) => x.time === hhmmFromMins(start) && x.staff === staff)) return { ok: false, error: "slot_taken" };
       if (link.bookedCount >= 500) return { ok: false, error: "link_full" };
       const list = svcList(s.bookings, ownerId);

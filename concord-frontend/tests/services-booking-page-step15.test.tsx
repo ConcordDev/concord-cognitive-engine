@@ -47,6 +47,24 @@ describe('public booking page', () => {
     expect(await screen.findByText(/just taken/)).toBeTruthy();
   });
 
+  it('a day the owner closed says so, before and after picking a time', async () => {
+    const closed = { ...view, slots: [], reason: 'closed_that_day' };
+    let shut = false;
+    const f = vi.fn(async (_u: string, init?: { method?: string }) => {
+      if (init?.method !== 'POST') return { ok: true, json: async () => ({ ok: true, result: shut ? closed : view }) };
+      shut = true; // closed while they were typing
+      return { ok: false, json: async () => ({ ok: false, error: 'closed_that_day' }) };
+    });
+    vi.stubGlobal('fetch', f);
+    render(<BookingPage />);
+    fireEvent.click(await screen.findByText('09:00'));
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Pat' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'p@x.io' } });
+    fireEvent.click(screen.getByText(/Book 09:00/));
+    expect((await screen.findAllByText(/The business is closed that day/)).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.queryByText('09:00')).toBeNull());
+  });
+
   it('a revoked link says it is off', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({ ok: false, error: 'link_revoked' }) })));
     render(<BookingPage />);

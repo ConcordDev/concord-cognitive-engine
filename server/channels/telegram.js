@@ -170,6 +170,18 @@ export async function sendMessage(chatId, text, opts = {}) {
 }
 
 /**
+ * Stop a tapped button's spinner and take the buttons off its message, so it can't be pressed
+ * twice. Neither matters enough to hold up the answer, so failures are left alone.
+ */
+export async function settleButtons(callbackId, { chatId = null, messageId = null } = {}) {
+  if (isAirgapEnabled() || !botToken()) return;
+  await Promise.allSettled([
+    callbackId ? telegramAPI("answerCallbackQuery", { callback_query_id: callbackId }) : null,
+    chatId && messageId ? telegramAPI("editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }) : null,
+  ]);
+}
+
+/**
  * Send an alert-formatted message (bold header + body).
  *
  * @param {string|number} chatId
@@ -330,6 +342,7 @@ export function handleIncoming(update) {
       userId: String(cb.from.id),
       username: cb.from.username || null,
       callbackData: cb.data,
+      callbackId: cb.id,
       messageId: cb.message?.message_id || null,
     };
   }

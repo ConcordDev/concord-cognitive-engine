@@ -5,6 +5,7 @@ import { customerBusinessActive, ensureOpsSchema, publicBusiness } from "./ops-p
 import { blankSensitive } from "./ops-safe-text.js";
 import { ownerOf } from "./ops-escalations.js";
 import { enqueue } from "./ops-outbox.js";
+import { changedHours } from "./ops-special-days.js";
 
 const MARK = "booking"; // in ops_outbox.customer_id, to count them
 const MOST_PER_HOUR = 20;
@@ -27,6 +28,12 @@ function linked(db, shop, token) {
 export function bookingAlerts(db, shop, token) {
   const business = linked(db, shop, token);
   return !business ? "not_linked" : ownerOf(db, business.business_id) ? "on" : "no_owner";
+}
+
+/** What the owner told their agent about this day, for the booking page: null when nothing was changed. */
+export function shopDay(db, { shop, token }, date) {
+  const business = linked(db, shop, token);
+  return business && changedHours(db, business.business_id, date);
 }
 
 const clock = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
