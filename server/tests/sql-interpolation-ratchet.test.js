@@ -119,6 +119,10 @@ const REVIEWED = {
   // lib/launch-protection.js (2026-12-31, read): two literal clauses (valid sign-up date, not an agent account); dates are bound.
   "lib/launch-protection.js": 3,
   // lib/reason-verify.js (2026-12-31, read): title expression is one of two literals.
+  // lib/shared-computers.js (2027-01-01, read): PRAGMA/ALTER/DROP INDEX name only tables, columns and
+  // indexes from the file's own TABLES/COLUMNS/INDEX_DEFS constants, or index names SQLite itself listed
+  // for those tables. No request data reaches SQL text; every value is bound.
+  "lib/shared-computers.js": 12,
   "lib/reason-verify.js": 1,
   // ── Reviewed 2026-12-26 (Database: GROUP BY on a copy).
   // lib/sql-copy-child.js (2) — table and column names are the member's own, so they are not from an
