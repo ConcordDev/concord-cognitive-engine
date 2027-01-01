@@ -152,7 +152,7 @@ function NaturalQueryPanel() {
   return (
     <div className="space-y-3">
       <p className="text-[11px] text-zinc-400">
-        Ask in plain English — parsed and computed server-side by the CAS.
+        Ask in plain English, like “integrate x^2 from 0 to 3”.
       </p>
       <div className="flex gap-2">
         <input
@@ -732,7 +732,7 @@ function HistoryPanel({ active }: { active: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] text-zinc-400">Your saved CAS computations (server-persisted).</p>
+        <p className="text-[11px] text-zinc-400">Your saved answers.</p>
         <div className="flex gap-2">
           <button
             type="button"

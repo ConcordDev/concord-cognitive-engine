@@ -54,4 +54,9 @@ describe('Experience and Writing say what they are', () => {
     expect(src).toMatch(/<label[^>]*>Evidence label\s*<input/);
     expect(src).toMatch(/<label[^>]*>Evidence handler\s*<input/);
   });
+  it('Math explains asking in plain words, without server notes', () => {
+    const src = read('components/math/SymbolicWorkbench.tsx');
+    expect(src).not.toMatch(/server-side by the CAS|server-persisted/);
+    expect(src).toContain('Your saved answers.');
+  });
 });

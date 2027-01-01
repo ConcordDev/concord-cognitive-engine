@@ -66,7 +66,8 @@ describe('voice spectrograph four states', () => {
       spec.action === 'strip-board' ? ok(emptyBoard) : ok({}));
     render(<Spectrograph />);
     expect(await screen.findByText(/The paper strip is blank/)).toBeTruthy();
-    expect(screen.getByText(/No strips yet/)).toBeTruthy();
+    expect(screen.getByText(/No recordings yet/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/invented audio|honestly strip-less/);
     expect(screen.getAllByRole('button', { name: /Record/ }).length).toBeGreaterThanOrEqual(1);
   });
 
