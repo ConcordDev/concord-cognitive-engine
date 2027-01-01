@@ -37,7 +37,7 @@ beforeEach(() => {
   h.run.mockImplementation(async (a: { action: string }) => {
     switch (a.action) {
       case 'analyze': return { ok: true, result: { analysis: { skillCount: 1, totalEndorsements: 1, topSkills: [{ skill: 'Mixing', strength: 0.8, endorsements: 1, evidenceCount: 1 }], categories: {} } } };
-      case 'generate_resume': return { ok: true, result: { resume: { sections: { summary: {}, skills: [1], experience: [], education: [] } } } };
+      case 'generate_resume': return { ok: true, result: { resume: { sections: { summary: { name: 'Dizzy', title: 'Sound engineer' }, skills: [{ name: 'Mixing' }], experience: [{ role: 'Engineer', company: 'Studio B', startDate: '2023-01', current: true }], education: [] } } } };
       case 'compare_versions': return { ok: true, result: { comparison: { added: ['Mixing'], removed: ['EQ'], retained: 2, growthRate: 12 } } };
       case 'validate_claims': return { ok: true, result: { validCount: 1, validated: [{ skill: 'Mixing', hasEvidence: true, validated: true }, { skill: 'EQ', hasEvidence: false, validated: false }] } };
       default: return { ok: true, result: { ok: true } };
@@ -92,7 +92,10 @@ describe('CareerPortfolio', () => {
     await click(btn(/Analyze skills/));
     expect(v.container.textContent).toMatch(/Skill analysis — 1 skills/);
     await click(btn(/Generate resume/));
-    expect(v.container.textContent).toMatch(/Resume generated/);
+    expect(v.container.textContent).toMatch(/Engineer, Studio B · 2023-01 to now/);
+    expect(v.container.textContent).toMatch(/Mixing/);
+    expect(v.container.textContent).not.toMatch(/"summary"/);
+    expect(btn(/Print or save as PDF/)).toBeTruthy();
     await click(btn(/Compare vs. last snapshot/));
     expect(v.container.textContent).toMatch(/\+1 added/);
     h.run.mockResolvedValueOnce({ ok: true, result: { comparison: { note: 'no_previous_versions' } } });
