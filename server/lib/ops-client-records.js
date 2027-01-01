@@ -2,6 +2,7 @@
 // what was said. Card and ID numbers are blanked before anything here is written.
 import crypto from "node:crypto";
 import { BOOKING_SCHEMA } from "./ops-booking.js";
+import { ensurePapers, forgetPapers } from "./ops-papers.js";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS ops_customers (
@@ -139,6 +140,7 @@ export function ensureClientRecordsSchema(db) {
   if (!known.has("booked_at")) db.exec("ALTER TABLE ops_customers ADD COLUMN booked_at INTEGER");
   if (!known.has("followed_up_at")) db.exec("ALTER TABLE ops_customers ADD COLUMN followed_up_at INTEGER");
   if (!known.has("no_follow_up")) db.exec("ALTER TABLE ops_customers ADD COLUMN no_follow_up INTEGER NOT NULL DEFAULT 0");
+  ensurePapers(db);
   // One open row per question per person. The old rule was per question, so a second customer
   // with the same words was silently folded into the first one's and never got an answer.
   db.exec(`
@@ -230,6 +232,7 @@ export function forgetCustomer(db, businessId, identity) {
     db.prepare("DELETE FROM ops_booking_drafts WHERE customer_id = ?").run(customer.customer_id);
     // The shop keeps the time it set aside, without whose it was.
     db.prepare("UPDATE ops_bookings SET customer_id = NULL, name = NULL, phone = NULL, email = NULL, note = NULL WHERE customer_id = ?").run(customer.customer_id);
+    forgetPapers(db, customer.customer_id);
     db.prepare("DELETE FROM ops_customers WHERE customer_id = ?").run(customer.customer_id);
     return changes;
   })();
@@ -249,6 +252,8 @@ export function cleanClientRecords(db, deps = {}) {
     ops_owner_asks: drop("DELETE FROM ops_owner_asks WHERE rowid IN (SELECT rowid FROM ops_owner_asks WHERE created_at < ? LIMIT 2000)", now - 30 * 86400),
     ops_reminders: drop("DELETE FROM ops_reminders WHERE rowid IN (SELECT rowid FROM ops_reminders WHERE status != 'waiting' AND done_at < ? LIMIT 2000)", now - 30 * 86400),
     ops_bookings: drop("DELETE FROM ops_bookings WHERE rowid IN (SELECT rowid FROM ops_bookings WHERE start_at < ? LIMIT 2000)", now - days("OPS_CUSTOMER_RECORDS_DAYS", 730)),
+    ops_papers: drop("DELETE FROM ops_papers WHERE rowid IN (SELECT rowid FROM ops_papers WHERE created_at < ? LIMIT 2000)", now - days("OPS_PAPERS_DAYS", 2557)),
+    ops_chases: drop("DELETE FROM ops_chases WHERE rowid IN (SELECT rowid FROM ops_chases WHERE since < ? LIMIT 2000)", now - 60 * 86400),
     ops_booking_drafts: drop("DELETE FROM ops_booking_drafts WHERE rowid IN (SELECT rowid FROM ops_booking_drafts WHERE updated_at < ? LIMIT 2000)", now - 86400),
     ops_booking_cells: drop("DELETE FROM ops_booking_cells WHERE (business_id, place, cell) IN (SELECT business_id, place, cell FROM ops_booking_cells WHERE booking_id IN (SELECT booking_id FROM ops_bookings WHERE end_at < ?) LIMIT 5000)", now - 7 * 86400),
     ops_special_days: drop("DELETE FROM ops_special_days WHERE rowid IN (SELECT rowid FROM ops_special_days WHERE day < date(?, 'unixepoch') LIMIT 2000)", now - 30 * 86400),
