@@ -78,6 +78,17 @@ describe('the box office', () => {
   });
 });
 
+describe('the sign', () => {
+  it('each line of the sign reads as whole words once, not letter by letter', async () => {
+    const { default: Marquee } = await import('@/components/events/box/Marquee');
+    render(<Marquee top="Sat, Jun 12" name="TEST block party" under="All welcome" lit />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('TEST block party');
+    expect(screen.getByText('Sat, Jun 12')).toBeInTheDocument();
+    expect(screen.getByText('All welcome')).toBeInTheDocument();
+    for (const hidden of document.querySelectorAll('i')) expect(hidden.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
 describe('designing the page', () => {
   it('shows a change at once, saves it together, and publishes what was typed last', async () => {
     const onRoomChange = vi.fn(); await open({ onRoomChange }, { 'box-publish': { first: true, note: 'Your page is up.' } }); await room('Design RSVP');
