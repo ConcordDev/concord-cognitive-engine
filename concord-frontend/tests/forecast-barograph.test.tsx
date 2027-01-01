@@ -48,10 +48,11 @@ describe('Forecast Barograph', () => {
   it('rooms once, drum + scrubber + ribbon from one series, decision basis', async () => {
     render(<Barograph />);
     expect(await screen.findByText(/Composed outlook for/)).toBeTruthy();
-    for (const label of ['Outlook', 'Consistency', 'Alerts', 'Archive', 'Real Weather']) {
+    for (const label of ['Real weather', 'World outlook', 'Consistency', 'Alerts', 'Archive']) {
       expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
     }
-    expect(screen.getByText(/NOW — pen here/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'World outlook' }));
+    expect(await screen.findByText(/NOW — pen here/)).toBeTruthy();
     expect(screen.getAllByText(/less certain later/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('HUMIDITY %')).toBeTruthy();
     expect(screen.getByText('CONF %')).toBeTruthy();
@@ -82,7 +83,7 @@ describe('Forecast Barograph', () => {
   it('real weather unavailable is honest, source named, nothing invented', async () => {
     render(<Barograph />);
     await screen.findByText(/Composed outlook for/);
-    fireEvent.click(screen.getByRole('button', { name: 'Real Weather' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Real weather' }));
     expect(await screen.findByText(/Open-Meteo via the server feed cache/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Fetch real weather' }));
     expect(await screen.findByText(/is unavailable right now \(provider timeout\)/)).toBeTruthy();
@@ -103,7 +104,7 @@ describe('Forecast Barograph', () => {
     const blankHourly = hourly.map((h) => ({ ...h, temperature_c: null, humidity_pct: null, confidence: null }));
     lensRun.mockImplementation((spec: any, nameArg?: string) => { const name = typeof spec === 'string' ? nameArg : spec.action;
       switch (name) {
-        case 'recent': return ok({ ok: true, forecast: { window_hours: 24, weather: null, ecology: null, drift: null, events: [], factions: [] } });
+        case 'recent': return ok({ ok: true, forecast: { window_hours: 24, weather: { kind: 'clear', temperature_c: 15, humidity_pct: 50, confidence: 0.6 }, ecology: null, drift: null, events: [], factions: [] } });
         case 'hourly': return ok({ ok: true, breakdown: blankHourly, base: null });
         case 'multiDay': return ok({ ok: true, outlook: [{ day_index: 0, date_ts: 1794000000, weather: { kind: null, confidence: null, temperature_c: null, humidity_pct: null } }] });
         case 'baroDecision': return ok({ ok: true, decision: {
@@ -115,8 +116,10 @@ describe('Forecast Barograph', () => {
       }
     });
     render(<Barograph />);
+    fireEvent.click(await screen.findByRole('button', { name: 'World outlook' }));
     expect(await screen.findByText(/No composed weather baseline/)).toBeTruthy();
-    expect(screen.getByText(/no confidence number is invented/)).toBeTruthy();
+    expect(screen.queryByText(/Composed outlook/)).toBeNull();
+    expect(await screen.findByText(/no confidence number is invented/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/60% conf|\bclear\b/);
     expect(screen.getAllByText(/— no baseline/).length).toBeGreaterThanOrEqual(1);
   });
@@ -137,7 +140,7 @@ describe('saved place removal asks first', () => {
   it('Remove opens an inline ask; Keep cancels; Remove place deletes', async () => {
     render(<Barograph />);
     await screen.findByText(/Composed outlook for/);
-    fireEvent.click(screen.getByRole('button', { name: 'Real Weather' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Real weather' }));
     const row = (await screen.findByText('Home field')).closest('p') as HTMLElement;
     const { within } = await import('@testing-library/react');
     fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
