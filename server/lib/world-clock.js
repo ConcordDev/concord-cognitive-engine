@@ -17,15 +17,23 @@
 import { mirrorToGateways } from "./gateway-fanout.js";
 
 const WORLD_DAY_LENGTH_MS = 24 * 60 * 1000;       // 24 real minutes
-let _worldEpoch = Date.now();                      // can be reset for testing
+// A fixed start, so a restart doesn't send everyone back to the start of their day and every copy of the
+// server agrees on the hour.
+let _worldEpoch = Date.UTC(2026, 0, 1);            // can be reset for testing
 
 export function setWorldEpoch(epochMs) { _worldEpoch = epochMs; }
 
-/** Current phase in [0,1) where 0 = dawn, 0.25 = midday, 0.5 = dusk, 0.75 = midnight. */
+/** Current phase in [0,1). Both clients draw the sky at `phase * 24` o'clock, so 0 is midnight and 0.5 is noon. */
 export function getWorldPhase(now = Date.now()) {
-  const elapsed = (now - _worldEpoch) % WORLD_DAY_LENGTH_MS;
+  const elapsed = (((now - _worldEpoch) % WORLD_DAY_LENGTH_MS) + WORLD_DAY_LENGTH_MS) % WORLD_DAY_LENGTH_MS;
   return elapsed / WORLD_DAY_LENGTH_MS;
 }
+
+/** The hour people live by, 0 to 24, and the count of world days. Same clock as the sky. */
+export const getWorldHour = (now = Date.now()) => getWorldPhase(now) * 24;
+export const getWorldDay = (now = Date.now()) => Math.floor((now - _worldEpoch) / WORLD_DAY_LENGTH_MS);
+/** What people call this hour. getDayPhase below cuts the day differently and is kept for what already reads it. */
+export const partOfDay = (hour = getWorldHour()) => (hour < 5 || hour >= 21 ? "night" : hour < 7 ? "dawn" : hour < 11 ? "morning" : hour < 14 ? "midday" : hour < 18 ? "afternoon" : "dusk");
 
 const NAMED_SEGMENTS = [
   { from: 0.00, to: 0.10, name: "dawn" },

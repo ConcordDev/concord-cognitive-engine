@@ -643,15 +643,20 @@ export async function advanceRoutine(db, npc, opts = {}) {
     }
   }
 
-  // Embodied signal write — only if arrived AND throttle interval passed.
+  const signalsWritten = arrived ? await leaveSignals(db, npc, block.activity_kind, nx, nz, now) : 0;
+  return { ok: true, transitioned, arrived, signalsWritten };
+}
+
+/** What someone's work leaves in the air around them (noise, heat), at most once per interval. */
+export async function leaveSignals(db, npc, activityKind, nx, nz, now = Math.floor(Date.now() / 1000)) {
   let signalsWritten = 0;
-  if (arrived) {
+  {
     const refreshed = db.prepare(`SELECT last_signal_at FROM npc_routine_state WHERE npc_id = ?`).get(npc.id);
     const last = Number(refreshed?.last_signal_at || 0);
     if (now - last >= SIGNAL_EMIT_INTERVAL_S) {
       try {
         const signals = await import("./embodied/signals.js");
-        const writes = ACTIVITY_SIGNALS[block.activity_kind] || [];
+        const writes = ACTIVITY_SIGNALS[activityKind] || [];
         for (const w of writes) {
           signals.recordSignal?.(db, {
             worldId: npc.world_id,
@@ -668,8 +673,7 @@ export async function advanceRoutine(db, npc, opts = {}) {
       } catch { /* signals optional on minimal builds */ }
     }
   }
-
-  return { ok: true, transitioned, arrived, signalsWritten };
+  return signalsWritten;
 }
 
 /**
@@ -700,6 +704,8 @@ export function regenerateSchedulesForFaction(db, factionId, preoccupation) {
   const daySeed = currentDaySeed();
   let regenerated = 0;
   for (const npc of npcs) {
+    // Someone with a standing day (npc-day.js) takes the news in when their next day starts.
+    if (db.prepare(`SELECT 1 FROM npc_schedules WHERE npc_id = ? AND day_seed = ? LIMIT 1`).get(npc.id, 0)) { regenerated++; continue; }
     const w = persistScheduleForNpc(db, npc, daySeed, preoccupation);
     if (w > 0) regenerated++;
   }

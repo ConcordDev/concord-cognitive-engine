@@ -11,6 +11,8 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seedWorldContent } from "./world-seeder.js";
+import { planWorld, stopIndexAt, STOP_HOURS } from "./npc-day.js";
+import { getWorldHour } from "./world-clock.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONTENT = join(HERE, "../../content");
@@ -45,123 +47,24 @@ function authoredNpcIds(worldId) {
   return authoredNpcFiles(worldId).map((n) => n.id);
 }
 
-function activityKind(activity) {
-  const s = String(activity || "").toLowerCase();
-  if (/sleep|bed|dream/.test(s)) return "sleep";
-  if (/rest|meal|eat|food/.test(s)) return "rest";
-  if (/train|drill|practice|spar/.test(s)) return "train";
-  if (/craft|write|audit|notes|forge|scribe/.test(s)) return "craft";
-  if (/gather|harvest|forage/.test(s)) return "gather";
-  if (/trade|market|sell|merchant/.test(s)) return "trade";
-  if (/commune|prayer|temple|rite/.test(s)) return "commune";
-  if (/social|audience|petitioner|visitor|letter/.test(s)) return "socialize";
-  if (/patrol|watch|guard/.test(s)) return "patrol";
-  return "wander";
-}
-
-function locationKind(location) {
-  const s = String(location || "").toLowerCase();
-  if (/chamber|home|quarters|house|lodging/.test(s)) return "home";
-  if (/archive|floor|vault|workshop|forge|workplace/.test(s)) return "workplace";
-  if (/market/.test(s)) return "market";
-  if (/grove/.test(s)) return "grove";
-  if (/temple/.test(s)) return "temple";
-  if (/tavern/.test(s)) return "tavern";
-  if (/wild/.test(s)) return "wilds";
-  return "plaza";
-}
-
-function blockFromHours(hours) {
-  const start = Number(Array.isArray(hours) ? hours[0] : hours);
-  if (!Number.isFinite(start)) return 0;
-  const h = ((Math.floor(start) - 1) % 24 + 24) % 24;
-  return Math.min(7, Math.floor(h / 3));
-}
-
-function currentBlock(now = new Date()) {
-  return Math.min(7, Math.floor(now.getUTCHours() / 3));
-}
-
 function count(db, sql, ...args) {
   try { return Number(db.prepare(sql).get(...args)?.n || 0); }
   catch { return 0; }
 }
 
+/** Everyone's standing day (npc-day.js), and where that puts them right now. */
 function seedRoutines(db, worldId, npcs) {
-  let routines = 0;
-  let schedules = 0;
-  const daySeed = 0;
-  const now = Math.floor(Date.now() / 1000);
-  const liveBlock = currentBlock();
-  let insSched;
-  let insState;
+  const written = new Map(npcs.map((n) => [n.id, n.daily_schedule])), days = planWorld(db, worldId, { scheduleOf: (id) => (written.has(id) ? written.get(id) || null : undefined) });
+  const block = stopIndexAt(getWorldHour()), now = Math.floor(Date.now() / 1000);
   try {
-    insSched = db.prepare(`
-      INSERT OR IGNORE INTO npc_schedules (
-        id, npc_id, block_idx, activity_kind, location_kind,
-        target_x, target_z, day_seed, preoccupation_signature, generated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insState = db.prepare(`
+    const put = db.prepare(`
       INSERT OR IGNORE INTO npc_routine_state (
         npc_id, current_block, activity_kind, location_kind,
         target_x, target_z, started_at, expected_end_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-  } catch {
-    return { routines: 0, schedules: 0, reason: "no_routine_tables" };
-  }
-
-  // One batched existence check (json_each: no bound-parameter limit) instead
-  // of a lookup per authored NPC.
-  let liveIds;
-  try {
-    const wanted = npcs.filter((n) => n?.id).map((n) => n.id);
-    liveIds = new Set(
-      db.prepare(`SELECT id FROM world_npcs WHERE id IN (SELECT value FROM json_each(?))`)
-        .all(JSON.stringify(wanted))
-        .map((r) => r.id),
-    );
-  } catch {
-    return { routines: 0, schedules: 0, reason: "no_world_npcs" };
-  }
-  for (const npc of npcs) {
-    if (!npc?.id || !Array.isArray(npc.daily_schedule) || npc.daily_schedule.length === 0) continue;
-    if (!liveIds.has(npc.id)) continue;
-    const pos = (npc.spawn_location && typeof npc.spawn_location === "object")
-      ? { x: Number(npc.spawn_location.x) || 0, z: Number(npc.spawn_location.z) || 0 }
-      : { x: 0, z: 0 };
-    const blocks = new Map();
-    for (const slot of npc.daily_schedule) {
-      const idx = blockFromHours(slot.phase_hours);
-      blocks.set(idx, slot);
-      const kind = activityKind(slot.activity);
-      const loc = locationKind(slot.location);
-      const id = `sched_${npc.id}_${idx}_${daySeed}`;
-      try {
-        const r = insSched.run(
-          id, npc.id, idx, kind, loc, pos.x, pos.z, daySeed,
-          slot.need_addressed || null, now,
-        );
-        if (r.changes > 0) schedules++;
-      } catch { /* CHECK / unique — skip that slot */ }
-    }
-    const live = blocks.get(liveBlock) || npc.daily_schedule[0];
-    try {
-      const r = insState.run(
-        npc.id,
-        liveBlock,
-        activityKind(live?.activity),
-        locationKind(live?.location),
-        pos.x,
-        pos.z,
-        now,
-        now + 3 * 3600,
-      );
-      if (r.changes > 0) routines++;
-    } catch { /* */ }
-  }
-  return { routines, schedules };
+    for (const [id, day] of days) { const s = day[block]; put.run(id, block, s.activity_kind, s.location_kind, s.x, s.z, now, now + STOP_HOURS * 60); }
+  } catch { /* a minimal build without the table */ }
 }
 
 function seedVehicles(db, worldId) {

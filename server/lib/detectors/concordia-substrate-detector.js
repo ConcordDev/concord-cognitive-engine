@@ -22,6 +22,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { makeReport, makeError } from "./_framework.js";
+import { STANDING_DAY } from "../npc-day.js";
 
 const ROW_CAP = 5000;
 const CATEGORY = "concordia-substrate";
@@ -355,8 +356,8 @@ function checkQuestRegionAlignment(db, findings, cap) {
 }
 
 function checkRoutineConsistency(db, findings, cap) {
-  // routine_state.current_block must match a row in npc_schedules for
-  // the same npc_id + day_seed.
+  // routine_state.current_block must match a row in npc_schedules for the
+  // same npc_id: either their standing day (npc-day.js) or today's.
   try {
     const today = Math.floor(Date.now() / 86400000);
     const inconsistent = db.prepare(`
@@ -364,11 +365,11 @@ function checkRoutineConsistency(db, findings, cap) {
       WHERE NOT EXISTS (
         SELECT 1 FROM npc_schedules s
         WHERE s.npc_id = rs.npc_id
-          AND s.day_seed = ?
+          AND s.day_seed IN (?, ?)
           AND s.block_idx = rs.current_block
       )
       LIMIT ?
-    `).all(today, cap);
+    `).all(STANDING_DAY, today, cap);
     for (const r of inconsistent) {
       findings.push({
         id: "routine_state_no_schedule",

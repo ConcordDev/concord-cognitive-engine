@@ -35,6 +35,11 @@ const ARCHETYPE_LIFESPAN_YEARS = Object.freeze({
 const DEFAULT_LIFESPAN_YEARS = [50, 70];
 const DAYS_PER_YEAR = 42;
 
+/** The Concordia day number every age is counted in: real days since 1970. */
+export function concordiaDay(now = Date.now()) {
+  return Math.floor(now / 86_400_000);
+}
+
 function lifespanFor(archetype) {
   return ARCHETYPE_LIFESPAN_YEARS[archetype] || DEFAULT_LIFESPAN_YEARS;
 }
@@ -47,6 +52,9 @@ function deterministicLifespanDays(npcId, archetype) {
   const years = min + r * span;
   return Math.floor(years * DAYS_PER_YEAR);
 }
+
+/** How many days this character will live. Same id, same answer. */
+export const lifespanDays = (npcId, archetype) => deterministicLifespanDays(npcId, archetype);
 
 export function setBirth(db, npcId, archetype, currentConcordiaDay) {
   if (!db || !npcId) return { ok: false, reason: "missing_inputs" };
@@ -86,6 +94,15 @@ export function getAge(db, npcId, currentConcordiaDay) {
 }
 
 /**
+ * Old age takes people one at a time. Many at once means the dates are wrong, not that
+ * they are old (2026-10-02: 336 in one minute), so the pass stops and nobody dies.
+ */
+export const MASS_DEATH_FLOOR = 10;
+export function looksLikeABug(due, living) {
+  return due > Math.max(MASS_DEATH_FLOOR, Math.floor(living * 0.02));
+}
+
+/**
  * Advance the aging cycle. Returns counts of NPCs that crossed their
  * expected death day this pass. Caller (heartbeat) is responsible
  * for invoking onNpcDeath via npc-legacy.js — we just emit the list
@@ -101,7 +118,7 @@ export function advanceAging(db, currentConcordiaDay) {
       LEFT JOIN world_npcs w ON w.id = a.npc_id
       WHERE a.expected_death_concordia_day <= ?
         AND COALESCE(w.is_dead, 0) = 0
-    `).all(day);
+    `).all(day).filter((r) => !agesWithoutDying(db, r.npc_id));
     return { ok: true, dueForDeath: rows.map((r) => ({ npcId: r.npc_id, expected_death: r.expected_death_concordia_day })) };
   } catch {
     // world_npcs may be missing on minimal builds.
@@ -113,6 +130,15 @@ export function advanceAging(db, currentConcordiaDay) {
       return { ok: true, dueForDeath: rows.map((r) => ({ npcId: r.npc_id, expected_death: r.expected_death_concordia_day })) };
     } catch { return { ok: false, reason: "query_failed" }; }
   }
+}
+
+// Hand-written characters are the cast. They grow older but old age doesn't take them, and
+// nor does it take anyone marked immortal. A fight still can.
+function agesWithoutDying(db, npcId) {
+  try {
+    const r = db.prepare("SELECT is_immortal, spawn_method FROM world_npcs WHERE id = ?").get(npcId);
+    return !!r && (r.is_immortal === 1 || r.spawn_method === "authored");
+  } catch { return false; } // a build without these columns has no hand-written cast
 }
 
 export const AGING_CONSTANTS = Object.freeze({

@@ -7,7 +7,9 @@
 //     serve as world Jarls/Bosses/Governors, generate main quests
 
 import crypto from "crypto";
-import { getDayPhase } from "./world-clock.js";
+import { getWorldDay, getWorldHour, partOfDay, WORLD_CLOCK_CONSTANTS } from "./world-clock.js";
+import { planWorld, stopIndexAt } from "./npc-day.js";
+import { interruptionsIn } from "./npc-interruptions.js";
 import { isPeopleArchetype } from "./npc-kind.js";
 import { actionXp, levelAfterXp, tradeSkillFor, loadActiveNpcQuests, npcTakeOpenQuests, progressNpcQuest } from "./npc-life.js";
 import { awardNpcXp } from "./npc-skill-progression.js";
@@ -32,7 +34,7 @@ import { shouldAssist } from "./temperament-spread.js";
 import { combatRuleFor } from "./world-zones.js";
 import { npcGatherFromNode, respawnExpiredNodes } from "./world-gathering.js";
 import { detectiveTick, guardTick } from "./world-crime.js";
-import { executeScheduledTask, assignJob, seedJobsForWorld, getCurrentPhase } from "./npc-jobs.js";
+import { executeScheduledTask, assignJob, seedJobsForWorld, jobPhaseAt } from "./npc-jobs.js";
 import { broadcastOpinionEvent } from "./npc-relations.js";
 import { applyDamageToPlayer, computeDamage } from "./combat/damage-calculator.js";
 import { resolveAggro, temperamentEnabled } from "./npc-temperament.js";
@@ -711,6 +713,29 @@ function _hasNpcActivityColumn(db) {
   return _npcActivityColumn.get(db);
 }
 
+// Where each person is in their day. Null on a minimal build without the table.
+function _routineStmt(db) {
+  try {
+    return _prep(db, `INSERT INTO npc_routine_state (npc_id, current_block, activity_kind, location_kind, target_x, target_z, started_at, arrived_at, expected_end_at, last_signal_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+      ON CONFLICT(npc_id) DO UPDATE SET started_at = CASE WHEN current_block = excluded.current_block THEN started_at ELSE excluded.started_at END,
+        expected_end_at = CASE WHEN current_block = excluded.current_block THEN expected_end_at ELSE excluded.expected_end_at END,
+        current_block = excluded.current_block, activity_kind = excluded.activity_kind, location_kind = excluded.location_kind,
+        target_x = excluded.target_x, target_z = excluded.target_z, arrived_at = excluded.arrived_at`);
+  } catch { return null; }
+}
+
+// Where people are is kept twice: current_location for the simulator, x and z for combat and for who saw what.
+const _npcPlaceStmt = new WeakMap();
+function _placeStmt(db) {
+  if (!_npcPlaceStmt.has(db)) {
+    let has = false;
+    try { has = db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('world_npcs') WHERE name IN ('x', 'z')").get().n === 2; } catch { /* no table */ }
+    _npcPlaceStmt.set(db, has);
+  }
+  return _npcPlaceStmt.get(db) ? _prep(db, "UPDATE world_npcs SET x = ?, z = ? WHERE id = ?") : null;
+}
+
 /** Room broadcast + Unity/Godot gateway mirror for NPC life events. */
 function _emitNpcEvent(worldId, event, payload) {
   try {
@@ -1007,6 +1032,10 @@ function getNavGrid() {
 
 const NPC_WALK_SPEED   = 1.4;  // m/s
 const WAYPOINT_REACH_M = 2.0;  // metres — consider waypoint reached
+const STOP_MS = WORLD_CLOCK_CONSTANTS.dayLengthMs / 8; // real time one stop of the day lasts
+// A conscious character reconsiders what they want at most this often, and only when someone is there to see it.
+const DIRECTIVE_EVERY_MS = Math.max(60_000, Number(process.env.CONCORD_NPC_DIRECTIVE_EVERY_MS) || 24 * 3600_000);
+const MAX_MOVES_SENT = 60;
 
 // Map of worldId → NPCSimulator instance
 export const simulators = new Map();
@@ -1047,6 +1076,12 @@ export class NPCAgent {
     this._pendingActivity = null; // queued current_activity, written by _flushPendingPersists
     this._pendingSkillXp = 0;
     this._questDone = null;
+    // Their day: eight stops (npc-day.js), the one they're on, and how fast they walk to it.
+    this.day = null;
+    this._stop = null;
+    this._broken = null; // what has broken into it (npc-interruptions.js), a stop like any other
+    this._pace = NPC_WALK_SPEED;
+    this._pendingRoutine = null; // queued npc_routine_state row, written by _flushPendingPersists
     // Last state/location JSON successfully written (null until the first
     // write after load, so the first tick always persists the full row).
     this._persistedStateJson = null;
@@ -1067,6 +1102,36 @@ export class NPCAgent {
         this._persistState();
       }
     } catch { /* non-fatal */ }
+  }
+
+  /**
+   * The stop for this hour. When it changes, set off: straight there, quick enough to arrive
+   * within half the block. Whatever has broken into their day comes first and is hurried to; when it's over they
+   * walk back to wherever the day has got to. Returns true if they just set off for a new one.
+   */
+  _keepToTheDay(block) {
+    const stop = this._broken || this.day?.[block];
+    if (!stop || this._stop === stop) return false;
+    const from = this._stop;
+    this._stop = stop;
+    // After a restart nobody has been watching them, so they pick their day up where it would be by now.
+    if (!from) this.location = { ...this.location, x: stop.x, z: stop.z };
+    const metres = _dist2d(stop, this.location);
+    this._pace = this._broken ? 4 : Math.min(4, Math.max(NPC_WALK_SPEED, metres / (STOP_MS / 2000)));
+    this.state.currentPath = metres > WAYPOINT_REACH_M ? [{ x: stop.x, z: stop.z }] : null;
+    this.state.pathIndex = 0;
+    this._pendingRoutine = { stop, arrived: !this.state.currentPath };
+    if (this._broken) return false; // everyone there was told when it happened
+    return !from || !!from.reason || from.activity_kind !== stop.activity_kind || from.location_kind !== stop.location_kind;
+  }
+
+  /** What they do once they're there. A pressing need is seen to on the spot; nobody leaves their day for it. */
+  _workTheStop() {
+    const kind = this._stop.activity_kind, low = Object.entries(this.needs).filter(([, v]) => v < 0.3).sort(([, a], [, b]) => a - b)[0]?.[0];
+    if (kind !== "sleep" && (low === "hunger" || low === "rest" || low === "social")) return _needToAction(low);
+    if (kind === "rest") return { action: (this.needs.hunger ?? 1) < 0.8 ? "eat" : "rest" };
+    if (kind === "craft") return { action: ARCHETYPE_WORK[this.archetype] === "build_structure" ? "build_structure" : "create" };
+    return { action: { sleep: "rest", train: "practice_skill", gather: "gather_resource", trade: "trade", commune: "commune", socialize: "socialize", patrol: "rounds", wander: "rounds" }[kind] || "rest" };
   }
 
   /** Faction leader coordinates tactics with other members */
@@ -1100,10 +1165,16 @@ export class NPCAgent {
   // result for this whole world-tick — see NPCSimulator#tick's doc comment.
   // Left undefined, updateNPCCombatAI falls back to fetching it itself
   // (matches every pre-existing direct caller, e.g. tests/npc-combat-los.test.js).
-  async tick(dtMs = 3000, cachedPlayers = undefined, temperamentOn = undefined) {
+  async tick(dtMs = 3000, cachedPlayers = undefined, temperamentOn = undefined, block = stopIndexAt(getWorldHour())) {
     this._updateNeeds();
+    this._changedStop = this._keepToTheDay(block);
     // Advance along active path first (position update each tick)
     this._tickPath(dtMs / 1000);
+    if (this._stop && !this.state.currentPath && this._arrivedAt !== this._stop) {
+      this._arrivedAt = this._stop;
+      this._pace = NPC_WALK_SPEED;
+      this._pendingRoutine = { stop: this._stop, arrived: true };
+    }
 
     // ── Combat AI (runs before action selection so combat can override movement) ──
     if (!this.isConscious && !this.isImmortal) {
@@ -1156,8 +1227,8 @@ export class NPCAgent {
     let   idx   = this.state.pathIndex ?? 0;
     if (idx >= path.length) { this.state.currentPath = null; return; }
 
-    // Walk toward current waypoint at NPC_WALK_SPEED
-    let remaining = NPC_WALK_SPEED * dtSec; // metres this tick
+    // Walk toward current waypoint
+    let remaining = this._pace * dtSec; // metres this tick
     while (remaining > 0 && idx < path.length) {
       const wp  = path[idx];
       const dx  = wp.x - this.location.x;
@@ -1186,6 +1257,8 @@ export class NPCAgent {
   }
 
   async _chooseAction() {
+    if (this._stop) return this._workTheStop();
+
     // Most urgent need drives action
     const urgentNeed = Object.entries(this.needs)
       .filter(([, v]) => v < 0.3)
@@ -1205,7 +1278,7 @@ export class NPCAgent {
     return chooseRoutineAction({
       archetype: this.archetype,
       needs: this.needs,
-      segment: getDayPhase(),
+      segment: partOfDay(),
       roll: _stableRoll(this.id, this._decisionTick),
     });
   }
@@ -1217,7 +1290,7 @@ export class NPCAgent {
     const activityMap = {
       gather_resource: 'gathering', build_structure: 'crafting', practice_skill: 'crafting',
       trade: 'trading', rest: 'resting', socialize: 'resting', travel: 'patrolling', eat: 'resting',
-      create: 'crafting', default: 'idle',
+      create: 'crafting', rounds: 'patrolling', default: 'idle',
     };
     const dbActivity = activityMap[action] || 'idle';
     // Queued, not written here: a per-action single-row UPDATE was measured
@@ -1295,6 +1368,20 @@ export class NPCAgent {
           this.state.pathIndex    = 0;
           this.state.pathGoal     = { x: goalX, z: goalZ };
         }
+        break;
+      }
+      case "commune":
+        this.needs.purpose  = Math.min(1, this.needs.purpose  + 0.1);
+        this.needs.safety   = Math.min(1, (this.needs.safety ?? 0) + 0.1);
+        break;
+      case "rounds": {
+        // A beat around the stop, never away from it.
+        this.needs.purpose = Math.min(1, this.needs.purpose + 0.1);
+        this.needs.safety  = Math.min(1, (this.needs.safety ?? 0) + 0.1);
+        this._beat = (this._beat || 0) + 1;
+        const turn = _stableRoll(this.id, this._beat) * Math.PI * 2, reach = this._stop?.activity_kind === "patrol" ? 24 : 12, at = this._stop || this.location;
+        this.state.currentPath = [{ x: at.x + Math.cos(turn) * reach, z: at.z + Math.sin(turn) * reach }];
+        this.state.pathIndex   = 0;
         break;
       }
       case "trade":
@@ -1417,6 +1504,25 @@ export class NPCSimulator {
     this._agents      = [];
     this._timer       = null;
     this._tickRate    = 60000; // will be updated on first player count
+    this._plannedDay  = null;
+  }
+
+  /**
+   * At the start of each world day: meet people who arrived, let go of those who died or left, and give everyone
+   * the day their home, job and state of mind call for. Cheap: nothing is written for a day that didn't change.
+   */
+  async _startTheDay(today = getWorldDay()) {
+    if (!this._loaded || this._plannedDay === today) return;
+    this._plannedDay = today;
+    try {
+      const here = new Set(_prep(this._db, "SELECT id FROM world_npcs WHERE world_id = ? AND is_dead = 0").all(this.worldId).map((r) => r.id));
+      this._agents = this._agents.filter((a) => here.has(a.id));
+      for (const a of this._agents) here.delete(a.id);
+      for (const id of here) this._agents.push(new NPCAgent(_prep(this._db, "SELECT * FROM world_npcs WHERE id = ?").get(id), this.worldId, this._db, this._selectBrain));
+      const { getAuthoredNPC } = await import("./content-seeder.js");
+      const days = planWorld(this._db, this.worldId, { scheduleOf: (id) => { const written = getAuthoredNPC(id); return written ? written.daily_schedule || null : undefined; } });
+      for (const a of this._agents) a.day = days.get(a.id) || null;
+    } catch (err) { logger.warn("npc-simulator", "day_not_planned", { worldId: this.worldId, err: err?.message }); }
   }
 
   async initialize() {
@@ -1426,6 +1532,7 @@ export class NPCSimulator {
 
     this._agents = rows.map(r => new NPCAgent(r, this.worldId, this._db, this._selectBrain));
     loadActiveNpcQuests(this._db, this.worldId);
+    this._loaded = true;
 
     // Seed NPCs from world archetypes if empty
     if (this._agents.length === 0) {
@@ -1514,7 +1621,9 @@ export class NPCSimulator {
   }
 
   async _tickWorld() {
-    // Separate conscious (emergent-backed) from autonomous agents
+    await this._startTheDay();
+    // Everyone with a day lives it, conscious or not. Being conscious adds wants of their own, now and then.
+    const livingAgents     = this._agents.filter(a => !a.isConscious || a.day);
     const autonomousAgents = this._agents.filter(a => !a.isConscious);
     const consciousAgents  = this._agents.filter(a =>  a.isConscious);
 
@@ -1541,18 +1650,26 @@ export class NPCSimulator {
     const nowMs = Date.now();
     const dtMs = Math.min(this._tickRate || 60_000, Math.max(1000, nowMs - (this._lastWorldTickAt || nowMs - 3000)));
     this._lastWorldTickAt = nowMs;
-    await settleInBatches(autonomousAgents, (a) => a.tick(dtMs, cachedPlayers, temperamentOn));
+    const block = stopIndexAt(getWorldHour(nowMs));
+    const broken = interruptionsIn(this._db, this.worldId, nowMs);
+    for (const a of livingAgents) {
+      const b = broken.get(a.id) || null;
+      if (b?.key !== a._broken?.key) a._broken = b && { ...b, block_idx: block };
+    }
+    await settleInBatches(livingAgents, (a) => a.tick(dtMs, cachedPlayers, temperamentOn, block));
+    this._tellWhoMoved(livingAgents);
     this._settleNpcQuests(autonomousAgents);
     await settleInBatches(autonomousAgents, (a) => a._maybeGenerateQuests());
 
     // Faction coordination: enemy NPCs strategize together + leader gear enforcement
-    await this._tickFactionCoordination(autonomousAgents);
+    await this._tickFactionCoordination(autonomousAgents, cachedPlayers.length > 0);
 
-    // Conscious emergents: emergent-AI tick (lighter — just goal updates)
-    await settleInBatches(consciousAgents, (a) => a.tickConscious());
+    // One conscious character at a time reconsiders what they want, and only while a player is here. This used to
+    // ask the model for every one of them on every tick, in empty worlds too.
+    if (cachedPlayers.length) await consciousAgents.find((a) => nowMs - (a.goals?.find((g) => g?.updatedAt)?.updatedAt || 0) >= DIRECTIVE_EVERY_MS && nowMs - (a._askedAt || 0) >= DIRECTIVE_EVERY_MS && (a._askedAt = nowMs))?.tickConscious();
 
     // NPCs who chose to socialize this tick talk to someone nearby.
-    await this._tickNPCConversations(autonomousAgents, consciousAgents);
+    await this._tickNPCConversations(livingAgents, consciousAgents);
 
     // Grief decay — slow healing over time
     try { decayGrief(this._db, this.id); } catch { /* non-fatal */ }
@@ -1583,13 +1700,12 @@ export class NPCSimulator {
     // Periodic: NPC job schedule execution (time-of-day tasks)
     if (Math.random() < 0.1) {
       try {
-        const phase = getCurrentPhase(this._tickCount || 0);
+        const phase = jobPhaseAt(getWorldHour(nowMs));
         for (const agent of autonomousAgents.slice(0, 10)) {
           const jobType = agent.state?.job_type || 'generic';
           await executeScheduledTask(agent, jobType, phase, this._db, this.worldId)
             .catch(() => {});
         }
-        this._tickCount = (this._tickCount || 0) + 1;
       } catch { /* non-fatal */ }
     }
 
@@ -1701,6 +1817,14 @@ export class NPCSimulator {
     } catch { /* non-fatal */ }
   }
 
+  /** One message per world-tick naming who went on to the next part of their day. Clients play the matching motion. */
+  _tellWhoMoved(agents) {
+    const moved = agents.filter((a) => a._changedStop);
+    if (!moved.length) return;
+    _emitNpcEvent(this.worldId, "npc:activity-batch", { count: moved.length, transitions: moved.slice(0, MAX_MOVES_SENT).map((a) => ({
+      npcId: a.id, toBlock: a._stop.block_idx, activity: a._stop.activity_kind, place: a._stop.location_kind, x: a._stop.x, z: a._stop.z, faction: a.faction || null })) });
+  }
+
   _flushPendingPersists(maxRows = Infinity) {
     const queued = this._agents.filter((a) => a._pendingPersist);
     if (queued.length === 0) return 0;
@@ -1716,6 +1840,9 @@ export class NPCSimulator {
         : _prep(this._db, "UPDATE world_npcs SET wealth_sparks = wealth_sparks + ?, last_tick_at = unixepoch() WHERE id = ?");
       const hasActivity = _hasNpcActivityColumn(this._db);
       const activityStmt = hasActivity ? _prep(this._db, "UPDATE world_npcs SET current_activity = ? WHERE id = ?") : null;
+      const routineStmt = _routineStmt(this._db);
+      const placeStmt = _placeStmt(this._db);
+      const nowS = Math.floor(Date.now() / 1000);
       const written = [];
       const grown = [];
       const flush = this._db.transaction((agents) => {
@@ -1723,12 +1850,18 @@ export class NPCSimulator {
           const p = a._pendingPersist;
           if (activityStmt && a._pendingActivity != null) activityStmt.run(a._pendingActivity, a.id);
           a._pendingActivity = null;
+          if (routineStmt && a._pendingRoutine) {
+            const { stop, arrived } = a._pendingRoutine;
+            routineStmt.run(a.id, stop.block_idx, stop.activity_kind, stop.location_kind, stop.x, stop.z, nowS, arrived ? nowS : null, nowS + Math.round(STOP_MS / 1000));
+          }
+          a._pendingRoutine = null;
           const xpGain = a._pendingXp || 0;
           const level = levelAfterXp(a.level, a.xp + xpGain);
           if (p.stateJson === null) {
             if (hasXp) wealthOnly.run(a._pendingWealthIncome || 0, xpGain, level, a.id);
             else wealthOnly.run(a._pendingWealthIncome || 0, a.id);
           } else {
+            if (placeStmt && a.day) placeStmt.run(a.location.x, a.location.z, a.id); // animals are moved elsewhere
             if (hasXp) stmt.run(p.stateJson, p.locationJson, a._pendingWealthIncome || 0, xpGain, level, a.id);
             else stmt.run(p.stateJson, p.locationJson, a._pendingWealthIncome || 0, a.id);
             written.push([a, p]);
@@ -1781,7 +1914,7 @@ export class NPCSimulator {
   }
 
   /** Faction coordination: pick a leader, generate shared tactics */
-  async _tickFactionCoordination(agents) {
+  async _tickFactionCoordination(agents, watched = true) {
     const byFaction = new Map();
     for (const agent of agents) {
       const faction = agent.faction || 'neutral';
@@ -1800,7 +1933,8 @@ export class NPCSimulator {
         // faction per world-tick kept Ollama's single queue saturated.
         const key = `${this.worldId}:${faction}`;
         const now = Date.now();
-        if (!(now - (_factionTacticAt.get(key) || 0) < FACTION_TACTIC_REFRESH_MS)) {
+        // Nor does an empty world need one.
+        if (watched && !(now - (_factionTacticAt.get(key) || 0) < FACTION_TACTIC_REFRESH_MS)) {
           _factionTacticAt.set(key, now);
           await leader._coordinateFaction(members);
         }
@@ -1822,7 +1956,7 @@ export class NPCSimulator {
     const people = autonomousAgents.filter((a) => isPeopleArchetype(a.archetype) && a.state?.name && a.state.name !== a.archetype && a.location);
     const speakers = people.filter((a) => a._lastAction === "socialize").slice(0, NPC_CONVERSATIONS_PER_TICK);
     if (speakers.length === 0 || !someoneCanHear(this._db, this.worldId)) return;
-    const segment = getDayPhase();
+    const segment = partOfDay();
     const questTitle = _prep(this._db, "SELECT title FROM world_quests WHERE giver_npc_id = ? AND status = 'available' LIMIT 1");
     const talked = new Set();
     for (const speaker of speakers) {

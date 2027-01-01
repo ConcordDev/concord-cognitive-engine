@@ -87,26 +87,35 @@ const AUTHORED_REL_MAP = {
   rival: "rival", enemy: "rival", nemesis: "rival", foe: "rival",
 };
 
+// Most are written as a phrase ("trusted_colleague", "bitter_rival"). Only clear ones count as a tie: a wary
+// respect, a debt or a working arrangement is neither friendship nor enmity.
+const AGAINST = /nemesis|rival|enemy|adversary|hatred|resentment|blood_target|opposition|threat/;
+const HALF_HEARTED = /uneasy|potential|transactional|useful|former|estranged|wary/;
+const CLOSE = /friend|ally|confidant|mentor|trusted|kinship|warmth|heir|apprentice|moral_compass/;
+
 export function mapAuthoredRelType(type) {
-  return AUTHORED_REL_MAP[String(type || "").toLowerCase()] || null;
+  const t = String(type || "").toLowerCase();
+  if (AUTHORED_REL_MAP[t]) return AUTHORED_REL_MAP[t];
+  return AGAINST.test(t) ? "rival" : CLOSE.test(t) && !HALF_HEARTED.test(t) ? "friend" : null;
 }
 
 /**
  * Ingest authored relationships[] for the seeded NPCs of a world into
- * npc_relationships. Authored entries reference targets by NAME; we resolve to
- * the world_npc id within the same world. Idempotent (INSERT OR IGNORE).
+ * npc_relationships. Authored entries name their target by id (`npc_id`), a few
+ * by name; either is resolved within the same world. Idempotent (INSERT OR IGNORE).
  *
  * @param db
  * @param worldId
- * @param authoredNpcs  [{ name, relationships: [{ type, target }] }]
+ * @param authoredNpcs  [{ id, name, relationships: [{ type, npc_id | target }] }]
  * @returns { ok, seeded, skipped }
  */
 export function seedAuthoredRelationships(db, worldId, authoredNpcs = []) {
   if (!db || !worldId || !Array.isArray(authoredNpcs)) return { ok: false, reason: "missing_inputs" };
   // Build a name → id index for this world's seeded NPCs.
-  const byName = new Map();
+  const byName = new Map(), ids = new Set();
   try {
     for (const r of db.prepare(`SELECT id, archetype, npc_type, state FROM world_npcs WHERE world_id = ?`).all(worldId)) {
+      ids.add(r.id);
       const nm = npcNameFromRow(r); // world_npcs has no `name` column — derive from state
       if (nm) byName.set(String(nm).toLowerCase(), r.id);
     }
@@ -114,12 +123,12 @@ export function seedAuthoredRelationships(db, worldId, authoredNpcs = []) {
 
   let seeded = 0, skipped = 0;
   for (const npc of authoredNpcs) {
-    const aId = byName.get(String(npc?.name || "").toLowerCase());
+    const aId = ids.has(npc?.id) ? npc.id : byName.get(String(npc?.name || "").toLowerCase());
     const rels = Array.isArray(npc?.relationships) ? npc.relationships : [];
     if (!aId) { skipped += rels.length; continue; }
     for (const rel of rels) {
       const relType = mapAuthoredRelType(rel?.type);
-      const bId = byName.get(String(rel?.target || rel?.name || "").toLowerCase());
+      const bId = ids.has(rel?.npc_id) ? rel.npc_id : byName.get(String(rel?.target || rel?.name || "").toLowerCase());
       if (!relType || !bId || bId === aId) { skipped++; continue; }
       // Spouse ties go through seedFamilyUnit (the family-unit former) so authored
       // marriages establish a real unit, not just a bare bond.

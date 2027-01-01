@@ -9,6 +9,7 @@
 // Idempotent — uses ON CONFLICT DO UPDATE on the underlying tables.
 
 import crypto from "node:crypto";
+import { concordiaDay, lifespanDays, setBirth } from "./aging-engine.js";
 
 // Map authored faction_id → primary bloodline. Falls back to a sha1-
 // derived bucket so unknown factions don't break.
@@ -90,16 +91,16 @@ function cultureFor(npc) {
 function birthDayFor(npc, archetype, currentDay) {
   // Conscious majors should already exist at game start — age them.
   const h = deterministicHash(npc.id, "age");
-  // Sample 20..60 years old at start.
-  const ageYears = 20 + (h[3] / 256) * 40;
-  return Math.floor(currentDay - ageYears * 42);
+  // Sample 20..60 years old at start, and never past 70% of this character's own lifespan.
+  const ageDays = Math.min((20 + (h[3] / 256) * 40) * 42, lifespanDays(npc.id, archetype) * 0.7);
+  return Math.floor(currentDay - ageDays);
 }
 
 /**
  * Seed all Phase 2/3/12/13 tables for the authored NPC roster.
  * Returns { ok, seeded: { ancestry, physique, culture, age }, errors }.
  */
-export async function seedConcordiaNpcSubstrate(db, { currentConcordiaDay = 0 } = {}) {
+export async function seedConcordiaNpcSubstrate(db, { currentConcordiaDay = concordiaDay() } = {}) {
   if (!db) return { ok: false, reason: "no_db" };
 
   let getAllAuthoredNPCs;
@@ -128,7 +129,7 @@ export async function seedConcordiaNpcSubstrate(db, { currentConcordiaDay = 0 } 
         VALUES ('npc', ?, ?, ?)
         ON CONFLICT(actor_kind, actor_id) DO UPDATE SET culture_id = excluded.culture_id, faith_id = excluded.faith_id
       `);
-  const selAge = db.prepare(`SELECT 1 FROM npc_ages WHERE npc_id = ?`);
+  const selAge = db.prepare(`SELECT birth_concordia_day AS born FROM npc_ages WHERE npc_id = ?`);
 
   for (const npc of npcs) {
     if (!npc?.id) continue;
@@ -154,12 +155,11 @@ export async function seedConcordiaNpcSubstrate(db, { currentConcordiaDay = 0 } 
       cultureN++;
     } catch { errors++; }
 
-    // Age (only if not already aged).
+    // Age, if it has none, or one counted from day 0 (a birth before 1970 is that old bug).
     try {
       const exists = selAge.get(npc.id);
-      if (!exists) {
+      if (!exists || (exists.born < 0 && currentConcordiaDay > 10_000)) {
         const birth = birthDayFor(npc, npc.archetype, currentConcordiaDay);
-        const { setBirth } = await import("./aging-engine.js");
         setBirth(db, npc.id, npc.archetype || null, birth);
         ageN++;
       }
