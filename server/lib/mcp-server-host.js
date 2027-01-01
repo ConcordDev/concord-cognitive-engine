@@ -305,15 +305,16 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.agent.configure",
-    description: "Configure agent mode (shared or branded), greeting, avatar, tone, timezone (like America/New_York), never-say phrases, websites (the client's own sites, like shine.example, allowed to show the chat; the result gives the one line to paste into them), and booking_url (an https page where customers book). Unspecified fields keep their stored values; null clears an optional field.",
+    description: "Set the agent's mode, greeting, avatar, tone, timezone, never-say phrases, websites that may show the chat (returns the line to paste) and booking_url. Fields left out stay as they are; null clears.",
     domain: "ops", macro: "agent.configure", opsTool: true, requiresAuth: true,
     inputSchema: {
       business_id: z.string(), mode: z.enum(["shared", "branded"]).optional(),
       branded_name: z.string().nullable().optional(), greeting: z.string().nullable().optional(),
       avatar_url: z.string().nullable().optional(), tone: z.string().nullable().optional(),
-      timezone: z.string().nullable().optional(),
+      timezone: z.string().nullable().optional().describe("Like America/New_York"),
       never_say: z.array(z.string()).nullable().optional(),
-      websites: z.array(z.string()).nullable().optional(), booking_url: z.string().nullable().optional(),
+      websites: z.array(z.string()).nullable().optional().describe("The client's own sites, like shine.example"),
+      booking_url: z.string().nullable().optional().describe("An https page where customers book"),
     },
   },
   {
