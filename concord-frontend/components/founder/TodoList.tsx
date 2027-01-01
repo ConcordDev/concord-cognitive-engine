@@ -4,7 +4,7 @@ import { send } from '@/lib/founder/api';
 import type { Todo } from '@/lib/founder/types';
 
 /** The founder's list. A line changes only once the server says it has. */
-export function TodoList({ todos, error, reload }: { todos: Todo[] | null; error: string; reload: () => Promise<void> }) {
+export function TodoList({ todos, error, reload }: { todos: Todo[] | null; error: string; reload: () => Promise<unknown> }) {
   const id = useId();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState('');

@@ -23,7 +23,7 @@ const operatorId = (v) => { const s = text(v, 65).toLowerCase(); return /^[a-z0-
 /** Operators made before this screen may have capitals in their names, so what exists is found as it was written. */
 const known = (db, v) => {
   const s = text(v, 129);
-  return ["ops_operator_keys", "ops_businesses"].some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE operator_id = ?`).get(s)) ? s : null;
+  return db.prepare("SELECT 1 FROM ops_operator_keys WHERE operator_id = @s UNION ALL SELECT 1 FROM ops_businesses WHERE operator_id = @s LIMIT 1").get({ s }) ? s : null;
 };
 const openKeys = (db, id) => listOperatorKeys(db).filter((k) => k.operator_id === id && !k.revoked_at).length;
 const clientsOf = (db, id) => db.prepare("SELECT COUNT(*) AS n FROM ops_businesses WHERE operator_id = ?").get(id).n;

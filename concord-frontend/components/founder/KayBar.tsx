@@ -3,12 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { send } from '@/lib/founder/api';
 import { hear } from '@/lib/founder/kay';
 import type { Screen, Today, Todo } from '@/lib/founder/types';
+import { when } from '@/lib/founder/words';
+
+/** Seconds after which the numbers count as old. The page itself loads new ones every 30. */
+const OLD = 75;
 
 /** The Mac app puts this on the page. A browser doesn't have it, so there it's typing only. */
 interface MacKay { postMessage: (m: { say?: string; listen?: boolean }) => void }
 const macKay = () => (typeof window === 'undefined' ? undefined : (window as unknown as { webkit?: { messageHandlers?: { kay?: MacKay } } }).webkit?.messageHandlers?.kay);
 
-export function KayBar({ today, todos, now, open, reload }: { today: Today | null; todos: Todo[]; now: number; open: (s: Screen, focus?: string | null) => void; reload: () => Promise<void> }) {
+export function KayBar({ today, todos, now, open, reload, refresh }: { today: Today | null; todos: Todo[]; now: number; open: (s: Screen, focus?: string | null) => void; reload: () => Promise<unknown>; refresh: () => Promise<Today | null> }) {
   const [text, setText] = useState('');
   const [said, setSaid] = useState('');
   const [mac, setMac] = useState(false);
@@ -17,8 +21,12 @@ export function KayBar({ today, todos, now, open, reload }: { today: Today | nul
   useEffect(() => { const t = said ? setTimeout(() => setSaid(''), 20_000) : undefined; return () => clearTimeout(t); }, [said]);
 
   const answer = useCallback(async (words: string) => {
-    const h = hear(words, today, todos, now);
+    // The window may have been shut for hours. Old numbers are loaded again before she says them, or she says how old they are.
+    const clockNow = Math.floor(Date.now() / 1000), old = !!today && clockNow - today.at > OLD;
+    const fresh = old ? await refresh() : today;
+    const h = hear(words, fresh ?? today, todos, old ? clockNow : now);
     let say = h.say;
+    if (old && !fresh && !h.add && !h.tick) say = `Concord isn't answering. These are from ${when(today.at, clockNow)}. ${say}`;
     if (h.add || h.tick) {
       const r = h.add ? await send('/todos', { text: h.add }) : await send(`/todos/${h.tick!.id}`, { done: true });
       if (!r.ok) say = r.message;
@@ -27,7 +35,7 @@ export function KayBar({ today, todos, now, open, reload }: { today: Today | nul
     if (h.screen) open(h.screen, h.focus);
     setSaid(say);
     macKay()?.postMessage({ say });
-  }, [today, todos, now, open, reload]);
+  }, [today, todos, now, open, reload, refresh]);
 
   // The Mac app hears "Hey Kay" and hands the words over as this event.
   const latest = useRef(answer);

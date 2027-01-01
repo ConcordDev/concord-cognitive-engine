@@ -136,14 +136,13 @@ export function servicesReport(db, { userId, now = Date.now() }) {
 
 // ── Operators ───────────────────────────────────────────────────────────────
 
-const KEPT = "MAX(0, s.amount_cents - s.refunded_cents - s.disputed_cents)";
 /** Per operator: what came in, their share, what they've been sent. Same arithmetic as the payout itself. */
 export const shares = (db) => { ensureOperatorSalesSchema(db); return db.prepare(`
   SELECT operator_id, COUNT(*) AS sales, SUM(kept) AS kept, SUM(owed) AS owed, SUM(sent) AS sent, SUM(owed > sent) AS unpaid, MAX(created_at) AS last_sale, MAX(problem) AS problem FROM (
-    SELECT s.operator_id, s.created_at, ${KEPT} AS kept, ${KEPT} * s.share_bps / 10000 AS owed,
+    SELECT s.operator_id, s.created_at, s.kept, s.kept * s.share_bps / 10000 AS owed,
       (SELECT COALESCE(SUM(CASE m.kind WHEN 'transfer' THEN m.cents ELSE -m.cents END), 0) FROM ops_sale_moves m WHERE m.charge_id = s.charge_id AND m.status = 'done') AS sent,
       (SELECT m.last_error FROM ops_sale_moves m WHERE m.charge_id = s.charge_id AND m.status = 'pending' LIMIT 1) AS problem
-    FROM ops_sales s) GROUP BY operator_id`).all(); };
+    FROM (SELECT *, MAX(0, amount_cents - refunded_cents - disputed_cents) AS kept FROM ops_sales) s) GROUP BY operator_id`).all(); };
 
 export function operatorsReport(db, { live }) {
   ensure(db);
@@ -189,7 +188,7 @@ export async function systemReport(db, { backupDir, dataDir, live, stripeOn, env
   const oldest = logger.getBuffer()[0]?.timestamp;
   const disk = await maybe(async () => { const s = await fs.promises.statfs(dataDir); return { free: s.bavail * s.bsize, size: s.blocks * s.bsize }; });
   const backup = await maybe(() => summarizeDatedDbBackups(backupDir, now));
-  const messages = (status, since) => db.prepare(`SELECT COUNT(*) AS n FROM ops_outbox WHERE status = ? AND ${status === "waiting" ? "created_at <= ?" : "finished_at >= ?"}`).get(status, since).n;
+  const messages = db.prepare("SELECT COUNT(CASE WHEN status = 'waiting' AND created_at <= ? THEN 1 END) AS stuck, COUNT(CASE WHEN status = 'failed' AND finished_at >= ? THEN 1 END) AS failed FROM ops_outbox").get(ts - 120, ts - DAY);
   const agents = aiUsageReport(db, { now: () => now });
   const site = await maybe(() => aggregateInferenceCosts(db, { sinceHours: 24 }));
   return {
@@ -197,7 +196,7 @@ export async function systemReport(db, { backupDir, dataDir, live, stripeOn, env
     database: await maybe(() => db.prepare("SELECT page_count * page_size AS n FROM pragma_page_count(), pragma_page_size()").get().n), disk,
     backup: backup && { last: backup.backups[0]?.mtime ? seconds(backup.backups[0].mtime) : null, bytes: backup.backups[0]?.size || null, healthy: backup.healthy, skipped: !!backup.skippedLowDisk, count: backup.totalBackups },
     errors: { hour, day: total, since: oldest ? Math.max(seconds(oldest), ts - DAY) : null, top: [...errors.values()].sort((a, b) => b.count - a.count || b.last - a.last).slice(0, 8) },
-    messages: { stuck: messages("waiting", ts - 120), failed: messages("failed", ts - DAY) },
+    messages,
     ai: { agents_month_usd: agents.spent_usd, pool_usd: agents.pool_estimate_usd, site_day_calls: site?.calls ?? null, site_day_usd: site?.costUsd ?? null },
     switches: [
       { name: "Payments", on: live, off: "People can't pay yet." },

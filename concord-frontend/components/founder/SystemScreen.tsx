@@ -69,7 +69,7 @@ export function SystemScreen({ ask, now, round, busy }: ScreenProps) {
 const thisDevice = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Macintosh/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows PC' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'This device');
 
 /** The first device needs the password and two-step code. Each one after needs a code from a device already here. */
-function Devices({ me, ask, busy, reload }: { me: Me; reload: () => Promise<void> } & Pick<ScreenProps, 'ask' | 'busy'>) {
+function Devices({ me, ask, busy, reload }: { me: Me; reload: () => Promise<unknown> } & Pick<ScreenProps, 'ask' | 'busy'>) {
   const first = !me.devices.length;
   const [form, setForm] = useState({ password: '', code: '', ticket: '', name: thisDevice() });
   const [open, setOpen] = useState(false);

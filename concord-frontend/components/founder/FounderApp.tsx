@@ -66,7 +66,7 @@ export function FounderApp() {
       {screen === 'operators' && <OperatorsScreen {...props} />}
       {screen === 'system' && <SystemScreen {...props} />}
 
-      <KayBar today={today.data} todos={todos} now={now} open={open} reload={list.reload} />
+      <KayBar today={today.data} todos={todos} now={now} open={open} reload={list.reload} refresh={reloadToday} />
       {dialog}
     </main>
   );

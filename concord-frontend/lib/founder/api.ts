@@ -21,7 +21,7 @@ export async function send<T = object>(path: string, body: object = {}, { once =
   }
 }
 
-export interface Loaded<T> { data: T | null; error: string; reload: () => Promise<void> }
+export interface Loaded<T> { data: T | null; error: string; /** Gives back what it loaded, or null when it couldn't. */ reload: () => Promise<T | null> }
 
 /** Load a screen, and again every `every` ms while it's on show, so two computers stay in step. */
 export function useLoad<T>(path: string, every = 0): Loaded<T> {
@@ -32,13 +32,14 @@ export function useLoad<T>(path: string, every = 0): Loaded<T> {
     const mine = (turn.current += 1);
     try {
       const r = await api.get(`${BASE}${path}`, { params: { tz: zone() }, concordBackground: true });
-      if (mine !== turn.current) return; // a newer answer is already on its way
       if (!r.data?.ok) throw new Error('not ok');
-      setData(r.data as T); setError('');
+      if (mine === turn.current) { setData(r.data as T); setError(''); } // otherwise a newer answer is already on its way
+      return r.data as T;
     } catch (err) {
-      if (mine !== turn.current) return;
+      if (mine !== turn.current) return null;
       const status = statusOf(err);
       setError(status === 401 || status === 403 ? "You're signed out. Sign in again." : "Concord isn't answering. Trying again.");
+      return null;
     }
   }, [path]);
   useEffect(() => {

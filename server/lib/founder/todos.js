@@ -31,11 +31,10 @@ export function addTodo(db, { userId, text, now = Date.now() }) {
 export function changeTodo(db, { userId, id, done, removed, now = Date.now() }) {
   ensureFounderSchema(db);
   const at = Math.floor(now / 1000);
-  const set = [];
-  if (typeof done === "boolean") set.push(["done_at", done ? at : null]);
-  if (typeof removed === "boolean") set.push(["removed_at", removed ? at : null]);
-  if (!set.length) return fail("nothing_to_change", "Nothing was changed.");
-  const changed = db.prepare(`UPDATE founder_todos SET ${set.map(([c]) => `${c} = ?`).join(", ")} WHERE todo_id = ? AND user_id = ?`).run(...set.map(([, v]) => v), String(id || ""), userId).changes;
-  if (!changed) return fail("not_found", "That's not on your list any more.");
+  if (typeof done !== "boolean" && typeof removed !== "boolean") return fail("nothing_to_change", "Nothing was changed.");
+  const row = db.prepare("SELECT done_at, removed_at FROM founder_todos WHERE todo_id = ? AND user_id = ?").get(String(id || ""), userId);
+  if (!row) return fail("not_found", "That's not on your list any more.");
+  const time = (on, was) => (typeof on === "boolean" ? (on ? at : null) : was);
+  db.prepare("UPDATE founder_todos SET done_at = ?, removed_at = ? WHERE todo_id = ?").run(time(done, row.done_at), time(removed, row.removed_at), String(id));
   return { ok: true, todo: shape(db.prepare("SELECT * FROM founder_todos WHERE todo_id = ?").get(String(id))) };
 }

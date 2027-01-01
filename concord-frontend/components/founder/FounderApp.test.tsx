@@ -294,4 +294,22 @@ describe('Kay', () => {
     await act(async () => { window.dispatchEvent(new CustomEvent('concord:kay-heard', { detail: { text: 'how much today' } })); });
     expect(postMessage).toHaveBeenLastCalledWith({ say: '$300 in today, $540 in the last seven days. $865.50 is ready for your bank.' });
   });
+  it('never reads out old numbers as if they were new', async () => {
+    const old = server['/today'] as { at: number; money: { today: { in: number } } };
+    old.at = NOW - 4000;
+    render(<FounderApp />);
+    await screen.findByText('One thing needs you');
+    const newer = structuredClone(old); newer.at = NOW; newer.money.today.in = 99000;
+    server['/today'] = newer;
+    await kay('how much today');
+    expect(await screen.findByText(/^\$990 in today/)).toBeInTheDocument();
+  });
+  it('says how old the numbers are when Concord has stopped answering', async () => {
+    (server['/today'] as { at: number }).at = NOW - 4000;
+    render(<FounderApp />);
+    await screen.findByText('One thing needs you');
+    server['/today'] = new Error('down');
+    await kay('how much today');
+    expect(await screen.findByText(/^Concord isn't answering\. These are from .+\. \$300 in today/)).toBeInTheDocument();
+  });
 });

@@ -36,11 +36,13 @@ describe("the founder's screens", () => {
         ["nobody", null], ["a member", f.person("mia")], ["an admin", f.person("ada", "admin")], ["another owner", f.person("olga", "owner")],
         ["a bot with the top role", f.person("helper", "sovereign")], ["another founder", f.person("fred", "founder")],
       ];
-      for (const [who, user] of others) for (const [method, path] of routes) {
-        f.as(user);
-        const r = await f.call(method, path, method === "POST" ? { action: "refund" } : undefined);
-        assert.equal(r.status, 403, `${who}: ${method} ${path}`);
-        assert.deepEqual(JSON.parse(r.text), { ok: false, error: "founder_only" });
+      for (const [who, user] of others) {
+        for (const [method, path] of routes) {
+          f.as(user);
+          const r = await f.call(method, path, method === "POST" ? { action: "refund" } : undefined);
+          assert.equal(r.status, 403, `${who}: ${method} ${path}`);
+          assert.deepEqual(JSON.parse(r.text), { ok: false, error: "founder_only" });
+        }
       }
     });
 
