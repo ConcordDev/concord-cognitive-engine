@@ -69,4 +69,9 @@ describe('Experience and Writing say what they are', () => {
     expect(read('components/legal/chambers/ChambersShell.tsx')).not.toMatch(/contract depth lives here now/);
     expect(read('components/game-design/PrototypeBox.tsx')).not.toMatch(/Prototype numbers honesty/);
   });
+  it('Mind puts the check-in first on phones, above the cairn art', () => {
+    const src = read('components/mind/MindApp.tsx');
+    expect(src).toMatch(/order-1 mx-auto w-full max-w-2xl space-y-4 sm:order-2" data-testid="mind-checkin-block"/);
+    expect(src).toMatch(/order-2 sm:order-1"><CairnScene/);
+  });
 });

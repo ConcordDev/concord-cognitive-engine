@@ -110,14 +110,17 @@ export function MindApp() {
             Private to you. Not medical advice or treatment. In danger now, call your local emergency number.
           </p>
 
-          <div data-place="today" hidden={hid(place === 'today')} className="space-y-6">
-            <CairnScene refreshKey={tick} />
-            <div className="mx-auto max-w-2xl space-y-4">
+          {/* On a phone the check-in comes first, above the cairn, so it is on the first screen. */}
+          <div data-place="today" hidden={hid(place === 'today')}>
+           <div className="flex flex-col gap-6">
+            <div className="order-2 sm:order-1"><CairnScene refreshKey={tick} /></div>
+            <div className="order-1 mx-auto w-full max-w-2xl space-y-4 sm:order-2" data-testid="mind-checkin-block">
               <h2 className="text-2xl font-semibold">How are you right now?</h2>
               <CheckIn onSaved={bump} />
               <p className="text-sm opacity-80">One small thing: drink a glass of water, then look out a window for a minute.</p>
             </div>
-            <MhRemindersPanel />
+            <div className="order-3"><MhRemindersPanel /></div>
+           </div>
           </div>
 
           <div data-place="journal" hidden={hid(place === 'journal')}>
