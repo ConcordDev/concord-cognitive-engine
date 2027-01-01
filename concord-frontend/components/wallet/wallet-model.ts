@@ -186,3 +186,26 @@ export function releaseLabel(nextReleaseAt: string | null, now: Date = new Date(
   if (hours < 48) return `releases in ${hours}h`;
   return `releases in ${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
+
+/** What a coin deposit costs on a card, as GET /api/economic/config states it. */
+export interface DepositPrice {
+  processorRate: number;
+  processorFixedCents: number;
+  serviceFeeCents: number;
+}
+
+/** The server's deposit price, or null when any part of it is missing or malformed. */
+export function readDepositPrice(value: unknown): DepositPrice | null {
+  const v = (value ?? {}) as Record<string, unknown>;
+  const { processorRate, processorFixedCents, serviceFeeCents } = v;
+  if (typeof processorRate !== 'number' || !(processorRate >= 0 && processorRate < 1)) return null;
+  if (!Number.isInteger(processorFixedCents) || (processorFixedCents as number) < 0) return null;
+  if (!Number.isInteger(serviceFeeCents) || (serviceFeeCents as number) < 0) return null;
+  return { processorRate, processorFixedCents: processorFixedCents as number, serviceFeeCents: serviceFeeCents as number };
+}
+
+/** The card total in cents. Same sum as depositChargeCents in server/economy/policy-registry.js. */
+export function depositChargeCents(coinCents: number, price: DepositPrice): number {
+  const keptPerThousand = 1000 - Math.round(price.processorRate * 1000);
+  return Math.ceil(((coinCents + price.serviceFeeCents + price.processorFixedCents) * 1000) / keptPerThousand);
+}

@@ -17,7 +17,8 @@
 //     marketplace 6% so the same act can never charge less by
 //     choosing a different type label.
 //
-// TOKEN_PURCHASE keeps the legacy rate; new checkouts are money-gated.
+// TOKEN_PURCHASE is 0%: a deposit credits every coin bought. Card costs are
+// added to the card charge instead (depositChargeCents, policy-registry.js).
 
 import { ECONOMIC_POLICY, cashOutFeeCents } from "./policy-registry.js";
 
@@ -35,11 +36,8 @@ export function minWithdrawCoins() {
   return Math.max(MIN_WITHDRAW_COINS, Number(process.env.MIN_WITHDRAW_TOKENS) || 0);
 }
 
-// Legacy deposit rate — see header. Not a registry parameter.
-export const LEGACY_TOKEN_PURCHASE_RATE = 0.0146;
-
 export const FEES = {
-  TOKEN_PURCHASE: LEGACY_TOKEN_PURCHASE_RATE,
+  TOKEN_PURCHASE: 0,
   TRANSFER: 0,
   WITHDRAWAL: CASH_OUT_FEE_RATE,
   MARKETPLACE_PURCHASE: MARKETPLACE_FEE_RATE,

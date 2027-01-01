@@ -45,13 +45,13 @@ const history = [
   { id: 't1', type: 'usage', amount: -4, balance_after: 96, source: 'image_tool', created_at: now },
   { id: 't2', type: 'credit', amount: 25, balance_after: 100, description: 'Sale, print', created_at: now },
 ];
-const FEES = { TOKEN_PURCHASE: 0.0146, WITHDRAWAL: 0.01, MARKETPLACE_PURCHASE: 0.06, ROYALTY_PAYOUT: 0.02, musicDistribution: 0.06 };
+const FEES = { TOKEN_PURCHASE: 0, WITHDRAWAL: 0.01, MARKETPLACE_PURCHASE: 0.06, ROYALTY_PAYOUT: 0.02, musicDistribution: 0.06 };
 
 beforeEach(() => {
   Object.values(m).forEach((f) => { if (typeof f === 'function') f.mockReset(); });
   m.invoices = [];
   useUIStore.setState({ addToast: m.toast });
-  m.get.mockImplementation(() => data({ ok: true, purchasesOpen: false, fees: { tokenPurchase: 0.0146 } }));
+  m.get.mockImplementation(() => data({ ok: true, purchasesOpen: false, policy: { deposit: { processorRate: 0.029, processorFixedCents: 30, serviceFeeCents: 10 } } }));
   m.balance.mockImplementation(() => data({ ok: true, balance: 100 }));
   m.history.mockImplementation(() => data({ transactions: history }));
 });
@@ -74,12 +74,12 @@ describe('BillingWorkbench', () => {
     expect(screen.getByText(/6% marketplace fee on sales — creators keep 94%/)).toBeInTheDocument();
   });
 
-  it('buys exactly the amount shown at 1 CC = $1', async () => {
-    m.get.mockImplementation(() => data({ ok: true, purchasesOpen: true, fees: { tokenPurchase: 0.0146 } }));
+  it('buys exactly the amount shown, with the card fee in the total', async () => {
+    m.get.mockImplementation(() => data({ ok: true, purchasesOpen: true, policy: { deposit: { processorRate: 0.029, processorFixedCents: 30, serviceFeeCents: 10 } } }));
     m.post.mockImplementation(() => data({ ok: false, error: 'daily_purchase_cap' }));
     workbench('subscriptions');
     fireEvent.click((await screen.findByText('$10')).closest('button')!);
-    fireEvent.click(screen.getByText('Buy 10 CC for $10'));
+    fireEvent.click(screen.getByText('Buy 10 CC for $10.72'));
     expect(await screen.findByText('daily purchase cap')).toBeInTheDocument();
     expect(m.post).toHaveBeenCalledWith('/api/economy/buy/checkout', { tokens: 10 });
   });

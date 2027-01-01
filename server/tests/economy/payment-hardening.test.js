@@ -58,7 +58,7 @@ function checkoutEvent(id, sessionId, overrides = {}) {
         livemode: false,
         payment_status: "paid",
         currency: "usd",
-        amount_total: 2000,
+        amount_total: 2101, // $20 of coins: ceil((2000 + 10 + 30) / 0.971)
         metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer", tokens: "20" },
         ...overrides.session,
       },
@@ -102,7 +102,7 @@ describe("checkout settlement refuses non-payment", () => {
 
   it("wrong currency, underpayment, and malformed token counts credit nothing", async () => {
     await deliver(checkoutEvent("evt_c1", "cs_eur", { session: { currency: "eur" } }));
-    await deliver(checkoutEvent("evt_c2", "cs_low", { session: { amount_total: 1999 } }));
+    await deliver(checkoutEvent("evt_c2", "cs_low", { session: { amount_total: 2100 } }));
     await deliver(checkoutEvent("evt_c3", "cs_bad", {
       session: { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer", tokens: "20abc" } },
     }));
@@ -129,8 +129,8 @@ describe("checkout settlement refuses non-payment", () => {
       ["cs_nops", { payment_status: undefined }],
       ["cs_nocur", { currency: undefined }],
       ["cs_noamt", { amount_total: undefined }],
-      ["cs_stramt", { amount_total: "2000" }],
-      ["cs_fracamt", { amount_total: 2000.5 }],
+      ["cs_stramt", { amount_total: "2101" }],
+      ["cs_fracamt", { amount_total: 2101.5 }],
     ];
     for (const [sessionId, session] of cases) {
       openSession(sessionId);

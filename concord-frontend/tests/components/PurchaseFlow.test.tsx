@@ -59,6 +59,8 @@ const mockedApi = api as unknown as {
   get: ReturnType<typeof vi.fn>;
 };
 
+const DEPOSIT = { processorRate: 0.029, processorFixedCents: 30, serviceFeeCents: 10 };
+
 describe('PurchaseFlow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -67,7 +69,7 @@ describe('PurchaseFlow', () => {
     });
     // FIX-sponsorship-006: the flow now gates on the server config —
     // the purchase-flow tests run with purchases OPEN.
-    mockedApi.get.mockResolvedValue({ data: { ok: true, stripeEnabled: true, purchasesOpen: true, fees: { tokenPurchase: 0.0146 } } });
+    mockedApi.get.mockResolvedValue({ data: { ok: true, stripeEnabled: true, purchasesOpen: true, policy: { deposit: DEPOSIT } } });
     // Prevent actual location change
     Object.defineProperty(window, 'location', {
       writable: true,
@@ -237,8 +239,8 @@ describe('PurchaseFlow', () => {
     expect(screen.queryByText(/1 CC = \$1\.00/)).toBeNull();
   });
 
-  it('stays closed when Stripe is set up but purchases are off, or no fee rate arrives', async () => {
-    for (const config of [{ stripeEnabled: true, purchasesOpen: false, fees: { tokenPurchase: 0.0146 } }, { stripeEnabled: true, purchasesOpen: true }]) {
+  it('stays closed when Stripe is set up but purchases are off, or no deposit price arrives', async () => {
+    for (const config of [{ stripeEnabled: true, purchasesOpen: false, policy: { deposit: DEPOSIT } }, { stripeEnabled: true, purchasesOpen: true }]) {
       mockedApi.get.mockResolvedValue({ data: { ok: true, ...config } });
       const { unmount } = render(<PurchaseFlow />);
       expect(await screen.findByText(/purchases aren't open yet/i)).toBeDefined();
@@ -246,11 +248,21 @@ describe('PurchaseFlow', () => {
     }
   });
 
-  it('shows the deposit fee and what actually arrives before paying', async () => {
+  it('shows the card fee, the full coins and the total before paying', async () => {
     render(<PurchaseFlow initialAmount={100} />);
-    expect(await screen.findByText('Deposit fee (1.46%)')).toBeDefined();
-    expect(screen.getByText('-1.46 CC')).toBeDefined();
-    expect(screen.getByText('98.54 CC')).toBeDefined();
+    expect(await screen.findByText('Card processing & service fee')).toBeDefined();
+    expect(screen.getByText('$3.40')).toBeDefined();
+    expect(screen.getAllByText('100 CC').length).toBeGreaterThan(0);
+    expect(screen.getByText('103.40')).toBeDefined();
+  });
+
+  it('stays closed when the deposit price is malformed', async () => {
+    for (const deposit of [{}, { ...DEPOSIT, processorRate: 1 }, { ...DEPOSIT, serviceFeeCents: '10' }]) {
+      mockedApi.get.mockResolvedValue({ data: { ok: true, purchasesOpen: true, policy: { deposit } } });
+      const { unmount } = render(<PurchaseFlow />);
+      expect(await screen.findByText(/purchases aren't open yet/i)).toBeDefined();
+      unmount();
+    }
   });
 
   it('a caller that re-renders on success is told once', async () => {

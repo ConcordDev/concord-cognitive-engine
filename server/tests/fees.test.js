@@ -47,8 +47,8 @@ describe("FEES constant", () => {
     }
   });
 
-  it("has correct rate for TOKEN_PURCHASE (1.46%)", () => {
-    assert.equal(FEES.TOKEN_PURCHASE, 0.0146);
+  it("charges nothing on the coins for TOKEN_PURCHASE (1:1 deposit)", () => {
+    assert.equal(FEES.TOKEN_PURCHASE, 0);
   });
 
   it("TRANSFER is 0% (typed circulation; plain P2P disabled)", () => {
@@ -157,25 +157,24 @@ describe("Platform account IDs", () => {
 
 describe("calculateFee", () => {
   // ── TOKEN_PURCHASE ──────────────────────────────────────────────────────
-  describe("TOKEN_PURCHASE (1.46%)", () => {
-    it("calculates fee on a round amount of 100", () => {
+  describe("TOKEN_PURCHASE (0%, 1:1 deposit)", () => {
+    it("takes nothing from 100", () => {
       const { fee, net, rate } = calculateFee("TOKEN_PURCHASE", 100);
-      assert.equal(rate, 0.0146);
-      assert.equal(fee, 1.46);
-      assert.equal(net, 98.54);
+      assert.equal(rate, 0);
+      assert.equal(fee, 0);
+      assert.equal(net, 100);
     });
 
     it("calculates fee on 1000", () => {
       const { fee, net } = calculateFee("TOKEN_PURCHASE", 1000);
-      assert.equal(fee, 14.6);
-      assert.equal(net, 985.4);
+      assert.equal(fee, 0);
+      assert.equal(net, 1000);
     });
 
     it("calculates fee on 1 (small amount)", () => {
       const { fee, net } = calculateFee("TOKEN_PURCHASE", 1);
-      // 1 * 0.0146 = 0.0146 -> rounded to 0.01
-      assert.equal(fee, 0.01);
-      assert.equal(net, 0.99);
+      assert.equal(fee, 0);
+      assert.equal(net, 1);
     });
 
     it("fee + net equals original amount", () => {
@@ -352,22 +351,22 @@ describe("calculateFee — zero amount", () => {
 // =============================================================================
 
 describe("calculateFee — very small amounts and rounding", () => {
-  it("rounds fee to two decimal places for 0.01 TOKEN_PURCHASE", () => {
-    const { fee, net } = calculateFee("TOKEN_PURCHASE", 0.01);
-    // 0.01 * 0.0146 = 0.000146 -> rounded to 0.00
+  it("rounds fee to two decimal places for 0.01 ROYALTY_PAYOUT", () => {
+    const { fee, net } = calculateFee("ROYALTY_PAYOUT", 0.01);
+    // 0.01 * 0.02 = 0.0002 -> rounded to 0.00
     assert.equal(fee, 0);
     assert.equal(net, 0.01);
   });
 
-  it("rounds fee to two decimal places for 0.10 TOKEN_PURCHASE", () => {
-    const { fee } = calculateFee("TOKEN_PURCHASE", 0.10);
-    // 0.10 * 0.0146 = 0.00146 -> rounded to 0.00
+  it("rounds fee to two decimal places for 0.10 ROYALTY_PAYOUT", () => {
+    const { fee } = calculateFee("ROYALTY_PAYOUT", 0.10);
+    // 0.10 * 0.02 = 0.002 -> rounded to 0.00
     assert.equal(fee, 0);
   });
 
-  it("rounds fee correctly for 0.50 TOKEN_PURCHASE", () => {
-    const { fee } = calculateFee("TOKEN_PURCHASE", 0.50);
-    // 0.50 * 0.0146 = 0.0073 -> rounded to 0.01
+  it("rounds fee correctly for 0.50 ROYALTY_PAYOUT", () => {
+    const { fee } = calculateFee("ROYALTY_PAYOUT", 0.50);
+    // 0.50 * 0.02 = 0.01
     assert.equal(fee, 0.01);
   });
 
@@ -393,9 +392,8 @@ describe("calculateFee — very small amounts and rounding", () => {
 describe("calculateFee — very large amounts", () => {
   it("handles 1,000,000 TOKEN_PURCHASE", () => {
     const { fee, net } = calculateFee("TOKEN_PURCHASE", 1_000_000);
-    // 1_000_000 * 0.0146 = 14600
-    assert.equal(fee, 14600);
-    assert.equal(net, 985400);
+    assert.equal(fee, 0);
+    assert.equal(net, 1_000_000);
   });
 
   it("handles 10,000,000 MARKETPLACE_PURCHASE", () => {
@@ -570,22 +568,13 @@ describe("calculateFee — rounding precision", () => {
   });
 
   it("Math.round banker's rounding at midpoint: 0.005 rounds to 0.01", () => {
-    // For TOKEN_PURCHASE, find an amount where fee lands exactly at X.XX5
-    // amount * 0.0146 * 100 should end in .5
-    // e.g., amount = 50/146 * 5 ... let's just test a known value
-    // 3.4246575... * 0.0146 = 0.05 exactly -> rounds to 0.05
-    // Instead, let's verify the function uses Math.round:
-    // amount * 0.0146 = 0.005 -> amount = 0.005/0.0146 ~ 0.3424657...
-    // Math.round(0.005 * 100) / 100 = Math.round(0.5) / 100 = 1/100 = 0.01
-    // But due to floating point, 0.3424657534... * 0.0146 * 100 might not be exactly 0.5
-    // Use a simpler verification: just confirm that Math.round is being used, not floor/ceil
     const { fee: fee1 } = calculateFee("MARKETPLACE_PURCHASE", 50);
     // 5000 cents * 0.06 = 300 cents
     assert.equal(fee1, 3);
 
-    const { fee: fee2 } = calculateFee("TOKEN_PURCHASE", 10);
-    // 10 * 0.0146 = 0.146 -> Math.round(14.6)/100 = 15/100 = 0.15
-    assert.equal(fee2, 0.15);
+    const { fee: fee2 } = calculateFee("ROYALTY_PAYOUT", 0.25);
+    // 25 cents * 0.02 = exactly half a cent, which rounds up
+    assert.equal(fee2, 0.01);
   });
 });
 

@@ -27,6 +27,7 @@ import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { depositChargeCents, readDepositPrice, type DepositPrice } from './wallet-model';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -50,6 +51,9 @@ interface PurchaseFlowProps {
   className?: string;
 }
 
+const dollars = (cents: number) =>
+  (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 type FlowState = 'select' | 'loading' | 'success' | 'canceled' | 'error';
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -68,19 +72,19 @@ export function PurchaseFlow({
   // no Stripe copy, no buy path. Fail closed: a failed or malformed
   // check leaves purchases closed, never open.
   const [paymentsState, setPaymentsState] = useState<'checking' | 'open' | 'closed'>('checking');
-  // The server's deposit fee rate, so the summary shows what arrives.
-  const [feeRate, setFeeRate] = useState(0);
+  // The server's deposit price, so the summary shows what the card pays.
+  const [deposit, setDeposit] = useState<DepositPrice | null>(null);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const res = await api.get('/api/economic/config');
-        const config = res.data as { purchasesOpen?: unknown; fees?: { tokenPurchase?: unknown } } | null;
-        const rate = config?.fees?.tokenPurchase;
-        // No fee rate means no honest price to show, so stay closed.
-        const open = config?.purchasesOpen === true && typeof rate === 'number' && rate >= 0 && rate < 1;
+        const config = res.data as { purchasesOpen?: unknown; policy?: { deposit?: unknown } } | null;
+        const price = readDepositPrice(config?.policy?.deposit);
+        // No deposit price means no honest total to show, so stay closed.
+        const open = config?.purchasesOpen === true && price !== null;
         if (!alive) return;
-        if (open) setFeeRate(rate);
+        if (open) setDeposit(price);
         setPaymentsState(open ? 'open' : 'closed');
       } catch {
         if (alive) setPaymentsState('closed');
@@ -101,7 +105,8 @@ export function PurchaseFlow({
     Number.isInteger(effectiveAmount) &&
     effectiveAmount >= MIN_PURCHASE &&
     effectiveAmount <= MAX_PURCHASE;
-  const depositFee = Math.round(effectiveAmount * feeRate * 100) / 100;
+  const chargeCents = deposit && isValidAmount ? depositChargeCents(effectiveAmount * 100, deposit) : 0;
+  const feeCents = chargeCents - effectiveAmount * 100;
 
   // Callers pass inline callbacks. Held in a ref so a caller that re-renders
   // on success does not run the effect, and itself, again.
@@ -196,8 +201,8 @@ export function PurchaseFlow({
           </motion.div>
           <h3 className={ds.heading2}>Payment sent</h3>
           <p className="text-gray-400">
-            Your {Number(tokens || 0).toLocaleString()} CC purchase, less the deposit fee, will
-            appear in your wallet once Stripe confirms it. This usually takes a few seconds.
+            Your {Number(tokens || 0).toLocaleString()} CC purchase will appear in your wallet
+            once Stripe confirms it. This usually takes a few seconds.
           </p>
           <button
             onClick={() => {
@@ -413,12 +418,12 @@ export function PurchaseFlow({
                   <span className="font-mono text-gray-300">1 CC = $1.00</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">Deposit fee ({(feeRate * 100).toFixed(2)}%)</span>
-                  <span className="font-mono text-gray-300">-{depositFee.toFixed(2)} CC</span>
+                  <span className="text-sm text-gray-400">Card processing &amp; service fee</span>
+                  <span className="font-mono text-gray-300">${dollars(feeCents)}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-gray-400">You receive</span>
-                  <span className="font-mono text-white">{(effectiveAmount - depositFee).toFixed(2)} CC</span>
+                  <span className="font-mono text-white">{effectiveAmount.toLocaleString()} CC</span>
                 </div>
                 <div className="border-t border-lattice-border pt-2">
                   <div className="flex items-center justify-between">
@@ -427,7 +432,7 @@ export function PurchaseFlow({
                     </span>
                     <span className="font-mono text-lg font-bold text-neon-green flex items-center gap-1">
                       <DollarSign className="w-4 h-4" />
-                      {effectiveAmount.toLocaleString()}.00
+                      {dollars(chargeCents)}
                     </span>
                   </div>
                 </div>
@@ -453,7 +458,7 @@ export function PurchaseFlow({
           <CreditCard className="w-5 h-5" />
           <span>
             {isValidAmount
-              ? `Buy ${effectiveAmount.toLocaleString()} CC for $${effectiveAmount.toLocaleString()}`
+              ? `Buy ${effectiveAmount.toLocaleString()} CC for $${dollars(chargeCents)}`
               : 'Select an amount'}
           </span>
           {isValidAmount && <Sparkles className="w-4 h-4" />}

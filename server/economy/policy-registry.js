@@ -11,9 +11,9 @@
 //  - A parameter change is a NEW version here, never an in-place edit of a
 //    version that has settled transactions.
 //  - Money stays OFF (money-gate.js); this registry prices, it does not
-//    enable. The deposit slot is never settled at.
+//    enable. Coin deposits settle at `deposit`, never at depositCandidate.
 
-export const POLICY_VERSION = "economy-policy-2026-12-31-v2";
+export const POLICY_VERSION = "economy-policy-2027-01-01-v3";
 
 const freeze = (o) => Object.freeze(o);
 
@@ -83,8 +83,16 @@ export const ECONOMIC_POLICY = freeze({
     stages: ALLOCATION_STAGES,
   }),
 
-  // Deposit slot: no settlement path may price at it. fees.js carries the
-  // legacy token-purchase rate.
+  // Coin deposit: the buyer gets every coin they asked for. The card is
+  // charged enough on top to leave the coins' full value plus the service
+  // fee after standard card processing. Priced by depositChargeCents().
+  deposit: freeze({
+    processorRate: 0.029,
+    processorFixedCents: 30,
+    serviceFeeCents: 10,
+  }),
+
+  // An earlier deposit proposal. No settlement path may price at it.
   depositCandidate: freeze({
     status: "not_active",
     rate: 0.035,
@@ -179,6 +187,7 @@ export const PUBLIC_ECONOMIC_POLICY = freeze({
   version: POLICY_VERSION,
   marketplace: ECONOMIC_POLICY.marketplace,
   cashOut: ECONOMIC_POLICY.cashOut,
+  deposit: ECONOMIC_POLICY.deposit,
   royalty: freeze(Object.fromEntries([
     "initialRate", "halvingDivisor", "floorRate", "maxDepth", "poolCapRate",
     "sellerFloorRate", "microAccrualThreshold", "payoutFeeRate",
@@ -220,6 +229,19 @@ export function royaltyRateForGeneration(generation) {
     ECONOMIC_POLICY.royalty.initialRate / Math.pow(ECONOMIC_POLICY.royalty.halvingDivisor, n),
     ECONOMIC_POLICY.royalty.floorRate,
   );
+}
+
+/**
+ * What the card is charged for a coin deposit, in integer cents:
+ * ceil((coins + service fee + fixed) / (1 - processor rate)). Worked in
+ * thousandths so no amount is ever a cent out from floating point.
+ */
+export function depositChargeCents(coinCents) {
+  const cents = Number(coinCents);
+  if (!Number.isInteger(cents) || cents <= 0) throw new Error(`invalid_amount:${coinCents}`);
+  const { processorRate, processorFixedCents, serviceFeeCents } = ECONOMIC_POLICY.deposit;
+  const keptPerThousand = 1000 - Math.round(processorRate * 1000);
+  return Math.ceil(((cents + serviceFeeCents + processorFixedCents) * 1000) / keptPerThousand);
 }
 
 /** Cash-out fee in integer cents: 1% of amount, capped at $25. */

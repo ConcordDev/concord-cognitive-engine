@@ -286,8 +286,8 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(status, 200);
     assert.equal(json.ok, true);
     assert.equal(json.gross, TEST_CREDIT_GROSS);
-    assert.equal(json.net, 98.54);
-    assert.equal(getBalance(db, "user_role_test").balance, 98.54);
+    assert.equal(json.net, 100);
+    assert.equal(getBalance(db, "user_role_test").balance, 100);
   });
 
   it("production allows test credit when is_test_account is set", async () => {
@@ -300,7 +300,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(status, 200);
     assert.equal(json.ok, true);
     assert.equal(json.gross, TEST_CREDIT_GROSS);
-    assert.equal(getBalance(db, "user_flagged").balance, 98.54);
+    assert.equal(getBalance(db, "user_flagged").balance, 100);
   });
 
   it("non-production allows a normal account to grant test credit to itself only", async () => {
@@ -312,8 +312,8 @@ describe("wallet clarity", { concurrency: false }, () => {
     });
     assert.equal(status, 200);
     assert.equal(json.ok, true);
-    assert.equal(json.net, 98.54);
-    assert.equal(getBalance(db, "user_member").balance, 98.54);
+    assert.equal(json.net, 100);
+    assert.equal(getBalance(db, "user_member").balance, 100);
     assert.equal(getBalance(db, "user_ada").balance, 0); // no P2P credit earlier (slice 9)
   });
 
@@ -334,7 +334,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     });
     assert.equal(blocked.status, 429);
     assert.equal(blocked.json.error, "test_credit_cap");
-    assert.equal(getBalance(db, "user_capped").balance, 985.4);
+    assert.equal(getBalance(db, "user_capped").balance, 1000);
   });
 
   it("resolve returns avatarUrl when a users.avatar_url column exists", () => {
