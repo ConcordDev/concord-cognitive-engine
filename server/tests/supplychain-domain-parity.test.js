@@ -303,6 +303,13 @@ describe("supplychain work-order workflow", () => {
     assert.equal(del.result.removed, 1);
   });
 
+  it("names people in a purchase order's history, never by account id", () => {
+    const created = call("workOrderCreate", ctxA, {}, { item: "Washer" });
+    const listed = call("workOrderList", ctxA, {}, {}).result.workOrders.find((w) => w.id === created.result.workOrder.id);
+    assert.equal(listed.history[0].byName, "you");
+    assert.equal("by" in listed.history[0], false);
+  });
+
   it("refuses to move a work order backward", () => {
     const created = call("workOrderCreate", ctxA, {}, { item: "Bolt" });
     call("workOrderAdvance", ctxA, {}, { workOrderId: created.result.workOrder.id, stage: "ordered" });

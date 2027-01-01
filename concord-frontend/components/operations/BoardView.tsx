@@ -24,7 +24,14 @@ const NEXT_SH: Record<string, string> = { booked: 'Pick up', label_created: 'Shi
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (v == null ? '' : String(v));
-const when = (v: unknown) => { const t = typeof v === 'number' ? v : Date.parse(str(v)); return Number.isFinite(t) ? new Date(t).toLocaleString() : ''; };
+const when = (v: unknown) => { const t = typeof v === 'number' ? v : Date.parse(str(v)); return Number.isFinite(t) ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''; };
+/** Money to the cent. No currency is assumed, so none is printed. */
+const money = (v: unknown) => { const n = Number(v); return v == null || v === '' || !Number.isFinite(n) ? '' : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+/** How a record is deleted, or null when this board has no delete. */
+const REMOVE: Partial<Record<BoardKind, (r: Row) => { domain: string; action: string; input: Record<string, unknown> }>> = {
+  buy: (r) => ({ domain: 'supplychain', action: 'workOrderDelete', input: { workOrderId: r.key } }),
+  stock: (r) => ({ domain: 'manufacturing', action: 'inventory-delete', input: { sku: r.code } }),
+};
 
 async function read(domain: string, action: string): Promise<Rec> {
   const r = await lensRun({ domain, action, input: {} });
@@ -49,7 +56,7 @@ async function load(kind: BoardKind): Promise<Row[]> {
       return {
         key: str(x.id), code: str(x.sku), item: str(x.name), qty: str(x.quantity), status: low ? 'low' : 'ok', bad: low,
         next: low ? 'Order more (Buy, Plan)' : 'Nothing to do',
-        facts: [['On hand', str(x.quantity)], ['Held for orders', str(x.allocated)], ['Available', str(x.available)], ['Reorder at', str(x.reorderPoint) || 'not set'], ['Bin', str(x.bin)], ['Unit cost', str(x.unitCost)]], history: [],
+        facts: [['On hand', str(x.quantity)], ['Held for orders', str(x.allocated)], ['Available', str(x.available)], ['Reorder at', str(x.reorderPoint) || 'not set'], ['Bin', str(x.bin)], ['Unit cost', money(x.unitCost)]], history: [],
       };
     });
   }
@@ -58,8 +65,8 @@ async function load(kind: BoardKind): Promise<Row[]> {
     return ((d.workOrders || []) as Rec[]).map((p) => ({
       key: str(p.id), code: str(p.poNumber), item: str(p.item), qty: `${str(p.receivedQty)}/${str(p.quantity)}`, status: str(p.stage), bad: Boolean(p.overdue),
       next: p.overdue ? 'Late: chase the supplier' : (NEXT_PO[str(p.stage)] || ''),
-      facts: [['Supplier', str(p.supplier)], ['Stock SKU', str(p.sku) || 'none'], ['Ordered', str(p.quantity)], ['Received', str(p.receivedQty)], ['Cost', str(p.totalCost)], ['Due', when(p.dueAt)]],
-      history: ((p.history || []) as Rec[]).map((h) => `${str(h.stage)} ${when(h.at)}${h.by ? ` by ${str(h.by)}` : ''}`),
+      facts: [['Supplier', str(p.supplier)], ['Stock SKU', str(p.sku) || 'none'], ['Ordered', str(p.quantity)], ['Received', str(p.receivedQty)], ['Cost', money(p.totalCost)], ['Due', when(p.dueAt)]],
+      history: ((p.history || []) as Rec[]).map((h) => `${str(h.stage)} ${when(h.at)}${h.byName ? ` by ${str(h.byName)}` : ''}`),
     }));
   }
   const d = await read('logistics', 'shipments-list');
@@ -93,6 +100,7 @@ export function BoardView({ kind, refreshKey }: { kind: BoardKind; refreshKey?: 
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     try { setRows(await load(kind)); setError(null); } catch (e) { setError((e as Error).message); setRows((r) => r ?? []); }
   }, [kind]);
@@ -133,6 +141,18 @@ export function BoardView({ kind, refreshKey }: { kind: BoardKind; refreshKey?: 
           <dl>{sel.facts.map(([k, v]) => (<Fragment key={k}><dt>{k}</dt><dd>{v || 'none'}</dd></Fragment>))}</dl>
           <p className="db-sub">Next: {sel.next || 'nothing'}</p>
           {sel.history.length > 0 && (<><h3 className="db-sub" style={{ marginTop: 14 }}>History</h3><ol>{sel.history.map((h, i) => <li key={i}>{h}</li>)}</ol></>)}
+          {REMOVE[kind] && (confirmDel !== sel.key
+            ? <button type="button" className="db-btn db-btn-quiet" style={{ marginTop: 14 }} onClick={() => setConfirmDel(sel.key)}>Delete {sel.code}</button>
+            : <p role="group" aria-label={`Delete ${sel.code}?`} style={{ marginTop: 14 }}>Delete {sel.code} for good?{' '}
+                <button type="button" className="db-btn" onClick={async () => {
+                  const spec = REMOVE[kind]!(sel);
+                  const r = await lensRun({ domain: spec.domain, action: spec.action, input: spec.input });
+                  setConfirmDel(null);
+                  if (r.data?.ok === false || r.data?.result?.ok === false) { setError(r.data?.result?.error || r.data?.message || r.data?.error || 'That was not deleted.'); return; }
+                  setError(null); setOpen(null); void refresh();
+                }}>Delete</button>{' '}
+                <button type="button" className="db-btn db-btn-quiet" onClick={() => setConfirmDel(null)}>Keep</button>
+              </p>)}
         </aside>
       )}
     </section>

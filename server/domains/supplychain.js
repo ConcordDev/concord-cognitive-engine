@@ -1,5 +1,6 @@
 // server/domains/supplychain.js
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { displayName } from "../lib/media-release-shop.js";
 import { randomBytes } from "crypto";
 import { findSku, ensureSku, stockList, qtyOrNull } from "../lib/ops-stock.js";
 import { buildPurchaseOrderPdf } from "../lib/ops-documents.js";
@@ -1003,8 +1004,12 @@ export default function registerSupplychainActions(registerLensAction) {
       if (!scope.ok) return scope;
       const arr = scArr(s, s.workOrders, scope.key);
       const now = Date.now();
+      const me = scActor(ctx);
+      const who = (id) => (!id || id === "anon" ? null : id === me ? "you" : (displayName(id) || "a teammate"));
       const workOrders = arr.map(wo => ({
         ...wo,
+        // People by name, never by account id.
+        history: (Array.isArray(wo.history) ? wo.history : []).map((h) => ({ at: h.at, stage: h.stage, byName: who(h.by) })),
         overdue: wo.stage !== "received" && wo.stage !== "closed" && wo.dueAt && now > wo.dueAt,
         progressPct: Math.round((WO_STAGES.indexOf(wo.stage) / (WO_STAGES.length - 1)) * 100),
       }));
