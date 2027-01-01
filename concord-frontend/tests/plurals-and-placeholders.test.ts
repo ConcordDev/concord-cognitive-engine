@@ -38,4 +38,7 @@ describe('Experience and Writing say what they are', () => {
     expect(read('app/lenses/math/page.tsx')).toContain('Solve, simplify and graph math, with the steps shown');
     expect(read('app/lenses/math/page.tsx')).not.toMatch(/same engine as the macros/);
   });
+  it('Database query help names GROUP BY, which the engine runs', () => {
+    expect(read('components/database/CardIndex.tsx')).toContain('WHERE / GROUP BY / ORDER BY');
+  });
 });

@@ -399,7 +399,7 @@ export default function CardIndex() {
                 className="w-full rounded-md border border-[color:var(--ci-line-2)] bg-[color:var(--ci-slate)] px-3 py-2.5 font-mono text-[14px] leading-relaxed text-[color:var(--ci-slate-ink)]"
                 value={sql} onChange={(e) => setSql(e.target.value)} />
               <p className="mt-1 text-[12.5px] text-[color:var(--ci-ink-2)]">
-                Workspace engine: SELECT (WHERE / ORDER BY / LIMIT / COUNT(*) / JOIN), INSERT, UPDATE, DELETE, EXPLAIN.
+                Workspace engine: SELECT (WHERE / GROUP BY / ORDER BY / LIMIT / COUNT(*) / JOIN), INSERT, UPDATE, DELETE, EXPLAIN.
                 Unsupported syntax is refused by name — never silently approximated. A slip is filed in History only when a run is confirmed.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
