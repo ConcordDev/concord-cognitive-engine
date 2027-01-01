@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { DatabaseTools } from './DatabaseTools';
@@ -195,6 +195,16 @@ export default function CardIndex() {
   const monitoring = board?.monitoring ?? {};
   const history: Any[] = board?.history ?? [];
   const advice: Any[] = board?.advice ?? [];
+
+  // The starting query follows the chosen connection: its first table, or the
+  // platform's own dtus table when it has none. A query you typed is kept.
+  const firstTable: string = datasets[0]?.name ?? 'dtus';
+  const lastAuto = useRef('SELECT * FROM dtus LIMIT 5');
+  useEffect(() => {
+    const next = `SELECT * FROM ${firstTable} LIMIT 5`, prev = lastAuto.current;
+    setSql((cur) => (cur === prev ? next : cur));
+    lastAuto.current = next;
+  }, [firstTable]);
 
   const allDrawers = useMemo(() => connections.flatMap((c) =>
     (c.datasets ?? []).map((d: Any) => ({ conn: c, ds: d }))), [connections]);

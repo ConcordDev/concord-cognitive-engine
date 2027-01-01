@@ -60,6 +60,12 @@ describe('Database Card Index', () => {
     expect(text).not.toMatch(/secret-host|secretuser/);
   });
 
+  it('the starting query reads the chosen connection\'s first table', async () => {
+    render(<DatabaseLensPage />);
+    await screen.findByText('Shop TEST');
+    await waitFor(() => expect((screen.getByLabelText('SQL query') as HTMLTextAreaElement).value).toBe('SELECT * FROM orders LIMIT 5'));
+  });
+
   it('advice says already indexed instead of recommending a duplicate', async () => {
     render(<DatabaseLensPage />);
     await screen.findByText('Shop TEST');
