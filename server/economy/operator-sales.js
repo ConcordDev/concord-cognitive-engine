@@ -93,9 +93,12 @@ export function ensureOperatorSalesSchema(db) {
   const have = new Set(db.prepare("PRAGMA table_info(ops_sales)").all().map((c) => c.name));
   // When the operator's share may be sent (unix seconds), and the hosting
   // subscription that billed the charge, if one did.
-  for (const [name, type] of [["release_at", "INTEGER"], ["subscription_id", "TEXT"]]) {
+  for (const [name, sql] of [
+    ["release_at", "ALTER TABLE ops_sales ADD COLUMN release_at INTEGER"],
+    ["subscription_id", "ALTER TABLE ops_sales ADD COLUMN subscription_id TEXT"],
+  ]) {
     if (have.has(name)) continue;
-    try { db.exec(`ALTER TABLE ops_sales ADD COLUMN ${name} ${type}`); } catch (e) {
+    try { db.exec(sql); } catch (e) {
       // Two processes starting together can both see it missing.
       if (!db.prepare("PRAGMA table_info(ops_sales)").all().some((c) => c.name === name)) throw e;
     }
