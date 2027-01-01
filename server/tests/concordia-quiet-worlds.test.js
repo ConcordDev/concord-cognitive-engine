@@ -13,7 +13,8 @@ import { getWorldHour, setWorldEpoch } from "../lib/world-clock.js";
 
 const HUB = "concordia-hub", MIN = 60_000;
 let db, sim, t;
-const real = Date.now, noModel = async () => { throw new Error("no model in tests"); };
+let asked = 0;
+const real = Date.now, noModel = async () => { asked++; throw new Error("no model in tests"); };
 
 before(async () => {
   db = new Database(":memory:"); await runMigrations(db); await seedContent({ db }); db.pragma("foreign_keys = OFF");
@@ -30,7 +31,10 @@ test("with nobody there it runs every ten minutes; with somebody there, every ti
     assert.equal(sim._due(), true);
     db.prepare("UPDATE world_visits SET departed_at = unixepoch() WHERE id = 'v1'").run();
     assert.equal(sim._due(), false);
-    t += 5 * MIN; assert.equal(sim._due(), true);
+    db.prepare("INSERT INTO world_visits (id, user_id, world_id, arrived_at, last_position) VALUES ('old', 'u9', ?, unixepoch() - 90000, '{\"x\":0,\"z\":0}')").run(HUB);
+    assert.equal(sim._due(), false, "a visit nobody ever closed isn't somebody being there");
+    await sim.tick(); assert.equal(asked, 0, "and no model is asked for it");
+    t += 10 * MIN; assert.equal(sim._due(), true);
   } finally { Date.now = real; }
 });
 
