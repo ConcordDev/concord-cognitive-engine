@@ -161,6 +161,8 @@ export function Loom() {
   const [form, setForm] = useState({ name: '', character: '', goal: '', budgetTokens: '5000', tools: ['dtu_read'] as string[] });
   const [runGoal, setRunGoal] = useState('');
   const [runSteps, setRunSteps] = useState<string[]>([]);
+  // A plan the agent made from the goal: steps with their own inputs, shown before anything runs.
+  const [plan, setPlan] = useState<{ tool: string; input: string; label: string; waits: boolean }[] | null>(null);
   const [schedForm, setSchedForm] = useState({ kind: 'interval', spec: '3600000', goal: '' });
   const [teamForm, setTeamForm] = useState({ name: '', worker: '' });
   const [calDate, setCalDate] = useState('');
@@ -405,31 +407,49 @@ export function Loom() {
               {sel && (
                 <>
                   <p className="text-[13px] opacity-75">Steps run in order. Steps that only read or work things out run at once. Anything that saves or sends stops and waits for your approval, and shows exactly what it will do.</p>
-                  <input aria-label="Run goal" className={`${input} mt-3`} value={runGoal} onChange={(e) => setRunGoal(e.target.value)} placeholder={sel.goal || 'Run goal'} />
-                  <p className="mt-3 text-sm font-extrabold">Step sequence</p>
+                  <input aria-label="Run goal" className={`${input} mt-3`} value={runGoal} onChange={(e) => { setRunGoal(e.target.value); setPlan(null); }} placeholder={sel.goal || 'Run goal'} />
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={busy || sel.tools.length === 0} className={primary} style={{ backgroundColor: COBALT }}
+                      onClick={async () => {
+                        const r = await act(() => run('loom-plan', { agentId: sel.id, goal: runGoal || sel.goal || '' }));
+                        if (r?.steps) { setPlan(r.steps); setRunSteps([]); }
+                      }}>
+                      Plan steps from the goal
+                    </button>
+                    <span className="text-[13px] opacity-75">The agent picks the steps; you look them over before anything runs.</span>
+                  </div>
+                  {plan && (
+                    <ol className="mt-2 space-y-1 text-[13px]" aria-label="Planned steps">
+                      {plan.map((p, i) => (
+                        <li key={`${p.tool}-${i}`}><b>{i + 1}. {p.label}</b>{p.waits ? ' (waits for your approval)' : ''}: {p.input}</li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="mt-3 text-sm font-extrabold">Or pick steps yourself</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {sel.tools.map((t: string) => (
                       <button key={t} type="button" className={ghost}
-                        onClick={() => setRunSteps([...runSteps, t])}>
+                        onClick={() => { setPlan(null); setRunSteps([...runSteps, t]); }}>
                         + {t}
                       </button>
                     ))}
                     {sel.tools.length === 0 && <span className="text-[13px] font-bold">No tools allowed for this agent.</span>}
                   </div>
                   <p className="mt-2 min-h-[24px] font-mono text-[13px]">
-                    {runSteps.length ? runSteps.map((t, i) => `${i + 1}. ${t}`).join('  →  ') : 'No steps picked — starting uses each threaded tool once, in thread order.'}
+                    {plan ? 'Starting runs the planned steps above.' : runSteps.length ? runSteps.map((t, i) => `${i + 1}. ${t}`).join('  →  ') : 'No steps picked — starting uses each threaded tool once, in thread order.'}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" disabled={busy || sel.tools.length === 0} className={waitingRun ? ghost : primary} style={waitingRun ? undefined : { backgroundColor: COBALT }}
                       onClick={async () => {
                         const goal = runGoal || sel.goal || 'Complete assigned objective';
-                        const steps = (runSteps.length ? runSteps : sel.tools).map((tool: string) => ({ tool, input: goal }));
+                        const steps = plan?.length ? plan.map(({ tool, input: stepInput }) => ({ tool, input: stepInput }))
+                          : (runSteps.length ? runSteps : sel.tools).map((tool: string) => ({ tool, input: goal }));
                         const r = await act(() => run('loom-run-start', { agentId: sel.id, goal, steps }));
-                        if (r) setRunSteps([]);
+                        if (r) { setRunSteps([]); setPlan(null); }
                       }}>
                       Start run
                     </button>
-                    <button type="button" disabled={busy || !runSteps.length} className={ghost} onClick={() => setRunSteps([])}>Clear steps</button>
+                    <button type="button" disabled={busy || (!runSteps.length && !plan)} className={ghost} onClick={() => { setRunSteps([]); setPlan(null); }}>Clear steps</button>
                   </div>
                   {bobbin && <div className="mt-4">{bobbin}</div>}
                 </>

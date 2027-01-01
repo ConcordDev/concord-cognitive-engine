@@ -1793,6 +1793,46 @@ export default function registerAgentsActions(registerLensAction) {
     saveAgents();
     return run;
   }
+  /**
+   * Plan a run from its goal. The local LLM picks steps from this agent's
+   * allowed, working tools only and writes each step's input; nothing runs
+   * here. The plan comes back for the person to look over and start. With
+   * no LLM there is no plan, and the reply says so.
+   */
+  registerLensAction("agents", "loom-plan", async (ctx, _a, params = {}) => {
+    try {
+      const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aActor(ctx);
+      const agR = sId(params.agentId, "Agent"); if (agR.error) return sErr(agR.error);
+      const agent = loomAgents(s, userId).find((a) => isObj(a) && a.id === agR.value);
+      if (!agent) return { ok: false, error: "agent not found" };
+      const goalR = sStr(params.goal, 500, "Run goal"); if (goalR.error) return sErr(goalR.error);
+      const goal = goalR.value || (typeof agent.goal === "string" ? agent.goal : "");
+      if (!goal) return { ok: false, error: "goal_required", message: "Give the run a goal to plan from." };
+      const usable = (Array.isArray(agent.tools) ? agent.tools : []).filter((t) => typeof t === "string" && toolMeta(t).live);
+      if (!usable.length) return { ok: false, error: "no_usable_tools", message: "This agent has no working tools to plan with. Allow one in Agents first." };
+      if (!ctx?.llm?.chat) return { ok: false, error: "llm_unavailable", message: "Planning needs the language model, which is not available right now. You can still pick steps by hand." };
+      const menu = usable.map((t) => `- ${t}: ${toolLabel(t)} (${toolMeta(t).kind === "write" || toolMeta(t).kind === "io" ? "saves or sends; waits for approval" : "reads or works things out"})`).join("\n");
+      const res = await ctx.llm.chat({
+        system: [
+          `You plan a run for the agent "${agent.name}". Choose 1 to 8 steps, in order, using only these tools:`,
+          menu,
+          "Reply with JSON only: an array of objects {\"tool\": <tool id from the list>, \"input\": <what that step should do or look for, one or two sentences>}.",
+          "Use a saving or sending tool only when the goal asks for something to be saved or sent.",
+        ].join("\n"),
+        messages: [{ role: "user", content: `Goal: ${goal}` }],
+        temperature: 0.2,
+        maxTokens: 600,
+        slot: "utility",
+      });
+      const steps = parseLoomPlan(llmText(res), usable);
+      if (!steps.length) return { ok: false, error: "plan_unreadable", message: "The planner's answer could not be read as steps. Try again, or pick steps by hand." };
+      return { ok: true, result: { goal, steps: steps.map((st) => ({ ...st, label: toolLabel(st.tool), waits: ["write", "io"].includes(toolMeta(st.tool).kind) })),
+        model: res?.model || null,
+        note: `Planned ${steps.length} ${steps.length === 1 ? "step" : "steps"} from the goal. Nothing has run; look it over, then start the run.` } };
+    } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  });
+
   registerLensAction("agents", "loom-run-start", async (ctx, _a, params = {}) => {
     try {
       const s = getAgentState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -2348,4 +2388,24 @@ export default function registerAgentsActions(registerLensAction) {
       });
   }, { excludeStateLeg: true });
 
+}
+
+/**
+ * Read a planner reply as steps: a JSON array (bare or inside a code fence)
+ * of {tool, input}. Only tools in `allowed` survive; inputs are trimmed to
+ * 2000 characters; at most 8 steps. Anything else is dropped, never guessed.
+ */
+export function parseLoomPlan(text, allowed) {
+  const raw = String(text || "");
+  const start = raw.indexOf("["), end = raw.lastIndexOf("]");
+  if (start < 0 || end <= start) return [];
+  let list;
+  try { list = JSON.parse(raw.slice(start, end + 1)); } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  const ok = new Set(allowed);
+  return list
+    .filter((x) => x && typeof x === "object" && typeof x.tool === "string" && ok.has(x.tool))
+    .map((x) => ({ tool: x.tool, input: String(typeof x.input === "string" ? x.input : "").trim().slice(0, 2000) }))
+    .filter((x) => x.input)
+    .slice(0, 8);
 }

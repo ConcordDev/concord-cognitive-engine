@@ -81,6 +81,24 @@ describe('agents loom', () => {
     expect(preview.textContent).toContain('Crate sizes: Pallet is 48 by 40 in');
   });
 
+  it('plans steps from the goal, shows them, and starts the run with those steps', async () => {
+    const planned = [{ tool: 'dtu_read', input: 'Find notes about crates', label: 'Look in your cards', waits: false }];
+    lensRun.mockImplementation(async (spec: any) => {
+      if (spec?.action === 'loom-board') return { data: { ok: true, result: BOARD } };
+      if (spec?.action === 'loom-plan') return { data: { ok: true, result: { steps: planned, note: 'Planned 1 step from the goal. Nothing has run; look it over, then start the run.' } } };
+      return { data: { ok: true, result: { note: 'Done.', board: BOARD } } };
+    });
+    render(<Loom />);
+    await screen.findByText(/Stopped here for your approval/);
+    fireEvent.click(screen.getByRole('button', { name: /^Runs/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan steps from the goal' }));
+    const list = await screen.findByRole('list', { name: 'Planned steps' });
+    expect(list.textContent).toContain('1. Look in your cards: Find notes about crates');
+    expect(lensRun.mock.calls.some((c) => c[0]?.action === 'loom-run-start')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Start run' }));
+    await vi.waitFor(() => expect(lensRun.mock.calls.find((c) => c[0]?.action === 'loom-run-start')?.[0].input.steps).toEqual([{ tool: 'dtu_read', input: 'Find notes about crates' }]));
+  });
+
   it('a finished step shows what it produced', async () => {
     render(<Loom />);
     fireEvent.click(await screen.findByText('Show what this step produced'));
