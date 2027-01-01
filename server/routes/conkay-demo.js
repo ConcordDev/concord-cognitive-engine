@@ -21,6 +21,7 @@ import { computeVesselStresses, VESSEL_CITATION, VESSEL_TOLERANCE_PCT } from "..
 import { hydrateAssembly } from "../lib/conkay/assembly/build.js";
 import { openstaxValueEvidence } from "../lib/conkay/knowledge/connectors/openstax.js";
 import { presentGlbFromStl } from "../lib/conkay/assembly/present-glb.js";
+import { sculptExamples, sculptExample } from "../lib/conkay/sculpt/index.js";
 import { subscribeLive, eventsAfter, loadLiveRunFile } from "../lib/conkay/chat/live.js";
 
 /** Hydrated showcase designs, keyed by the cached snapshot object. */
@@ -156,6 +157,18 @@ export default function createConkayDemoRouter({ rateLimit, db, store, valueEvid
       if (!sweep.ok) return res.status(400).json({ ok: false, error: sweep.error });
       const { param, elapsedMs, material, rows, lightestPassing } = sweep;
       res.json({ ok: true, saved: false, result: { param, elapsedMs, material, rows, lightestPassing } });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  // "From scratch": the ready-made examples, for looking at without an account.
+  router.get("/sculpts", limit, (_req, res) => { res.json({ ok: true, result: { examples: sculptExamples() } }); });
+  router.get("/sculpts/:id", limit, async (req, res) => {
+    try {
+      const r = await sculptExample(String(req.params.id));
+      if (!r.ok) return res.status(r.error === "not_found" ? 404 : 503).json(r);
+      res.json({ ok: true, result: { sculpt: r.sculpt } });
     } catch (e) {
       res.status(500).json({ ok: false, error: e instanceof Error ? e.message : String(e) });
     }

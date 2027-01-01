@@ -82,6 +82,7 @@ import {
 import {
   prepareIdea, startIdeaLine, getIdeaLine, listIdeaLines, printChoices, pressIdeaStep, undoIdeaStep,
 } from "../lib/handoff/idea-line.js";
+import { sculptExamples, sculptExample, startSculpt, openSculpt, listSculpts, undoSculpt, removeSculpt } from "../lib/conkay/sculpt/index.js";
 
 const SESSION_CACHE_MAX = 64;
 const sessions = new Map(); // designId -> session (LRU by insertion order)
@@ -1115,4 +1116,24 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
   // an agent prepares it, only the person presses it.
   idea("idea-print", (db, me, p, ctx) => pressIdeaStep(db, { userId: me, lineId: p.lineId, step: "print", input: p.input || {}, ctx }));
   idea("idea-undo", (db, me, p, ctx) => undoIdeaStep(db, { userId: me, lineId: p.lineId, ctx }));
+
+  // ── Shapes from scratch (lib/conkay/sculpt) ───────────────────────────────
+  // The examples need no account and no AI. Making and changing need both, and
+  // answer at once with an id to ask after; the shape belongs to who made it.
+  registerLensAction("conkay_design", "sculpt.examples", () => ({ ok: true, result: { examples: sculptExamples() } }));
+  registerLensAction("conkay_design", "sculpt.example", async (_ctx, _a, p) => { const r = await sculptExample(String(p?.id || "")); return r.ok ? { ok: true, result: r } : r; });
+  const sculpt = (name, fn) => registerLensAction("conkay_design", name, async (ctx, _a, params) => {
+    const me = signedIn(ctx);
+    if (!me) return { ok: false, error: "auth_required", message: "Sign in to make your own." };
+    if (!ctx?.db) return { ok: false, error: "no_database", message: "Shapes can't be saved right now." };
+    const r = await fn(ctx.db, me, params || {});
+    return r.ok ? { ok: true, result: r } : r;
+  });
+  const begun = ({ done, ...r }) => r; // the work goes on; the page asks after it
+  sculpt("sculpt.make", (db, me, p) => begun(startSculpt(db, { userId: me, words: p.words })));
+  sculpt("sculpt.change", (db, me, p) => (p.id ? begun(startSculpt(db, { userId: me, words: p.words, id: String(p.id) })) : { ok: false, error: "id_required", message: "Which shape?" }));
+  sculpt("sculpt.get", (db, me, p) => openSculpt(db, { userId: me, id: p.id }));
+  sculpt("sculpt.list", (db, me, p) => listSculpts(db, { userId: me, limit: p.limit }));
+  sculpt("sculpt.undo", (db, me, p) => undoSculpt(db, { userId: me, id: p.id }));
+  sculpt("sculpt.remove", (db, me, p) => removeSculpt(db, { userId: me, id: p.id }));
 }

@@ -15,6 +15,11 @@ If you change one on purpose, change the rule, the code and its test in the same
   - **Juice SFX ids are normalized.** `SoundscapeEngine.tsx#resolveSfxId` maps the underscored juice ids (`ui_*`) onto the hyphenated SFX_MAP voices. New juice sfx ids should add an alias (or follow the `_fail`/`_pass`/`_open` heuristic) — a raw `SFX_MAP[id]` lookup on an underscored id is silent (POLISH_AUDIT T0.2).
   - **Client cadence dials come from `/api/config/client`.** `useClientConfig()` merges server values over baked defaults; new polls should read the hook, not hardcode a `POLL_MS`. The dials are presentation-only, never gameplay/economy.
 
+- **ConKay shapes from scratch (`server/lib/conkay/sculpt/`, migration 606):**
+  - **The model writes data, never code.** `shapes.js` decides what each word means, and refuses a word or setting it doesn't know by name. Don't add a word that evaluates text.
+  - **Shapes are made in a worker, one at a time, inside time and memory limits** (`queue.js`). Never mesh on the request thread: a heavy design would hold up the whole site.
+  - **A fault that is still there is shown.** `designFromWords` returns the best try with its faults named, and strength is always listed as not checked. Pinned by `tests/conkay-sculpt-flow.test.js` and `tests/conkay-sculpt-shapes.test.js`.
+
 - **MMO sprint invariants (Phase U-W):**
   - **Mail attachments transfer is single-transaction.** `server/lib/player-mail.js#claimAttachments` runs COD walletDebit → walletCredit + DTU ownership transfer inside one `db.transaction(...)` call. Partial failures roll back; idempotent on already-claimed.
   - **Auctions extend by 60s on snipe.** A bid landing in the final `CONCORD_AUCTION_SNIPE_WINDOW_S` seconds (default 60) pushes `ends_at` forward by `CONCORD_AUCTION_SNIPE_EXTEND_S` (default 60). The settlement heartbeat runs every ~1min; never settle an auction with `ends_at > now`.

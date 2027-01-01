@@ -36,6 +36,8 @@ describe("no-login ConKay demo paths (GB-1726)", () => {
       "/api/conkay/demo/vessel",
       "/api/conkay/demo/chem/equilibrium",
       "/api/conkay/demo/chem/equilibrium/sheet",
+      "/api/conkay/demo/sculpts",
+      "/api/conkay/demo/sculpts/phone-stand",
     ]) assert.equal(admitted(p), true, `${p} is admitted anonymously`);
   });
 
@@ -45,6 +47,8 @@ describe("no-login ConKay demo paths (GB-1726)", () => {
       "/api/conkay/demo/admin",
       "/api/conkay/demo/vessel/extra",
       "/api/conkay/demo/chem",
+      "/api/conkay/demo/sculpts/phone-stand/extra",
+      "/api/conkay/demo/sculpts/",
       "/api/conkay/demo/chem/equilibrium/extra",
       "/api/conkay/workbench",
       "/api/conkay/demo/materials/../server",
@@ -52,7 +56,7 @@ describe("no-login ConKay demo paths (GB-1726)", () => {
   });
 
   it("request admission puts the new demo paths in the protected lane, and nothing else moves", () => {
-    for (const p of ["/api/conkay/demo/vessel", "/api/conkay/demo/chem/equilibrium", "/api/conkay/demo/chem/equilibrium/sheet"]) {
+    for (const p of ["/api/conkay/demo/vessel", "/api/conkay/demo/chem/equilibrium", "/api/conkay/demo/chem/equilibrium/sheet", "/api/conkay/demo/sculpts", "/api/conkay/demo/sculpts/phone-stand"]) {
       assert.equal(classifyRequest({ path: p }), PRIORITY.PROTECTED, `${p} is protected-lane`);
     }
     assert.equal(classifyRequest({ path: "/api/conkay/workbench" }), PRIORITY.SHEDDABLE, "a non-demo conkay path stays sheddable for anonymous traffic");

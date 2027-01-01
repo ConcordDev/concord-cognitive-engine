@@ -441,6 +441,10 @@ export function executeAccountDeletion(db, userId) {
       db.prepare("DELETE FROM research_writer_keys WHERE user_id = ?").run(userId);
     } catch (err) { console.warn('[account-lifecycle] failed to delete research paper text', { userId, err: err.message }); errors.push({ step: 'delete_research_text', err }); }
 
+    // 14b-2. Shapes the person made from scratch, with the words they asked in
+    try { db.prepare("DELETE FROM conkay_sculpts WHERE user_id = ?").run(userId); }
+    catch (err) { console.warn('[account-lifecycle] failed to delete shapes from scratch', { userId, err: err.message }); errors.push({ step: 'delete_sculpts', err }); }
+
     // 14c. Listening history and measurement go; purchase receipts stay as money records, without the name
     try {
       db.prepare("DELETE FROM dtu_music_positions WHERE copy_id IN (SELECT copy_id FROM dtu_music_receipts WHERE buyer = ?)").run(userId);
@@ -540,6 +544,7 @@ export function exportUserData(db, userId) {
     socialPosts: [],
     chats: { sessions: [], messages: [] },
     sessions: { auth: [], lens: [] },
+    shapesFromScratch: [],
     settings: null,
     privacy: null,
   };
@@ -589,6 +594,13 @@ export function exportUserData(db, userId) {
       "SELECT action, event, created_at, metadata_json FROM consent_audit_log WHERE user_id = ? ORDER BY created_at DESC LIMIT 500"
     ).all(userId);
   } catch (err) { console.warn('[account-lifecycle] data export: failed to export consent audit log', { userId, err: err.message }); }
+
+  // Shapes made from scratch
+  try {
+    data.shapesFromScratch = db.prepare(
+      "SELECT id, title, asked, design_json, created_at, updated_at FROM conkay_sculpts WHERE user_id = ? ORDER BY created_at DESC"
+    ).all(userId);
+  } catch (err) { console.warn('[account-lifecycle] data export: failed to export shapes from scratch', { userId, err: err.message }); }
 
   // Direct messages (sent)
   try {
