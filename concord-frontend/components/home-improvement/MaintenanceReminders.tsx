@@ -238,14 +238,14 @@ export function MaintenanceReminders({ importFrom = [] }: { importFrom?: LegacyH
                   <p className="text-sm font-medium text-white truncate">{r.task}</p>
                   <div className="flex items-center gap-3 text-xs text-gray-400">
                     {r.area && <span>{r.area}</span>}
-                    <span>Due {r.dueDate}</span>
-                    <span>every {r.intervalDays}d</span>
+                    <span>Due {plainDay(r.dueDate)}</span>
+                    <span>{everyWords(r.intervalDays)}</span>
                     {r.overdue ? (
                       <span className="flex items-center gap-0.5 text-red-400"><AlertTriangle className="w-3 h-3" />{Math.abs(r.daysUntil ?? 0) === 1 ? '1 day overdue' : `${Math.abs(r.daysUntil ?? 0)} days overdue`}</span>
                     ) : r.daysUntil != null ? (
-                      <span className="text-neon-cyan">in {r.daysUntil}d</span>
+                      <span className="text-neon-cyan">{r.daysUntil === 0 ? 'today' : r.daysUntil === 1 ? 'in 1 day' : `in ${r.daysUntil} days`}</span>
                     ) : null}
-                    {r.lastDone && <span className="text-gray-600">last: {r.lastDone}</span>}
+                    {r.lastDone && <span className="text-gray-600">last done {plainDay(r.lastDone)}</span>}
                   </div>
                 </div>
                 <button onClick={() => complete(r.id)} disabled={busy} className="text-neon-green hover:text-green-300 p-1" title="Mark done & reschedule" aria-label={`Mark ${r.task} done and reschedule`}>
@@ -290,4 +290,20 @@ export function MaintenanceReminders({ importFrom = [] }: { importFrom?: LegacyH
       )}
     </div>
   );
+}
+
+/** "2026-12-25" reads as Dec 25, 2026, on the day it says. */
+export function plainDay(day: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ''));
+  if (!m) return String(day || '');
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** 365 days reads as "every year", 30 as "every 30 days". */
+export function everyWords(days: number): string {
+  if (days === 365) return 'every year';
+  if (days === 7) return 'every week';
+  if (days === 1) return 'every day';
+  if (days % 365 === 0) return `every ${days / 365} years`;
+  return `every ${days} days`;
 }
