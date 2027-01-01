@@ -4,7 +4,7 @@
 // back if refused; a live change from someone else reloads the board and
 // says who did what; sharing is by username; My tasks offers the old tasks.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 
 const lensRun = vi.fn();
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a), api: { post: vi.fn(), get: vi.fn() } }));
@@ -39,6 +39,38 @@ function server(role = 'owner', extra: (a: string, i: Record<string, unknown>) =
   });
 }
 beforeEach(() => { lensRun.mockReset(); handlers.clear(); });
+
+describe('deleting', () => {
+  it('the owner can delete a whole board after confirming', async () => {
+    server();
+    render(<CorkWall />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete board' }));
+    expect(calls('board-delete')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('group', { name: 'Delete this board?' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete board' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Delete this board?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(calls('board-delete')[0]).toEqual({ id: 'b1' }));
+  });
+  it('an editor or viewer is not offered Delete board', async () => {
+    server('viewer');
+    render(<CorkWall />);
+    await screen.findAllByTestId('cw-column');
+    expect(screen.queryByRole('button', { name: 'Delete board' })).toBeNull();
+  });
+  it('deleting a card closes it with one message and never asks for the gone card', async () => {
+    server('owner', (a) => (a === 'card-detail' ? ok({ card: BOARD().board.cards[0] }) : undefined));
+    render(<CorkWall />);
+    fireEvent.click(await screen.findByTestId('cw-card'));
+    await screen.findByRole('button', { name: /Archive/ });
+    const before = calls('card-detail').length;
+    fireEvent.click(await screen.findByRole('button', { name: /^Delete$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Delete$/ }));
+    await waitFor(() => expect(calls('card-delete')[0]).toEqual({ boardId: 'b1', cardId: 'k1' }));
+    expect(calls('card-detail').length).toBe(before);
+    expect(screen.queryByText(/card not found/i)).toBeNull();
+  });
+});
 
 describe('the wall', () => {
   it('opens the first board with its columns, cards and who is here', async () => {

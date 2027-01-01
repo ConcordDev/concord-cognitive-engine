@@ -226,7 +226,12 @@ export function CardBack({ board, cardId, role, members, me, onClose, onChanged,
                   <button type="button" className="cw-btn ml-auto" onClick={() => setConfirm('delete')}><Trash2 className="h-3.5 w-3.5" /> Delete</button>
                 ) : (
                   <span className="ml-auto flex items-center gap-2 text-[13px]">Delete for everyone?
-                    <button type="button" className="cw-btn cw-btn-pin" onClick={async () => { if (await act('card-delete', {}, 'Deleted.')) onClose(); }}>Delete</button>
+                    <button type="button" className="cw-btn cw-btn-pin" onClick={async () => {
+                      // The card is gone, so close it without reloading it (a reload would report "card not found").
+                      const r = await bx('card-delete', { boardId: board.id, cardId });
+                      if (!r.ok) { onToast(r.error || 'That did not save.'); return; }
+                      onToast('Deleted.'); onClose(); onChanged();
+                    }}>Delete</button>
                     <button type="button" className="cw-btn" onClick={() => setConfirm(null)}>Keep</button>
                   </span>
                 )}
