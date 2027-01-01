@@ -279,22 +279,6 @@ export default function FishingLensPage() {
       >
       <div className="space-y-5">
 
-        {/* Substrate tier declaration (F1): the species catalog, the cast/bite/reel
-            loop, and the Catch log below are real, persistent, per-player game
-            state — not a static demo or a simulation. Catches write to your
-            actual inventory (player_inventory, scoped to your account) and the
-            log survives reload. This is a lens-local disclosure; whether a
-            shared tier-badge component gets standardized across lenses is an
-            open platform question for the Lead's tier track (fishing.md §8 Q1). */}
-        <div className="flex items-center gap-2 rounded-2xl border border-emerald-700/30 bg-emerald-950/20 px-4 py-2.5 text-sm text-emerald-100">
-          <span className="rounded-full border border-emerald-600/50 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-emerald-300">
-            Live
-          </span>
-          <p>
-            Real player state: the catalog, your casts, and the Catch log below are persisted to your account, not demo data.
-          </p>
-        </div>
-
         {/* Honest world-ownership bridge: the spatial minigame's real home is
             the 3D world; this hub is a companion, not a duplicate. */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-700/30 bg-cyan-950/20 px-4 py-3">

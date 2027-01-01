@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 describe('gallery wall', () => {
-  it('F1 TIER: declares the wall as real, persistent account state', async () => {
+  it('F1: shows no developer status banner', async () => {
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'collection-list') return list([{ id: 'col_1', artworkCount: 0 }]);
       if (action === 'collection-detail') return detail([]);
@@ -50,8 +50,8 @@ describe('gallery wall', () => {
     });
     const view = render(<GalleryPage />);
     await view.findByText('The wall is empty.');
-    expect(view.getByTestId('gallery-tier')).toHaveTextContent(/Live/);
-    expect(view.getByTestId('gallery-tier')).toHaveTextContent(/persisted/);
+    expect(view.queryByTestId('gallery-tier')).toBeNull();
+    expect(view.queryByText(/not demo data/)).toBeNull();
   });
 
   it('F2 IMAGE: an image URL is saved and rendered on the wall', async () => {
