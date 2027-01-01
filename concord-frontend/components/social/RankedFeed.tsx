@@ -74,7 +74,7 @@ export function RankedFeed({ currentUserId, onOpenPost }: { currentUserId: strin
   if (query.isLoading) return <p className="text-sm text-zinc-400">Loading For You…</p>;
   if (query.isError) return <p className="text-sm text-rose-300">Couldn’t load For You.</p>;
   const posts = (query.data || []).filter((post) => !removed.has(post.id) && !gone.has(post.id));
-  if (posts.length === 0) return <p className="text-sm text-zinc-400">No ranked posts yet.</p>;
+  if (posts.length === 0) return <p className="text-sm text-zinc-400">No public posts to show yet. Posts from people on Concord appear here as they share them, and yours can be the first.</p>;
 
   return (
     <>
