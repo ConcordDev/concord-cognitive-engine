@@ -79,7 +79,6 @@ export function ChambersShell() {
             <h1 className="ch-title mt-1 text-[2.25rem] leading-tight sm:text-5xl">Chambers</h1>
             <p className="mt-1 text-[13px] leading-relaxed text-[var(--ch-foolscap-text)]">
               Run a legal practice end to end: matters, time and trust money, contracts and research, in one set of chambers.
-              Law&apos;s contract depth lives here now, in the Contracts room.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-3 pt-2">

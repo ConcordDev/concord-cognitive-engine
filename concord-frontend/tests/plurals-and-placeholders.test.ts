@@ -65,4 +65,8 @@ describe('Experience and Writing say what they are', () => {
     expect(c).toContain("'Active projects'");
     expect(c).not.toMatch(/'Budget Total'/);
   });
+  it('Legal and Game design drop build notes from their first screens', () => {
+    expect(read('components/legal/chambers/ChambersShell.tsx')).not.toMatch(/contract depth lives here now/);
+    expect(read('components/game-design/PrototypeBox.tsx')).not.toMatch(/Prototype numbers honesty/);
+  });
 });
