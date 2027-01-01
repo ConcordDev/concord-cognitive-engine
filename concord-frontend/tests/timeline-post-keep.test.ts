@@ -43,7 +43,7 @@ describe('timeline keep payloads', () => {
 
 describe('timeline keep sentences', () => {
   it('names a DTU and a forum topic only when ids come back', () => {
-    expect(keepOutcome('dtu', { ok: true, result: { dtu: { id: 'dtu_9' } } }).text).toBe('Saved as private DTU dtu_9.');
+    expect(keepOutcome('dtu', { ok: true, result: { dtu: { id: 'dtu_9' } } }).text).toBe('Saved as a private card in your Binder.');
     expect(keepOutcome('dtu', { ok: true, result: {} }).claimed).toBe(false);
     expect(keepOutcome('forum', { ok: true, result: { topic: { id: 'top_3' } } }).text).toBe('Forum topic top_3 created.');
     expect(keepOutcome('forum', { ok: false, error: 'topic title required' }).text).not.toMatch(/created/);

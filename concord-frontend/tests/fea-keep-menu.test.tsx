@@ -50,7 +50,7 @@ describe('engineering FEA report handoff', () => {
 
     render(<EngineeringKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_fea1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     // The kept report can be handed to ConKay's workspace, and only once it exists.
     expect(screen.getByRole('link', { name: /Open in ConKay/ }).getAttribute('href')).toMatch(/^\/lenses\/conkay\?dtu=dtu_fea1&title=/);
 
@@ -99,7 +99,7 @@ describe('engineering FEA report handoff', () => {
 
     render(<EngineeringKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_fea1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Not drafted\. cited DTU not found: dtu_fea1/)).toBeTruthy());
   });
@@ -117,7 +117,7 @@ describe('engineering FEA report handoff', () => {
 
     render(<EngineeringKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_fea1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeTruthy());
   });
 });

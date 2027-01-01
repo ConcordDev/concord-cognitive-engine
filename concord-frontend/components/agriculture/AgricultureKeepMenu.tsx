@@ -75,7 +75,7 @@ export function AgricultureKeepMenu({ field, platform = 'x' }: Props) {
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. Nothing was published.`);
+    setNote(`Saved as a private card in your Binder. Nothing was published.`);
   }, [facts]);
 
   const draft = useCallback(async () => {

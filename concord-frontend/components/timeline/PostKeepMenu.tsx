@@ -66,7 +66,7 @@ export function PostKeepMenu({ post, viewerId }: { post: KeepPost; viewerId: str
         return;
       }
       setSavedDtuId(id);
-      setNote(`Saved as private DTU ${id}.`);
+      setNote(`Saved as a private card in your Binder.`);
     } catch (err) {
       setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);
     } finally {

@@ -51,7 +51,7 @@ describe('project status report handoff', () => {
 
     render(<ProjectStatusMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_rep1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     const order = () => lensRunMock.mock.calls.map((c) => `${c[0]}.${c[1]}`);
     expect(order().indexOf('dtu.create')).toBeLessThan(order().indexOf('dtu.get'));
@@ -78,7 +78,7 @@ describe('project status report handoff', () => {
     render(<ProjectStatusMenu facts={facts} />);
     fireEvent.click(save());
     await waitFor(() => expect(screen.getByText(/read-back did not return it/)).toBeTruthy());
-    expect(screen.queryByText(/^Saved as private DTU/)).toBeNull();
+    expect(screen.queryByText(/^Saved as a private card/)).toBeNull();
     expect(draft()).toBeDisabled();
   });
 
@@ -92,7 +92,7 @@ describe('project status report handoff', () => {
     render(<ProjectStatusMenu facts={facts} />);
     fireEvent.click(save());
     await waitFor(() => expect(screen.getByText(/Not saved\. duplicate_blocked/)).toBeTruthy());
-    expect(screen.queryByText(/^Saved as private DTU/)).toBeNull();
+    expect(screen.queryByText(/^Saved as a private card/)).toBeNull();
   });
 
   it('repeats a refused draft instead of reporting one', async () => {
@@ -106,7 +106,7 @@ describe('project status report handoff', () => {
 
     render(<ProjectStatusMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_rep1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Not drafted\. cited DTU not found: dtu_rep1/)).toBeTruthy());
   });
@@ -124,7 +124,7 @@ describe('project status report handoff', () => {
 
     render(<ProjectStatusMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_rep1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeTruthy());
     expect(screen.getByText(/Drafted in Thread as th_9\. Not posted\./)).toBeTruthy();
   });

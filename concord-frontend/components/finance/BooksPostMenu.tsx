@@ -95,7 +95,7 @@ export function BooksPostMenu({
         return;
       }
       setSavedDtuId(id);
-      setNote(`Saved as private DTU ${id}. No bank and no Concord Coin moved.`);
+      setNote(`Saved as a private card in your Binder. No bank and no Concord Coin moved.`);
     } catch (err) {
       setSavedDtuId(null);
       setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);

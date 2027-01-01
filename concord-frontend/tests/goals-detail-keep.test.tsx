@@ -48,7 +48,7 @@ vi.mock('@/lib/hooks/use-lens-data', () => ({
 import { GoalsListPanel } from '@/components/goals/GoalsListPanel';
 import { goalKeepRecord, recordDtuCall, recordThreadDraftCall } from '@/components/lens/recordKeep';
 
-const keep = () => screen.getByRole('button', { name: 'Keep as DTU' });
+const keep = () => screen.getByRole('button', { name: 'Save as a card' });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -92,7 +92,7 @@ function renderPanel() {
 describe('goals detail keep', () => {
   it('keeps the open goal as a private DTU, then drafts that DTU in Thread', async () => {
     renderPanel();
-    expect(screen.queryByRole('button', { name: 'Keep as DTU' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save as a card' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Ship the vault/ }));
 
     const record = goalKeepRecord({ id: 'lart_goal_1', ...goal });
@@ -103,7 +103,7 @@ describe('goals detail keep', () => {
     expect(record?.body).not.toMatch(/lorem|placeholder|Untitled/i);
 
     fireEvent.click(keep());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_goal_1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     const created = lensRunMock.mock.calls.find((c) => c[0] === 'dtu' && c[1] === 'create');
     expect(created?.[2]).toEqual(recordDtuCall(record)?.input);

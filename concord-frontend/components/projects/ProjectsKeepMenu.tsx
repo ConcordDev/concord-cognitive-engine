@@ -90,10 +90,10 @@ export function ProjectsKeepMenu({ project }: { project: KeptProject | null }) {
     // receipt must not claim a persistence that did not happen.
     const noted = await lensRun('projects', 'project-note-dtu-save', { id: project?.id, dtuId: id });
     if (noted.data?.ok && noted.data?.result?.savedDtuId === id) {
-      setNote(`Saved as private DTU ${id}. Nothing was published.`);
+      setNote(`Saved as a private card in your Binder. Nothing was published.`);
       void queryClient.invalidateQueries({ queryKey: ['saved-dtu', 'projects', project?.id ?? null] });
     } else {
-      setNote(`Saved as private DTU ${id}. Nothing was published — but the save could not be recorded on the project, so this menu will not remember it after navigation.`);
+      setNote(`Saved as a private card in your Binder. Nothing was published — but the save could not be recorded on the project, so this menu will not remember it after navigation.`);
     }
   }, [project, queryClient]);
 
@@ -144,7 +144,7 @@ export function ProjectsKeepMenu({ project }: { project: KeptProject | null }) {
       </div>
       {(note || recordDtuId) && (
         <p role="status" className="w-full text-[11px] text-zinc-400">
-          {note || `Saved as private DTU ${recordDtuId}. Nothing was published.`}
+          {note || `Saved as a private card in your Binder. Nothing was published.`}
         </p>
       )}
     </div>

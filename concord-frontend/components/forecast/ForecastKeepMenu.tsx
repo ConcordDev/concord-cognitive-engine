@@ -74,7 +74,7 @@ export function ForecastKeepMenu({ facts, platform = 'x' }: Props) {
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. No external weather service was contacted. Nothing was published.`);
+    setNote(`Saved as a private card in your Binder. No external weather service was contacted. Nothing was published.`);
   }, [facts]);
 
   // FIX-forecast-007: the saved-DTU receipt was plain text — no way to

@@ -76,7 +76,7 @@ export function LegalMatterMenu({ facts, platform = 'x' }: Props) {
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. No court was filed. Nothing was published.`);
+    setNote(`Saved as a private card in your Binder. No court was filed. Nothing was published.`);
   }, [facts]);
 
   const draft = useCallback(async () => {

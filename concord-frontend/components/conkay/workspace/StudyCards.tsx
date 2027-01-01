@@ -34,7 +34,7 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-export function StudyCards({ result, stale, status, onRun, onKeep, keeping, keepLabel = 'Keep as DTU', compact = false }: Props & { compact?: boolean }) {
+export function StudyCards({ result, stale, status, onRun, onKeep, keeping, keepLabel = 'Save as a card', compact = false }: Props & { compact?: boolean }) {
   const solving = status === 'solving';
   if (!result || stale) {
     return (

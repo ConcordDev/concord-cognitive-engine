@@ -34,7 +34,7 @@ describe('MailKeepMenu', () => {
     });
     render(<MailKeepMenu mail={mail} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save this mail as DTU' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as private DTU dtu_9. Gmail was not used.'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as a private card in your Binder. Gmail was not used.'));
     fireEvent.click(screen.getByRole('button', { name: 'Send this DTU to Timeline' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sent DTU dtu_9 to your Timeline as private post pst_9. Gmail was not sent.'));
     expect(screen.getByRole('link', { name: 'Open Timeline post pst_9' })).toHaveAttribute('href', '/lenses/timeline?tab=feed');

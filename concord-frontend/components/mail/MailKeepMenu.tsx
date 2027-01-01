@@ -49,7 +49,7 @@ export function MailKeepMenu({ mail }: { mail: KeptMail }) {
         return;
       }
       setSavedDtuId(id);
-      setNote(`Saved as private DTU ${id}. Gmail was not used.`);
+      setNote(`Saved as a private card in your Binder. Gmail was not used.`);
     } catch (err) {
       setSavedDtuId(null);
       setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);

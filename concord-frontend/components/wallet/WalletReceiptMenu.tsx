@@ -51,7 +51,7 @@ export function WalletReceiptMenu({ receipt }: { receipt: LedgerReceipt }) {
         return;
       }
       setSavedDtuId(id);
-      setNote(`Saved as private DTU ${id}.`);
+      setNote(`Saved as a private card in your Binder.`);
     } catch (err) {
       setSavedDtuId(null);
       setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);
