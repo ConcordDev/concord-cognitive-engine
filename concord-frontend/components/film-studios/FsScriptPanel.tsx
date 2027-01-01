@@ -171,13 +171,13 @@ export function FsScriptPanel({ projectId, onChange }: { projectId: string; onCh
       {/* New scene */}
       <section className="bg-[var(--fo-paper-2,rgba(24,24,27,0.7))] border border-[var(--fo-rule,#27272a)] rounded-xl p-3 space-y-2">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <select value={form.intExt} onChange={(e) => setForm({ ...form, intExt: e.target.value })}
+          <select aria-label="Inside or outside" value={form.intExt} onChange={(e) => setForm({ ...form, intExt: e.target.value })}
             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)]">
             {INT_EXT.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
           <input placeholder="Location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })}
             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)]" />
-          <select value={form.timeOfDay} onChange={(e) => setForm({ ...form, timeOfDay: e.target.value })}
+          <select aria-label="Time of day" value={form.timeOfDay} onChange={(e) => setForm({ ...form, timeOfDay: e.target.value })}
             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)]">
             {TIME_OF_DAY.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
@@ -206,7 +206,7 @@ export function FsScriptPanel({ projectId, onChange }: { projectId: string; onCh
           <input placeholder="Revision label" value={revForm.label}
             onChange={(e) => setRevForm({ ...revForm, label: e.target.value })}
             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)]" />
-          <select value={revForm.color} onChange={(e) => setRevForm({ ...revForm, color: e.target.value })}
+          <select aria-label="Revision colour" value={revForm.color} onChange={(e) => setRevForm({ ...revForm, color: e.target.value })}
             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)] capitalize">
             {REVISION_COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -301,13 +301,13 @@ export function FsScriptPanel({ projectId, onChange }: { projectId: string; onCh
                     {editingScene === sc.id && (
                       <div className="mb-3 bg-[var(--fo-paper-2,rgba(9,9,11,0.6))] border border-[var(--fo-rule,#27272a)] rounded-lg p-2.5 space-y-2">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                          <select value={editSceneForm.intExt} onChange={(e) => setEditSceneForm({ ...editSceneForm, intExt: e.target.value })}
+                          <select aria-label="Inside or outside" value={editSceneForm.intExt} onChange={(e) => setEditSceneForm({ ...editSceneForm, intExt: e.target.value })}
                             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)]">
                             {INT_EXT.map((x) => <option key={x} value={x}>{x}</option>)}
                           </select>
                           <input placeholder="Location" value={editSceneForm.location} onChange={(e) => setEditSceneForm({ ...editSceneForm, location: e.target.value })}
                             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)]" />
-                          <select value={editSceneForm.timeOfDay} onChange={(e) => setEditSceneForm({ ...editSceneForm, timeOfDay: e.target.value })}
+                          <select aria-label="Time of day" value={editSceneForm.timeOfDay} onChange={(e) => setEditSceneForm({ ...editSceneForm, timeOfDay: e.target.value })}
                             className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--fo-ink,#f4f4f5)]">
                             {TIME_OF_DAY.map((x) => <option key={x} value={x}>{x}</option>)}
                           </select>
@@ -329,7 +329,7 @@ export function FsScriptPanel({ projectId, onChange }: { projectId: string; onCh
                     {revisions.length > 0 && (
                       <div className="flex items-center gap-2 mb-2">
                         <span className="text-[11px] font-semibold text-[var(--fo-muted,#a1a1aa)]">Revision:</span>
-                        <select value={sc.revisionId || ''}
+                        <select aria-label="Revision for this scene" value={sc.revisionId || ''}
                           onChange={(e) => tagSceneRevision(sc.id, e.target.value)}
                           className="bg-[var(--fo-input,#09090b)] border border-[var(--fo-rule-2,#3f3f46)] rounded-lg px-2 py-1 text-[11px] text-[var(--fo-ink,#f4f4f5)]">
                           <option value="">Unrevised</option>

@@ -80,4 +80,8 @@ describe('Experience and Writing say what they are', () => {
   it('Animation names its new-animation title box', () => {
     expect(read('components/animation/AnimationStudioSection.tsx')).toMatch(/Title of the new animation\s*<input id="anim-new-title"/);
   });
+  it('Film script dropdowns are labelled', () => {
+    const src = read('components/film-studios/FsScriptPanel.tsx');
+    expect(src.match(/<select aria-label="(Inside or outside|Time of day|Revision colour|Revision for this scene)"/g)?.length).toBe(6);
+  });
 });
