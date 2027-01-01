@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('CrossLensRecentsPanel settled-empty states', () => {
   it('hideWhenEmpty={false}: the section and an ENABLED refresh survive settling', async () => {
     render(<CrossLensRecentsPanel lensId="goals" sinceDays={7} limit={6} hideWhenEmpty={false} />);
-    expect(await screen.findByText(/No DTUs surfaced from elsewhere/)).toBeTruthy();
+    expect(await screen.findByText(/No cards from your other apps/)).toBeTruthy();
     const refresh = screen.getByRole('button', { name: 'Refresh items from other lenses' });
     expect(refresh).not.toBeDisabled();
     const before = lensRun.mock.calls.length;
