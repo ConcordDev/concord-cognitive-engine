@@ -227,8 +227,8 @@ export function registerBoxOffice(registerLensAction, { getEventsState, saveEven
     if (p.place !== undefined) b.place = placeOf(p.place);
     if (!was) {
       const first = start ? mins(start) : null;
-      if (p.starter !== false && first != null) e.agenda = KINDS[kind].show.map(([off, long, title, back]) => { const at = first + off; return { id: uid("ag"), title, day, startTime: `${String(Math.floor((((at % 1440) + 1440) % 1440) / 60)).padStart(2, "0")}:${String((((at % 1440) + 1440) % 1440) % 60).padStart(2, "0")}`, durationMin: long, track: "Main", owner: "", notes: "", backstage: !!back, next: at >= 1440, createdAt: stamp() }; });
-      if (p.starter !== false) e.tasks = KINDS[kind].tasks.map((title) => ({ id: uid("tk"), title, dueDate: null, done: false, createdAt: stamp() }));
+      if (p.starter === true && first != null) e.agenda = KINDS[kind].show.map(([off, long, title, back]) => { const at = first + off; return { id: uid("ag"), title, day, startTime: `${String(Math.floor((((at % 1440) + 1440) % 1440) / 60)).padStart(2, "0")}:${String((((at % 1440) + 1440) % 1440) % 60).padStart(2, "0")}`, durationMin: long, track: "Main", owner: "", notes: "", backstage: !!back, next: at >= 1440, createdAt: stamp() }; });
+      if (p.starter === true) e.tasks = KINDS[kind].tasks.map((title) => ({ id: uid("tk"), title, dueDate: null, done: false, createdAt: stamp() }));
       events.push(e);
     } else if (p.shift === true && before && start && before !== start) {
       const by = mins(start) - mins(before); for (const x of e.agenda) if (isTime(x.startTime)) { const at = mins(x.startTime) + (x.next ? 1440 : 0) + by; x.next = at >= 1440; const t = ((at % 1440) + 1440) % 1440; x.startTime = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; }
