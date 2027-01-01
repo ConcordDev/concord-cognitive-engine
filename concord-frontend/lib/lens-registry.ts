@@ -2383,7 +2383,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'law-enforcement',
-    name: 'Law Enforcement',
+    name: 'Public Safety',
     icon: Shield,
     description: 'Law enforcement operations',
     category: 'superlens',

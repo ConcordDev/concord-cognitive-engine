@@ -3595,7 +3595,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'law-enforcement',
-    label: 'Law Enforcement',
+    label: 'Public Safety',
     artifacts: ['case', 'officer', 'report', 'evidence', 'warrant'],
     macros: { list: 'lens.law-enforcement.list', get: 'lens.law-enforcement.get', create: 'lens.law-enforcement.create', update: 'lens.law-enforcement.update', delete: 'lens.law-enforcement.delete', run: 'lens.law-enforcement.run', export: 'lens.law-enforcement.export' },
     exports: ['json', 'csv', 'pdf'],

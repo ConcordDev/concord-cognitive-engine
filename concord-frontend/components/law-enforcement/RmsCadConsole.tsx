@@ -271,7 +271,7 @@ function CadTab() {
 
       {markers.length > 0 && (
         <div>
-          <h4 className="text-xs font-semibold text-white mb-1">Live CAD Map</h4>
+          <h4 className="text-xs font-semibold text-white mb-1">Live dispatch map</h4>
           <MapView markers={markers} height={240} />
         </div>
       )}

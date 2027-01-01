@@ -84,4 +84,8 @@ describe('Experience and Writing say what they are', () => {
     const src = read('components/film-studios/FsScriptPanel.tsx');
     expect(src.match(/<select aria-label="(Inside or outside|Time of day|Revision colour|Revision for this scene)"/g)?.length).toBe(6);
   });
+  it('Public Safety goes by one name', () => {
+    expect(read('lib/lens-registry.ts')).toMatch(/id: 'law-enforcement',\s*name: 'Public Safety'/);
+    expect(read('app/lenses/law-enforcement/page.tsx')).toContain("label: 'Quick analysis'");
+  });
 });
