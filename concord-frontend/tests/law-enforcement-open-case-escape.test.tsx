@@ -22,9 +22,16 @@ describe('Open Case form Escape', () => {
     const title = await screen.findByPlaceholderText('Oak St burglary series');
     fireEvent.keyDown(title, { key: 'Escape' });
     expect(screen.queryByPlaceholderText('Oak St burglary series')).toBeNull();
-    const toggle = screen.getByRole('button', { name: /open case/i });
+    const toggle = screen.getByRole('button', { name: /open a case/i });
     await vi.waitFor(() => expect(document.activeElement).toBe(toggle));
     fireEvent.click(toggle);
     expect(await screen.findByPlaceholderText('Oak St burglary series')).toBeTruthy();
+  });
+});
+
+describe('case status words', () => {
+  it('read in sentence case, without underscores', async () => {
+    const { statusWord } = await import('@/components/law-enforcement/CaseManagementPanel');
+    expect([statusWord('under_investigation'), statusWord('open')]).toEqual(['Under investigation', 'Open']);
   });
 });
