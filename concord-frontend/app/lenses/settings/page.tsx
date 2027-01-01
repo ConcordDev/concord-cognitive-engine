@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
+import { SettingsNav } from '@/app/settings/SettingsNav';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { SettingsHealth } from '@/components/settings/SettingsHealth';
@@ -79,9 +80,11 @@ export default function SettingsPage() {
         tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon }))}
         activeTab={tab}
         onTab={(id) => setTab(id as Tab)}
-        tabsLabel="Settings sections"
+        tabsLabel="General settings"
         cta={{ label: 'Review', onClick: () => setTab('account'), title: 'Review account and security' }}
       >
+        {/* The other Settings pages (Accessibility, Memory, Agents, Local files) are one tap away from here too. */}
+        <SettingsNav active="general" />
         <div className="max-w-3xl">
           {tab === 'account' && (
             <section aria-label="Account and security" className="space-y-6">
