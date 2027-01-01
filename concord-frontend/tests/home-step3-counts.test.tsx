@@ -78,6 +78,9 @@ describe('Home step 3 — counts match the lists under them', () => {
     const tile = screen.getAllByText('Bills due')[0].closest('div')!.parentElement!;
     expect(tile).toHaveTextContent('1');
     expect(screen.getByText('House jobs')).toBeInTheDocument();
+    expect(screen.getByText('Chores to do')).toBeInTheDocument();
+    expect(screen.getAllByText('Bills due').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Chores Pending')).toBeNull();
     expect(screen.queryByText('Rooms')).toBeNull();
   });
 

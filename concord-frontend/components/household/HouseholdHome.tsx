@@ -716,7 +716,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
       {/* Bills Due & Upcoming Maintenance */}
       <div className={ds.grid2}>
         <div className={ds.panel}>
-          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><CreditCard className="w-5 h-5 text-yellow-400" /> Bills Due This Week</h3>
+          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><CreditCard className="w-5 h-5 text-yellow-400" /> Bills due this week</h3>
           {billsDueThisWeek.length === 0 ? (
             <p className={ds.textMuted}>No bills due this week.</p>
           ) : (
@@ -1255,7 +1255,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
         <div className="text-center py-20">
           <Heart className="w-12 h-12 text-gray-600 mx-auto mb-3" />
           <p className={ds.heading3}>{TYPE_NAMES[currentType as ArtifactType]?.none ?? 'Nothing here yet'}</p>
-          <p className={ds.textMuted}>Use the New button above to add the first one.</p>
+          <p className={ds.textMuted}>Press {MODE_CTA[mode as ModeTab] ?? 'Add'} to add the first one.</p>
           {/* FIX-household-006: no third create button in the empty state — the header New button and the shell CTA already offer create here. */}
         </div>
       ) : (
@@ -1552,8 +1552,8 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'House jobs', value: houseJobs.jobs.length, icon: Home },
-          { label: 'Chores Pending', value: choreItems.filter(c => c.meta?.status !== 'completed').length, icon: CheckSquare },
-          { label: 'Bills Due', value: billsDueIn30.length, icon: CreditCard },
+          { label: 'Chores to do', value: choreItems.filter(c => c.meta?.status !== 'completed').length, icon: CheckSquare },
+          { label: 'Bills due', value: billsDueIn30.length, icon: CreditCard },
           { label: 'Family', value: familyItems.length, icon: Users },
         ].map((stat) => (
           <div key={stat.label} className={ds.panel + ' flex items-center gap-3 p-3'}>
@@ -1576,10 +1576,10 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
       {mode !== 'Workshop' && (
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={() => handleAction('generateGroceryList')} className={cn(ds.btnSecondary, ds.btnSmall)}>
-          <ShoppingCart className="w-4 h-4" /> Generate Grocery List
+          <ShoppingCart className="w-4 h-4" /> Make a grocery list
         </button>
         <button onClick={() => handleAction('rotateChores')} className={cn(ds.btnSecondary, ds.btnSmall)}>
-          <RotateCcw className="w-4 h-4" /> Rotate Chores
+          <RotateCcw className="w-4 h-4" /> Rotate chores
         </button>
         <button onClick={() => handleAction('maintenanceCheck')} className={cn(ds.btnSecondary, ds.btnSmall)}>
           <ClipboardList className="w-4 h-4" /> Maintenance Check
