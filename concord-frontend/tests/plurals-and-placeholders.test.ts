@@ -49,4 +49,9 @@ describe('Experience and Writing say what they are', () => {
   it('Podcast names the episode form in sentence case', () => {
     expect(read('components/podcast/CreateEpisodePanel.tsx')).toContain('<Plus className="w-4 h-4" /> New episode</h2>');
   });
+  it('Security evidence fields carry visible labels', () => {
+    const src = read('components/security/NightWatchDesk.tsx');
+    expect(src).toMatch(/<label[^>]*>Evidence label\s*<input/);
+    expect(src).toMatch(/<label[^>]*>Evidence handler\s*<input/);
+  });
 });

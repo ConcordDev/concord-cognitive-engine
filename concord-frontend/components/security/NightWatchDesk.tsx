@@ -440,10 +440,12 @@ export default function NightWatchDesk() {
               ))}
               {evidence.length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--nw-dim)]">No evidence sealed yet. Custody moves Sealed → Logged → Handed over, one confirmed step at a time.</p> : null}
               <div className="mt-3 space-y-2">
-                <input aria-label="Evidence label" className={inputCls} placeholder="Evidence label" value={evidenceForm.label}
-                  onChange={(e) => setEvidenceForm({ ...evidenceForm, label: e.target.value })} />
-                <input aria-label="Evidence handler" className={inputCls} placeholder="Handler (custody is never anonymous)" value={evidenceForm.handler}
-                  onChange={(e) => setEvidenceForm({ ...evidenceForm, handler: e.target.value })} />
+                <label className="block text-[13px] text-[color:var(--nw-dim)]">Evidence label
+                  <input className={inputCls} placeholder="Laptop from front desk" value={evidenceForm.label}
+                    onChange={(e) => setEvidenceForm({ ...evidenceForm, label: e.target.value })} /></label>
+                <label className="block text-[13px] text-[color:var(--nw-dim)]">Evidence handler
+                  <input className={inputCls} placeholder="Who holds it now (custody is never anonymous)" value={evidenceForm.handler}
+                    onChange={(e) => setEvidenceForm({ ...evidenceForm, handler: e.target.value })} /></label>
                 <button type="button" className={primaryCls} disabled={busy || !evidenceForm.label.trim() || !evidenceForm.handler.trim()}
                   onClick={async () => {
                     const r = await act('nightwatch-evidence-add', evidenceForm, '');
