@@ -1318,9 +1318,9 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
-              <option value="all">All Statuses</option>
+              <option value="all">Any status</option>
               {getStatusesForArtifact(currentType).map((s) => (
-                <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+                <option key={s} value={s}>{(() => { const t = s.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); })()}</option>
               ))}
             </select>
           </div>
@@ -1338,10 +1338,10 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
       {filtered.length === 0 ? (
         <div className="text-center py-20">
           <FlaskConical className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-          <p className={ds.heading3}>No {currentType}s found</p>
+          <p className={ds.heading3}>No {String(currentType).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}s yet</p>
           <p className={ds.textMuted}>Create one to get started.</p>
           <button type="button" className={cn(ds.btnPrimary, 'mt-4')} onClick={openNew}>
-            <Plus className="w-4 h-4" /> Add {currentType}
+            <Plus className="w-4 h-4" /> Add {String(currentType).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}
           </button>
         </div>
       ) : (
@@ -1397,7 +1397,7 @@ export function ArtifactsPanel({ artifactType }: { artifactType: ArtifactType })
                     onChange={(e) => setFormStatus(e.target.value)}
                   >
                     {getStatusesForArtifact(currentType).map((s) => (
-                      <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+                      <option key={s} value={s}>{(() => { const t = s.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); })()}</option>
                     ))}
                   </select>
                 </div>
