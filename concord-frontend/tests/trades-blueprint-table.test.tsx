@@ -92,6 +92,18 @@ describe('Blueprint Table', () => {
     expect(screen.getByRole('img', { name: 'Approved by the customer' })).toBeInTheDocument();
   });
 
+  it('a job that will not go ahead can be cancelled after a confirm, and leaves the schedule', async () => {
+    db.quotes = [accepted]; db.jobs = [job({ scheduledFor: '2027-01-04T09:00', assignedTech: 'Dana' })];
+    window.history.replaceState(null, '', '/lenses/trades?room=schedule');
+    render(<BlueprintTable />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Cancel / }));
+    expect(calls('job-update-status')).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, cancel the job' }));
+    await waitFor(() => expect(calls('job-update-status')).toEqual([{ id: 'j1', status: 'cancelled' }]));
+    expect(await screen.findByText('Job cancelled. It is off the schedule.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancel / })).toBeNull();
+  });
+
   it('a pin and its line light up together', async () => {
     db.quotes = [quote()];
     render(<BlueprintTable />);

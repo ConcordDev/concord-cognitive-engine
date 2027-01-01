@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Clock } from 'lucide-react';
 import { tradesAct, usd } from '@/lib/trades/act';
+import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { JobWork } from './JobWork';
 import css from './table.module.css';
 import { agreedTotal, billStatus, jobStatus, statusOf, today, when, type Invoice, type Job, type Table, type Work } from './work';
@@ -64,7 +65,7 @@ export function ScheduleRoom({ table, onOpen }: { table: Table; onOpen: (w: Work
   return (
     <section className={css.card} aria-label="Schedule">
       <h2>{job ? job.description : 'Schedule'}</h2>
-      {job ? <BookForm key={`${job.id}:${job.scheduledFor}`} job={job} table={table} /> : <p className={`mt-1 ${css.muted}`}>{work?.quote ? 'This quote becomes a job to book once the customer says yes.' : 'Accepted quotes are booked here.'}</p>}
+      {job ? <><BookForm key={`${job.id}:${job.scheduledFor}`} job={job} table={table} /><EndJob job={job} table={table} /></> : <p className={`mt-1 ${css.muted}`}>{work?.quote ? 'This quote becomes a job to book once the customer says yes.' : 'Accepted quotes are booked here.'}</p>}
       <h3 className="mt-5">Coming up</h3>
       {booked.length ? (
         <ul className={css.rows}>
@@ -72,6 +73,18 @@ export function ScheduleRoom({ table, onOpen }: { table: Table; onOpen: (w: Work
         </ul>
       ) : <p className={css.muted}>Nothing booked.</p>}
     </section>
+  );
+}
+
+/** Call off a job that will not go ahead. Its quote and history stay on the record. */
+function EndJob({ job, table }: { job: Job; table: Table }) {
+  if (job.invoiceId || ['cancelled', 'completed', 'invoiced'].includes(job.status)) return null;
+  return (
+    <p className="mt-3">
+      <StickyDeleteConfirm disabled={table.busy} armLabel="Cancel this job" armAriaLabel={`Cancel ${job.description}`}
+        confirmLabel="Cancel the job? Its quote stays on the record." confirmAriaLabel="Yes, cancel the job" className={css.link}
+        onConfirm={() => void table.run(async () => { await tradesAct('job-update-status', { id: job.id, status: 'cancelled' }); return 'Job cancelled. It is off the schedule.'; })} />
+    </p>
   );
 }
 
