@@ -10,6 +10,8 @@ import crypto from "crypto";
 import { getWorldDay, getWorldHour, partOfDay, WORLD_CLOCK_CONSTANTS } from "./world-clock.js";
 import { planWorld, stopIndexAt } from "./npc-day.js";
 import { interruptionsIn } from "./npc-interruptions.js";
+import { onArrival } from "./world-wake.js";
+import { getWorldUserCount } from "./city-presence.js";
 import { isPeopleArchetype } from "./npc-kind.js";
 import { actionXp, levelAfterXp, tradeSkillFor, loadActiveNpcQuests, npcTakeOpenQuests, progressNpcQuest } from "./npc-life.js";
 import { awardNpcXp } from "./npc-skill-progression.js";
@@ -1036,6 +1038,9 @@ const STOP_MS = WORLD_CLOCK_CONSTANTS.dayLengthMs / 8; // real time one stop of 
 // A conscious character reconsiders what they want at most this often, and only when someone is there to see it.
 const DIRECTIVE_EVERY_MS = Math.max(60_000, Number(process.env.CONCORD_NPC_DIRECTIVE_EVERY_MS) || 24 * 3600_000);
 const MAX_MOVES_SENT = 60;
+// How often a world with nobody in it is looked in on.
+const ARRIVAL_COUNTS_MS = 30 * 60_000; // game clients say they've arrived but don't all keep a live position
+const QUIET_EVERY_MS = Math.max(60_000, Number(process.env.CONCORD_QUIET_WORLD_EVERY_MS) || 10 * 60_000);
 
 // Map of worldId → NPCSimulator instance
 export const simulators = new Map();
@@ -1649,6 +1654,8 @@ export class NPCSimulator {
     // "travel" with hunger and rest near 0.
     const nowMs = Date.now();
     const dtMs = Math.min(this._tickRate || 60_000, Math.max(1000, nowMs - (this._lastWorldTickAt || nowMs - 3000)));
+    // After a quiet spell nobody saw them walk, so they pick their day up where it would be by now.
+    if (this._lastWorldTickAt && nowMs - this._lastWorldTickAt > STOP_MS) for (const a of livingAgents) a._stop = null;
     this._lastWorldTickAt = nowMs;
     const block = stopIndexAt(getWorldHour(nowMs));
     const broken = interruptionsIn(this._db, this.worldId, nowMs);
@@ -1997,12 +2004,31 @@ export class NPCSimulator {
     }
   }
 
+  /** Is it time to run? Every time while somebody is here; otherwise a look-in every QUIET_EVERY_MS. */
+  _due(now = Date.now()) {
+    return this._watched() || now - (this._lastWorldTickAt || 0) >= QUIET_EVERY_MS - 1000;
+  }
+
+  _watched() {
+    if (getWorldUserCount(this.worldId) > 0 || Date.now() - (this._arrivalAt || 0) < ARRIVAL_COUNTS_MS) return true;
+    // A world in its own process has no live presence, only the visit log.
+    try { return !!_prep(this._db, "SELECT 1 FROM world_visits WHERE world_id = ? AND departed_at IS NULL LIMIT 1").get(this.worldId); } catch { return true; }
+  }
+
   /** @param {number} [delayMs] wait before the first round, so many worlds don't tick together */
   start(delayMs = 0) {
     if (this._timer || this._startTimer) return;
+    // Someone has just arrived: put everyone where their day has got to, unless that was seen to a moment ago.
+    if (!this._offArrival) {
+      this._offArrival = onArrival(this.worldId, () => {
+        this._arrivalAt = Date.now();
+        if (Date.now() - (this._lastWorldTickAt || 0) > this._tickRate) this.tick().catch((err) => logger?.debug?.("npc-simulator", "wake_failed", { err: err?.message }));
+      });
+    }
     const run = () => {
       this._startTimer = null;
       this._timer = setInterval(() => {
+        if (!this._due()) return;
         this.tick().catch(err => logger?.debug?.('[npc-simulator] background op failed', { err: err?.message }));
       }, this._tickRate);
     };
@@ -2016,6 +2042,8 @@ export class NPCSimulator {
       clearInterval(this._timer);
       this._timer = null;
     }
+    this._offArrival?.();
+    this._offArrival = null;
   }
 
   updatePopulation(playerCount) {

@@ -62,6 +62,9 @@ export function resetConcordia(db, { apply = false } = {}) {
     for (const [table, columns] of Object.entries(ABOUT_A_CHARACTER)) {
       for (const column of columns) if (has(db, table, column)) gone(table, sql(db, "DELETE FROM", name(table), "WHERE", name(column), "IN (SELECT id FROM leaving)").run());
     }
+    // Their identity and the record of the life that ends here. The next start writes both again.
+    if (has(db, "emergent_registry", "origin")) gone("emergent_registry", db.prepare("DELETE FROM emergent_registry WHERE origin = 'concordia' AND emergent_id IN (SELECT 'concordia:' || id FROM leaving)").run());
+    if (has(db, "dtus", "type")) gone("dtus", db.prepare("DELETE FROM dtus WHERE type = 'concordia_character' AND id IN (SELECT 'concordia_life:' || id FROM leaving)").run());
     resetQuests(db, places, gone);
     resetRealms(db, places, gone);
     // What the old cast did to each other. Player deeds are kept.

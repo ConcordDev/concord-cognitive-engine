@@ -917,6 +917,14 @@ export async function seedContent({ db = null } = {}) {
       logger.warn("content_seeder", "world_zones_seed_skipped", { err: err?.message });
     }
 
+    // One identity and one record of their life for each of the written cast (npc-records.js).
+    try {
+      const { enrolCast } = await import("./npc-records.js");
+      results.castEnrolled = enrolCast(db).enrolled || 0;
+    } catch (err) {
+      logger.warn("content_seeder", "cast_records_skipped", { err: err?.message });
+    }
+
     // NPC purpose — the cold-start guarantee: build a coherent settlement
     // (homes + the workplaces its residents' jobs need) and give every settled
     // NPC a matched workplace + home + realm citizenship (or an explorer's roam
