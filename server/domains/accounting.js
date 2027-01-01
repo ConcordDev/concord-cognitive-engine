@@ -841,6 +841,16 @@ export default function registerAccountingActions(registerLensAction) {
     if (r.ok) { original.reversedBy = r.entry.id; original.status = "reversed"; }
     return r;
   }
+  /**
+   * The date an undo is booked on: the original entry's own date, so the
+   * correction lands in the same year and period. If that period is
+   * closed, today. A person who wants another date passes one.
+   */
+  function dbReversalDate(s, userId, original) {
+    const own = calendarDateOrNull(original?.date);
+    if (own && !dbPeriodLockError(s, userId, own)) return own;
+    return nowIso().slice(0, 10);
+  }
   // Currency/tax start UNSET. The book never assumes USD, GBP, VAT or any
   // locale: the user states them in Books, or amounts render plain.
   const dbUnset = () => ({ currency: null, taxLabel: null, bookName: null, details: null });
@@ -1976,13 +1986,14 @@ function seedDefaultCoA(userId, s) {
     const i = list.findIndex(b => b.id === id);
     if (i < 0) return { ok: false, error: "bill not found" };
     const bill = list[i];
-    const today = nowIso().slice(0, 10);
-    const lockErr = dbPeriodLockError(s, userId, today);
-    if (lockErr) return { ok: false, error: lockErr };
-    // The bill leaves the list. What it posted stays in the book, each entry undone by its opposite.
+    // The bill leaves the list. What it posted stays in the book, each entry
+    // undone by its opposite on the entry's own date (or the first open day).
     const posted = ensureList(s.journal, userId).filter(e => (e.id === bill.payJeEntryId || e.id === bill.jeEntryId) && !e.reversedBy);
     if (posted.some(e => e.reconciledTxnId)) return { ok: false, error: `${bill.number} is matched to a statement line. Unmatch it first.` };
-    for (const original of posted) dbReverse(s, userId, original, { date: today, memo: `Reversal of ${original.number} — ${bill.number} removed`, source: "bill-removed", sourceId: bill.id });
+    const undoDates = posted.map((e) => dbReversalDate(s, userId, e));
+    const lockErr = undoDates.map((d) => dbPeriodLockError(s, userId, d)).find(Boolean) || (posted.length ? null : dbPeriodLockError(s, userId, nowIso().slice(0, 10)));
+    if (lockErr) return { ok: false, error: lockErr };
+    posted.forEach((original, k) => dbReverse(s, userId, original, { date: undoDates[k], memo: `Reversal of ${original.number} — ${bill.number} removed`, source: "bill-removed", sourceId: bill.id }));
     list.splice(i, 1);
     saveAccountingState();
     return { ok: true, result: { id, deleted: true } };
@@ -4740,8 +4751,9 @@ Output the single best account code:`;
     if (original.reconciledTxnId) return { ok: false, error: `${original.number} is matched to a statement line. Unmatch it first.` };
     const reason = String(params.reason || "").trim();
     if (!reason) return { ok: false, error: "reason required — a correction states why" };
-    const date = params.date ? calendarDateOrNull(params.date) : nowIso().slice(0, 10);
+    const date = params.date ? calendarDateOrNull(params.date) : dbReversalDate(s, userId, original);
     if (!date) return { ok: false, error: "date must be a real date as YYYY-MM-DD" };
+    if (date < original.date) return { ok: false, error: `An undo can't be dated before the entry it undoes (${original.date}).` };
     const r = dbReverse(s, userId, original, { date, memo: `Reversal of ${original.number} — ${reason}`.slice(0, 200), source: "daybook-reversal", sourceId: original.id });
     if (!r.ok) return r;
     saveAccountingState();
