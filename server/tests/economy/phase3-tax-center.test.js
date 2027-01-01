@@ -21,6 +21,8 @@ import {
   assessW9Necessity, collectTaxIdentity, taxIdentityStatus,
 } from "../../economy/tax-center.js";
 
+// The ledger rows below are written today.
+const TAX_YEAR = new Date().getUTCFullYear();
 let db, prevKey;
 function ledgerRow(id, type, from, to, amount, net, ref, meta = {}) {
   db.prepare(`INSERT INTO economy_ledger
@@ -55,7 +57,7 @@ describe("phase3-3 tax center", () => {
 
   it("never issue a form merely from a record: obligation must be established", () => {
     const refused = generateTaxDocument(db, {
-      ownerId: "seller", taxYear: 2026, formType: "1099-NEC",
+      ownerId: "seller", taxYear: TAX_YEAR, formType: "1099-NEC",
       ledgerTxIds: ["sale_credit", "royalty1"],
     });
     assert.equal(refused.ok, false);
@@ -65,7 +67,7 @@ describe("phase3-3 tax center", () => {
 
   it("document lifecycle generate->deliver->ack->correct, totals traceable to ledger", () => {
     const gen = generateTaxDocument(db, {
-      ownerId: "seller", taxYear: 2026, formType: "1099-NEC",
+      ownerId: "seller", taxYear: TAX_YEAR, formType: "1099-NEC",
       ledgerTxIds: ["sale_credit", "royalty1"],
       obligation: { responsibleParty: "concord", arrangement: "concord_pays_creator", determinedBy: "counsel_memo_test", basis: "concord_pays_creator" },
     });
@@ -91,7 +93,7 @@ describe("phase3-3 tax center", () => {
     assert.equal(docs.find((d) => d.id === gen.document.id).status, "corrected");
     // Unknown ledger tx refuses (traceability).
     assert.equal(generateTaxDocument(db, {
-      ownerId: "seller", taxYear: 2026, formType: "1099-NEC", ledgerTxIds: ["nope"],
+      ownerId: "seller", taxYear: TAX_YEAR, formType: "1099-NEC", ledgerTxIds: ["nope"],
       obligation: { responsibleParty: "concord", arrangement: "concord_pays_creator", determinedBy: "counsel_memo_test", basis: "concord_pays_creator" },
     }).error, "ledger_tx_not_found");
     // Another owner's document is invisible/untouchable.
@@ -99,19 +101,19 @@ describe("phase3-3 tax center", () => {
   });
 
   it("year-round position: income from ledger, missing records, deadlines, unresolved queue", () => {
-    const pos = taxCenterPosition(db, "seller", { taxYear: 2026 });
+    const pos = taxCenterPosition(db, "seller", { taxYear: TAX_YEAR });
     assert.equal(pos.ok, true);
     assert.equal(pos.income.totalCents, 10400);
     assert.ok(Array.isArray(pos.deadlines) && pos.deadlines.length >= 2);
     assert.ok(pos.deadlines.every((d) => /not_advice|counsel/.test(d.basis)));
     assert.ok(pos.missing.length >= 1);
-    const item = addUnresolvedItem(db, { ownerId: "seller", taxYear: 2026, kind: "missing_expense_receipt", details: { ref: "exp:1" } });
+    const item = addUnresolvedItem(db, { ownerId: "seller", taxYear: TAX_YEAR, kind: "missing_expense_receipt", details: { ref: "exp:1" } });
     assert.equal(item.ok, true);
-    assert.equal(taxCenterPosition(db, "seller", { taxYear: 2026 }).unresolved.length, 1);
+    assert.equal(taxCenterPosition(db, "seller", { taxYear: TAX_YEAR }).unresolved.length, 1);
     assert.equal(resolveUnresolvedItem(db, { ownerId: "seller", itemId: item.item.id, resolution: "receipt_uploaded" }).ok, true);
-    assert.equal(taxCenterPosition(db, "seller", { taxYear: 2026 }).unresolved.length, 0);
+    assert.equal(taxCenterPosition(db, "seller", { taxYear: TAX_YEAR }).unresolved.length, 0);
     // Honest empty for unknown owner.
-    const empty = taxCenterPosition(db, "nobody", { taxYear: 2026 });
+    const empty = taxCenterPosition(db, "nobody", { taxYear: TAX_YEAR });
     assert.equal(empty.income.totalCents, 0);
   });
 
@@ -120,22 +122,22 @@ describe("phase3-3 tax center", () => {
       ownerId: "seller", accountantId: "acct1", expiresAt: "2027-04-15T00:00:00Z",
     });
     assert.equal(grant.ok, true, JSON.stringify(grant));
-    const view = accountantView(db, { ownerId: "seller", accountantId: "acct1", taxYear: 2026 });
+    const view = accountantView(db, { ownerId: "seller", accountantId: "acct1", taxYear: TAX_YEAR });
     assert.equal(view.ok, true);
     assert.equal(view.position.income.totalCents, 10400);
     assert.equal(view.readOnly, true);
     assert.ok(!JSON.stringify(view).includes("taxId"));
     // Expired grant refuses and logs the denial.
     grantAccountantAccess(db, { ownerId: "seller", accountantId: "acct_old", expiresAt: "2020-01-01T00:00:00Z" });
-    assert.equal(accountantView(db, { ownerId: "seller", accountantId: "acct_old", taxYear: 2026 }).error, "accountant_access_expired");
+    assert.equal(accountantView(db, { ownerId: "seller", accountantId: "acct_old", taxYear: TAX_YEAR }).error, "accountant_access_expired");
     // No grant at all refuses.
-    assert.equal(accountantView(db, { ownerId: "seller", accountantId: "stranger", taxYear: 2026 }).ok, false);
+    assert.equal(accountantView(db, { ownerId: "seller", accountantId: "stranger", taxYear: TAX_YEAR }).ok, false);
     const log = accountantAccessLog(db, "seller");
     assert.ok(log.some((l) => l.accountant_id === "acct1" && l.outcome === "granted"));
     assert.ok(log.some((l) => l.accountant_id === "acct_old" && l.outcome === "denied_expired"));
     // Revocation cuts access.
     assert.equal(revokeAccountantAccess(db, { ownerId: "seller", grantId: grant.grant.id }).ok, true);
-    assert.equal(accountantView(db, { ownerId: "seller", accountantId: "acct1", taxYear: 2026 }).ok, false);
+    assert.equal(accountantView(db, { ownerId: "seller", accountantId: "acct1", taxYear: TAX_YEAR }).ok, false);
     // Past expiry at grant time for a fresh grant is refused as invalid.
     assert.equal(grantAccountantAccess(db, { ownerId: "seller", accountantId: "x", expiresAt: "not-a-date" }).ok, false);
   });

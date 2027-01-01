@@ -36,7 +36,11 @@ const { compactVoiceBlock } = await import("../prompts/voice.js");
 const { finalizeConversationalSystemPrompt } = await import("../lib/prompt-registry.js");
 const policy = await import("../lib/chat-reply-policy.js");
 
-before(() => { T.BRAIN.conscious.enabled = true; });
+const { configureAiAllowance } = await import("../lib/ai-allowance.js");
+
+// This chatter has no account, so its calls would draw on the background share,
+// which is nearly empty just after 00:00 UTC. The allowance has its own tests.
+before(() => { T.BRAIN.conscious.enabled = true; configureAiAllowance({}); });
 
 const promptFor = (message, voice) => {
   const smallTalk = policy.isSmallTalkTurn?.(message);

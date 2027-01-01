@@ -1,7 +1,10 @@
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import registerAccounting from "../domains/accounting.js";
 import registerFitness from "../domains/fitness.js";
+// A fixed day, so dates earlier "this year" or "this month" are always in the past.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-08-20T12:00:00Z") });
+
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
