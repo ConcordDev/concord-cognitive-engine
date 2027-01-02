@@ -91,6 +91,15 @@ test("undo list returns the action session without losing ownership", async () =
     actorId: "u1",
     tool: "run_lens_action:conkay_design.explode",
     sessionId: "conkay-session-7",
+    approval: {
+      actorId: "u1",
+      approvedAt: 1_783_123_200,
+      tool: "run_lens_action:conkay_design.explode",
+      arguments: { sessionId: "conkay-session-7", designId: "d1" },
+      argsHash: "hash_1",
+      signedToken: "cct1.claimed",
+      source: "signed_session_token",
+    },
     reversal: { domain: "conkay_design", action: "undo", params: { sessionId: "conkay-session-7" } },
   });
   const http = await routeServer(db);
@@ -103,6 +112,16 @@ test("undo list returns the action session without losing ownership", async () =
     assert.equal(body.sessionId, "conkay-session-7");
     assert.equal(body.entries[0].sessionId, "conkay-session-7");
     assert.equal(body.entries[0].actorId, "u1");
+    const approval = await fetch(`${http.base}/api/cockpit/undo/${body.entries[0].id}/approval`, {
+      headers: { "x-concord-session": "conkay-session-7" },
+    });
+    assert.equal(approval.status, 200);
+    assert.equal((await approval.json()).approval.arguments.designId, "d1");
+    const stranger = routeServer(db, { user: "u2" });
+    const other = await stranger;
+    const denied = await fetch(`${other.base}/api/cockpit/undo/${body.entries[0].id}/approval`);
+    assert.equal(denied.status, 404);
+    other.close();
   } finally {
     http.close();
     db.close();

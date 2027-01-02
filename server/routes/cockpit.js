@@ -14,7 +14,7 @@ import { subscribeRun, runEvent, stepEvent, stepLabel } from "../lib/cockpit/eve
 import { scrubUserFacingToolNames } from "../lib/chat/tool-turn-reply.js";
 import { startSSE } from "../lib/sse.js";
 import { confirmationRequirement, signedApprovalRecord } from "../lib/tool-actions/confirmation.js";
-import { listUndo, undoEntry } from "../lib/tool-actions/undo-journal.js";
+import { getUndoEntry, listUndo, undoEntry } from "../lib/tool-actions/undo-journal.js";
 import { getCapabilityDescriptor } from "../lib/runtime/capability-registry.js";
 import { classifyLensActionRisk } from "../lib/mcp-hermes-identity.js";
 
@@ -309,6 +309,15 @@ export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = nul
     const entries = listUndo(db, userId, { limit: req.query.limit });
     const sessionId = requestSessionId(req) || entries.find((entry) => entry.sessionId)?.sessionId || null;
     return res.json({ ok: true, sessionId, entries });
+  });
+
+  app.get("/api/cockpit/undo/:id/approval", (req, res) => {
+    const userId = personSession(req, res);
+    if (!userId) return undefined;
+    const entry = getUndoEntry(db, userId, req.params.id);
+    if (!entry) return res.status(404).json({ ok: false, error: "undo_entry_not_found" });
+    if (!entry.approval) return res.status(404).json({ ok: false, error: "approval_not_recorded" });
+    return res.json({ ok: true, approval: entry.approval });
   });
 
   app.post("/api/cockpit/undo/:id", async (req, res) => {
