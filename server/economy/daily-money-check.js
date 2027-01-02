@@ -6,10 +6,15 @@
 // finished (reconciliation.js), and only while money is on.
 
 import { randomUUID } from "crypto";
+import { getStripe } from "../lib/stripe.js";
 import { CREDIT_ROW_PREDICATE } from "./balances.js";
 import { moneyLive } from "./money-gate.js";
 import { runReconciliation } from "./reconciliation.js";
 import { runStripeReconciliation } from "./recon-worker.js";
+import {
+  adaptStripeReconciliationWindow,
+  readStripeReconciliationWindow,
+} from "./stripe-reconciliation-adapter.js";
 import { ensureTreasuryOpsTables, treasuryAudit } from "./treasury-ops.js";
 import { runTreasuryReconciliation } from "./treasury-reconciliation.js";
 
@@ -70,12 +75,12 @@ export function stuckPayouts(db, now = Date.now()) {
 }
 
 /** Run every check now and write the result down. */
-export function runDailyMoneyCheck(db, { now = Date.now() } = {}) {
+export async function runDailyMoneyCheck(db, { now = Date.now(), stripeClient = undefined } = {}) {
   const problems = [];
   const report = {};
-  const step = (name, label, fn) => {
+  const step = async (name, label, fn) => {
     try {
-      const r = fn();
+      const r = await fn();
       if (r?.ok === false) throw new Error(r.error || "not_ok");
       report[name] = r;
     } catch (err) {
@@ -84,22 +89,38 @@ export function runDailyMoneyCheck(db, { now = Date.now() } = {}) {
     }
   };
 
-  step("purchases", "purchase", () => {
+  await step("purchases", "purchase", () => {
     const r = runReconciliation(db, { dryRun: !moneyLive() });
     // Its own failures come back in a list, not as a throw.
     if (r.errors.length) problems.push(`${count(r.errors.length, "purchase")} could not be put right.`);
     return { actions: r.actions.length, errors: r.errors.length };
   });
-  step("treasury", "treasury", () => {
+  await step("treasury", "treasury", () => {
     const r = runTreasuryReconciliation(db);
     return { id: r.reconciliationId, alert: r.alert, drifts: r.reconciliation.drifts };
   });
-  step("stripe", "Stripe", () => {
-    const r = runStripeReconciliation(db, { actor: ACTOR });
+  await step("stripe", "Stripe", async () => {
+    const stripe = stripeClient === undefined ? await getStripe() : stripeClient;
+    const stripeWindow = await readStripeReconciliationWindow(stripe, { now });
+    const events = adaptStripeReconciliationWindow(db, stripeWindow);
+    const windowStart = new Date(stripeWindow.sinceSeconds * 1000)
+      .toISOString().replace("T", " ").replace("Z", "");
+    const r = runStripeReconciliation(db, { actor: ACTOR, events, windowStart });
     if (!r.ok) return r;
-    return { openDiffs: db.prepare("SELECT COUNT(*) AS n FROM recon_diffs WHERE status = 'open'").get().n };
+    const { diffs } = r;
+    const names = [...new Set(diffs.map((diff) => diff.kind))];
+    if (diffs.length) {
+      problems.push(`Stripe reconciliation found ${count(diffs.length, "open difference")}: ${names.join(", ")}.`);
+    }
+    return {
+      eventsRead: stripeWindow.events.length,
+      balanceTransactionsRead: stripeWindow.balanceTransactions.length,
+      eventsReconciled: events.length,
+      openDiffs: diffs.length,
+      diffKinds: names,
+    };
   });
-  step("coverage", "reserve", () => {
+  await step("coverage", "reserve", () => {
     const c = reserveCoverage(db);
     if (!c.covered) {
       problems.push(`Coins are only ${(Math.floor(c.ratio * 1000) / 10).toFixed(1)}% backed: `
@@ -107,7 +128,7 @@ export function runDailyMoneyCheck(db, { now = Date.now() } = {}) {
     }
     return c;
   });
-  step("payouts", "payout", () => {
+  await step("payouts", "payout", () => {
     const { cashOuts, operatorSales } = stuckPayouts(db, now);
     if (cashOuts.length) problems.push(`${count(cashOuts.length, "cash-out")} waiting more than 2 days.`);
     if (operatorSales.length) problems.push(`${count(operatorSales.length, "operator payout")} stuck.`);
@@ -133,16 +154,19 @@ function lastEntry(db, action) {
  * keeps trying to deliver its alert each hour until it lands. Never throws.
  *
  * @param {object} db
- * @param {{ now?: number, alertFounder?: (text: string) => Promise<boolean> }} deps
+ * @param {{ now?: number, alertFounder?: (text: string) => Promise<boolean>,
+ * stripeClient?: object }} deps
  */
-export async function dailyMoneyCheckDue(db, { now = Date.now(), alertFounder = null } = {}) {
+export async function dailyMoneyCheckDue(db, {
+  now = Date.now(), alertFounder = null, stripeClient = undefined,
+} = {}) {
   try {
     if (!db) return { ok: false, error: "no_db" };
     let ran = false;
     let last = lastEntry(db, "ran");
     // Half an hour's slack keeps an hourly job from sliding later every day.
     if (!last || now - last.at >= DAY - HOUR / 2) {
-      const { alert, report } = runDailyMoneyCheck(db, { now });
+      const { alert, report } = await runDailyMoneyCheck(db, { now, stripeClient });
       last = { id: randomUUID(), at: now, alert };
       treasuryAudit(db, { entity: ENTITY, entityId: last.id, action: "ran", actor: ENTITY, details: { at: now, alert, report } });
       ran = true;

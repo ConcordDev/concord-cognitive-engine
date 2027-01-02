@@ -3,10 +3,10 @@
 // velocity limits, deposit/withdrawal controls, observability dashboard
 // data layer. Chain:
 // (GMV -> gross revenue -> contribution -> distributable -> allocation
-// -> cash). Stripe side is test fixtures / event shapes only here — no
-// keys, no live calls, money OFF. Diffs are NAMED, never silently
-// absorbed; duplicate events are idempotent; out-of-order refunds park
-// until their settlement arrives, then resolve.
+// -> cash). This worker accepts Stripe's event shapes and leaves API reads to
+// the dedicated reconciliation adapter. Diffs are NAMED, never silently
+// absorbed; duplicate events are idempotent; out-of-order refunds park until
+// their settlement arrives, then resolve.
 
 import { randomUUID } from "crypto";
 import { recordTransactionBatch, generateTxId, notReversedPredicate } from "./ledger.js";
@@ -72,7 +72,8 @@ const REFUND_EVENT_TYPES = new Set(["charge.refunded", "refund.created", "charge
 // event type carrying a matching ref+amount is a named diff, never a
 // matched verdict.
 const SETTLEMENT_EVENT_TYPES = new Set([
-  "checkout.session.completed", "payment_intent.succeeded", "charge.succeeded",
+  "checkout.session.completed", "checkout.session.async_payment_succeeded",
+  "payment_intent.succeeded", "charge.succeeded",
   "invoice.payment_succeeded", "invoice.paid", "transfer.created", "payout.paid",
 ]);
 
@@ -242,7 +243,7 @@ export function ingestStripeEvent(db, event) {
  * (stripe_checkout:* refs / stripe metadata) with no matched Stripe
  * event — named ledger_without_stripe_event diffs, deduped.
  */
-export function runStripeReconciliation(db, { actor, events = [] } = {}) {
+export function runStripeReconciliation(db, { actor, events = [], windowStart = null } = {}) {
   if (!isAdmin(actor)) return { ok: false, error: "admin_required" };
   ensureReconTables(db);
   const ingested = events.map((e) => ingestStripeEvent(db, e));
@@ -269,14 +270,18 @@ export function runStripeReconciliation(db, { actor, events = [] } = {}) {
         WHERE l.id = recon_diffs.ledger_tx_id AND l.status = 'complete'
           AND l.metadata_json IS NOT NULL AND NOT json_valid(l.metadata_json))`)
     .run(nowISO());
-  const claimed = db.prepare(`
+  const claimedSql = `
     SELECT id, ref_id, amount FROM economy_ledger
     WHERE status = 'complete' AND (
       ref_id LIKE 'stripe_checkout:%'
       OR (json_valid(metadata_json) AND (
         json_extract(metadata_json, '$.stripeSessionId') IS NOT NULL
         OR json_extract(metadata_json, '$.stripePaymentIntentId') IS NOT NULL)))
-  `).all();
+      ${windowStart ? "AND created_at >= ?" : ""}
+  `;
+  const claimed = windowStart
+    ? db.prepare(claimedSql).all(windowStart)
+    : db.prepare(claimedSql).all();
   for (const row of claimed) {
     if (!row.ref_id) {
       // D3: a Stripe-claimed row with no ref can never match — named,
@@ -309,7 +314,7 @@ export function runStripeReconciliation(db, { actor, events = [] } = {}) {
   }
   const diffs = openReconDiffs(db);
   treasuryAudit(db, { entity: "stripe_reconciliation", entityId: uid("run"), action: "sweep", actor: actor.id,
-    details: { ingested: ingested.length, openDiffs: diffs.length } });
+    details: { ingested: ingested.length, openDiffs: diffs.length, windowStart } });
   return { ok: true, ingested, diffs, policyVersion: POLICY_VERSION };
 }
 
