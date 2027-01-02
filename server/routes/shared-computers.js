@@ -16,7 +16,7 @@
 // is generic JSON — no stack, no paths, no HTML.
 
 import express from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import {
   sharedComputersEnabled, pairComplete, machineAuth,
   machineClaim, machineComplete, machineHeartbeat,
@@ -33,6 +33,12 @@ export function createSharedComputersRouter({ getDb } = {}) {
     return next();
   });
   router.use(express.json({ limit: "512kb" }));
+  // Whole-surface cap by address, ahead of every key check.
+  router.use(rateLimit({
+    windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(req.ip || ""),
+    message: { ok: false, error: "too_many_requests" },
+  }));
   router.use((req, res, next) => {
     if (!db(req)) return res.status(503).json({ ok: false, error: "no_database" });
     return next();
