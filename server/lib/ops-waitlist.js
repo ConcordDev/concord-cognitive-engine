@@ -39,7 +39,6 @@ const MOST = 3; // lines one customer can stand in at one shop
 const AWAKE = [8 * 60, 21 * 60]; // nobody is written to at night
 const nowMs = (deps) => (deps?.now ? deps.now() : Date.now());
 const nowSec = (deps) => Math.floor(nowMs(deps) / 1000);
-const LIVE = "state IN ('waiting', 'offered')";
 const daysOf = (w) => (w.days_json ? JSON.parse(w.days_json) : null);
 
 /** The days somebody would still take, from today on, without the ones they let go by. */
@@ -57,8 +56,8 @@ export function joinWaitlist(db, business, customer, { service, days = null, par
   const tz = business.config.timezone, now = nowSec(deps), today = localNow(tz, nowMs(deps)).day, last = days?.length ? [...days].sort().at(-1) : addDays(today, ANY_DAY);
   const [from, to] = near === null ? part || [0, 1440] : [Math.max(0, near - 60), Math.min(1440, near + 61)];
   return db.transaction(() => {
-    const had = db.prepare(`SELECT * FROM ops_waitlist WHERE customer_id = ? AND service_id = ? AND ${LIVE}`).get(customer.customer_id, service.service_id);
-    if (!had && db.prepare(`SELECT COUNT(*) AS n FROM ops_waitlist WHERE customer_id = ? AND ${LIVE}`).get(customer.customer_id).n >= MOST) return { ok: false, error: "too_many" };
+    const had = db.prepare(`SELECT * FROM ops_waitlist WHERE customer_id = ? AND service_id = ? AND state IN ('waiting', 'offered')`).get(customer.customer_id, service.service_id);
+    if (!had && db.prepare(`SELECT COUNT(*) AS n FROM ops_waitlist WHERE customer_id = ? AND state IN ('waiting', 'offered')`).get(customer.customer_id).n >= MOST) return { ok: false, error: "too_many" };
     const row = { id: had?.wait_id || `wait_${crypto.randomBytes(12).toString("hex")}`, business: business.business_id, customer: customer.customer_id, service: service.service_id, days: days?.length ? JSON.stringify([...days].sort()) : null, from, to, near, ends: secondsAt(tz, addDays(last, 1), 0), now };
     if (had) db.prepare("UPDATE ops_waitlist SET days_json = @days, from_min = @from, to_min = @to, near_min = @near, passed_json = '[]', state = 'waiting', offered_until = NULL, ends_at = @ends, checked_at = 0, changed_at = @now WHERE wait_id = @id").run({ days: row.days, from, to, near, ends: row.ends, now, id: row.id });
     else db.prepare("INSERT INTO ops_waitlist (wait_id, business_id, customer_id, service_id, days_json, from_min, to_min, near_min, state, ends_at, created_at, changed_at) VALUES (@id, @business, @customer, @service, @days, @from, @to, @near, 'waiting', @ends, @now, @now)").run(row);
@@ -67,10 +66,10 @@ export function joinWaitlist(db, business, customer, { service, days = null, par
 }
 
 /** Everyone in line at a shop, first come first, with the service's name. */
-export const waitingAt = (db, businessId, deps = {}) => db.prepare(`SELECT w.*, s.name AS service, c.name, c.phone, c.email FROM ops_waitlist w JOIN ops_services s ON s.service_id = w.service_id JOIN ops_customers c ON c.customer_id = w.customer_id WHERE w.business_id = ? AND w.${LIVE} AND w.ends_at > ? ORDER BY w.created_at, w.rowid`).all(businessId, nowSec(deps));
-export const waitsOf = (db, customerId, deps = {}) => db.prepare(`SELECT w.*, s.name AS service FROM ops_waitlist w JOIN ops_services s ON s.service_id = w.service_id WHERE w.customer_id = ? AND w.${LIVE} AND w.ends_at > ? ORDER BY w.created_at, w.rowid`).all(customerId, nowSec(deps));
+export const waitingAt = (db, businessId, deps = {}) => db.prepare(`SELECT w.*, s.name AS service, c.name, c.phone, c.email FROM ops_waitlist w JOIN ops_services s ON s.service_id = w.service_id JOIN ops_customers c ON c.customer_id = w.customer_id WHERE w.business_id = ? AND w.state IN ('waiting', 'offered') AND w.ends_at > ? ORDER BY w.created_at, w.rowid`).all(businessId, nowSec(deps));
+export const waitsOf = (db, customerId, deps = {}) => db.prepare(`SELECT w.*, s.name AS service FROM ops_waitlist w JOIN ops_services s ON s.service_id = w.service_id WHERE w.customer_id = ? AND w.state IN ('waiting', 'offered') AND w.ends_at > ? ORDER BY w.created_at, w.rowid`).all(customerId, nowSec(deps));
 /** Out of the line, for one service or for all. Returns how many lines they were in. */
-export const leaveWaitlist = (db, customerId, serviceId = null, state = "left", deps = {}) => db.prepare(`UPDATE ops_waitlist SET state = ?, offered_until = NULL, changed_at = ? WHERE customer_id = ? AND ${LIVE} AND (? IS NULL OR service_id = ?)`).run(state, nowSec(deps), customerId, serviceId, serviceId).changes;
+export const leaveWaitlist = (db, customerId, serviceId = null, state = "left", deps = {}) => db.prepare(`UPDATE ops_waitlist SET state = ?, offered_until = NULL, changed_at = ? WHERE customer_id = ? AND state IN ('waiting', 'offered') AND (? IS NULL OR service_id = ?)`).run(state, nowSec(deps), customerId, serviceId, serviceId).changes;
 
 /** They let an offered day go by. True while there is another day to wait for. */
 export function passOn(db, business, waitId, deps = {}) {
