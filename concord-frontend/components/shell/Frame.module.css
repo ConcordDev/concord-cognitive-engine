@@ -3,7 +3,9 @@
    from the upper left, and the edge where the frame meets the app. */
 .frame {
   --grain: none; --light: linear-gradient(#ffffff17, #ffffff05 56px, transparent 57px);
-  background-image: var(--light), var(--grain);
+  /* Limit the combined highlight and grain to the 10% wash used by the AA check. */
+  --veil: color-mix(in srgb, var(--material) 70%, transparent);
+  background-image: linear-gradient(var(--veil), var(--veil)), var(--light), var(--grain);
   transition: background-color .3s ease;
 }
 .frame[data-grain=wood] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.32' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.4 0 0 0 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); }

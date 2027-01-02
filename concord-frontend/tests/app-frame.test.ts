@@ -10,10 +10,10 @@ const lit = (c: string) => rgb(c).map((v) => v + (255 - v) * 0.1); // light from
 const apps = [...SHELF.map((a) => a.id), 'welding'];
 
 describe('the frame round each app', () => {
-  it.each(apps)('%s: the quietest text reads at 4.5:1 and the inlay shows at 3:1', (id) => {
+  it.each(apps)('%s: both muted and accent text read at 4.5:1 on the lit frame', (id) => {
     const { base, accent } = appFrame(`/lenses/${id}`);
     expect(contrast(rgb('#d0d2d9'), lit(base))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(rgb(accent), lit(base))).toBeGreaterThanOrEqual(3);
+    expect(contrast(rgb(accent), lit(base))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('gives no two redesigned apps the same material', () => {

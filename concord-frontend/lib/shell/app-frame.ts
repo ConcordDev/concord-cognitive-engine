@@ -6,8 +6,8 @@
  *
  * An app gets a line here when it is redesigned, taken from its identity in
  * docs/LENS_REDESIGN_PLAYBOOK.md. Until then the frame is plain, tinted with
- * the hue of its icon. Every base stays dark enough for the bars' pale text,
- * which tests/app-frame.test.ts holds.
+ * the hue of its icon. Both the quiet text and the inlay can carry normal
+ * text on the lit material (tests/app-frame.test.ts).
  */
 
 import type { CSSProperties } from 'react';
@@ -23,13 +23,13 @@ export const HOME_FRAME: AppFrame = { base: '#0b0e15', accent: '#ffe6be', grain:
 
 const FRAMES: Readonly<Record<string, readonly [base: string, accent: string, grain: Grain]>> = {
   accounting: ['#1c2a4c', '#d0ab62', 'cloth'],
-  animation: ['#383735', '#6ea6ee', 'metal'],
-  art: ['#312d28', '#f2732b', 'cloth'],
-  board: ['#4d3017', '#ff8a70', 'stone'],
-  bounties: ['#573919', '#e9b45a', 'wood'],
-  calendar: ['#3b2a1b', '#67b2e6', 'cloth'],
+  animation: ['#383735', '#97bff3', 'metal'],
+  art: ['#312d28', '#f69b67', 'cloth'],
+  board: ['#4d3017', '#ffa38f', 'stone'],
+  bounties: ['#573919', '#edc073', 'wood'],
+  calendar: ['#3b2a1b', '#71b7e8', 'cloth'],
   carbon: ['#153242', '#93d3ec', 'metal'],
-  chat: ['#1e2a44', '#f0716f', 'cloth'],
+  chat: ['#1e2a44', '#f4918f', 'cloth'],
   code: ['#14181d', '#4fd39a', 'plain'],
   conkay: ['#11161e', '#ff8a3d', 'metal'],
   'creative-writing': ['#2b2924', '#7cc18b', 'cloth'],
@@ -37,29 +37,29 @@ const FRAMES: Readonly<Record<string, readonly [base: string, accent: string, gr
   'death-insurance': ['#3c1e34', '#b3c9ab', 'cloth'],
   dtus: ['#1d2032', '#dcb964', 'glass'],
   education: ['#42190f', '#d9b36a', 'wood'],
-  engineering: ['#1d4230', '#8fbcff', 'stone'],
-  environment: ['#1d3a33', '#ff6bb5', 'cloth'],
-  'film-studios': ['#29313a', '#f26a5c', 'metal'],
+  engineering: ['#1d4230', '#9bc3ff', 'stone'],
+  environment: ['#1d3a33', '#ff99cc', 'cloth'],
+  'film-studios': ['#29313a', '#f79c92', 'metal'],
   events: ['#14181a', '#a5d8d4', 'metal'],
   finance: ['#3a2314', '#cfa65c', 'wood'],
   fitness: ['#1b1d1e', '#5fd0cc', 'stone'],
-  food: ['#333f1b', '#f0a05a', 'stone'],
+  food: ['#333f1b', '#f4b47d', 'stone'],
   graph: ['#12143a', '#ffd584', 'glass'],
-  healthcare: ['#1f3f41', '#f0a24a', 'metal'],
+  healthcare: ['#1f3f41', '#f3b36b', 'metal'],
   hr: ['#314037', '#e8d6a6', 'metal'],
-  insurance: ['#0f4146', '#eeb04a', 'cloth'],
-  lab: ['#364244', '#ff9058', 'metal'],
+  insurance: ['#0f4146', '#f0b657', 'cloth'],
+  lab: ['#364244', '#ffb895', 'metal'],
   manufacturing: ['#17191c', '#ffcb45', 'metal'],
   market: ['#4a1320', '#d8b26a', 'cloth'],
   marketing: ['#17359b', '#ffd84a', 'plain'],
   marketplace: ['#5a2a1a', '#b9cba9', 'cloth'],
   'mental-health': ['#3a3d3a', '#d3c6ad', 'stone'],
-  music: ['#231d1b', '#f7697b', 'cloth'],
+  music: ['#231d1b', '#f87686', 'cloth'],
   news: ['#0b1c35', '#74bcff', 'glass'],
-  photos: ['#1c1c1e', '#f0705f', 'plain'],
-  podcast: ['#2a2d30', '#f08a6a', 'stone'],
+  photos: ['#1c1c1e', '#f17969', 'plain'],
+  podcast: ['#2a2d30', '#f2997c', 'stone'],
   projects: ['#1c1d20', '#ff7d3a', 'plain'],
-  realestate: ['#0e3a2b', '#d2ad63', 'glass'],
+  realestate: ['#0e3a2b', '#d5b26b', 'glass'],
   research: ['#242650', '#eadcb8', 'cloth'],
   restaurant: ['#23262a', '#c9a2ea', 'metal'],
   travel: ['#43210f', '#7fd6c2', 'cloth'],
@@ -83,5 +83,5 @@ export function appFrame(pathname: string | null | undefined): AppFrame {
 /** What a bar needs to wear the frame: spread it beside `styles.frame` from Frame.module.css. */
 export function frameProps(pathname: string | null | undefined) {
   const { base, accent, grain } = appFrame(pathname);
-  return { 'data-grain': grain, style: { backgroundColor: base, '--inlay': accent } as CSSProperties };
+  return { 'data-grain': grain, style: { backgroundColor: base, '--material': base, '--inlay': accent } as CSSProperties };
 }
