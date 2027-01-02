@@ -305,7 +305,7 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.agent.configure",
-    description: "Set the agent's mode, greeting, avatar, tone, timezone, never-say phrases, websites that may show the chat (returns the line to paste) and booking_url. Fields left out stay as they are; null clears.",
+    description: "Set the agent's mode, greeting, avatar, tone, timezone, never-say phrases, websites that may show the chat (returns the line to paste), booking_url and the default-off web_booking_enabled flag. Fields left out stay as they are; null clears.",
     domain: "ops", macro: "agent.configure", opsTool: true, requiresAuth: true,
     inputSchema: {
       business_id: z.string(), mode: z.enum(["shared", "branded"]).optional(),
@@ -315,6 +315,7 @@ const EXPOSED_TOOLS = [
       never_say: z.array(z.string()).nullable().optional(),
       websites: z.array(z.string()).nullable().optional().describe("The client's own sites, like shine.example"),
       booking_url: z.string().nullable().optional().describe("An https page where customers book"),
+      web_booking_enabled: z.boolean().optional().describe("Allow the in-chat booking flow for website visitors; defaults off"),
     },
   },
   {

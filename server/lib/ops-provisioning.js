@@ -32,11 +32,13 @@ import { ensureClientRecordsSchema, customerFor, findCustomer, forgetCustomer, n
 import { alertOwner, inOrder, openQuestion } from "./ops-escalations.js";
 import { ownerMessageReply } from "./ops-owner-inbox.js";
 import { bookingTurn } from "./ops-booking-talk.js";
+import { bookingWish } from "./ops-booking-read.js";
 import { paperTurn } from "./ops-papers-talk.js";
 import { configureBooking } from "./ops-booking-setup.js";
 import { clientPageTool } from "./ops-client-page.js";
 import { blankedNotice, followUpsStopped, forgottenReceipt, mediaReply, passedOn, wantsForgetting, wantsNoFollowUp } from "./ops-agent-wording.js";
 import { servicesMoneyLive } from "../economy/services-money.js";
+import { savedBusinessAgentFacts } from "./ops-agent-facts.js";
 
 export const OPS_SCOPE = "ops:provision";
 export const OPS_KEY_PREFIX = "cops_";
@@ -410,6 +412,7 @@ function sanitizeConfig(raw) {
   const websites = (Array.isArray(raw?.websites) ? raw.websites : []).map(websiteHost).filter(Boolean).slice(0, 5);
   if (websites.length) config.websites = websites;
   if (typeof raw?.booking_url === "string" && checkPublicHttpsUrlShape(raw.booking_url).ok) config.booking_url = raw.booking_url;
+  if (raw?.web_booking_enabled === true) config.web_booking_enabled = true;
   if (Array.isArray(raw?.never_say)) {
     const phrases = raw.never_say
       .filter((phrase) => typeof phrase === "string" && phrase)
@@ -818,6 +821,11 @@ function agentConfigure(db, actor, args, deps) {
       config.booking_url = shape.url.toString();
     }
   }
+  if (args.web_booking_enabled !== undefined) {
+    if (args.web_booking_enabled === null || args.web_booking_enabled === false) delete config.web_booking_enabled;
+    else if (args.web_booking_enabled === true) config.web_booking_enabled = true;
+    else return fail("invalid_web_booking_enabled");
+  }
   if (args.never_say !== undefined) {
     if (args.never_say === null) delete config.never_say;
     else {
@@ -1202,9 +1210,7 @@ async function agentTest(db, actor, args, deps, opts = {}) {
     return { ok: true, business_id: capField(row.business_id, 64), answer, source, escalated: false };
   };
   if (kind === "emergency") return handOff(db, row, business, { actor, question, customer, kind }, deps, opts);
-  const knowledge = db.prepare(
-    "SELECT content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100",
-  ).all(row.business_id).map((r) => r.content);
+  const knowledge = savedBusinessAgentFacts(db, row.business_id, { customerId: opts.customer?.customer_id });
 
   // Injectable answerer (gateway swap); deterministic extractive default.
   // Gateway answers pass the same never-say filter as extractive ones.
@@ -1309,7 +1315,7 @@ async function writeWithAi(db, row, deps, job) {
 async function helpWithAi(db, row, business, deps, { kind, asked, before, check }) {
   const active = row.payment_status === "paid" || !!row.payment_override_by;
   if (!active || !deps.answerer?.configured || typeof deps.answerer.help !== "function") return { stopped: "off" };
-  const knowledge = db.prepare("SELECT content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100").all(row.business_id).map((r) => r.content);
+  const knowledge = savedBusinessAgentFacts(db, row.business_id);
   const clock = businessClock(db, business, deps), facts = [JSON.stringify(business.config || {}), ...knowledge].join("\n");
   const budget = reserveAiSpend(db, row, deps.answerer.worstCaseMicros({ business, question: asked, knowledge, clock, work: { kind, before } }), deps);
   if (!budget) return { stopped: "budget" };
@@ -3145,7 +3151,12 @@ async function answerCustomer(db, row, identity, rawText, deps, { name = null, m
     if (roomToday) db.prepare("UPDATE ops_customers SET no_follow_up = 1 WHERE customer_id = ?").run(customer.customer_id);
     result = say(followUpsStopped(language, business.config?.branded_name || business.name));
   } else if ((result = paperTurn(db, { business, customer, text: question, language }, deps))) result = say(result, { source: "papers" });
-  else if ((result = bookingTurn(db, { business, customer, text: question, language }, deps))) result = say(applyNeverSay(result, business.config?.never_say || []), { source: "booking" });
+  else if (isVisitor(identity) && business.config?.web_booking_enabled !== true && bookingWish(question) === "book" && business.config?.booking_url) {
+    result = say(`You can pick a time here: ${business.config.booking_url}`, { source: "booking_link" });
+  } else if ((result = (!isVisitor(identity) || business.config?.web_booking_enabled === true)
+    && bookingTurn(db, { business, customer, text: question, language }, deps))) {
+    result = say(applyNeverSay(result, business.config?.never_say || []), { source: "booking" });
+  }
   else if ((result = notTheirPrice(db, row, business, question))) result = say(result);
   else result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, opts);
 
@@ -3201,7 +3212,7 @@ const OPS_ARG_SPECS = {
   "concord.ops.business.list": { optional: { limit: "int", offset: "int" } },
   "concord.ops.agent.configure": {
     required: { business_id: "string" },
-    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", timezone: "nullable-string", never_say: "nullable-string-array", websites: "nullable-string-array", booking_url: "nullable-string" },
+    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", timezone: "nullable-string", never_say: "nullable-string-array", websites: "nullable-string-array", booking_url: "nullable-string", web_booking_enabled: "boolean" },
   },
   "concord.ops.knowledge.add": {
     required: { business_id: "string" },

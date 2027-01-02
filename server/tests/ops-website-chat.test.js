@@ -200,6 +200,39 @@ describe("only where the shop wants it", () => {
   it("a shop that isn't live answers the same way", async () => {
     d.db.prepare("UPDATE ops_businesses SET payment_status = 'pending', payment_override_by = NULL WHERE business_id = ?").run(shop.business_id);
     assert.equal((await ana.call("hello")).error, "chat_unavailable"); assert.equal((await ana.say("hi")).error, "chat_unavailable");
+    d.ops.setPaymentOverride(d.db, shop.business_id, { by: "owner", role: "owner" });
+    assert.equal((await ana.call("hello")).ok, true);
+  });
+  it("allows in-chat booking only after the web flag is enabled", async () => {
+    const url = "https://concord-os.org/book/DEMO_TIYA_TOKEN";
+    await d.tool("booking.configure", {
+      business_id: shop.business_id, mode: "ask",
+      services: [{ name: "Consultation", minutes: 45, price: "$85" }],
+    });
+    await d.tool("agent.configure", { business_id: shop.business_id, booking_url: url, web_booking_enabled: false });
+    const off = await d.visitor(shop.slug).say("Can I book a consultation?");
+    assert.equal(off.messages.at(-1).text, `You can pick a time here: ${url}`);
+    assert.deepEqual(rows("ops_bookings"), []);
+
+    await d.tool("agent.configure", { business_id: shop.business_id, web_booking_enabled: true });
+    const on = await d.visitor(shop.slug).say("Can I book a consultation Thursday at 2?");
+    assert.match(on.messages.at(-1).text, /Consultation/);
+  });
+  it("grounds gateway knowledge only in saved service, policy and booking rows", async () => {
+    await d.tool("booking.configure", {
+      business_id: shop.business_id, mode: "ask", jobs_at_once: 2, notice_minutes: 180,
+      services: [{ name: "Signed vessel", minutes: 45, price: "$180" }],
+    });
+    await d.tool("knowledge.add", {
+      business_id: shop.business_id, text: "Cancellation policy: changes need 24 hours of notice.",
+    });
+    d.model.reply = () => "Saved consultation facts are clear.";
+    await ana.say("What are the saved service rules?");
+    const system = d.model.seen.at(-1)[0].content;
+    assert.match(system, /Saved service: Signed vessel\. Duration: 45 minutes\. Price: \$180\./);
+    assert.match(system, /Saved booking capacity: 2 jobs at a time/);
+    assert.match(system, /Saved business fact or policy:\nCancellation policy/);
+    assert.doesNotMatch(system, /http:|catalog\.json|client-site data/i);
   });
   it("takes only real website addresses, and gives back the line to paste", async () => {
     const set = (websites) => d.tool("agent.configure", { business_id: shop.business_id, websites });
@@ -277,7 +310,7 @@ describe("booking", () => {
     assert.equal(tell({}, "another-token"), false); assert.equal(bookingAlerts(d.db, shop.slug, TOKEN), "on");
     assert.equal(tell({ notes: "card 4111 1111 1111 1111" }), true);
     await d.desk.tick();
-    assert.equal(d.texts(OWNER).at(-1), "Shine Detailing\n\nNew booking: Full detail\nSaturday, January 9 at 2:30 PM, 90 minutes\n\nAna\n415-555-0142\nNote: card [card number removed]\n\nThey were not sent a confirmation. Call or text them if you want to confirm it.");
+    assert.equal(d.texts(OWNER).findLast((text) => /New booking: Full detail/.test(text)), "Shine Detailing\n\nNew booking: Full detail\nSaturday, January 9 at 2:30 PM, 90 minutes\n\nAna\n415-555-0142\nNote: card [card number removed]\n\nThey were not sent a confirmation. Call or text them if you want to confirm it.");
     assert.equal(shopSlug(`https://concord-os.org/ask/${shop.slug}`), shop.slug); assert.equal(shopSlug(shop.slug), shop.slug); assert.equal(shopSlug("not a shop"), null);
     const quiet = await d.shop({ name: "Quiet Shop", booking_url: page });
     assert.equal(bookingAlerts(d.db, quiet.slug, TOKEN), "no_owner");
@@ -288,7 +321,7 @@ describe("booking", () => {
     const told = Array.from({ length: 30 }, () => tellShopOfBooking(d.db, { shop: shop.slug, token: TOKEN, booking: booking() })).filter(Boolean).length;
     assert.equal(told, 20);
     await d.desk.tick();
-    assert.match(d.texts(OWNER).at(-1), /I'll stop sending them for now/);
+    assert.ok(d.texts(OWNER).some((text) => /I'll stop sending them for now/.test(text)));
   });
   it("a booking on the public page reaches the owner, and the page says only what is true", async () => {
     const map = new Map();

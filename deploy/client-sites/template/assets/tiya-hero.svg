@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" role="img" aria-labelledby="t d">
+  <title id="t">Sculptural tableware arranged on a warm studio table</title>
+  <desc id="d">A placeholder editorial image supplied with the reusable template.</desc>
+  <rect width="960" height="720" fill="#e9dfd0"/>
+  <circle cx="710" cy="170" r="230" fill="#d9c2aa"/>
+  <rect x="95" y="120" width="520" height="470" rx="260" fill="#7a4d3b"/>
+  <ellipse cx="355" cy="390" rx="240" ry="190" fill="#bf7c58"/>
+  <path d="M355 185c110 0 198 73 198 163s-88 163-198 163-198-73-198-163 88-163 198-163z" fill="#f4eadb"/>
+  <ellipse cx="355" cy="348" rx="112" ry="90" fill="#d6a47f"/>
+  <circle cx="600" cy="515" r="92" fill="#31574b"/>
+</svg>

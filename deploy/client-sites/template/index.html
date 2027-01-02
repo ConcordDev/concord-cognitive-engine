@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="{{AGENT_LANGUAGE}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{DESCRIPTION}}">
+  <title>{{PAGE_TITLE}}</title>
+  <link rel="canonical" href="https://{{DOMAIN}}/">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/site.css">
+  <script src="/site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="{{BUSINESS_NAME}} home">{{BUSINESS_NAME}}</a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav id="site-nav" aria-label="Main navigation">
+      <a href="#services">Services</a>
+      <a href="#work">Catalog</a>
+      <a href="#about">About</a>
+      <a class="button button-small" href="{{BOOKING_URL}}">Book a time</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow">{{KICKER}}</p>
+        <h1>{{HEADLINE}}</h1>
+        <p class="lede">{{INTRO}}</p>
+        <div class="actions">
+          <a class="button" href="{{BOOKING_URL}}">Book a time</a>
+          <a class="text-link" href="#work">Explore the work</a>
+        </div>
+      </div>
+      <figure class="hero-media">
+        <img src="{{HERO_SRC}}" alt="{{HERO_ALT}}" width="960" height="720">
+      </figure>
+    </section>
+
+    <section class="section services" id="services">
+      <div class="section-heading">
+        <p class="eyebrow">What we do</p>
+        <h2>Services, clearly priced.</h2>
+      </div>
+      <ul class="service-list">{{SERVICES}}</ul>
+    </section>
+
+    <section class="section catalog-section" id="work">
+      <div class="section-heading">
+        <p class="eyebrow">Selected work</p>
+        <h2>A small catalog with room to browse.</h2>
+      </div>
+      <div class="catalog-grid">{{CATALOG}}</div>
+    </section>
+
+    <section class="section viewer-section" {{VIEWER_HIDDEN}}>
+      <div class="section-heading">
+        <p class="eyebrow">A closer look</p>
+        <h2>Turn the piece around.</h2>
+        <p>Drag left or right, or use the arrow keys.</p>
+      </div>
+      <div class="viewer-slot" data-viewer tabindex="0" role="img" aria-label="{{VIEWER_CAPTION}}">
+        <div class="viewer-stage">
+          <img src="{{VIEWER_SRC}}" alt="{{VIEWER_ALT}}" width="720" height="720" draggable="false">
+        </div>
+        <p>{{VIEWER_CAPTION}}</p>
+      </div>
+    </section>
+
+    <section class="section about" id="about">
+      <div class="section-heading">
+        <p class="eyebrow">The studio</p>
+        <h2>{{ABOUT_TITLE}}</h2>
+      </div>
+      <div class="about-copy">{{ABOUT}}</div>
+    </section>
+
+    <section class="contact-band">
+      <div>
+        <p class="eyebrow">Ready when you are</p>
+        <h2>Ask a question, or choose a time.</h2>
+      </div>
+      <div class="contact-actions">
+        <button class="button button-secondary" type="button" data-chat-open data-booking-fallback="{{BOOKING_URL}}">Ask in chat</button>
+        <a class="button" href="{{BOOKING_URL}}">Book a time</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <strong>{{BUSINESS_NAME}}</strong>
+    <address>
+      <span>{{ADDRESS}}</span>
+      <a href="tel:{{PHONE_HREF}}">{{PHONE}}</a>
+      <a href="mailto:{{EMAIL}}">{{EMAIL}}</a>
+    </address>
+    <p>{{HOURS}}</p>
+    <p>© <span data-year></span> {{BUSINESS_NAME}}</p>
+  </footer>
+
+  <div class="chat-embed-slot" data-chat-slot aria-label="Business chat">
+    <script async src="{{AGENT_EMBED_URL}}" data-shop="{{AGENT_SLUG}}" data-color="{{AGENT_COLOR}}" data-side="{{AGENT_SIDE}}" data-lang="{{AGENT_LANGUAGE}}"></script>
+  </div>
+</body>
+</html>

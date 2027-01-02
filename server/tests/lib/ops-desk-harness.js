@@ -110,7 +110,8 @@ export async function openDesk({ env = {} } = {}) {
     const made = await tool("business.create", { name, type, owner_contact: { name: "Bo", email: "bo@shop.test" }, escalation_contact: { name: "Bo", email: "bo@shop.test" }, hours, ...(timezone ? { timezone } : {}) });
     if (!made.ok) throw new Error(JSON.stringify(made));
     const { business_id, slug } = made;
-    if (Object.keys(config).length) await tool("agent.configure", { business_id, ...config });
+    const agent = { web_booking_enabled: true, ...config };
+    await tool("agent.configure", { business_id, ...agent });
     for (const text of facts) await tool("knowledge.add", { business_id, text });
     ops.setPaymentOverride(db, business_id, { by: "site-owner", role: "owner" });
     if (owner) {

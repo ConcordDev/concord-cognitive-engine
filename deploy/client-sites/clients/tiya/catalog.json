@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "index": "01", "name": "Everyday vessel", "description": "A demonstration product card for a signed, one-of-one piece.", "price": "$180" },
+    { "index": "02", "name": "Low serving bowl", "description": "The catalog is data, so another client can replace these fields without touching the shell.", "price": "$145" },
+    { "index": "03", "name": "Pair of cups", "description": "A second sample proves the same page can be rebuilt from client configuration.", "price": "$96" }
+  ]
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-labelledby="t d">
+  <title id="t">Sculptural vessel</title>
+  <desc id="d">A placeholder object for the CSS 3D viewer slot.</desc>
+  <defs>
+    <linearGradient id="g" x1="0" x2="1">
+      <stop stop-color="#e9c6a7"/>
+      <stop offset=".48" stop-color="#b96b45"/>
+      <stop offset="1" stop-color="#74402f"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="360" cy="625" rx="190" ry="34" fill="#111827" opacity=".14"/>
+  <path d="M240 150c0-44 48-76 120-76s120 32 120 76l-32 405c-4 62-42 95-88 95s-84-33-88-95z" fill="url(#g)"/>
+  <ellipse cx="360" cy="150" rx="120" ry="55" fill="#704535"/>
+  <ellipse cx="360" cy="150" rx="72" ry="28" fill="#2f211b"/>
+  <path d="M475 225c112 8 142 95 117 177-20 66-75 109-140 116" fill="none" stroke="#a45a3b" stroke-width="36" stroke-linecap="round"/>
+</svg>

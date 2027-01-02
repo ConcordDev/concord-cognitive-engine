@@ -1,0 +1,25 @@
+{
+  "domain": "tiya.example",
+  "page_title": "Tiya Studio — demonstration client site",
+  "description": "Demonstration copy for the reusable Tiya client-site template.",
+  "kicker": "Independent craft studio",
+  "headline": "Useful objects, made slowly.",
+  "intro": "A reusable small-business template for a hands-on studio. Every word and price below is demonstration data, not a claim about a real business.",
+  "about_title": "Thoughtful work, clear details.",
+  "about": [
+    "This reference keeps the shell generic: the client supplies the brand, data, media, catalog and agent settings.",
+    "Replace the demonstration copy, contact details, booking page and shop slug before publishing."
+  ],
+  "services": [
+    { "name": "Studio consultation", "price": "from $85" },
+    { "name": "Custom tableware", "price": "from $240" },
+    { "name": "Small-batch production", "price": "from $600" }
+  ],
+  "booking_url": "https://concord-os.org/book/DEMO_TIYA_TOKEN",
+  "contact": {
+    "phone": "+1 202 555 0147",
+    "email": "hello@tiya.example",
+    "address": "Demonstration studio address",
+    "hours": "Tuesday–Saturday, 10–5"
+  }
+}
