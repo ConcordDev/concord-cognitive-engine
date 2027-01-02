@@ -212,7 +212,34 @@ function clusterOffsetPos(cx, cz, radius, bounds) {
 export function runFaunaSpawner({ state, db }) {
   if (!db) return { ok: false, reason: "no_db" };
   if (!state) return { ok: false, reason: "no_state" };
+  return db.transaction(() => spawnPass(db, worldsWithLife(db), BATCH_LIMIT))(); // hundreds of small writes, saved once
+}
 
+/** The same pass for the clock: one world at a time, so the server can answer in between. */
+export async function runFaunaSpawnerByWorld({ state, db }) {
+  if (!db) return { ok: false, reason: "no_db" };
+  if (!state) return { ok: false, reason: "no_state" };
+  let spawned = 0;
+  for (const worldId of worldsWithLife(db)) {
+    if (spawned >= BATCH_LIMIT) break;
+    spawned += db.transaction(() => spawnPass(db, [worldId], BATCH_LIMIT - spawned))().spawned;
+    await new Promise((r) => { setImmediate(r); });
+  }
+  return { ok: true, spawned };
+}
+
+// Any world with somebody alive in it, rather than a new active-worlds table.
+function worldsWithLife(db) {
+  let worlds = [];
+  try {
+    worlds = db.prepare(`
+      SELECT DISTINCT world_id FROM world_npcs WHERE is_dead = 0
+    `).all().map((r) => r.world_id);
+  } catch { /* the hub, then */ }
+  return worlds.length ? worlds : ["concordia-hub"];
+}
+
+function spawnPass(db, worlds, limit) {
   // Prepared INSERT — re-used across every spawn in the pass. The 8 args
   // align with the world_npcs columns this spawner cares about (id,
   // world_id, archetype, species_id, x, y, z, is_dead). Older builds
@@ -232,20 +259,9 @@ export function runFaunaSpawner({ state, db }) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  // Discover active worlds. We piggyback on world_npcs (any world with
-  // an NPC presence is "alive") rather than introducing a new active-
-  // worlds table.
-  let worlds = [];
-  try {
-    worlds = db.prepare(`
-      SELECT DISTINCT world_id FROM world_npcs WHERE is_dead = 0
-    `).all().map((r) => r.world_id);
-  } catch { worlds = ["concordia-hub"]; }
-  if (worlds.length === 0) worlds = ["concordia-hub"];
-
   let spawned = 0;
   for (const worldId of worlds) {
-    if (spawned >= BATCH_LIMIT) break;
+    if (spawned >= limit) break;
     // We don't yet load per-world universe_type; default to standard.
     // When the world meta is hooked, this will be looked up from
     // worlds.universe_type.
@@ -270,7 +286,7 @@ export function runFaunaSpawner({ state, db }) {
     catch { /* signals are optional; spawner falls back to static targets */ }
 
     for (const biome of biomesForWorld(worldId)) {
-      if (spawned >= BATCH_LIMIT) break;
+      if (spawned >= limit) break;
       const species = speciesForBiome(universe, biome);
 
       // Phase 6 — ecology imbalance scan. For each biome, compare live
@@ -322,7 +338,7 @@ export function runFaunaSpawner({ state, db }) {
       } catch { /* imbalance log is best-effort */ }
 
       for (const sp of species) {
-        if (spawned >= BATCH_LIMIT) break;
+        if (spawned >= limit) break;
         const popKey = `${worldId}::${biome}::${sp.id}`;
 
         // Phase 6 — ensure this species has a home anchor in this biome
@@ -394,7 +410,7 @@ export function runFaunaSpawner({ state, db }) {
         // species occupy a plausibly larger range. randomPos remains as the
         // fallback for unbounded universes.
         const clusterRadius = Math.max(40, Math.min(180, 18 + (target * 1.5)));
-        for (let i = 0; i < Math.min(need, BATCH_LIMIT - spawned); i++) {
+        for (let i = 0; i < Math.min(need, limit - spawned); i++) {
           const pos = clusterOffsetPos(center.x, center.z, clusterRadius, bounds);
           // Suppress the unused-but-kept-for-fallback complaint.
           void randomPos;

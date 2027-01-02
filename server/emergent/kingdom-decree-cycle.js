@@ -44,6 +44,7 @@ export async function runKingdomDecreeCycle({ db, state: _state, tickCount: _t }
   }
 
   for (const k of kingdoms) {
+    await new Promise((r) => { setImmediate(r); }); // one realm at a time, so the server can answer in between
     try {
       // Recompute (cheap; stat-only when nothing changed).
       try { recomputeCitizenLoyalty(db, k.id); stats.recomputed++; } catch { /* noop */ }

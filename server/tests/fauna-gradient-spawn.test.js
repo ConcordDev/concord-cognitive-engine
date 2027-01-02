@@ -11,7 +11,7 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert";
 import Database from "better-sqlite3";
 
-import { runFaunaSpawner } from "../lib/ecosystem/fauna-spawner.js";
+import { runFaunaSpawner, runFaunaSpawnerByWorld } from "../lib/ecosystem/fauna-spawner.js";
 import {
   gradientConfigFor, hubAnchorFor, dangerBandAt, bandLevelRange, distanceFromHub,
 } from "../lib/world-gradient.js";
@@ -47,6 +47,16 @@ function setup(gradientOverride = null) {
 describe("WS2 gradient spawning (radial)", () => {
   beforeEach(() => { process.env.CONCORD_RADIAL_WORLDS = "1"; });
   afterEach(() => { delete process.env.CONCORD_RADIAL_WORLDS; });
+
+  it("one world at a time places as many as the whole pass, and lets others have a turn", async () => {
+    const two = () => { const db = setup(COMPACT_GRADIENT); db.prepare("INSERT INTO worlds (id, universe_type) VALUES ('w2', 'standard')").run(); db.prepare("INSERT INTO world_npcs (id, world_id, archetype, x, y, z) VALUES ('seed2', 'w2', 'villager', 0, 0, 0)").run(); return db; };
+    const a = two(), b = two();
+    let turns = 0; const other = setInterval(() => turns++, 0);
+    const all = runFaunaSpawner({ state: {}, db: a }), by = await runFaunaSpawnerByWorld({ state: {}, db: b });
+    clearInterval(other);
+    const each = (db) => db.prepare("SELECT world_id, COUNT(*) AS n FROM world_npcs GROUP BY 1 ORDER BY 1").all();
+    assert.equal(by.spawned, all.spawned); assert.deepEqual(each(b), each(a)); assert.ok(turns >= 1);
+  });
 
   it("assigns each creature a level inside its band window, with spread", () => {
     const db = setup(COMPACT_GRADIENT);

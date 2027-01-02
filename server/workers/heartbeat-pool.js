@@ -255,24 +255,25 @@ function _runOnWorker(worker, task) {
   _updatePoolGauges();
 }
 
-function _handleWorkerMessage(worker, msg) {
+async function _handleWorkerMessage(worker, msg) {
   if (msg?.type === "ready") return;
   if (msg?.type !== "tick-result") return;
 
   if (worker._timeoutTimer) { clearTimeout(worker._timeoutTimer); worker._timeoutTimer = null; }
   const task = worker._task;
   const latency = Date.now() - worker._startTime;
-  worker._busy = false;
   worker._task = null;
 
   _metrics.completed++;
   _metrics._latencySum += latency;
 
   try {
-    _applySideEffects(msg.sideEffects || []);
+    await _applySideEffects(msg.sideEffects || []);
   } catch (err) {
     logger.warn("heartbeat-pool", "side_effect_replay_failed", { error: err?.message });
   }
+  // Busy until its writes are in, so its next job reads them.
+  worker._busy = false;
 
   if (msg.error) {
     _metrics.errors++;
@@ -281,7 +282,7 @@ function _handleWorkerMessage(worker, msg) {
     task?.resolve({ ok: !!msg.ok, sideEffects: msg.sideEffects || [] });
   }
 
-  if (queue.length > 0) {
+  if (queue.length > 0 && !worker._busy && workers.includes(worker)) {
     _runOnWorker(worker, queue.shift());
   }
   _updatePoolGauges();
@@ -315,42 +316,63 @@ function _handleWorkerExit(worker, code) {
   _updatePoolGauges();
 }
 
-function _applySideEffects(sideEffects) {
+// A job can hand back thousands of writes. One at a time, each its own save, they held the server for seconds; so they
+// go in together for a few milliseconds, then everyone else gets a turn.
+const REPLAY_SLICE_MS = 12;
+
+/** Apply what a worker asked for, in order. A write that fails is logged and the rest still go in. */
+export async function _applySideEffects(sideEffects) {
   const db = _mainCtxRef?.db;
-  const realtimeEmit = _mainCtxRef?.realtimeEmit;
-  for (const eff of sideEffects) {
-    if (!eff || typeof eff !== "object") continue;
-    if (eff.kind === "db-write" && db && eff.sql) {
-      try {
-        db.prepare(eff.sql).run(...(eff.params || []));
-      } catch (err) {
-        logger.warn("heartbeat-pool", "db_write_replay_failed", {
-          sqlPrefix: String(eff.sql).slice(0, 80),
-          error: err?.message,
-        });
-      }
-    } else if (eff.kind === "db-exec" && db && eff.sql) {
-      // Multi-statement DDL/DML queued via the transparent write-queueing
-      // shim's `.exec()` intercept (heartbeat-executor.js) — rare in handler
-      // code, but supported for completeness since .prepare().run() alone
-      // doesn't cover it.
-      try {
-        db.exec(eff.sql);
-      } catch (err) {
-        logger.warn("heartbeat-pool", "db_exec_replay_failed", {
-          sqlPrefix: String(eff.sql).slice(0, 80),
-          error: err?.message,
-        });
-      }
-    } else if (eff.kind === "realtime-emit" && typeof realtimeEmit === "function") {
-      try {
-        realtimeEmit(eff.event, eff.payload || {});
-      } catch (err) {
-        logger.warn("heartbeat-pool", "emit_replay_failed", {
-          event: eff.event, error: err?.message,
-        });
-      }
+  let i = 0;
+  const slice = () => {
+    const until = Date.now() + REPLAY_SLICE_MS, emits = [];
+    do _applyOne(sideEffects[i++], db, emits); while (i < sideEffects.length && Date.now() < until);
+    return emits;
+  };
+  while (i < sideEffects.length) {
+    const from = i;
+    let emits;
+    try { emits = db?.transaction ? db.transaction(slice)() : slice(); }
+    catch { i = from; emits = []; _applyOne(sideEffects[i++], db, emits); } // together didn't save: this one alone
+    for (const eff of emits) _emitOne(eff); // told only once it is saved
+    if (i < sideEffects.length) await new Promise((r) => { setImmediate(r); });
+  }
+}
+
+function _applyOne(eff, db, emits) {
+  if (!eff || typeof eff !== "object") return;
+  if (eff.kind === "db-write" && db && eff.sql) {
+    try {
+      db.prepare(eff.sql).run(...(eff.params || []));
+    } catch (err) {
+      logger.warn("heartbeat-pool", "db_write_replay_failed", {
+        sqlPrefix: String(eff.sql).slice(0, 80),
+        error: err?.message,
+      });
     }
+  } else if (eff.kind === "db-exec" && db && eff.sql) {
+    // Multi-statement DDL/DML queued via the transparent write-queueing
+    // shim's `.exec()` intercept (heartbeat-executor.js) — rare in handler
+    // code, but supported for completeness since .prepare().run() alone
+    // doesn't cover it.
+    try {
+      db.exec(eff.sql);
+    } catch (err) {
+      logger.warn("heartbeat-pool", "db_exec_replay_failed", {
+        sqlPrefix: String(eff.sql).slice(0, 80),
+        error: err?.message,
+      });
+    }
+  } else if (eff.kind === "realtime-emit") emits.push(eff);
+}
+
+function _emitOne(eff) {
+  const realtimeEmit = _mainCtxRef?.realtimeEmit;
+  if (typeof realtimeEmit !== "function") return;
+  try {
+    realtimeEmit(eff.event, eff.payload || {});
+  } catch (err) {
+    logger.warn("heartbeat-pool", "emit_replay_failed", { event: eff.event, error: err?.message });
   }
 }
 

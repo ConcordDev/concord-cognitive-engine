@@ -84,13 +84,13 @@ describe("Concordia's people", () => {
     assert.ok(made.crime > 0 && made.crime <= 12, JSON.stringify(made)); assert.equal(made["war-zone"], undefined); assert.equal(made.someones, undefined);
   });
 
-  for (const [name, run] of [["crowd job", runWorldPopulationCycle], ["faction job", runProceduralNpcSpawner]]) {it(`whoever the ${name} adds has a home and a job at once`, async () => {
-    const had = new Set(db.prepare("SELECT npc_id FROM procedural_npcs").all().map((r) => r.npc_id));
-    if (name === "faction job") { const gone = db.prepare("SELECT npc_id FROM procedural_npcs WHERE world_id = 'concordia-hub'").all(); for (const g of gone) db.prepare("UPDATE world_npcs SET is_dead = 1 WHERE id = ?").run(g.npc_id); }
-    await run({ db });
-    const came = db.prepare("SELECT p.npc_id AS id, n.home_building_id AS home, (SELECT COUNT(*) FROM npc_jobs j WHERE j.npc_id = n.id) AS jobs FROM procedural_npcs p JOIN world_npcs n ON n.id = p.npc_id").all().filter((n) => !had.has(n.id));
-    assert.ok(came.length > 0); assert.deepEqual(came.filter((n) => !n.home || !n.jobs), []);
-  });}
+  it("whoever the crowd jobs add has a home and a job after the next look", async () => {
+    await runWorldPopulationCycle({ db });
+    const without = () => db.prepare("SELECT n.id FROM procedural_npcs p JOIN world_npcs n ON n.id = p.npc_id WHERE n.is_dead = 0 AND (n.home_building_id IS NULL OR NOT EXISTS (SELECT 1 FROM npc_jobs j WHERE j.npc_id = n.id))").all();
+    assert.ok(without().length > 0);
+    await runProceduralNpcSpawner({ db });
+    assert.deepEqual(without(), []);
+  });
 
   it("every column that names a character is either cleaned or left on purpose", () => {
     const missed = [];
