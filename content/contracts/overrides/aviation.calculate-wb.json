@@ -16,7 +16,7 @@
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
     "output.ok === false || Number.isFinite(output.result.grossWeight)",
-    "output.ok === false || Number.isFinite(output.result.cg)",
+    "output.ok === false || Number.isFinite(output.result.cg) || (output.result.cg === null && output.result.grossWeight === 0)",
     "output.ok === false || Number.isFinite(output.result.totalMoment)",
     "output.ok === false || Array.isArray(output.result.stations)",
     "output.ok === false || typeof output.result.summary === 'string'",

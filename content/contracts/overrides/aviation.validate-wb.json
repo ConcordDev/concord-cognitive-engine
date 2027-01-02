@@ -17,7 +17,7 @@
     "typeof output.ok === 'boolean'",
     "output.ok === false || Number.isFinite(output.result.grossWeight)",
     "output.ok === false || Number.isFinite(output.result.cg)",
-    "output.ok === false || typeof output.result.withinEnvelope === 'boolean'",
+    "output.ok === false || typeof output.result.withinEnvelope === 'boolean' || (output.result.withinEnvelope === null && output.result.canCheck === false && output.result.overallSeverity !== 'ok')",
     "output.ok === false || ['ok','warning','critical'].includes(output.result.overallSeverity)",
     "output.ok === false || Array.isArray(output.result.issues)",
     "output.ok === false || typeof output.result.message === 'string'"

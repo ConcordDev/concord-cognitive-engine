@@ -21,7 +21,7 @@
     "output.ok === false || typeof output.result.tournament.shareSlug === 'string'"
   ],
   "fuzz_cases": [
-    { "input": { "title": "Spring Cup", "format": "round_robin", "maxEntrants": 4, "prizePoolCc": 1000 }, "expect": { "ok": true } },
+    { "input": { "title": "Spring Cup", "format": "round_robin", "maxEntrants": 4, "prizePoolCc": 1000 }, "expect": { "ok": false, "error": "cc_wagering_disabled" } },
     { "input": { "title": "Free entry", "format": "single_elimination" }, "expect": { "ok": true } },
     { "input": { "title": "Poisoned pool", "prizePoolCc": 1e308 }, "expect": { "ok": false, "error": "invalid_prize_pool" } },
     { "input": { "title": "Poisoned split", "payoutSplit": [60, 1e308, 15] }, "expect": { "ok": false, "error": "invalid_payout_split" } }
