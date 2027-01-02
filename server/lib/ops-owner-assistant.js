@@ -494,12 +494,14 @@ export async function ownerAnswered(from, text, deps) {
  * When the wording is new to our rules the AI may sort it, but it only picks from a fixed list and
  * only with the owner's own words, and anything it would change waits for a yes.
  */
-export async function ownerRequest(from, text, deps, { edited = false } = {}) {
+export async function ownerRequest(from, text, deps, { edited = false, work = null } = {}) {
   const { db } = from, ctx = context(from, deps);
   const cmd = understand(text, { today: ctx.today });
   // The first version was already carried out, so acting on the second would leave both in place.
   if (edited && cmd && ACTS_AT_ONCE.has(cmd.kind)) return "I don't act on a message you changed afterwards, because I already did what it said before. Send \"undo\" if that was wrong, then send it again as a new message.";
   if (cmd) { const done = await run(db, ctx, cmd, text); if (done) return done; }
+  const made = work && await work(from, text, deps);
+  if (made) return made;
   if (String(text).trim().split(/\s+/).length < 2) return null;
   const line = await ctx.write({ system: TASK_PROMPTS.opsOwnerRequest(), text: blankSensitive(text).text, check: (out) => out.length < 400 });
   const sorted = line && readSorted(line, text);
