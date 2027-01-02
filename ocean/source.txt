@@ -1,5 +1,5 @@
-run: https://github.com/ConcordDev/concord-cognitive-engine/actions/runs/53165897225
-commit: d9c8aa6c824d72e9748a1f5f9c873e5b8dacc1f9
-branch: claude/household-overdue-count
-pr: 3674
-finished: 2027-01-01T22:50:41Z
+run: https://github.com/ConcordDev/concord-cognitive-engine/actions/runs/53170078216
+commit: 6a22265af50435fc9b81da291c90f9a78134afe2
+branch: claude/podcast-feed-public-host
+pr: 3661
+finished: 2027-01-01T23:50:53Z
