@@ -1,0 +1,15 @@
+.root { color: #eef2f8; }
+.skeleton { background: linear-gradient(100deg, #ffffff0b 30%, #ffffff16 50%, #ffffff0b 70%); background-size: 220% 100%; animation: shimmer 1.4s linear infinite; }
+.entry { animation: arrive 220ms cubic-bezier(.2, .8, .2, 1) both; }
+.entry + .entry { border-top: 1px solid #ffffff12; }
+.approval { overflow-wrap: anywhere; }
+.approval pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
+@keyframes shimmer { to { background-position-x: -220%; } }
+@keyframes arrive {
+  0% { opacity: 0; transform: translateY(7px); }
+  65% { opacity: 1; transform: translateY(-1px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .entry { animation: none; }
+}

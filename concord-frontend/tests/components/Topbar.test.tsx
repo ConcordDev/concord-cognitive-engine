@@ -71,6 +71,14 @@ vi.mock('@/components/common/OfflineIndicator', () => ({
   SyncStatusDot: ({ status }: { status: string }) => <span data-testid="sync-dot">{status}</span>,
   useOnlineStatus: () => ({ isOnline: true, wasOffline: false }),
 }));
+vi.mock('@/components/guidance/UndoTimeline', () => ({
+  UndoTimeline: ({ onViewFull }: { onViewFull?: () => void }) => (
+    <div>
+      <p>Recent journal actions</p>
+      <button type="button" onClick={onViewFull}>View full trail</button>
+    </div>
+  ),
+}));
 
 // Mock UI store
 const mockSetCommandPaletteOpen = vi.fn();
@@ -208,6 +216,16 @@ describe('Topbar', () => {
     expect(screen.getByRole('link', { name: 'Ask Concord' })).toHaveAttribute('href', '/lenses/chat');
     fireEvent.click(searchBtn);
     expect(mockSetCommandPaletteOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('opens recent agent activity and hands the full view to the sidebar', async () => {
+    render(<Topbar />, { wrapper: createWrapper() });
+    const activity = screen.getByRole('button', { name: 'Agent activity' });
+    fireEvent.click(activity);
+    expect(await screen.findByRole('dialog', { name: 'Recent agent activity' })).toHaveTextContent('Recent journal actions');
+    fireEvent.click(screen.getByRole('button', { name: 'View full trail' }));
+    expect(mockSetSidebarOpen).toHaveBeenCalledWith(true, 'activity');
+    expect(screen.queryByRole('dialog', { name: 'Recent agent activity' })).toBeNull();
   });
 
   it('exposes both guest auth controls without a disclosure or member probes', () => {
