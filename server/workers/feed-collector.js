@@ -38,8 +38,18 @@ const FEED_MIN_MS = MIN;          // no feed is downloaded more often than this
 const FEED_WANTED_MS = 7 * DAY;   // nobody asked for it in this long: stop
 const REST_MIN_MS = MIN, REST_MAX_MS = HOUR;
 const ARCHIVE_GAP_MS = 10 * MIN;  // a feed that changes every minute isn't archived every minute
+const HISTORY_DEFAULT_LIMIT = 50;
+const HISTORY_MAX_LIMIT = 200;
 
 const hashOf = (body) => crypto.createHash("sha256").update(body).digest("hex");
+
+function historyRange({ after = 0, limit = HISTORY_DEFAULT_LIMIT } = {}) {
+  if (!Number.isSafeInteger(after) || after < 0
+      || !Number.isSafeInteger(limit) || limit < 1 || limit > HISTORY_MAX_LIMIT) {
+    return null;
+  }
+  return { after, limit };
+}
 
 /** Every changed copy of every feed, gzipped, in one SQLite file. */
 export function openArchive(Database, file, { days = 30, maxMb = 2048 } = {}) {
@@ -76,7 +86,10 @@ export function openArchive(Database, file, { days = 30, maxMb = 2048 } = {}) {
       q.add.run(url, at, hash, type, zipped.length, zipped);
       return true;
     },
-    since: (url, after, limit = 50) => q.since.all(url, after, limit).map(open),
+    since(url, after, limit = HISTORY_DEFAULT_LIMIT) {
+      const range = historyRange({ after, limit });
+      return range ? q.since.all(url, range.after, range.limit).map(open) : [];
+    },
     prune(now) {
       let gone = q.old.run(now - days * DAY).changes;
       q.forget.run(now - FEED_WANTED_MS);
@@ -257,7 +270,9 @@ export function createFeedCollector({
       let ask;
       try { ask = JSON.parse(Buffer.concat(chunks)); new URL(ask.url); } catch { return send(400, { ok: false, error: "url required" }); }
       if (req.url === "/history") {
-        const copies = archive ? archive.since(ask.url, Number(ask.after) || 0, Math.min(200, Number(ask.limit) || 50)) : [];
+        const range = historyRange(ask);
+        if (!range) return send(400, { ok: false, error: "invalid_history_range" });
+        const copies = archive ? archive.since(ask.url, range.after, range.limit) : [];
         return send(200, { ok: true, copies: copies.map((c) => ({ at: c.at, type: c.type, text: c.body.toString("utf8") })) });
       }
       if (hostTier(ask.url) === "excluded") return send(403, { ok: false, error: "excluded_outlet" });
@@ -268,7 +283,10 @@ export function createFeedCollector({
           "content-type": p.type || "application/octet-stream", "x-page-status": String(p.status), "x-page-age-ms": String(Math.max(0, p.ageMs)),
           ...(p.retryAfter ? { "x-page-retry-after": String(p.retryAfter) } : {}),
         });
-      } catch (e) { return send(502, { ok: false, error: String(e?.message || e).slice(0, 160) }); }
+      } catch (e) {
+        log("page_failed", { stack: e?.stack || String(e) });
+        return send(502, { ok: false, error: "upstream_request_failed" });
+      }
     });
   });
 
