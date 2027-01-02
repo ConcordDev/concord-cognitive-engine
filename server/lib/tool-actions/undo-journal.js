@@ -29,6 +29,8 @@ export function ensureUndoSchema(db) {
       actor_id TEXT NOT NULL,
       tool TEXT NOT NULL,
       label TEXT,
+      session_id TEXT,
+      approval_json TEXT,
       reversal_json TEXT,
       status TEXT NOT NULL DEFAULT 'available',
       created_at INTEGER NOT NULL DEFAULT (unixepoch()),
@@ -38,6 +40,13 @@ export function ensureUndoSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_tool_undo_actor
       ON tool_undo_journal (actor_id, created_at DESC);
   `);
+  const columns = db.prepare("PRAGMA table_info(tool_undo_journal)").all();
+  if (!columns.some((column) => column.name === "session_id")) {
+    db.exec("ALTER TABLE tool_undo_journal ADD COLUMN session_id TEXT");
+  }
+  if (!columns.some((column) => column.name === "approval_json")) {
+    db.exec("ALTER TABLE tool_undo_journal ADD COLUMN approval_json TEXT");
+  }
   ensured.add(db);
 }
 
@@ -77,19 +86,30 @@ export function cleanReversal(reversal) {
  * not undoable from here). Returns the entry id, or null when there is
  * no database to record in.
  */
-export function registerUndo(db, { actorId, tool, label = null, reversal = null, ttlMs = UNDO_JOURNAL_TTL_MS, now } = {}) {
+export function registerUndo(db, { actorId, tool, label = null, sessionId = null, approval = null, reversal = null, ttlMs = UNDO_JOURNAL_TTL_MS, now } = {}) {
   if (!db || !actorId || !tool) return null;
   const clean = cleanReversal(reversal);
+  let approvalJson = null;
+  try {
+    if (approval && typeof approval === "object" && !Array.isArray(approval)) {
+      const encoded = JSON.stringify(approval);
+      if (Buffer.byteLength(encoded) <= REVERSAL_MAX_BYTES) approvalJson = encoded;
+    }
+  } catch {
+    approvalJson = null;
+  }
   const t = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
   const id = `undo_${crypto.randomBytes(12).toString("hex")}`;
   try {
     ensureUndoSchema(db);
     db.prepare(`
-      INSERT INTO tool_undo_journal (id, actor_id, tool, label, reversal_json, status, created_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, 'available', ?, ?)
+      INSERT INTO tool_undo_journal (id, actor_id, tool, label, session_id, approval_json, reversal_json, status, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'available', ?, ?)
     `).run(
       id, String(actorId), String(tool),
       label ? String(label).slice(0, 200) : null,
+      sessionId ? String(sessionId).slice(0, 256) : null,
+      approvalJson,
       clean ? JSON.stringify(clean) : null,
       Math.floor(t / 1000),
       Math.floor((t + Math.min(Math.max(Number(ttlMs) || UNDO_JOURNAL_TTL_MS, 1000), UNDO_JOURNAL_TTL_MS)) / 1000),
@@ -103,11 +123,15 @@ export function registerUndo(db, { actorId, tool, label = null, reversal = null,
 function rowToEntry(row, nowSec) {
   let reversal = null;
   try { reversal = row.reversal_json ? JSON.parse(row.reversal_json) : null; } catch { reversal = null; }
+  let approval = null;
+  try { approval = row.approval_json ? JSON.parse(row.approval_json) : null; } catch { approval = null; }
   return {
     id: row.id,
     actorId: row.actor_id,
     tool: row.tool,
     label: row.label,
+    sessionId: row.session_id || null,
+    approval,
     reversal,
     undoable: !!reversal && row.status === "available" && row.expires_at > nowSec,
     // undoing/uncertain: a reversal may already have landed; it is
@@ -118,6 +142,20 @@ function rowToEntry(row, nowSec) {
     expiresAt: row.expires_at,
     undoneAt: row.undone_at,
   };
+}
+
+/** One actor-owned journal entry. Returns null when it does not belong to them. */
+export function getUndoEntry(db, actorId, id) {
+  if (!db || !actorId || !id) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  try {
+    ensureUndoSchema(db);
+    const row = db.prepare("SELECT * FROM tool_undo_journal WHERE id = ? AND actor_id = ?")
+      .get(String(id), String(actorId));
+    return row ? rowToEntry(row, nowSec) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The actor's journal entries, newest first. */

@@ -236,6 +236,7 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
   const requirement = confirmationRequirement({ risk, reversible: cap?.reversible });
   const personApproved = callCtx?.personApproved === true;
   const confirmationToken = clean.approval_token || clean.approvalToken || null;
+  let approvalEvidence = null;
   // Provisional only: the token is verified and claimed at the dispatch
   // point below, so a preview, a scope refusal, or an unknown action
   // never burns a person's single-use confirmation.
@@ -304,6 +305,26 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
         error: "The confirmation for this action was not accepted; a person must confirm the exact call again.",
       }, { risk });
     }
+    approvalEvidence = {
+      actorId: claim.payload.actorId,
+      approvedAt: claim.payload.iat,
+      tool: claim.payload.tool,
+      arguments: actionInput,
+      argsHash: claim.payload.argsHash,
+      keyId: claim.payload.keyId,
+      signedToken: confirmationToken,
+      sessionId: claim.payload.sessionId || callCtx?.reqMeta?.sessionId || null,
+      source: "signed_session_token",
+    };
+  } else if (requirement === "token" && personApproved) {
+    approvalEvidence = {
+      actorId: imp.actorId,
+      approvedAt: Math.floor(Date.now() / 1000),
+      tool: `run_lens_action:${domain}.${action}`,
+      arguments: actionInput,
+      sessionId: callCtx?.reqMeta?.sessionId || null,
+      source: "cockpit_person_approval",
+    };
   }
 
   const ctx = buildLensCtx(db, STATE, actor);
@@ -330,11 +351,13 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
     // Reversible actions register their reversal; a handler names it
     // as `undo: { domain, action, params }` on its result. No
     // descriptor still records an entry, honest about not undoable.
-    const undoId = !failed && requirement === "journal"
+    const undoId = !failed && (requirement === "journal" || requirement === "token")
       ? registerUndo(db, {
         actorId: imp.actorId,
         tool: `run_lens_action:${domain}.${action}`,
         label: `${domain}.${action}`,
+        sessionId: callCtx?.reqMeta?.sessionId || callCtx?.sessionId || actor?.sessionId || null,
+        approval: approvalEvidence,
         reversal: result?.undo || result?.result?.undo || null,
       })
       : null;

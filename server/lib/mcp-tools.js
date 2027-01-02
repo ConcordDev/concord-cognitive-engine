@@ -2920,7 +2920,11 @@ async function dispatchMCPTool(db, toolName, args, STATE, callCtx = null) {
     case "tool_undo_list": {
       const actorId = callCtx?.actor?.id || callCtx?.actor?.userId || null;
       if (!actorId) return { ok: false, reason: "auth_required", error: "Authentication required" };
-      return { ok: true, entries: listUndo(db, actorId, { limit: args?.limit }) };
+      return {
+        ok: true,
+        sessionId: callCtx?.reqMeta?.sessionId || callCtx?.actor?.sessionId || null,
+        entries: listUndo(db, actorId, { limit: args?.limit }),
+      };
     }
     case "tool_undo": {
       const actorId = callCtx?.actor?.id || callCtx?.actor?.userId || null;

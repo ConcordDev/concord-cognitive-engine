@@ -4,7 +4,7 @@
 //
 // Two directions:
 //
-//   1. SERVER side: expose Concord's 200+ macros (every domain.action
+//   1. SERVER side: expose Concord's registered macros (every domain.action
 //      registered via the lens-action / macro-registry surface) as MCP
 //      tools so any MCP client (Claude Desktop, Cursor, OpenAI Apps,
 //      future MCP-aware agents) can drive Concord remotely.

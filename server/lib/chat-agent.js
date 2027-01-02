@@ -10,7 +10,7 @@
 //                        server/lib/python-sandbox.js's header for the
 //                        real, hand-verified security envelope)
 //   - browse_url       (read any web page)
-//   - run_lens_action  (invoke ANY of Concord's 200+ lens domain actions)
+//   - run_lens_action  (invoke Concord's registered lens domain actions)
 //   - create_dtu       (mint a DTU from the conversation)
 //   - expert_mode      (Perplexity-style cited answer with revolving-door corpus)
 //   - mcp_connect      (connect ANY remote MCP server over http — the wider
@@ -369,7 +369,7 @@ Available tools (with one working example each):
   Example: [TOOL_CALL: {"tool": "run_python", "params": {"code": "print(sum(i*i for i in range(1, 101)))"}}]
 - browse_url: Fetch and read a web page. Params: {"url": "https://...", "selector": "optional css selector"}
   Example: [TOOL_CALL: {"tool": "browse_url", "params": {"url": "https://example.com"}}]
-- run_lens_action: Invoke ANY of Concord's 200+ lens domain actions. Params: {"domain": "domain_name", "action": "action_name", "params": {...}}
+- run_lens_action: Invoke Concord's registered lens domain actions. Params: {"domain": "domain_name", "action": "action_name", "params": {...}}
   Example: [TOOL_CALL: {"tool": "run_lens_action", "params": {"domain": "dtu", "action": "search", "params": {"query": "test"}}}]
   Call these by name when they match the request (list_lens_actions ranks them first and includes input fields):
   - conkay_design: solve, open, from-brief, edit, get, list, export, parse-brief, feasibility, solvers, car-acceptance
@@ -1391,6 +1391,7 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
           ctx?.STATE || ctx?.state || null,
           {
             actor, lensActions, runMacro, req: ctx?.req || null,
+            reqMeta: ctx?.reqMeta || null,
             // Only a person (via the cockpit executor, after a stored
             // approval matched) may approve an action that cannot be
             // undone. Approval-shaped model params never reach the bridge.

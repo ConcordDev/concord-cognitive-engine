@@ -24,7 +24,7 @@
  *   <button onClick={() => setAgentOpen(true)}>Agent Mode</button>
  *
  * Capabilities baked in (chat-lens parity):
- *   - chat_agent.do tool-use loop (200+ lens actions + web + compute +
+ *   - chat_agent.do tool-use loop (registered lens actions + web + compute +
  *     browse_url + browser_act + create_dtu + expert_mode + generate_image
  *     + generate_video + mcp_call)
  *   - BYO model picker per message (Sprint 10 router)
@@ -41,6 +41,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
 import { RunCard } from '@/components/cockpit/RunCard';
+import { SHELF } from '@/lib/shell/shelf';
 import {
   Bot, Send, X, Loader2, ExternalLink, Mic, MicOff, Cpu,
   Search, Calculator, Globe, Layers, FileText, Sparkles,
@@ -345,7 +346,7 @@ export default function LensAgentPanel({ lensId, lensPrompt, open, onClose, posi
           <Bot className="w-5 h-5 text-amber-400" />
           <div>
             <h2 className="text-sm font-semibold text-zinc-100">Agent · {lensId}</h2>
-            <p className="text-[11px] text-zinc-400">Lens-aware assistant — 200+ apps, web, compute, citations</p>
+            <p className="text-[11px] text-zinc-400">Lens-aware assistant — {SHELF.length} apps, web, compute, citations</p>
           </div>
         </div>
         <button onClick={onClose} data-overlay-close="" className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800" aria-label="Close">
@@ -383,7 +384,7 @@ export default function LensAgentPanel({ lensId, lensPrompt, open, onClose, posi
           <div className="text-center text-sm text-zinc-400 mt-12 px-4">
             <p>
               Agent Mode for the <span className="font-mono text-amber-400">{lensId}</span> lens.
-              It can call any of the 200+ lens domain actions, web search, compute, browse pages,
+              It can call registered lens domain actions, web search, compute, browse pages,
               generate images/videos, mint cited DTUs.
             </p>
           </div>

@@ -62,7 +62,7 @@ export function confirmationSigningBytes(payload) {
  * mint route can answer honestly instead of issuing something weaker.
  */
 export function mintConfirmationToken(
-  { actorId, tool, args, ttlMs = MAX_CONFIRMATION_TTL_MS, now } = {},
+  { actorId, tool, args, sessionId = null, ttlMs = MAX_CONFIRMATION_TTL_MS, now } = {},
   key = loadSigningKey(),
 ) {
   if (!key || !key.privateKey) {
@@ -82,12 +82,31 @@ export function mintConfirmationToken(
     actorId: String(actorId),
     tool: String(tool),
     argsHash: confirmationArgsHash(args),
+    ...(sessionId ? { sessionId: String(sessionId).slice(0, 256) } : {}),
     keyId: key.keyId,
     iat,
     exp: iat + ttlS,
   };
   const signature = crypto.sign(null, confirmationSigningBytes(payload), key.privateKey);
   return { token: `${CONFIRMATION_TOKEN_PREFIX}.${b64url(canonicalJson(payload))}.${b64url(signature)}`, payload };
+}
+
+export function signedApprovalRecord(
+  { actorId, tool, args, sessionId = null, ttlMs = MAX_CONFIRMATION_TTL_MS, now } = {},
+  key = loadSigningKey(),
+) {
+  const issued = mintConfirmationToken({ actorId, tool, args, sessionId, ttlMs, now }, key);
+  return {
+    schema: "cockpit-approval-record/1",
+    signed: true,
+    token: issued.token,
+    payload: issued.payload,
+    actorId: String(issued.payload.actorId),
+    tool: String(issued.payload.tool),
+    sessionId: sessionId ? String(sessionId).slice(0, 256) : null,
+    keyId: issued.payload.keyId,
+    expiresAt: issued.payload.exp,
+  };
 }
 
 /** Parse without trusting: returns the payload or null. */
@@ -131,6 +150,10 @@ export function verifyConfirmationToken(token, { expect = {}, publicKeys = null,
   }
   if (expect.args !== undefined && payload.argsHash !== confirmationArgsHash(expect.args)) {
     return bad("args_mismatch", payload);
+  }
+  if (expect.sessionId !== undefined && expect.sessionId !== null
+    && String(payload.sessionId ?? "") !== String(expect.sessionId)) {
+    return bad("session_mismatch", payload);
   }
   const keys = publicKeys || publishedPublicKeys();
   const rawB64 = keys[payload.keyId];

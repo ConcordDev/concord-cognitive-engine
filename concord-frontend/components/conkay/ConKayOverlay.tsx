@@ -956,7 +956,10 @@ export function ConKayOverlay() {
         return;
       }
       const n = out.updates?.length ?? out.parts?.length ?? 0;
-      reportCadAction(`EXPLODE LIVE: factor=1 parts=${n} COM-centroid deltas — undoable · Unity set_transform/redraw`, { action: 'explode', parts: n, factor: 1 });
+      const undoClaim = out.undoId
+        ? `journal undo ${String(out.undoId).slice(0, 8)}`
+        : 'no agent-journal undo entry; assembly-history undo only';
+      reportCadAction(`EXPLODE LIVE: factor=1 parts=${n} COM-centroid deltas — ${undoClaim} · Unity set_transform/redraw`, { action: 'explode', parts: n, factor: 1, undoId: out.undoId ?? null });
     } catch (e) {
       setWorkStatus(`Explode error — ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -1958,7 +1961,7 @@ export function ConKayOverlay() {
                 </button>
                 <button type="button" onClick={() => { void explodeAssemblyClick(); }}
                   disabled={!assemblyId || assemblyBusy}
-                  title="Explode assembly along part centroids from COM (factor=1) — undoable; Unity set_transform/redraw"
+                  title="Explode assembly along part centroids from COM (factor=1) — assembly history is separate from the agent undo journal; Unity set_transform/redraw"
                   aria-label="Explode assembly"
                   data-testid="ck-assembly-explode"
                   className="rounded-lg px-2 py-1 text-[10px] text-amber-100 hover:bg-amber-400/15 border border-amber-400/30 disabled:opacity-40">

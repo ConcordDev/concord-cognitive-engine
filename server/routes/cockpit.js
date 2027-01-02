@@ -13,8 +13,10 @@ import { defaultProfile } from "../lib/cockpit/model-caps.js";
 import { subscribeRun, runEvent, stepEvent, stepLabel } from "../lib/cockpit/events.js";
 import { scrubUserFacingToolNames } from "../lib/chat/tool-turn-reply.js";
 import { startSSE } from "../lib/sse.js";
-import { mintConfirmationToken } from "../lib/tool-actions/confirmation.js";
-import { listUndo, undoEntry } from "../lib/tool-actions/undo-journal.js";
+import { confirmationRequirement, signedApprovalRecord } from "../lib/tool-actions/confirmation.js";
+import { getUndoEntry, listUndo, undoEntry } from "../lib/tool-actions/undo-journal.js";
+import { getCapabilityDescriptor } from "../lib/runtime/capability-registry.js";
+import { classifyLensActionRisk } from "../lib/mcp-hermes-identity.js";
 
 const ADMIN_ROLES = new Set(["owner", "admin", "sovereign", "founder"]);
 const SURFACES = new Set(["chat", "conkay", "agent", "ask", "agents_lens", "long_task", "mcp"]);
@@ -228,37 +230,94 @@ export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = nul
     return String(userId);
   };
 
-  app.post("/api/cockpit/confirmations", (req, res) => {
+  const requestSessionId = (req) => {
+    const id = req._concordSessionId || req.query?.sessionId || null;
+    return id ? String(id).slice(0, 256) : null;
+  };
+  const approvalInput = (req, res) => {
     const userId = personSession(req, res);
-    if (!userId) return undefined;
+    if (!userId) return null;
     const domain = String(req.body?.domain || "").trim();
     const action = String(req.body?.action || "").trim();
-    if (!domain || !action) return res.status(400).json({ ok: false, error: "domain_and_action_required" });
+    if (!domain || !action) {
+      res.status(400).json({ ok: false, error: "domain_and_action_required" });
+      return null;
+    }
     const params = req.body?.params && typeof req.body.params === "object" ? req.body.params : {};
     // The token binds the signed-in person who issued it, never an
     // actor named in the body: a mismatched actorId is refused, so one
     // person's session cannot mint a confirmation for another actor.
     if (req.body?.actorId !== undefined && String(req.body.actorId) !== userId) {
-      return res.status(403).json({ ok: false, error: "actor_mismatch" });
+      res.status(403).json({ ok: false, error: "actor_mismatch" });
+      return null;
     }
-    const actorId = userId;
+    return { actorId: userId, domain, action, params };
+  };
+  const approvalError = (res, e) => {
+    if (e?.code === "confirmation_signing_unavailable") {
+      return res.status(503).json({ ok: false, error: "confirmation_unavailable" });
+    }
+    return res.status(500).json({ ok: false, error: "confirmation_failed" });
+  };
+
+  app.post("/api/cockpit/confirmations", (req, res) => {
+    const input = approvalInput(req, res);
+    if (!input) return undefined;
     try {
-      const { token, payload } = mintConfirmationToken({
-        actorId, tool: `run_lens_action:${domain}.${action}`, args: params,
+      const record = signedApprovalRecord({
+        actorId: input.actorId,
+        tool: `run_lens_action:${input.domain}.${input.action}`,
+        args: input.params,
+        sessionId: requestSessionId(req),
       });
-      return res.json({ ok: true, token, expiresAt: payload.exp, outcome: "ask" });
+      return res.json({ ok: true, token: record.token, expiresAt: record.expiresAt, outcome: "ask", record });
     } catch (e) {
-      if (e?.code === "confirmation_signing_unavailable") {
-        return res.status(503).json({ ok: false, error: "confirmation_unavailable" });
-      }
-      return res.status(500).json({ ok: false, error: "confirmation_failed" });
+      return approvalError(res, e);
+    }
+  });
+
+  app.post("/api/cockpit/approvals", (req, res) => {
+    const input = approvalInput(req, res);
+    if (!input) return undefined;
+    const cap = getCapabilityDescriptor(`${input.domain}.${input.action}`);
+    const risk = classifyLensActionRisk(input.domain, input.action, cap?.risk || null);
+    if (confirmationRequirement({ risk, reversible: cap?.reversible }) !== "token") {
+      return res.status(409).json({ ok: false, error: "approval_not_required", risk });
+    }
+    try {
+      const record = signedApprovalRecord({
+        actorId: input.actorId,
+        tool: `run_lens_action:${input.domain}.${input.action}`,
+        args: input.params,
+        sessionId: requestSessionId(req),
+      });
+      return res.status(201).json({
+        ok: true,
+        record,
+        token: record.token,
+        expiresAt: record.expiresAt,
+        outcome: "ask",
+      });
+    } catch (e) {
+      return approvalError(res, e);
     }
   });
 
   app.get("/api/cockpit/undo", (req, res) => {
     const userId = personSession(req, res);
     if (!userId) return undefined;
-    return res.json({ ok: true, entries: listUndo(db, userId, { limit: req.query.limit }) });
+    const entries = listUndo(db, userId, { limit: req.query.limit });
+    const sessionId = requestSessionId(req) || entries.find((entry) => entry.sessionId)?.sessionId || null;
+    return res.json({ ok: true, sessionId, entries });
+  });
+
+  app.get("/api/cockpit/undo/:id/approval", (req, res) => {
+    const userId = personSession(req, res);
+    if (!userId) return undefined;
+    const entry = getUndoEntry(db, userId, req.params.id);
+    if (!entry) return res.status(404).json({ ok: false, error: "undo_entry_not_found" });
+    if (!entry.approval) return res.status(404).json({ ok: false, error: "approval_not_recorded" });
+    return res.json({ ok: true, approval: entry.approval });
   });
 
   app.post("/api/cockpit/undo/:id", async (req, res) => {
