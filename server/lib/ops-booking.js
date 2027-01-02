@@ -145,6 +145,9 @@ function openStretches(db, business, day) {
   return readHours(business.hours)?.[weekdayOf(day)] || [];
 }
 
+/** Is the shop open at all on a day? */
+export const opensOn = (db, business, day) => openStretches(db, business, day).length > 0;
+
 /** Jobs on the shop's public booking page, which are kept elsewhere, as [from, to] in seconds. */
 function pageJobs(business) {
   const { bookings } = shopBookings(business);

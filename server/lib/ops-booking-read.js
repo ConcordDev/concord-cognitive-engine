@@ -26,6 +26,14 @@ export function bookingWish(text) {
   if (MOVE.test(s)) return "move";
   return BOOK.test(s) ? "book" : null;
 }
+/** What they want with the waiting list: "join", "leave", "where", or null when it isn't about that. */
+export function waitWish(text) {
+  const s = String(text ?? ""), list = /\bwait(?:ing)?[ -]?list(?:ed)?\b/i.test(s);
+  if (list && /\b(?:off|leave|remove|cancel|stop|delete)\b/i.test(s)) return "leave";
+  if (list && /\b(?:am i|are we|where am i|what (?:number|place)|how long)\b/i.test(s)) return "where";
+  if (list && !/\b(?:don['’]?t|do not|no) (?:want|need|put|add)\b/i.test(s)) return "join";
+  return !list && /\b(?:let|tell|text|message|notify|ping) me (?:know )?(?:if|when) (?:a(?:ny|n)? ?(?:thing|spot|slot|time|place|opening)?|something|someone|somebody|one|it|that|there['’]?s) ?.{0,30}\b(?:opens?|frees?|cancels?|cancell?ation|available)\b/i.test(s) ? "join" : null;
+}
 export const notNow = (text) => NO.test(text) || LATER.test(text);
 
 const wordsOf = (s) => String(s).toLowerCase().replace(/['’]/g, "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);

@@ -3,7 +3,7 @@
 import { readDays } from "./ops-days.js";
 import { ownerOf } from "./ops-escalations.js";
 import { dropService, missingForBooking, rulesOf, saveService, servicesOf, setRules } from "./ops-booking.js";
-import { bookingList, sayLength } from "./ops-booking-talk.js";
+import { bookingList, sayLength, waitingList } from "./ops-booking-talk.js";
 import { namedServices } from "./ops-booking-read.js";
 import { paidRules, setPaidRules } from "./ops-papers.js";
 import { blankSensitive } from "./ops-safe-text.js";
@@ -51,6 +51,7 @@ const turnOn = (db, business, mode, deps) => {
 /** An owner's message about setting up bookings, carried out. Null when it isn't one. */
 export function bookingSetup(db, business, text, deps = {}) {
   const s = String(text).trim().replace(/^(?:hey|hi|ok|okay|please|can you|could you)[,\s]+/i, "").replace(/[\s.!?]+$/, ""), id = business.business_id;
+  if (/^(?:(?:show|see|my|the|who['’]?s on|who is on) )*(?:the )?wait(?:ing)?[ -]?list$/i.test(s)) return waitingList(db, business, deps);
   if (/^(?:(?:show|list|see|my|all|upcoming|open|the|what) )*bookings(?: coming up| list)?$/i.test(s) && !readDays(s, "2000-01-01")) return rulesOf(db, id).mode === "off" && !servicesOf(db, id).length ? null : bookingList(db, business, deps);
   if (/^(?:(?:show|list|my|our|the) )*(?:booking (?:settings|setup|rules)|services|what can people book)$/i.test(s)) return bookingSettings(db, business);
   if (/^(?:stop|don['’]?t|no longer|quit|pause|turn off)(?: (?:taking|take|accepting|accept))? (?:any more |more |the |new )?(?:bookings?|appointments?)(?: for now| any ?more)?$/i.test(s)) { setRules(db, id, { mode: "off" }, deps); return "Okay, I won't take bookings. The ones you have stay. To start again, send \"take bookings\"."; }
