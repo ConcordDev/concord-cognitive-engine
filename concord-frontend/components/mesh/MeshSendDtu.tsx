@@ -53,6 +53,11 @@ interface SendResult {
   reason?: string;
   error?: string;
 }
+interface ChannelState {
+  layer: string;
+  available: boolean;
+  status: 'active' | 'inactive';
+}
 
 export function MeshSendDtu() {
   const [destination, setDestination] = useState('broadcast');
@@ -66,6 +71,15 @@ export function MeshSendDtu() {
     queryFn: async () => {
       const r = await apiHelpers.lens.runDomain('mesh', 'listNodes', {});
       return (r.data?.result ?? r.data) as { nodes: NodeRow[] };
+    },
+    refetchInterval: 30_000,
+  });
+
+  const channels = useQuery({
+    queryKey: ['mesh-send-channel-states'],
+    queryFn: async () => {
+      const r = await apiHelpers.lens.runDomain('mesh', 'channels', {});
+      return (r.data?.result ?? r.data) as { channels: ChannelState[] };
     },
     refetchInterval: 30_000,
   });
@@ -88,6 +102,9 @@ export function MeshSendDtu() {
     { id: 'broadcast', label: 'Broadcast (all reachable nodes)' },
     ...((nodes.data?.nodes ?? []).map((n) => ({ id: n.id, label: `${n.online ? '● ' : '○ '}${n.name}` }))),
   ];
+  const resultChannel = channels.data?.channels?.find((channel) => channel.layer === result?.channel);
+  const resultQueued = result?.mode === 'store_forward'
+    || !!result?.channel && (!resultChannel?.available || resultChannel.status !== 'active');
 
   return (
     <div className="space-y-4">
@@ -167,7 +184,7 @@ export function MeshSendDtu() {
             className={`mt-3 rounded border px-3 py-2 text-xs ${
               result.ok === false
                 ? 'border-rose-900/50 bg-rose-950/20 text-rose-300'
-                : result.mode === 'store_forward'
+                : resultQueued
                   ? 'border-amber-900/50 bg-amber-950/20 text-amber-200'
                   : 'border-emerald-900/50 bg-emerald-950/20 text-emerald-200'
             }`}
@@ -176,7 +193,7 @@ export function MeshSendDtu() {
               <p className="flex items-center gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden /> {result.error || 'Transmission failed.'}
               </p>
-            ) : result.mode === 'store_forward' ? (
+            ) : resultQueued ? (
               <p className="flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden /> Queued for store-and-forward — no live channel
                 right now ({result.reason || 'no_channels_available'}). It sends automatically once a channel comes up.

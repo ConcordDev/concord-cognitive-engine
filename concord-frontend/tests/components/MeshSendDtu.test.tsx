@@ -72,6 +72,14 @@ beforeEach(() => {
     if (domain === 'mesh' && action === 'listNodes') {
       return { data: { ok: true, result: NODES } };
     }
+    if (domain === 'mesh' && action === 'channels') {
+      return {
+        data: {
+          ok: true,
+          result: { channels: [{ layer: 'internet', available: true, status: 'active' }] },
+        },
+      };
+    }
     return { data: { ok: true, result: null } };
   });
 });
@@ -139,6 +147,36 @@ describe('MeshSendDtu', () => {
     const status = await screen.findByTestId('mesh-send-result');
     expect(status.textContent).toMatch(/Queued for store-and-forward/);
     expect(status.textContent).toMatch(/no_channels_available/);
+    expect(status.textContent).not.toMatch(/Transmitted via/);
+  });
+
+  it('labels a result on an inactive channel as queued, not sent', async () => {
+    runDomainMock.mockImplementation(async (domain: string, action: string) => {
+      if (domain === 'mesh' && action === 'listNodes') return { data: { ok: true, result: NODES } };
+      if (domain === 'mesh' && action === 'channels') {
+        return {
+          data: {
+            ok: true,
+            result: { channels: [{ layer: 'internet', available: false, status: 'inactive' }] },
+          },
+        };
+      }
+      if (domain === 'mesh' && action === 'send') {
+        return {
+          data: {
+            ok: true,
+            result: { ok: true, mode: 'direct', channel: 'internet', transmissionId: 'tx-stale', totalBytes: 40 },
+          },
+        };
+      }
+      return { data: { ok: true, result: null } };
+    });
+    renderPanel();
+    await pickDtu();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Transmit over mesh/i })); });
+
+    const status = await screen.findByTestId('mesh-send-result');
+    expect(status.textContent).toMatch(/Queued for store-and-forward/);
     expect(status.textContent).not.toMatch(/Transmitted via/);
   });
 

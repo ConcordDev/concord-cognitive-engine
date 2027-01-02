@@ -20,12 +20,14 @@ export interface DTURecord {
 interface PendingAction {
   id: string;
   type: 'create' | 'update' | 'delete';
-  entity: 'dtu' | 'chat' | 'market';
+  entity: 'dtu' | 'chat' | 'social' | 'profile' | 'feed';
   payload: unknown;
   timestamp: string;
   attempts: number;
   fingerprint?: string;  // Category 4: Dedup fingerprint
   quarantined?: boolean; // Category 4: Quarantine after max attempts
+  conflict?: boolean;
+  lastError?: string;
 }
 
 // Chat message for offline
@@ -40,7 +42,7 @@ interface ChatMessage {
 // ---- Conflict Resolution (Category 4: Offline Sync) ----
 export interface ConflictRecord {
   id: string;
-  entityType: 'dtu' | 'chat' | 'market';
+  entityType: 'dtu' | 'chat' | 'social' | 'profile' | 'feed';
   entityId: string;
   localVersion: unknown;
   serverVersion: unknown;
@@ -305,7 +307,7 @@ export const pendingActions = {
     // Exclude quarantined actions from normal sync flow
     return getDB().pendingActions
       .orderBy('timestamp')
-      .filter(a => !a.quarantined)
+      .filter(a => !a.quarantined && !a.conflict)
       .toArray();
   },
 

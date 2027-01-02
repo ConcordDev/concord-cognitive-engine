@@ -253,10 +253,6 @@ export default function configureMiddleware(app, deps) {
     return next(err);
   });
 
-  // ---- Idempotency ----
-  // Category 2: Double-submit prevention via Idempotency-Key header
-  app.use(idempotencyMiddleware);
-
   // ---- CORS ----
   const allowedOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(",").map(o => o.trim())
@@ -343,5 +339,6 @@ export default function configureMiddleware(app, deps) {
   app.use(productionWriteAuthMiddleware);   // Enforce auth on all writes in production
   app.use(csrfMiddleware);                  // CSRF protection after auth
   app.use(actorIdentityGuard({ authMode: AUTH_MODE })); // acting account = signed-in account (lib/actor-identity.js)
+  app.use(idempotencyMiddleware);           // Persist after caller identity is known
   app.use(dbMacroHttpGuard);                // db.query / migrate / syncToPostgres: admin or internal owner only
 }

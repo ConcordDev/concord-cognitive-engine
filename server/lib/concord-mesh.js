@@ -31,6 +31,7 @@
  */
 
 import crypto from "crypto";
+import { networkInterfaces } from "node:os";
 import logger from '../logger.js';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -225,11 +226,15 @@ const _meshState = {
  * Internet availability is checked via basic network presence.
  * Other channels detected via hardware/service availability.
  */
-export async function detectChannels() {
+export async function detectChannels({ interfaces = networkInterfaces() } = {}) {
   const results = {};
 
-  // Internet — check for any network interface
-  results[TRANSPORT_LAYERS.INTERNET] = true; // Server is running, internet assumed available
+  // A wired or wireless interface is required before this server can claim
+  // an internet transport. Hardware adapters for the six other channels are
+  // deliberately not activated here.
+  results[TRANSPORT_LAYERS.INTERNET] = Object.values(interfaces)
+    .flat()
+    .some((address) => address && !address.internal && address.address);
 
   // WiFi Direct — check for WiFi hardware
   results[TRANSPORT_LAYERS.WIFI] = false;

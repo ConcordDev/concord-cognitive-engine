@@ -32,6 +32,14 @@ interface CoverageEstimate {
   requiresInfrastructure: boolean;
   maxPayloadBytes: number;
 }
+interface ChannelState {
+  layer: string;
+  available: boolean;
+  status: 'active' | 'inactive';
+  spec: { name: string };
+  lastSeen: string | null;
+  latencyMs: number | null;
+}
 
 function fmtMeters(m: number | null, unbounded: boolean): string {
   if (unbounded) return 'unbounded';
@@ -43,6 +51,15 @@ function fmtMeters(m: number | null, unbounded: boolean): string {
 
 export function MeshSignal() {
   const [hops, setHops] = useState(3);
+
+  const channels = useQuery({
+    queryKey: ['mesh-channel-states'],
+    queryFn: async () => {
+      const r = await apiHelpers.lens.runDomain('mesh', 'channels', {});
+      return (r.data?.result ?? r.data) as { channels: ChannelState[] };
+    },
+    refetchInterval: 30_000,
+  });
 
   const signal = useQuery({
     queryKey: ['mesh-signal'],
@@ -71,6 +88,37 @@ export function MeshSignal() {
 
   return (
     <div className="space-y-6">
+      <section>
+        <div className="mb-2 flex items-center gap-2">
+          <SignalHigh className="h-4 w-4 text-teal-400" aria-hidden />
+          <h3 className="text-sm font-semibold text-teal-200">Detected channels</h3>
+          <span className="text-[11px] text-teal-500">real transport state</span>
+        </div>
+        {channels.isLoading ? (
+          <Loader2 className="h-4 w-4 animate-spin text-teal-500" />
+        ) : (
+          <ul
+            data-testid="mesh-channel-states"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {(channels.data?.channels ?? []).map((channel) => {
+              const active = channel.available && channel.status === 'active';
+              return (
+                <li
+                  key={channel.layer}
+                  data-channel-state={channel.layer}
+                  className="rounded-lg border border-teal-900/40 bg-teal-950/10 px-3 py-2"
+                >
+                  <div className="text-xs font-medium text-teal-200">{channel.spec.name}</div>
+                  <div className={`mt-1 text-[11px] ${active ? 'text-emerald-300' : 'text-zinc-400'}`}>
+                    {active ? 'Active' : 'Inactive'}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
       <section>
         <div className="mb-2 flex items-center gap-2">
           <SignalHigh className="h-4 w-4 text-teal-400" aria-hidden />

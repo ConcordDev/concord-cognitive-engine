@@ -148,6 +148,7 @@ import express from "express";
 import { installTrustedClientIp } from "./lib/trusted-client-ip.js";
 import cors from "cors";
 import crypto from "crypto";
+import { createHttpIdempotencyMiddleware } from "./lib/http-idempotency.js";
 import v8 from "node:v8";
 import { checkMacroArgs, validateRegistry } from "./lib/macro-contract.js";
 import { validateIrAgainstSolvers } from "./lib/cross-model-validator.js";
@@ -11021,52 +11022,9 @@ _unrefInTest(setInterval(() => _SLIDING_WINDOW.cleanup(), 300000));
 // ============================================================================
 
 // ---- HTTP Idempotency Middleware (Category 2: Concurrency) ----
-// Prevents double-submit via Idempotency-Key header
-const _IDEMPOTENCY = {
-  store: new Map(), // key -> { response, status, createdAt }
-  TTL_MS: 5 * 60 * 1000, // 5 minutes
-  MAX_ENTRIES: 10000,
-
-  cleanup() {
-    const now = Date.now();
-    for (const [key, entry] of this.store) {
-      if (now - entry.createdAt > this.TTL_MS) this.store.delete(key);
-    }
-    if (this.store.size > this.MAX_ENTRIES) {
-      const sorted = [...this.store.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt);
-      const toRemove = sorted.slice(0, this.store.size - this.MAX_ENTRIES);
-      for (const [key] of toRemove) this.store.delete(key);
-    }
-  }
-};
-
-_unrefInTest(setInterval(() => _IDEMPOTENCY.cleanup(), 300000)); // cleanup every 5 minutes
-
-function idempotencyMiddleware(req, res, next) {
-  const key = req.headers["idempotency-key"];
-  if (!key || req.method === "GET") return next();
-
-  const existing = _IDEMPOTENCY.store.get(key);
-  if (existing && (Date.now() - existing.createdAt < _IDEMPOTENCY.TTL_MS)) {
-    // Return cached response for duplicate request
-    res.setHeader("X-Idempotent-Replayed", "true");
-    return res.status(existing.status).json(existing.response);
-  }
-  // If expired, delete it and proceed normally
-  if (existing) _IDEMPOTENCY.store.delete(key);
-
-  // Intercept response to cache it
-  const originalJson = res.json.bind(res);
-  res.json = function(body) {
-    _IDEMPOTENCY.store.set(key, {
-      response: body,
-      status: res.statusCode,
-      createdAt: Date.now(),
-    });
-    return originalJson(body);
-  };
-  next();
-}
+// Durable after authentication so the key and replayed response cannot cross
+// user boundaries and do not disappear on a process restart.
+const idempotencyMiddleware = createHttpIdempotencyMiddleware({ getDb: () => db });
 
 // ---- P95 Latency Tracking (Category 5: Observability) ----
 const _LATENCY = {
@@ -33712,12 +33670,14 @@ register("mesh", "topology", (ctx, input) => {
   return { ok: true, topology };
 }, { description: "Get local mesh topology map of discovered nodes." });
 
-register("mesh", "channels", (ctx, input) => {
+register("mesh", "channels", async (ctx, input) => {
+  await meshDetectChannels();
   const channels = meshGetChannelStatus();
   return { ok: true, channels };
 }, { description: "Get available transport layers and their status." });
 
 register("mesh", "send", async (ctx, input) => {
+  await meshDetectChannels();
   // Ownership/visibility gate (personal_dtus_never_leak, see CLAUDE.md): a
   // resolved-by-id DTU comes from the SHARED STATE.dtus store, so an
   // unguarded lookup would let any caller exfiltrate another user's private
@@ -63160,7 +63120,10 @@ app.get("/api/observability/health", (req, res) => {
     dtuStoreBacked: typeof STATE.dtus?.rehydrateFromSQLite === "function",
     wsConnections: REALTIME.clients?.size || 0,
     eventSeq: _eventSeqCounter,
-    idempotencyEntries: _IDEMPOTENCY.store.size,
+    idempotencyEntries: (() => {
+      try { return db?.prepare("SELECT COUNT(*) AS count FROM http_idempotency_keys").get()?.count ?? 0; }
+      catch { return 0; }
+    })(),
     postgres: { connected: !!pgPool, status: pgPool ? 'connected' : 'in-memory-fallback' },
     redis: { connected: !!redisClient, status: redisClient ? 'connected' : 'in-memory-fallback' },
     saveFailures: STATE._saveFailures || 0,
