@@ -172,8 +172,14 @@ describe('AppShell', () => {
     const main = getByRole('main');
     expect(main).toHaveAttribute('data-workspace', 'home');
     const skipTransition = vi.fn();
-    const swap = () => window.dispatchEvent(Object.assign(new Event('pageswap'), { viewTransition: { skipTransition } }));
-    swap();
+    const swap = (path: string) => window.dispatchEvent(Object.assign(new Event('pageswap'), {
+      activation: { entry: { url: new URL(path, window.location.href).href } },
+      viewTransition: { skipTransition },
+    }));
+    swap('/register?from=%2Flenses%2Fcalendar');
+    expect(skipTransition).toHaveBeenCalledOnce();
+    skipTransition.mockClear();
+    swap('/lenses/calendar');
     expect(skipTransition).not.toHaveBeenCalled();
     mockPathname = '/lenses/calendar';
     rerender(<AppShell><div>Calendar</div></AppShell>);
@@ -181,7 +187,7 @@ describe('AppShell', () => {
     expect(main).toHaveAttribute('data-workspace', 'app');
     document.documentElement.classList.add('a11y-reduce-motion');
     try {
-      swap();
+      swap('/hub');
       expect(skipTransition).toHaveBeenCalledOnce();
     } finally {
       document.documentElement.classList.remove('a11y-reduce-motion');

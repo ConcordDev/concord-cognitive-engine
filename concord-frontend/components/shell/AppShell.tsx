@@ -167,12 +167,18 @@ export function AppShell({ children }: AppShellProps) {
   useEffect(() => installOverlayKeyboard(), []);
   useEffect(() => installAwayMark(), []);
   useEffect(() => {
-    // The destination's accessibility store may not have hydrated at first paint.
-    const respectMotion = (event: PageSwapEvent) => {
-      if (document.documentElement.classList.contains('a11y-reduce-motion')) event.viewTransition?.skipTransition();
+    // Only Home and the app root opt in. The destination's accessibility
+    // store may not have hydrated at first paint, so check before leaving.
+    const guardTransition = (event: PageSwapEvent) => {
+      if (!event.viewTransition) return;
+      const url = event.activation?.entry.url;
+      const path = url && new URL(url).pathname;
+      if ((path !== '/hub' && !isLensPath(path)) || document.documentElement.classList.contains('a11y-reduce-motion')) {
+        event.viewTransition.skipTransition();
+      }
     };
-    window.addEventListener('pageswap', respectMotion);
-    return () => window.removeEventListener('pageswap', respectMotion);
+    window.addEventListener('pageswap', guardTransition);
+    return () => window.removeEventListener('pageswap', guardTransition);
   }, []);
 
   // Phase 11 (Item 4) — pan-social notification toasts. Subscribes
