@@ -60840,7 +60840,14 @@ app.get("/api/substrate/export", requireAuth(), async (req, res) => {
   res.send(compressed);
 });
 
-app.post("/api/substrate/import", requireAuth(), ...(uploadRateLimiter ? [uploadRateLimiter] : []), express.raw({ type: "application/gzip", limit: "50mb" }), async (req, res) => {
+app.post("/api/substrate/import", requireAuth(), rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { ok: false, error: "Upload rate limit exceeded. Max 10 bulk uploads per 15 minutes.", retryAfter: 900 },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,
+}), express.raw({ type: "application/gzip", limit: "50mb" }), async (req, res) => {
   const userId = req.user.id;
   // A gzipped file, {data:"<base64 gzip>"}, or a plain {dtus:[...]} object.
   // Anything else is a 400. ?check=1 counts without writing.

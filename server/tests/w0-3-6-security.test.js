@@ -30,7 +30,8 @@ test("substrate import uses the existing upload limiter before parsing", () => {
   )?.[0];
 
   assert.ok(route, "substrate import route must remain discoverable");
-  assert.match(route, /requireAuth\(\), \.\.\.\(uploadRateLimiter \? \[uploadRateLimiter\] : \[\]\)/);
+  assert.match(route, /requireAuth\(\), rateLimit\(\{/);
+  assert.match(route, /max: 10/);
 });
 
 test("feed collector logs failures but does not expose exception details", async () => {
