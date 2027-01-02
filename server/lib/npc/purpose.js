@@ -248,8 +248,11 @@ export function assignPurposesForWorld(db, worldId, opts = {}) {
   return { ok: true, built, assigned, scanned: npcs.length };
 }
 
-/** A home and a job for whoever just came to this world, now rather than at the next start. Their day begins with the next one. */
-export function settleNewcomers(db, worldId, howMany) {
-  if (!howMany || !PURPOSE_ENABLED()) return 0;
-  try { return db.transaction(() => assignPurposesForWorld(db, worldId).assigned || 0)(); } catch { return 0; /* seen to at the next start */ }
+/** A home and a job for whoever came to this world since the last look. Their day begins with the next start. */
+export function settleNewcomers(db, worldId) {
+  if (!PURPOSE_ENABLED()) return 0;
+  try {
+    if (!db.prepare("SELECT 1 FROM world_npcs n WHERE n.world_id = ? AND COALESCE(n.is_dead, 0) = 0 AND n.archetype NOT LIKE 'creature:%' AND NOT EXISTS (SELECT 1 FROM npc_jobs j WHERE j.npc_id = n.id) LIMIT 1").get(worldId)) return 0;
+    return db.transaction(() => assignPurposesForWorld(db, worldId).assigned || 0)();
+  } catch { return 0; /* seen to at the next look */ }
 }

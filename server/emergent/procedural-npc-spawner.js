@@ -57,7 +57,6 @@ export async function runProceduralNpcSpawner({ db } = {}) {
   let spawned = 0;
   for (const worldId of activeWorlds) {
     if (spawned >= MAX_PER_PASS) break;
-    const before = spawned;
     for (const factionId of factionIds) {
       if (spawned >= MAX_PER_PASS) break;
       let alive = 0;
@@ -117,8 +116,9 @@ export async function runProceduralNpcSpawner({ db } = {}) {
         }
       }
     }
-    settleNewcomers(db, worldId, spawned - before);
   }
 
+  // The crowd job adds people from a worker, where its own writes can't be read back, so their homes are seen to here.
+  for (const worldId of activeWorlds) { settleNewcomers(db, worldId); await new Promise((r) => { setImmediate(r); }); }
   return { ok: true, spawned, target_per_faction: FACTION_TARGET };
 }

@@ -94,6 +94,13 @@ describe("world-migration-cycle (NPC re-anchor)", () => {
     assert.ok(loc.x > 100);
   });
 
+  it("someone with a day of their own is left where it puts them", async () => {
+    const db = setupCycleDb();
+    db.exec("CREATE TABLE npc_schedules (npc_id TEXT, day_seed INTEGER); INSERT INTO npc_schedules VALUES ('strong', 0)");
+    assert.equal((await runWorldMigrationCycle({ db })).totalMoved, 0);
+    assert.equal(db.prepare("SELECT x FROM world_npcs WHERE id = 'strong'").get().x, 100);
+  });
+
   it("is a no-op when radial worlds are off", async () => {
     process.env.CONCORD_RADIAL_WORLDS = "0";
     const db = setupCycleDb();

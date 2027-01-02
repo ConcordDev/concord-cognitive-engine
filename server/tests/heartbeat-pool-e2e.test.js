@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { runMigrations } from "../migrate.js";
-import { initHeartbeatPool, exec, terminateAllForTest } from "../workers/heartbeat-pool.js";
+import { initHeartbeatPool, exec, terminateAllForTest, _applySideEffects } from "../workers/heartbeat-pool.js";
 
 describe("heartbeat worker pool — real worker, real DB, end-to-end", () => {
   let dbPath;
@@ -97,5 +97,25 @@ describe("heartbeat worker pool — real worker, real DB, end-to-end", () => {
   it("literary-resonance-cycle (Track C — heaviest synchronous-CPU indexing pass found) runs in a real worker", async () => {
     const result = await exec("literary-resonance-cycle", { tickCount: 200, reason: "test" });
     assert.equal(result.ok, true, `expected ok:true, got: ${JSON.stringify(result)}`);
+  });
+
+  it("thousands of writes go in order, let others have a turn, and one bad one loses nothing", async () => {
+    db.exec("CREATE TABLE replay_t (n INTEGER PRIMARY KEY, v TEXT)");
+    const many = Array.from({ length: 20_000 }, (_, n) => ({ kind: "db-write", sql: "INSERT INTO replay_t (n, v) VALUES (?, ?)", params: [n, "x"] }));
+    many.splice(500, 0, { kind: "db-write", sql: "INSERT INTO replay_t (n) VALUES (?)", params: [3] }); // taken already
+    let seen = null; globalThis.__testEmitted.push = function (e) { seen = db.prepare("SELECT COUNT(*) AS n FROM replay_t").get().n; return Array.prototype.push.call(this, e); };
+    many.push({ kind: "realtime-emit", event: "replay:done" });
+    let turns = 0, going = true;
+    const others = (async () => { while (going) { await new Promise((r) => { setImmediate(r); }); turns++; } })();
+    await _applySideEffects(many); going = false; await others;
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM replay_t").get().n, 20_000);
+    assert.equal(seen, 20_000, "told after the save"); assert.ok(turns >= 2, `${turns} turns`);
+  });
+
+  it("writes that can't be saved together are saved apart", async () => {
+    db.pragma("foreign_keys = ON");
+    db.exec("CREATE TABLE replay_p (id INTEGER PRIMARY KEY); CREATE TABLE replay_c (id INTEGER PRIMARY KEY, p INTEGER REFERENCES replay_p(id) DEFERRABLE INITIALLY DEFERRED)");
+    await _applySideEffects([1, 2, 3].map((n) => ({ kind: "db-write", sql: n === 2 ? "INSERT INTO replay_c (id, p) VALUES (?, 99)" : "INSERT INTO replay_p (id) VALUES (?)", params: [n] })));
+    assert.deepEqual(db.prepare("SELECT id FROM replay_p").all().map((r) => r.id), [1, 3]); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM replay_c").get().n, 0);
   });
 });

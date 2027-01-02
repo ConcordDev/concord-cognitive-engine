@@ -311,10 +311,10 @@ registerHeartbeat("metrics-decay", {
 // EvoEcosystem W1: ambient fauna spawner. Tops up per-biome populations
 // every ~30 ticks (~30 minutes). Respects per-species targets defined in
 // loot-tables.speciesForBiome().
-import { runFaunaSpawner } from "./lib/ecosystem/fauna-spawner.js";
+import { runFaunaSpawnerByWorld } from "./lib/ecosystem/fauna-spawner.js";
 registerHeartbeat("fauna-spawner", {
   frequency: 30,
-  handler: runFaunaSpawner,
+  handler: runFaunaSpawnerByWorld,
   // Track A — discovers active worlds itself (SELECT DISTINCT world_id
   // FROM world_npcs) and loops over ALL of them under one shared
   // BATCH_LIMIT in a single invocation; not written to accept a single
