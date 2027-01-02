@@ -4,13 +4,13 @@
  * Docs — The Herbarium (approved look 2026-12-22). Archival white /
  * cabinet grey, petrol sole primary action. Signature: a version slip
  * pastes only on a server-confirmed snapshot; a loan tag appears only
- * from real share state. Explicit save only — no autosave claim. Share
+ * from real share state. Edits save on their own after a short pause. Share
  * links are read-only even when the recorded role says edit; invites
  * are a list that grants and notifies nothing. The earlier tools are
  * in the Library room (DocsTools.tsx).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
@@ -27,6 +27,11 @@ const ROOMS: { id: Room; label: string }[] = [
 // Petrol, the one primary colour, from the Herbarium tokens (herbarium.css).
 const PETROL = 'var(--hb-accent)';
 const BLOCK_TYPES = ['paragraph', 'heading1', 'heading2', 'heading3', 'bulleted_list', 'numbered_list', 'todo', 'code', 'quote', 'callout', 'divider', 'toggle', 'table', 'embed'];
+export const BLOCK_WORDS: Record<string, string> = {
+  paragraph: 'Text', heading1: 'Heading 1', heading2: 'Heading 2', heading3: 'Heading 3', bulleted_list: 'Bulleted list',
+  numbered_list: 'Numbered list', todo: 'To-do', code: 'Code', quote: 'Quote', callout: 'Callout', divider: 'Divider',
+  toggle: 'Toggle', table: 'Table', embed: 'Embed',
+};
 
 // Every call is an inlineError spec — refusals render in words on the
 // page, the shell never toasts a raw error code.
@@ -156,6 +161,27 @@ export default function Herbarium() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  // Autosave: three quiet seconds after the last edit, the open page saves
+  // itself. The draft stays as typed; only the saved record is refreshed.
+  const openPage = useRef(selectedPageId);
+  openPage.current = selectedPageId;
+  const [autoSaved, setAutoSaved] = useState(false);
+  useEffect(() => {
+    if (!dirty || busy || !selectedPageId || !draftTitle.trim()) return;
+    const id = selectedPageId, title = draftTitle, blocks = draftBlocks;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          await run('herb-page-save', { id, title, blocks });
+          if (openPage.current === id) await loadDetail(id, true);
+          setAutoSaved(true);
+        } catch (e: any) { setError(`Autosave did not go through. Press Save page to try again. ${String(e.message || e)}`); }
+      })();
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [dirty, busy, selectedPageId, draftTitle, draftBlocks, loadDetail]);
+  useEffect(() => { if (dirty) setAutoSaved(false); }, [dirty]);
+
   // Unsaved wording is never dropped silently. Instead of a browser dialog,
   // the page asks in place: keep editing (the default), or discard and go on.
   const [sentTodos, setSentTodos] = useState<Record<string, boolean>>({});
@@ -217,7 +243,7 @@ export default function Herbarium() {
   const nextStep = agg.pages === 0
     ? 'Next: create your first page — form-first, no silent Untitled pages.'
     : dirty
-      ? 'Next: save this page. Unsaved edits are only in this editor — no autosave is claimed.'
+      ? 'Saving your edits. They save on their own a few seconds after you stop typing.'
       : inbox.length > 0
         ? `Next: file ${inbox.length} capture${inbox.length === 1 ? '' : 's'} from the inbox into a page.`
         : agg.openTodos > 0
@@ -555,8 +581,8 @@ export default function Herbarium() {
                     value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
                   <p className="mt-2 text-sm">
                     {dirty
-                      ? <span className="font-bold text-[color:var(--hb-warn-ink)]">Unsaved edits in this editor — not stored yet. No autosave is claimed.</span>
-                      : <span className="text-[color:var(--hb-muted)]">Saved state matches the server record. Edit, then Save page.</span>}
+                      ? <span className="font-bold text-[color:var(--hb-warn-ink)]">Unsaved edits. They save on their own in a few seconds, or press Save page.</span>
+                      : <span className="text-[color:var(--hb-muted)]">{autoSaved ? 'Saved.' : 'All changes saved.'}</span>}
                   </p>
 
                   <div className="mt-5 space-y-3">
@@ -567,7 +593,7 @@ export default function Herbarium() {
                           <label className="sr-only" htmlFor={`block-type-${i}`}>Block {i + 1} type</label>
                           <select id={`block-type-${i}`} aria-label={`Block ${i + 1} type`} className="min-h-11 rounded border border-transparent bg-transparent px-1 py-1.5 font-mono text-xs uppercase tracking-wider text-[color:var(--hb-muted)] hover:border-[color:var(--hb-rule-strong)]"
                             value={b.type} onChange={(e) => updateBlock(i, { type: e.target.value, data: b.data || {} })}>
-                            {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                            {BLOCK_TYPES.map((t) => <option key={t} value={t}>{BLOCK_WORDS[t] || t}</option>)}
                           </select>
                           {b.type === 'todo' && (
                             <label className="flex items-center gap-2 text-sm">
@@ -645,7 +671,7 @@ export default function Herbarium() {
                       <label className="sr-only" htmlFor="new-block-type">New block type</label>
                       <select id="new-block-type" aria-label="New block type" className="min-h-11 rounded border border-[color:var(--hb-muted)] bg-[color:var(--hb-ink-3)] px-2 py-1.5 text-sm text-[color:var(--hb-on-accent)]"
                         value={newBlockType} onChange={(e) => setNewBlockType(e.target.value)}>
-                        {BLOCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                        {BLOCK_TYPES.map((t) => <option key={t} value={t}>{BLOCK_WORDS[t] || t}</option>)}
                       </select>
                     </span>
                     <button type="button" className="rounded border border-[color:var(--hb-cabinet)] px-3 py-2 text-sm font-bold"
@@ -1238,7 +1264,7 @@ export default function Herbarium() {
             <Link className="underline" href="/lenses/education">Read in Reading Room</Link> (link only) ·{' '}
             Files on your computer via the herbarium export in Spaces. Calendar page-review transfer is in Spaces and deduped.
           </p>
-          <p className="mt-2">Not available yet: photo and scan uploads into captures, editing through a share link, invite emails and autosave.</p>
+          <p className="mt-2">Not available yet: photo and scan uploads into captures, editing through a share link, and invite emails.</p>
         </footer>
       </div>
     </div>

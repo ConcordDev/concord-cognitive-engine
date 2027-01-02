@@ -131,7 +131,10 @@ export default function registerFinanceActions(registerLensAction) {
       // A payment that does not cover the interest never clears the debt.
       if (balance > 0 && minimumPayment <= balance * monthly) return { ...row, status: "NEVER_CLEARS", monthsToPayoff: null, totalInterest: null, interestPerMonth: finRound(balance * monthly) };
       const monthsToPayoff = balance === 0 ? 0 : monthly === 0 ? Math.ceil(balance / minimumPayment) : Math.ceil(Math.log(1 / (1 - balance * monthly / minimumPayment)) / Math.log(1 + monthly));
-      return { ...row, monthsToPayoff, totalInterest: monthly === 0 ? 0 : finRound(Math.max(0, (monthsToPayoff * minimumPayment) - balance)) };
+      // Walk the schedule so the last, smaller payment is counted as what it is.
+      let owed = balance, interest = 0;
+      for (let m = 0; m < monthsToPayoff && owed > 0; m++) { const due = owed * monthly; interest += due; owed = Math.max(0, owed + due - minimumPayment); }
+      return { ...row, monthsToPayoff, totalInterest: monthly === 0 ? 0 : finRound(interest) };
     }).sort((a, b) => (parseFloat(b.rate) || -1) - (parseFloat(a.rate) || -1));
     const computed = analyzed.filter(d => d.status !== "NOT_COMPUTED"), cleared = computed.filter(d => d.status !== "NEVER_CLEARS");
     const notComputedCount = analyzed.length - computed.length, all = !notComputedCount && cleared.length === computed.length;

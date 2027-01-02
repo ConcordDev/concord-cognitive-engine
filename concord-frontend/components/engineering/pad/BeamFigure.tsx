@@ -75,7 +75,7 @@ export function SectionFigure({ d, system }: { d: { height: number; flangeWidth:
   const k = 118 / Math.max(d.height, d.flangeWidth), h = d.height * k, b = d.flangeWidth * k, tf = Math.max(2, d.flangeThickness * k), tw = Math.max(2, d.webThickness * k), cx = 92, y = 14;
   const t = (v: number) => show(v, 'length', system);
   return (
-    <svg viewBox="0 0 210 162" className={css.section} role="img" aria-label={`Section ${t(d.height)} deep, flanges ${t(d.flangeWidth)} by ${t(d.flangeThickness)}, web ${t(d.webThickness)}`}>
+    <svg viewBox="0 0 244 162" className={css.section} role="img" aria-label={`Section ${t(d.height)} deep, flanges ${t(d.flangeWidth)} by ${t(d.flangeThickness)}, web ${t(d.webThickness)}`}>
       <path className={css.steel} d={`M${cx - b / 2} ${y}h${b}v${tf}h${-(b - tw) / 2}v${h - 2 * tf}h${(b - tw) / 2}v${tf}h${-b}v${-tf}h${(b - tw) / 2}v${-(h - 2 * tf)}h${-(b - tw) / 2}z`} />
       <g className={css.dim}><path d={`M${cx + b / 2 + 10} ${y}v${h}m-4 0h8m-8 ${-h}h8M${cx - b / 2} ${y + h + 10}h${b}`} /><text x={cx + b / 2 + 16} y={y + h / 2 + 4}>{t(d.height)}</text><text x={cx} y={y + h + 24} textAnchor="middle">{t(d.flangeWidth)}</text></g>
     </svg>

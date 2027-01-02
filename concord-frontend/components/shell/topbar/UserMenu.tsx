@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { api } from '@/lib/api/client';
 import { disconnectSocket } from '@/lib/realtime/socket';
 import { User, LogOut, Settings, Shield, Zap, Users, Moon, Sun, Monitor } from 'lucide-react';
-import { useThemeMode } from '@/components/common/ThemeToggle';
+import { useThemeMode, LIGHT_MODE_AVAILABLE } from '@/components/common/ThemeToggle';
 import { useTopbarPopover } from './useTopbarPopover';
 import styles from './Topbar.module.css';
 
@@ -137,7 +137,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
             </button>
           )}
           {/* Phones drop the top-bar theme toggle for room; it lives here. */}
-          <button
+          {LIGHT_MODE_AVAILABLE && <button
             onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')}
             className="sm:hidden w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"
             role="menuitem"
@@ -145,7 +145,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
             <ThemeIcon className="w-4 h-4" />
             Theme
             <span className="ml-auto text-xs px-1.5 py-0.5 rounded bg-lattice-elevated text-gray-400 capitalize">{theme}</span>
-          </button>
+          </button>}
           <div className="border-t border-lattice-border" />
           <button
             onClick={() => setShowAvatarSwitcher((v) => !v)}

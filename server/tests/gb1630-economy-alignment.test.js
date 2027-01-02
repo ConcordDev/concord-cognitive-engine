@@ -1,7 +1,7 @@
 // gb1630-economy-alignment.test.js — GB-1630 (founder ruling, 2026-12-02):
 // the Pro/Teams subscription tiers are retired, the live fee path serves
-// the one public model (ruled 2026-12-26: 6% marketplace flat), royalties
-// run through the royalty cascade, and the withdrawal minimum is $5.
+// the one public model (ruled 2027-01-01: 4% marketplace flat), royalties
+// run through the royalty cascade, and the withdrawal minimum is 15 coins.
 // Source-level pin, in the style of the other B2 pins: GB1630_ROOT points
 // at a tree holding the files at repo-relative paths (default: repo root).
 import { describe, it } from "node:test";
@@ -28,7 +28,7 @@ describe("GB-1630 — fee path serves the one public model", () => {
     // (marketplaceFeeCents), never a restated rate.
     assert.match(read("server/economy/transfer.js"), /type: "marketplace", payerId: buyerId, payeeId: sellerId, amount,/);
     assert.match(read("server/economy/transaction-engine.js"), /feeCents = marketplaceFeeCents\(grossCents\)/);
-    assert.match(read("server/economy/policy-registry.js"), /marketplace: freeze\(\{ rate: 0\.06 \}\)/);
+    assert.match(read("server/economy/policy-registry.js"), /marketplace: freeze\(\{ rate: 0\.04 \}\)/);
     assert.match(serverJs, /error: 'route_retired'/);
   });
   it("royalties run through the royalty cascade, not a local wheel", () => {
@@ -78,8 +78,8 @@ describe("Ruled 2026-12-26 — withdrawal minimum is $5 everywhere", () => {
   it("creator-dashboard reads the floor from fees.js", () => {
     assert.match(read("server/lib/creator-dashboard.js"), /minWithdraw = minWithdrawCoins\(\)/);
   });
-  it("the wallet withdraw flow shows 5", () => {
-    assert.match(read("concord-frontend/components/wallet/WithdrawFlow.tsx"), /const MIN_WITHDRAWAL = 5/);
+  it("the wallet withdraw flow shows the mirrored minimum", () => {
+    assert.match(read("concord-frontend/components/wallet/WithdrawFlow.tsx"), /const MIN_WITHDRAWAL = ECONOMIC_POLICY_MIRROR\.minWithdrawCoins/);
   });
 });
 
@@ -88,7 +88,7 @@ describe("GB-1630 — the invariants gate no longer pins the retired split", () 
     const inv = read("scripts/verify-economic-invariants.mjs");
     assert.doesNotMatch(inv, /\["CREATOR_SHARE"/);
     assert.doesNotMatch(inv, /\["TREASURY_SHARE"/);
-    assert.match(inv, /\["MARKETPLACE_FEE_RATE", policy\.marketplace\?\.rate, 0\.06\]/);
+    assert.match(inv, /\["MARKETPLACE_FEE_RATE", policy\.marketplace\?\.rate, 0\.04\]/);
     assert.match(inv, /policy-registry\.js/);
   });
 });

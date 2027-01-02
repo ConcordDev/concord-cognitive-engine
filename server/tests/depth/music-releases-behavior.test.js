@@ -105,9 +105,9 @@ it("reviewed Music: immutable terms, atomic access, withdrawal and restart", asy
   const paid = await run("release-buy", { id, version }, fan);
   assert.equal(paid.release?.receipt?.price, 10, JSON.stringify(paid));
   assert.equal(wallet("review-fan"), 30);
-  assert.equal(wallet("review-artist"), 9.4);
+  assert.equal(wallet("review-artist"), 9.6);
   const statement = await run("release-list-mine", {});
-  assert.equal(statement.settledCC, 9.4);
+  assert.equal(statement.settledCC, 9.6);
   assert.equal(statement.settlements[0].releaseId, id);
   const listing = { dtuId: published.release.dtuId };
   assert.match(deleteMediaDTU(STATE, mediaId, "review-artist").error, /Withdraw/);
@@ -171,8 +171,8 @@ it("reviewed Music: immutable terms, atomic access, withdrawal and restart", asy
   const purchase = await run("release-buy", checkout, buyer);
   assert.ok(purchase.release?.receipt, JSON.stringify(purchase));
   assert.equal(wallet("mix-buyer"), 9.9);
-  assert.equal(wallet("review-artist"), 11.35); // sale share plus a 1.99 royalty less its 0.04 fee
-  assert.equal(wallet("review-fan"), 37.5);
+  assert.equal(wallet("review-artist"), 11.59); // sale share plus a 2.03 royalty less its 0.04 fee
+  assert.equal(wallet("review-fan"), 37.67);
   assert.match((await run("release-buy", { id, version }, fan)).error, /already/);
   reviewOffer(STATE.db, { ...approval, decision: "hold" });
   const held = (await run("release-get", { id })).release.review;
@@ -220,7 +220,7 @@ it("reviewed Music: immutable terms, atomic access, withdrawal and restart", asy
       db.close();
     `, backup, version], { cwd: fileURLToPath(new URL("../../", import.meta.url)) });
   } finally { unlinkSync(backup); }
-  assert.equal(wallet("review-fan"), 37.5);
+  assert.equal(wallet("review-fan"), 37.67);
 });
 
 describe("music releases — artist side", () => {
@@ -383,28 +383,28 @@ describe("music releases — publish, storefront, buy, own", () => {
     assert.equal(viewerMayStreamFull(STATE, media(tracks[0]), "ln-broke"), false);
   });
 
-  it("buying pays 9.40 to the artist and 0.60 platform, and unlocks every track's full stream", async () => {
+  it("buying pays 9.60 to the artist and 0.40 platform, and unlocks every track's full stream", async () => {
     fund("ln-fan", 25);
     const sellerBefore = wallet("ln-seller");
     const r = await lensRun("music", "release-buy", { params: { id: releaseId } }, fan);
     assert.equal(r.ok, true, JSON.stringify(r.result));
-    // 10 CC: ruled platform 6% = 0.60; creator pool 94% = 9.40; no remix parents → all to the artist.
+    // 10 CC: ruled platform 4% = 0.40; creator pool 96% = 9.60; no remix parents → all to the artist.
     assert.equal(r.result.price, 10);
-    assert.equal(r.result.breakdown.platformFee, 0.6);
-    assert.equal(r.result.breakdown.sellerReceived, 9.4);
+    assert.equal(r.result.breakdown.platformFee, 0.4);
+    assert.equal(r.result.breakdown.sellerReceived, 9.6);
     assert.equal(r.result.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     assert.equal(wallet("ln-fan"), 15);
-    assert.equal(wallet("ln-seller") - sellerBefore, 9.4);
+    assert.equal(wallet("ln-seller") - sellerBefore, 9.6);
     assert.deepEqual(r.result.release.tracks.map((t) => t.fullStream), [true, true]);
     assert.equal(r.result.release.owned, true);
     for (const m of tracks) assert.equal(viewerMayStreamFull(STATE, media(m), "ln-fan"), true);
-    // The sale is on the durable ledger too: the artist's 9.40 credit and the fan's 10 debit.
+    // The sale is on the durable ledger too: the artist's 9.60 credit and the fan's 10 debit.
     const db = STATE.db;
     assert.ok(db, "the harness boots a real database");
     const saleRef = `purchase:${r.result.purchasedDtuId}`;
     const credit = db.prepare("SELECT amount, metadata_json FROM economy_ledger WHERE to_user_id = ? AND ref_id = ? AND json_extract(metadata_json, '$.role') = 'credit'").get("ln-seller", saleRef);
     const debit = db.prepare("SELECT amount, metadata_json FROM economy_ledger WHERE from_user_id = ? AND ref_id = ? AND json_extract(metadata_json, '$.role') = 'debit'").get("ln-fan", saleRef);
-    assert.equal(credit?.amount, 9.4);
+    assert.equal(credit?.amount, 9.6);
     assert.equal(debit?.amount, 10);
     assert.equal(JSON.parse(credit.metadata_json).policyVersion, POLICY_VERSION);
     assert.equal(JSON.parse(debit.metadata_json).policyVersion, POLICY_VERSION);
@@ -444,23 +444,23 @@ describe("music releases — publish, storefront, buy, own", () => {
     const bought = await lensRun("music", "release-buy", { params: { id: r.result.release.id } }, buyer);
     assert.equal(bought.ok, true, JSON.stringify(bought.result));
     const bd = bought.result.breakdown;
-    // net = 20 × 0.94 = 18.80 (ruled 6% fee = 1.20); the source artist is
-    // generation 0 at 21% of net: 18.80 × 0.21 = 3.948 → 3.94 (floored to cents), and the
+    // net = 20 × 0.96 = 19.20 (ruled 4% fee = 0.80); the source artist is
+    // generation 0 at 21% of net: 19.20 × 0.21 = 4.032 → 4.03 (floored to cents), and the
     // remixer keeps the remainder of net.
-    assert.equal(bd.platformFee, 1.2);
+    assert.equal(bd.platformFee, 0.8);
     assert.equal(bd.royaltiesPaid.length, 1);
     assert.equal(bd.royaltiesPaid[0].generation, 0);
     const royalty = bd.royaltiesPaid[0].amount;
-    assert.equal(royalty, 3.86); // 3.94 less the 0.08 coin fee
-    assert.equal(bd.sellerReceived, 14.86);
+    assert.equal(royalty, 3.95); // 4.03 less the 0.08 coin fee
+    assert.equal(bd.sellerReceived, 15.17);
     assert.equal(bd.royaltyQuote.policyVersion, POLICY_VERSION);
-    assert.equal(Math.round((royalty + 0.08 + bd.sellerReceived) * 100) / 100, 18.8);
+    assert.equal(Math.round((royalty + 0.08 + bd.sellerReceived) * 100) / 100, 19.2);
     assert.equal(Math.round((wallet("ln-seller") - sourceBefore) * 100) / 100, royalty);
     assert.equal(Math.round((wallet("ln-remixer") - remixerBefore) * 100) / 100, bd.sellerReceived);
     // The source artist's royalty is stamped as earnings, so it can be cashed out.
     const paid = STATE.db.prepare(`SELECT json_extract(metadata_json, '$.role') AS role, net FROM economy_ledger
       WHERE type = 'ROYALTY_PAYOUT' AND to_user_id = 'ln-seller' ORDER BY rowid DESC LIMIT 1`).get();
-    assert.deepEqual(paid, { role: "royalty", net: 3.86 });
+    assert.deepEqual(paid, { role: "royalty", net: 3.95 });
     // A remix cannot cite an unreleased draft or itself.
     const draft = await lensRun("music", "release-create", { params: { title: "Draft src" } }, remixer);
     assert.match((await lensRun("music", "release-create", { params: { title: "Bad remix", remixOf: [draft.result.release.id] } }, remixer)).result.error, /published release/);
@@ -523,7 +523,7 @@ describe("music releases — publish, storefront, buy, own", () => {
     const r = await lensRun("music", "release-buy", { params: { id: free.result.release.id } }, coinFan);
     assert.equal(r.ok, true, JSON.stringify(r.result));
     assert.equal(Math.round((funded - wallet("ln-coin-fan")) * 100) / 100, 4);
-    assert.equal(Math.round((wallet("ln-seller") - sellerBefore) * 100) / 100, 3.76); // 94% of 4
+    assert.equal(Math.round((wallet("ln-seller") - sellerBefore) * 100) / 100, 3.84); // 96% of 4
   });
 
   it("publishes for a real signed-in artist too (an HTTP-shaped, non-internal context)", async () => {

@@ -17,7 +17,7 @@ import {
 } from '@/components/chat/chatHandoff';
 
 const ACTIONS: { kind: HandoffKind; label: string; pending: string; Icon: typeof Bookmark }[] = [
-  { kind: 'dtu', label: 'Save transcript as DTU', pending: 'Saving DTU…', Icon: Bookmark },
+  { kind: 'dtu', label: 'Save transcript as a card', pending: 'Saving DTU…', Icon: Bookmark },
   { kind: 'timeline-private', label: 'Post privately on Timeline', pending: 'Posting privately…', Icon: Lock },
   { kind: 'timeline-public', label: 'Post publicly on Timeline', pending: 'Posting publicly…', Icon: Globe },
   { kind: 'forum', label: 'Open a Forum topic', pending: 'Creating topic…', Icon: Hash },
@@ -79,7 +79,7 @@ export function ChatHandoffMenu({
         return;
       }
       setSavedDtuId(id);
-      say(`Saved as DTU ${id}.`);
+      say(`Saved as a card ${id}.`);
     } catch (err) {
       const text = `Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`;
       say(text);

@@ -22,9 +22,9 @@ import './barograph.css';
 
 type Room = 'outlook' | 'consistency' | 'alerts' | 'archive' | 'real';
 const ROOMS: { id: Room; label: string }[] = [
-  { id: 'outlook', label: 'Outlook' }, { id: 'consistency', label: 'Consistency' },
+  { id: 'real', label: 'Real weather' },
+  { id: 'outlook', label: 'World outlook' }, { id: 'consistency', label: 'Consistency' },
   { id: 'alerts', label: 'Alerts' }, { id: 'archive', label: 'Archive' },
-  { id: 'real', label: 'Real Weather' },
 ];
 const VIOLET = 'var(--bo-violet)';
 const CITIES = [
@@ -71,8 +71,11 @@ const btnLink = 'inline-flex min-h-10 items-center text-xs font-medium text-[col
 const chip = 'rounded-sm border border-[color:var(--bo-line)] bg-[color:var(--bo-paper)] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[color:var(--bo-ink-3)]';
 const clockLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'AM' : 'PM'}`;
 
+/** scholars_guild → Scholars guild, for ids shown to people. */
+export const humanId = (v: unknown) => { const t = String(v ?? '').replace(/[_-]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+
 export default function Barograph() {
-  const [room, setRoom] = useState<Room>('outlook');
+  const [room, setRoom] = useState<Room>('real');
   const [worldInput, setWorldInput] = useState('concordia-hub');
   const [worldId, setWorldId] = useState('concordia-hub');
   const [loading, setLoading] = useState(true);
@@ -283,8 +286,8 @@ export default function Barograph() {
         )}
         {notice && !error && <p role="status" className="mt-3 rounded border border-[color:color-mix(in_srgb,var(--bo-violet)_40%,transparent)] bg-[color:var(--bo-card)] px-3 py-2 text-sm font-medium text-[color:var(--bo-violet-deep)]">{notice}</p>}
         <p className="mt-3 text-sm font-medium text-[color:var(--bo-ink-2)]">
-          {w
-            ? <>Composed outlook for <strong>{worldId}</strong>: <strong>{w.kind ?? 'kind not reported'}</strong>, {temp(w.temperature_c)}, humidity {w.humidity_pct ?? '—'}%, model confidence {typeof w.confidence === 'number' ? `${Math.round(w.confidence * 100)}%` : 'not reported — none invented'} over {forecast.window_hours || 24} hours. World-model weather — real places live in Real Weather with source and freshness.</>
+          {w && drum
+            ? <>Composed outlook for <strong>{worldId}</strong>: <strong>{w.kind ?? 'kind not reported'}</strong>, {temp(w.temperature_c)}, humidity {w.humidity_pct ?? '—'}%, model confidence {typeof w.confidence === 'number' ? `${Math.round(w.confidence * 100)}%` : 'not reported — none invented'} over {forecast.window_hours || 24} hours. World-model weather — real places live in Real weather with source and freshness.</>
             : <>No composed weather baseline for <strong>{worldId}</strong> yet — the drum stays blank rather than inventing a trace. Compose a fresh forecast, or check the world id.</>}
         </p>
 
@@ -418,7 +421,7 @@ export default function Barograph() {
                     </ul>
                   ) : <p className="mt-2 text-sm text-[color:var(--bo-ink-3)]">No forward events in the composed window.</p>}
                   {forecast?.factions?.length > 0 && (
-                    <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Faction outlook: {forecast.factions.map((f: any) => `${f.id} → ${f.predicted_kind}`).join(' · ')}</p>
+                    <p className="mt-2 text-xs text-[color:var(--bo-ink-3)]">Faction outlook: {forecast.factions.map((f: any) => `${humanId(f.name || f.id)}: ${humanId(f.predicted_kind)}`).join(' · ')}</p>
                   )}
                 </div>
               </div>
@@ -891,10 +894,7 @@ export default function Barograph() {
             Alerts in Calendar (Alerts room, server-confirmed and deduped). Link-only stops copy nothing automatically.
           </p>
           <p className="mt-1">
-            Not in the Barograph yet, named: ensemble member traces (this source publishes none here — the band is confidence decay, labelled),
-            push notifications, save-as-DTU/share dialogs and quick capture from the old lens (panels unmounted, records preserved),
-            pressure trace for the world model (it carries no pressure), and severe-weather warnings from any authority — alerts here are
-            your subscriptions against composed forecasts, not official warnings. Manifest label/tier held for the Home pass.
+            Alerts here are your own subscriptions against forecasts, not official severe-weather warnings.
           </p>
         </footer>
       </div>

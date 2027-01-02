@@ -26,7 +26,7 @@ const ESCROW_ACCOUNT = "__ESCROW__";
 /**
  * What the hold actually put in escrow. holdEscrow moves agreed_price as a
  * typed TRANSFER, which is fee-free under the ruled policy, so __ESCROW__
- * receives the full amount; the 6% marketplace fee is taken once, at
+ * receives the full amount; the 4% marketplace fee is taken once, at
  * release to the creator.
  * Every release or refund pays out exactly that: paying out agreed_price
  * drew the shortfall from other people's escrowed coin (__ESCROW__ is one
@@ -440,7 +440,7 @@ export function deliverCommission(db, { requestId, creatorId, dtuId }) {
 
 /**
  * Client approves the delivered work.
- * Releases escrow to the creator minus the 6% marketplace fee.
+ * Releases escrow to the creator minus the 4% marketplace fee.
  * Transitions: DELIVERED → APPROVED.
  */
 export function approveDelivery(db, { requestId, clientId }) {

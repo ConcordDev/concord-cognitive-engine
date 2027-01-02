@@ -40,7 +40,7 @@ vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(async () => ({ data: {} })), post: vi.fn(async () => ({ data: {} })) },
   apiHelpers: { lens: { runDomain: (...a: unknown[]) => runDomainMock(...a) } },
 }));
-vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as DTU</button>, default: () => <button>Save as DTU</button> }));
+vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as a card</button>, default: () => <button>Save as a card</button> }));
 vi.mock('@/components/plumbing/CodeReferencePanel', () => ({ CodeReferencePanel: () => <div data-testid="codes" /> }));
 vi.mock('@/components/viz', () => ({ ChartKit: () => <div />, TimelineView: () => <div /> }));
 

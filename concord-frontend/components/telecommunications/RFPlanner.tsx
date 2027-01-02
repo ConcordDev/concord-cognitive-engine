@@ -178,13 +178,13 @@ function Stat({ label, value, tone }: { label: string; value: string | number; t
 
 export const RF_PLANNER_TABS: { key: SubTab; label: string }[] = [
   { key: 'sites', label: 'Sites' },
-  { key: 'propagation', label: 'RF Coverage' },
+  { key: 'propagation', label: 'Coverage' },
   { key: 'interference', label: 'Interference' },
-  { key: 'capacity', label: 'Capacity Plan' },
+  { key: 'capacity', label: 'Capacity' },
   { key: 'topology', label: 'Topology' },
   { key: 'spectrum', label: 'Spectrum' },
-  { key: 'outages', label: 'Outages / SLA' },
-  { key: 'drivetest', label: 'Drive Test' },
+  { key: 'outages', label: 'Outages' },
+  { key: 'drivetest', label: 'Drive tests' },
 ];
 
 export function RFPlanner({ tab: controlledTab, onTabChange, onDataChanged }: {

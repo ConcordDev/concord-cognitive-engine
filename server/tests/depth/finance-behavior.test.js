@@ -68,7 +68,7 @@ describe("finance — analytical calcs (exact recomputed values)", () => {
     assert.equal(r.ok, true);
     // ceil(log(1/(1 − 5000*(0.18/12)/200)) / log(1+0.18/12)) = 32 months
     assert.equal(r.result.debts[0].monthsToPayoff, 32);
-    assert.equal(r.result.debts[0].totalInterest, 1400);  // 32*200 − 5000
+    assert.equal(r.result.debts[0].totalInterest, 1313.96);  // 31 payments of 200 and a last one of about 114
     assert.equal(r.result.firstTarget, "Card");
     assert.equal(r.result.totalDebt, 5000);
   });

@@ -88,7 +88,7 @@ describe('CaseManagementPanel — real macro-backed case board (Wave 4)', () => 
 
     fireEvent.change(screen.getByPlaceholderText('Oak St burglary series'), { target: { value: 'New robbery case' } });
     fireEvent.change(screen.getByPlaceholderText('Det. Ramos'), { target: { value: 'Det. Cole' } });
-    fireEvent.click(screen.getByRole('button', { name: /Open Case/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Open a case/i }));
 
     await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('law-enforcement', 'caseCreate', expect.objectContaining({
       title: 'New robbery case',

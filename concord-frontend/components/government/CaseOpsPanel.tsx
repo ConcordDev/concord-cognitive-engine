@@ -3293,7 +3293,7 @@ export function CaseOpsPanel({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <option value="all">All Statuses</option>
+                <option value="all">All statuses</option>
                 {availableStatuses.map((s) => (
                   <option key={s} value={s}>
                     {statusDisplayLabel(s)}

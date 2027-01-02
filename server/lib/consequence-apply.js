@@ -4,6 +4,7 @@
  */
 import { recordMemory } from "./npc-memory.js";
 import { applyAxes } from "./npc-relation-axes.js";
+import { recordMoment } from "./npc-records.js";
 import { regenerateSchedulesForFaction, currentDaySeed } from "./npc-routines.js";
 
 function parse(v) {
@@ -33,7 +34,9 @@ export function applyConsequence(db, row) {
     }
   }
 
-  if (row.target_id || row.targetId) {
+  // An animal's own birth is world history, not something it remembers.
+  const isBirth = action === "birth" && (row.target_kind || row.targetKind) === "creature";
+  if ((row.target_id || row.targetId) && !isBirth) {
     const npcId = row.target_id || row.targetId;
     const cat = action === "kindness" ? "KINDNESS"
       : action === "kill" ? "LOSS"
@@ -75,6 +78,12 @@ export function applyConsequence(db, row) {
       }, { hatred: 0.2, respect: -0.1, fear: 0.05 });
     } catch { /* optional */ }
   }
+
+  recordMoment(db, {
+    id: row.id, action, importance: row.importance, at: row.created_at || row.createdAt,
+    actorKind: row.actor_kind || row.actorKind, actorId: row.actor_id || row.actorId,
+    targetKind: row.target_kind || row.targetKind, targetId: row.target_id || row.targetId,
+  });
 
   const next = { ...immediate, applied: true, applied_at: Date.now(), schedules_rewritten: rewritten };
   try {

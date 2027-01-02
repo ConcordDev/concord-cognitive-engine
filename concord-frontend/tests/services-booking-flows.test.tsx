@@ -85,6 +85,20 @@ describe('public booking link', () => {
     click('Turn off');
     expect(await screen.findByText('try again')).toBeInTheDocument();
   });
+  it('sends the chat agent page, and says for each link whether the owner gets alerts', async () => {
+    replies['booking-link-list'] = ok({ links: [
+      { ...link, alerts: 'on' }, { ...link, id: 'l2', alerts: 'not_linked' }, { ...link, id: 'l3', alerts: 'no_owner' }, { ...link, id: 'l4', alerts: 'on', revokedAt: '2026-12-31' }, { ...link, id: 'l5' },
+    ] });
+    render(<BookingLinkPanel />);
+    expect(await screen.findAllByText('Telegram alerts on')).toHaveLength(1);
+    expect(screen.getByText(/set this link as the chat agent's booking page/)).toBeInTheDocument();
+    expect(screen.getByText(/the owner has not connected Telegram/)).toBeInTheDocument();
+    type(screen.getByLabelText('Business name'), 'Salon');
+    type(screen.getByLabelText('Service 1 name'), 'Cut');
+    type(screen.getByLabelText('Chat agent page'), ' https://concord-os.org/ask/salon ');
+    click('Make booking link');
+    await waitFor(() => expect(sent('booking-link-create')).toEqual([expect.objectContaining({ shop: 'https://concord-os.org/ask/salon' })]));
+  });
 });
 
 describe('reminders', () => {

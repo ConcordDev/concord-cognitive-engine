@@ -1045,7 +1045,7 @@ export function SecurityOpsPanel({ openCaseNonce = 0 }: { openCaseNonce?: number
           <div className="flex items-center gap-1">
             <Filter className="w-4 h-4 text-gray-400" />
             <select aria-label="Filter by status" className={cn(ds.select, 'w-auto')} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-              <option value="all">All Statuses</option>
+              <option value="all">All statuses</option>
               {getStatusesForTab(mode).map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
             </select>
           </div>

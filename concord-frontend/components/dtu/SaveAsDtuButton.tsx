@@ -72,7 +72,7 @@ export interface SaveAsDtuButtonProps {
   rawData?: unknown;
   /**
    * compact={true} → icon-only button suitable for inline use on
-   * result cards. compact={false} (default) → labeled "Save as DTU"
+   * result cards. compact={false} (default) → labeled "Save as a card"
    * pill button suitable for top-of-panel.
    */
   compact?: boolean;
@@ -282,7 +282,7 @@ export function SaveAsDtuButton({
       // simply not rendered — so no surface in any lens let the user copy
       // the id their save had just minted, and library retrieval by id was
       // impossible from the receipt (the F8 shape, filed per-lens).
-      addToast({ type: 'success', message: id !== 'saved' ? `Saved as DTU ${id} (source: ${apiSource})` : `Saved as DTU (source: ${apiSource})` });
+      addToast({ type: 'success', message: id !== 'saved' ? `Saved as a card ${id} (source: ${apiSource})` : `Saved as a card (source: ${apiSource})` });
       queryClient.invalidateQueries({ queryKey: ['dtus-recent'] });
       queryClient.invalidateQueries({ queryKey: ['dtus-mine'] });
       queryClient.invalidateQueries({ queryKey: ['lensDTUs'] });
@@ -347,7 +347,7 @@ export function SaveAsDtuButton({
         type="button"
         onClick={handleQuickSave}
         disabled={createMutation.isPending || !!savedId}
-        title={savedId ? 'Saved as DTU' : `Save as DTU (source: ${apiSource})`}
+        title={savedId ? 'Saved as a card' : `Save as a card (source: ${apiSource})`}
         className={
           compact
             ? `inline-flex items-center justify-center rounded-md p-1.5 transition-colors disabled:opacity-50 ${
@@ -361,7 +361,7 @@ export function SaveAsDtuButton({
                   : 'border-cyan-500/20 bg-cyan-500/5 text-cyan-300/90 hover:bg-cyan-500/15 hover:border-cyan-500/40'
               } ${className}`
         }
-        aria-label={savedId ? 'Saved as DTU' : 'Save as DTU'}
+        aria-label={savedId ? 'Saved as a card' : 'Save as a card'}
       >
         {createMutation.isPending ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -370,7 +370,7 @@ export function SaveAsDtuButton({
         ) : (
           <Bookmark className="h-3.5 w-3.5" />
         )}
-        {!compact && <span>{savedId ? 'Saved' : 'Save as DTU'}</span>}
+        {!compact && <span>{savedId ? 'Saved' : 'Save as a card'}</span>}
       </button>
 
       {/* A9 (full-ID display): the receipt names the DTU it made, in
@@ -378,7 +378,7 @@ export function SaveAsDtuButton({
           item again, and a checkmark alone strands it. */}
       {savedId && (
         <span className="inline-flex items-baseline gap-1 text-[10px] text-zinc-400">
-          Saved as DTU <DtuId id={savedId} />
+          Saved as a card <DtuId id={savedId} />
           <a
             href={`/dtu/${savedId}`}
             className="inline-flex items-center gap-0.5 text-cyan-300/90 underline decoration-dotted underline-offset-2 hover:text-cyan-200"
@@ -486,7 +486,7 @@ function SaveModal(props: ModalProps) {
           <div className="flex items-center justify-between border-b border-cyan-500/15 px-4 py-3">
             <div className="flex items-center gap-2">
               <Bookmark className="h-4 w-4 text-cyan-400" />
-              <span className="text-sm font-semibold text-white">Save as DTU</span>
+              <span className="text-sm font-semibold text-white">Save as a card</span>
               <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-mono uppercase text-cyan-300">
                 {props.apiSource}
               </span>

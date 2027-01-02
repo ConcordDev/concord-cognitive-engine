@@ -289,9 +289,9 @@ describe("CREATIVE_MARKETPLACE", () => {
     assertImmutable(CREATIVE_MARKETPLACE, "CREATIVE_MARKETPLACE");
   });
 
-  it("one ruled 6% marketplace fee total, no 2+4 split (the owner 2026-12-26)", () => {
-    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.06);
-    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.06);
+  it("one ruled 4% marketplace fee total, no split (the owner 2027-01-01)", () => {
+    assert.equal(CREATIVE_MARKETPLACE.MARKETPLACE_FEE_RATE, 0.04);
+    assert.equal(CREATIVE_MARKETPLACE.TOTAL_FEE_RATE, 0.04);
     assert.equal(CREATIVE_MARKETPLACE.PLATFORM_FEE_RATE, undefined);
   });
 

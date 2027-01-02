@@ -54,8 +54,8 @@ const SPECS = (amt, i) => [
   { type: "withdrawal", payerId: "buyer", amount: amt, internalKind: "earned_withdrawal" },
 ];
 
-describe("phase5 core: every type x $10/$100/$1000 quote=settlement+conservation", () => {
-  for (const amt of [10, 100, 1000]) {
+describe("phase5 core: every type x $15/$100/$1000 quote=settlement+conservation", () => {
+  for (const amt of [15, 100, 1000]) {
     it(`$${amt}: all canonical types settle exactly as quoted`, () => {
       for (const [i, spec] of SPECS(amt).entries()) {
         const q = quoteTransaction(spec);
@@ -73,15 +73,15 @@ describe("phase5 core: every type x $10/$100/$1000 quote=settlement+conservation
         assert.equal(replay.idempotent, true, spec.type);
         assert.equal(db.prepare("SELECT COUNT(*) c FROM economy_ledger").get().c, n);
       }
-      // Marketplace/service/commission-release fee is exactly 6%.
-      assert.equal(quoteTransaction({ type: "marketplace", payerId: "b", payeeId: "s", amount: amt }).feeCents, amt * 6);
+      // Marketplace/service/commission-release fee is exactly 4%.
+      assert.equal(quoteTransaction({ type: "marketplace", payerId: "b", payeeId: "s", amount: amt }).feeCents, amt * 4);
       // Withdrawal fee 1% capped $25.
       assert.equal(cashOutFeeCents(amt * 100), Math.min(2500, amt));
     });
   }
 
-  it("refund type at $10/$100/$1000 reverses to buyer, conservation holds", () => {
-    for (const amt of [10, 100, 1000]) {
+  it("refund type at $15/$100/$1000 reverses to buyer, conservation holds", () => {
+    for (const amt of [15, 100, 1000]) {
       seed("seller", amt, `seed:seller:${amt}`);
       const b0 = bal("buyer"), s0 = bal("seller");
       const r = settleTransaction(db, { type: "refund", payerId: "seller", payeeId: "buyer", amount: amt, refId: `p5:refund:${amt}`, originalRefId: `sale:${amt}` });
@@ -114,7 +114,7 @@ describe("phase5 core: every type x $10/$100/$1000 quote=settlement+conservation
       { type: "marketplace", payerId: "buyer", payeeId: "seller", amount: "100", refId: "m4" },
       { type: "tip", payerId: "buyer", payeeId: "seller", amount: 100, refId: "m5" }, // no workRef
       { type: "withdrawal", payerId: "buyer", amount: 100, refId: "m6" }, // not earned kind
-      { type: "withdrawal", payerId: "buyer", amount: 4, refId: "m7", internalKind: "earned_withdrawal" }, // below $5
+      { type: "withdrawal", payerId: "buyer", amount: 4, refId: "m7", internalKind: "earned_withdrawal" }, // below 15 coins
     ]) assert.equal(settleTransaction(db, spec).ok, false, JSON.stringify(spec));
   });
 });
@@ -123,10 +123,10 @@ describe("phase5 royalty chains/rounding/cap/floor/weights/micro/escrow", () => 
   it("deep chain 51 gens: pool capped 30% net, seller floor 70%, cents exact", () => {
     const q = quoteRoyalties({ gross: 1000, sellerId: "seller",
       recipients: Array.from({ length: 51 }, (_, g) => ({ recipientId: `r${g}`, contentId: `c${g}`, generation: g })) });
-    assert.equal(q.netCents, 94000);
-    assert.equal(q.poolCents, 28200);
-    assert.equal(q.sellerCents, 65800);
-    assert.equal(q.allocations.reduce((s, a) => s + a.amountCents, 0), 28200);
+    assert.equal(q.netCents, 96000);
+    assert.equal(q.poolCents, 28800);
+    assert.equal(q.sellerCents, 67200);
+    assert.equal(q.allocations.reduce((s, a) => s + a.amountCents, 0), 28800);
     assert.ok(q.allocations.every((a) => a.amountCents >= 0));
   });
   it("weights split a generation; odd cents largest-remainder to seller", () => {
@@ -146,7 +146,7 @@ describe("phase5 royalty chains/rounding/cap/floor/weights/micro/escrow", () => 
     assert.equal(r.ok, true, JSON.stringify(r));
     const escrow = db.prepare("SELECT COALESCE(SUM(net),0) s FROM economy_ledger WHERE to_user_id='__ROYALTY_ESCROW__'").get().s;
     assert.ok(escrow > 0, "invalid recipient share in escrow");
-    assert.equal(bal("__PLATFORM__"), 60, "platform gets only 6% fee, no escrow sweep");
+    assert.equal(bal("__PLATFORM__"), 40, "platform gets only 4% fee, no escrow sweep");
   });
   it("royalty reversal: accrued-first compensating, balances net to pre-sale", () => {
     const s0 = bal("seller"), a0 = bal("aria");
@@ -157,12 +157,12 @@ describe("phase5 royalty chains/rounding/cap/floor/weights/micro/escrow", () => 
     assert.equal(rev.ok, true, JSON.stringify(rev));
     // Credited royalty is never clawed from cash (spec): it becomes a
     // future-earnings offset owed to the refund bearer (seller).
-    assert.equal(bal("aria") - a0, 1935, "credited cash not clawed");
-    assert.equal(getRoyaltyOffset(db, "aria").offsetCents, 1974, "offset recorded");
+    assert.equal(bal("aria") - a0, 1976, "credited cash not clawed");
+    assert.equal(getRoyaltyOffset(db, "aria").offsetCents, 2016, "offset recorded");
     assert.ok(bal("seller") >= s0);
     // Replay reversal: no double offset.
     reverseRoyalties(db, { sourceTxId: "p5:rev-sale", reason: "refund" });
-    assert.equal(getRoyaltyOffset(db, "aria").offsetCents, 1974);
+    assert.equal(getRoyaltyOffset(db, "aria").offsetCents, 2016);
   });
 });
 
@@ -173,7 +173,7 @@ describe("phase5 refunds/disputes/chargebacks + recovery compensating entries", 
     const s0 = bal("seller");
     const rev = executeReversal(db, { originalTxId: credit.id, reason: "chargeback" });
     assert.equal(rev.ok, true, JSON.stringify(rev));
-    assert.equal(s0 - bal("seller"), 9400);
+    assert.equal(s0 - bal("seller"), 9600);
     assert.equal(db.prepare("SELECT status FROM economy_ledger WHERE id=?").get(credit.id).status, "complete", "original never rewritten");
     assert.equal(executeReversal(db, { originalTxId: credit.id, reason: "chargeback" }).ok, false);
   });
@@ -191,22 +191,22 @@ describe("phase5 payout eligibility: refunded earnings are NOT withdrawable (def
   it("sale -> refund -> purchased coin cannot be withdrawn against refunded earnings", () => {
     seed("seller", 500, "seed:seller-float");
     settleTransaction(db, { type: "marketplace", payerId: "buyer", payeeId: "seller", amount: 100, refId: "p5:wd-sale" });
-    db.exec("UPDATE economy_ledger SET created_at=datetime('now','-3 days') WHERE ref_id='p5:wd-sale'");
-    assert.equal(earnedWithdrawableBalance(db, "seller").eligible, 94);
+    db.exec("UPDATE economy_ledger SET created_at=datetime('now','-15 days') WHERE ref_id='p5:wd-sale'");
+    assert.equal(earnedWithdrawableBalance(db, "seller").eligible, 96);
     settleTransaction(db, { type: "refund", payerId: "seller", payeeId: "buyer", amount: 100, refId: "p5:wd-refund", originalRefId: "p5:wd-sale" });
     const after = earnedWithdrawableBalance(db, "seller");
     assert.equal(after.eligible, 0, `refunded earnings must leave eligible pool: ${JSON.stringify(after)}`);
-    const wd = requestWithdrawal(db, { userId: "seller", amount: 94 });
+    const wd = requestWithdrawal(db, { userId: "seller", amount: 96 });
     assert.equal(wd.ok, false);
     assert.equal(wd.error, "insufficient_earned_balance");
   });
   it("competing withdrawals: second cannot exceed eligible; failed process retry safe", () => {
     settleTransaction(db, { type: "marketplace", payerId: "buyer", payeeId: "seller", amount: 100, refId: "p5:wd2-sale" });
-    db.exec("UPDATE economy_ledger SET created_at=datetime('now','-3 days') WHERE ref_id='p5:wd2-sale'");
-    const w1 = requestWithdrawal(db, { userId: "seller", amount: 94 });
+    db.exec("UPDATE economy_ledger SET created_at=datetime('now','-15 days') WHERE ref_id='p5:wd2-sale'");
+    const w1 = requestWithdrawal(db, { userId: "seller", amount: 96 });
     assert.equal(w1.ok, true, JSON.stringify(w1));
-    assert.equal(w1.withdrawal.fee, 0.94); assert.equal(w1.withdrawal.net, 93.06);
-    const w2 = requestWithdrawal(db, { userId: "seller", amount: 94 });
+    assert.equal(w1.withdrawal.fee, 0.96); assert.equal(w1.withdrawal.net, 95.04);
+    const w2 = requestWithdrawal(db, { userId: "seller", amount: 96 });
     assert.equal(w2.ok, false, "competing withdrawal above eligible refused");
     assert.equal(approveWithdrawal(db, { withdrawalId: w1.withdrawal.id, reviewerId: "admin1" }).ok, true);
     const p1 = processWithdrawal(db, { withdrawalId: w1.withdrawal.id });

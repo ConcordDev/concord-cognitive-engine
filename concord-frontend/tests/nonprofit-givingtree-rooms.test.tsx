@@ -91,6 +91,7 @@ describe('Giving Tree rooms send what the forms hold', () => {
   it('Campaigns: plant a campaign, record a donation, set a goal, delete only after confirm', async () => {
     render(<GivingTree />);
     await screen.findByText('Giving Tree — overview');
+    expect(screen.getByTestId('gt-total-raised').textContent).toMatch(/Raised for campaigns: \$?400(\.00)? from 3 donations/);
     await openRoom('Campaigns');
     fill('Campaign name', 'Winter coat drive');
     fill('Campaign goal', '1500');
@@ -224,6 +225,9 @@ describe('Giving Tree rooms send what the forms hold', () => {
     expect(sent('event-create')[0].input).toMatchObject({ name: 'Coat swap night' });
     fireEvent.click(screen.getByRole('button', { name: 'Export giving tree JSON' }));
     await waitFor(() => expect(sent('givingtree-export')).toHaveLength(1));
+    const file = new File(['{"campaigns":[]}'], 'givingtree.json', { type: 'application/json' });
+    fireEvent.change(screen.getByLabelText('Choose a giving tree file'), { target: { files: [file] } });
+    await waitFor(() => expect((screen.getByLabelText('Import giving tree JSON') as HTMLTextAreaElement).value).toBe('{"campaigns":[]}'));
   });
 
   it('Grants: search the public nonprofit register and look up an EIN; delete asks first', async () => {

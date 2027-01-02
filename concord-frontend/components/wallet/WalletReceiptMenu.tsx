@@ -51,7 +51,7 @@ export function WalletReceiptMenu({ receipt }: { receipt: LedgerReceipt }) {
         return;
       }
       setSavedDtuId(id);
-      setNote(`Saved as private DTU ${id}.`);
+      setNote(`Saved as a private card in your Binder.`);
     } catch (err) {
       setSavedDtuId(null);
       setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);
@@ -91,7 +91,7 @@ export function WalletReceiptMenu({ receipt }: { receipt: LedgerReceipt }) {
           disabled={busy !== null}
           className="text-[11px] text-neon-cyan hover:underline disabled:opacity-40"
         >
-          {busy === 'save' ? 'Saving receipt…' : 'Save receipt as DTU'}
+          {busy === 'save' ? 'Saving receipt…' : 'Save receipt as a card'}
         </button>
         {savedDtuId && (
           <button

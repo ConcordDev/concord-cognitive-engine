@@ -138,7 +138,7 @@ export function FdaLivePanel({ className }: { className?: string }) {
         <h3 className="text-sm font-medium text-zinc-100 flex-1">FDA OpenFDA · Live</h3>
         {error
           ? <span className="text-[10px] text-rose-400 font-mono">unavailable</span>
-          : <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>}
+          : <span className="text-[10px] text-emerald-400 font-mono">Live source</span>}
       </header>
 
       <nav className="flex border-b border-zinc-800/80 text-xs" role="tablist">

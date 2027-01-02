@@ -9,14 +9,11 @@ const THEME_KEY = 'concord_theme';
 export function useThemeMode() {
   const [theme, setThemeState] = useState<Theme>('dark');
 
+  // Concord is dark only for now: a light choice saved earlier is cleared,
+  // because many pages are not built for a light background yet.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(THEME_KEY) as Theme | null;
-      if (stored && ['dark', 'light', 'system'].includes(stored)) {
-        setThemeState(stored);
-        applyTheme(stored);
-      }
-    } catch {}
+    try { if (localStorage.getItem(THEME_KEY) !== 'dark') localStorage.removeItem(THEME_KEY); } catch {}
+    applyTheme('dark');
   }, []);
 
   const setTheme = useCallback((t: Theme) => {
@@ -42,8 +39,12 @@ function applyTheme(theme: Theme) {
   }
 }
 
+/** Light mode is hidden until every page supports it; the toggle keeps the app dark. */
+export const LIGHT_MODE_AVAILABLE = false;
+
 export function ThemeToggle() {
   const { theme, setTheme } = useThemeMode();
+  if (!LIGHT_MODE_AVAILABLE) return null;
 
   const cycle = () => {
     const next: Theme = theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark';

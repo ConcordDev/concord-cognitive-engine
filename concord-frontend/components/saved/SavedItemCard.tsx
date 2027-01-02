@@ -224,7 +224,7 @@ export function SavedItemCard({ item, folders, onRemove, onUpdate }: SavedItemCa
       )}
 
       <div className="pt-1">
-        <KeepRecordActions saveLabel="Save as DTU" key={kept?.body} record={kept} />
+        <KeepRecordActions saveLabel="Save as a card" key={kept?.body} record={kept} />
       </div>
 
       <div className="flex items-center gap-2 flex-wrap pt-1">

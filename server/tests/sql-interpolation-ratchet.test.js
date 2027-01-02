@@ -94,6 +94,8 @@ const REVIEWED = {
   "economy/books-projection.js": 2,
   // economy/commercial-invoicing.js (2026-12-31, read): addColumn is called only in this file with literal table/column/type names.
   "economy/commercial-invoicing.js": 2,
+  // economy/daily-money-check.js (2027-01-01, read): CREDIT_ROW_PREDICATE module constant; every value is bound.
+  "economy/daily-money-check.js": 1,
   // economy/fee-split.js (2026-12-31, read): column name and type come from a literal list in the loop.
   "economy/fee-split.js": 1,
   // economy/recon-worker.js (2026-12-31, read): module constants (settlement event types, CREDIT_ROW_PREDICATE) and literal period/reversal clauses; every value is bound.
@@ -117,6 +119,10 @@ const REVIEWED = {
   // lib/launch-protection.js (2026-12-31, read): two literal clauses (valid sign-up date, not an agent account); dates are bound.
   "lib/launch-protection.js": 3,
   // lib/reason-verify.js (2026-12-31, read): title expression is one of two literals.
+  // lib/shared-computers.js (2027-01-01, read): PRAGMA/ALTER/DROP INDEX name only tables, columns and
+  // indexes from the file's own TABLES/COLUMNS/INDEX_DEFS constants, or index names SQLite itself listed
+  // for those tables. No request data reaches SQL text; every value is bound.
+  "lib/shared-computers.js": 12,
   "lib/reason-verify.js": 1,
   // ── Reviewed 2026-12-26 (Database: GROUP BY on a copy).
   // lib/sql-copy-child.js (2) — table and column names are the member's own, so they are not from an
@@ -248,11 +254,8 @@ const REVIEWED = {
   "economy/storage.js": 1,
   // economy/treasury-reconciliation.js 1 -> 2 (2026-12-31, read): `extra` is one of two literal clauses passed by this file; the account id is bound.
   "economy/treasury-reconciliation.js": 2,
-  // economy/wallet-clarity.js (1) — loadAccountTestFlag's `fields` is the
-  // literal "role" plus the literal "is_test_account" only when PRAGMA
-  // table_info reports that column. The user id is bound with `?`.
-  // economy/wallet-clarity.js 1 -> 2 (2026-12-03, widened scanner): oneActive's selectList(cols) builds only the fixed fields id/username (+ display_name when PRAGMA lists it) and every in-file caller passes a fixed-literal whereSql; the param is bound.
-  "economy/wallet-clarity.js": 2,
+  // economy/wallet-clarity.js 2 -> 1 (2027-01-01): loadAccountTestFlag is gone. What is left is oneActive's selectList(cols) builds only the fixed fields id/username (+ display_name when PRAGMA lists it) and every in-file caller passes a fixed-literal whereSql; the param is bound.
+  "economy/wallet-clarity.js": 1,
   "economy/withdrawals.js": 1,
   "emergent/agent-drift-watch-cycle.js": 1,
   "emergent/environment-sensor.js": 2,

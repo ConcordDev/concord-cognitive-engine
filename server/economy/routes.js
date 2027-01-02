@@ -157,74 +157,9 @@ export function registerEconomyRoutes(app, db, opts = {}) {
     }
   });
 
-  // ── Token Purchase (direct ledger mint, no Stripe) ─────────────────────────
-
-  app.post("/api/economy/buy", adminOnly, (req, res) => {
-    try {
-      // Admin-only token mint. The body field carries the TARGET id (who
-      // to mint for), not the actor — adminOnly middleware above already
-      // pins the actor to req.user. The body field and the actor field
-      // are read on two separate statements so CodeQL/Semgrep can
-      // distinguish target from actor (and so the ci.yml auth-bypass
-      // grep gate doesn't trip on the prior single-line shape).
-      // eslint-disable-next-line no-restricted-syntax -- safe: target-identifier; adminOnly enforces actor=admin
-      const targetUserId = req.body.user_id;
-      const userId = targetUserId || req.user?.id;
-      const amount = Math.round(parseFloat(req.body.amount) * 100) / 100;
-
-      if (!userId) return res.status(400).json({ ok: false, error: "missing_user_id" });
-      if (!Number.isFinite(amount) || amount <= 0) {
-        return res.status(400).json({ ok: false, error: "invalid_amount" });
-      }
-
-      const ctx = auditCtx(req);
-      const result = executePurchase(db, {
-        userId,
-        amount,
-        metadata: { source: req.body.source || "admin_api" },
-        requestId: ctx.requestId,
-        ip: ctx.ip,
-      });
-
-      if (!result.ok) return res.status(400).json(result);
-
-      // Mint coins in treasury to maintain 1:1 USD peg
-      const mintResult = mintCoins(db, {
-        amount,
-        userId,
-        refId: `admin_mint:${result.batchId}`,
-        requestId: ctx.requestId,
-        ip: ctx.ip,
-      });
-
-      if (!mintResult.ok) {
-        console.error("[economy] admin mintCoins failed:", mintResult.error);
-        economyAudit(db, {
-          action: "mint_coins_failed_after_admin_purchase",
-          userId,
-          amount,
-          details: { error: mintResult.error, batchId: result.batchId },
-          ...ctx,
-        });
-      }
-
-      economyAudit(db, {
-        action: "admin_token_mint",
-        userId,
-        amount,
-        txId: result.batchId,
-        ...ctx,
-      });
-
-      res.json(result);
-    } catch (err) {
-
-      log("error", "economy_purchase_failed", { error: err.message });
-
-      res.status(500).json({ ok: false, error: "purchase_failed" });
-
-    }
-  });
+  // POST /api/economy/buy is the Stripe checkout in server.js. An admin route
+  // here used to sit in front of it and mint coins nobody had paid for
+  // (removed 2027-01-01).
 
   // ── Transfer (user → user) ─────────────────────────────────────────────────
 
@@ -295,7 +230,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
       // so any account could "buy" from any other for any sum — and the
       // seller credit counts as earned, withdrawable CC. That turned it into
       // a cash-out path for purchased coin (buy CC, pay your own second
-      // account, withdraw after 48h). A sale now has to be a real published
+      // account, withdraw after 14 days). A sale now has to be a real published
       // listing: the seller and the price come from the listing, never the
       // client, and a buyer can never be its own seller.
       const listingId = String(req.body.listing_id || req.body.listingId || "");
@@ -1889,11 +1824,14 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         treasury: Math.round(splitBalances.treasury * 100) / 100,
         operating: Math.round(splitBalances.operating * 100) / 100,
         payroll: Math.round(splitBalances.payroll * 100) / 100,
+        fraudReserve: Math.round(splitBalances.fraudReserve * 100) / 100,
+        tax: Math.round(splitBalances.tax * 100) / 100,
         // Ruled allocation: distributable fee profit only, staged by
         // reserve position (policy registry — never 80/10/10 gross).
         allocation: {
           basis: ECONOMIC_POLICY.allocation.basis,
           policyVersion: POLICY_VERSION,
+          setAside: ECONOMIC_POLICY.allocation.setAside,
           stages: ECONOMIC_POLICY.allocation.stages,
         },
         platformBalance: Math.round(splitBalances.platform * 100) / 100,

@@ -30,6 +30,8 @@ const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'];
 const TYPES = ['story', 'bug', 'task', 'epic', 'chore'];
 const SORTS = ['created', 'updated', 'priority', 'due', 'rank'];
 
+const sentence = (x: string) => { const t = x.replace(/_/g, ' '); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+
 export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onChange: () => void }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -162,25 +164,25 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
       {/* Filters */}
       <section className="bg-lattice-surface/70 border border-lattice-border rounded-xl p-3 space-y-2">
         <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-          <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} className={selCls}>
+          <select aria-label="Filter by status" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} className={selCls}>
             <option value="">Any status</option>
-            {STATUSES.map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
+            {STATUSES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}
           </select>
-          <select value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value })} className={selCls}>
+          <select aria-label="Filter by priority" value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value })} className={selCls}>
             <option value="">Any priority</option>
-            {PRIORITIES.map((x) => <option key={x} value={x}>{x}</option>)}
+            {PRIORITIES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}
           </select>
-          <select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} className={selCls}>
+          <select aria-label="Filter by type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} className={selCls}>
             <option value="">Any type</option>
-            {TYPES.map((x) => <option key={x} value={x}>{x}</option>)}
+            {TYPES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}
           </select>
-          <select value={filters.assigneeId} onChange={(e) => setFilters({ ...filters, assigneeId: e.target.value })} className={selCls}>
+          <select aria-label="Filter by assignee" value={filters.assigneeId} onChange={(e) => setFilters({ ...filters, assigneeId: e.target.value })} className={selCls}>
             <option value="">Any assignee</option>
             {meta?.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
-          <input placeholder="Search…" value={filters.query} onChange={(e) => setFilters({ ...filters, query: e.target.value })} className={selCls} />
-          <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value })} className={selCls}>
-            {SORTS.map((x) => <option key={x} value={x}>sort: {x}</option>)}
+          <input aria-label="Search the backlog" placeholder="Search…" value={filters.query} onChange={(e) => setFilters({ ...filters, query: e.target.value })} className={selCls} />
+          <select aria-label="Sort by" value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value })} className={selCls}>
+            {SORTS.map((x) => <option key={x} value={x}>Sort by {x.replace(/_/g, ' ')}</option>)}
           </select>
         </div>
         {metaError && <ErrorState message={metaError} onRetry={loadMeta} variant="inline" />}
@@ -224,13 +226,13 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 bg-indigo-950/40 border border-indigo-900/50 rounded-lg px-3 py-2">
           <span className="text-xs text-indigo-200 tabular-nums">{selected.size} selected</span>
-          <select value={bulk.status} onChange={(e) => setBulk({ ...bulk, status: e.target.value })} className={selCls}>
+          <select aria-label="Set status for selected" value={bulk.status} onChange={(e) => setBulk({ ...bulk, status: e.target.value })} className={selCls}>
             <option value="">Set status…</option>
-            {STATUSES.map((x) => <option key={x} value={x}>{x.replace(/_/g, ' ')}</option>)}
+            {STATUSES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}
           </select>
-          <select value={bulk.priority} onChange={(e) => setBulk({ ...bulk, priority: e.target.value })} className={selCls}>
+          <select aria-label="Set priority for selected" value={bulk.priority} onChange={(e) => setBulk({ ...bulk, priority: e.target.value })} className={selCls}>
             <option value="">Set priority…</option>
-            {PRIORITIES.map((x) => <option key={x} value={x}>{x}</option>)}
+            {PRIORITIES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}
           </select>
           <select aria-label="Move to sprint" value={bulk.sprintId} onChange={(e) => setBulk({ ...bulk, sprintId: e.target.value })} className={selCls}>
             <option value="">Move to sprint…</option>

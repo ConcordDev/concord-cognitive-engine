@@ -17,7 +17,7 @@ describe("unknown fee type fail-closed (slice 8)", () => {
     assert.throws(() => calculateFee("transfer", 100), /unknown_transaction_type/); // case-sensitive
   });
   it("known rates unchanged; exempt types explicit 0%", () => {
-    assert.equal(calculateFee("MARKETPLACE_PURCHASE", 100).fee, 6);
+    assert.equal(calculateFee("MARKETPLACE_PURCHASE", 100).fee, 4);
     assert.equal(calculateFee("TRANSFER", 100).fee, 0); // ruled: typed circulation 0%
     for (const t of ["BOUNTY_ESCROW", "BOUNTY_CLAIM", "REFUND", "REVERSAL", "FEE"]) {
       assert.ok(FEE_EXEMPT_TYPES.has(t), t);

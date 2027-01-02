@@ -6,10 +6,9 @@
  * through. Unknown handles and unknown emails share one body, and the
  * email address is never returned.
  *
- * Test credit mints only when NODE_ENV is not production, or the users
- * row is flagged (role = 'test' or is_test_account = 1). A production
- * account with neither flag cannot mint, including by naming another
- * user or an amount in the body.
+ * Test credit mints only when NODE_ENV says development or test. Nobody can
+ * mint it anywhere else, including a flagged test account, and including by
+ * naming another user or an amount in the body.
  *
  * Run: node --test server/tests/economy/wallet-clarity.test.js
  */
@@ -272,35 +271,31 @@ describe("wallet clarity", { concurrency: false }, () => {
 
     const probe = await hit(base, "/api/economy/test-credit", { user: "user_member", role: "test" });
     assert.equal(probe.status, 200);
-    assert.deepEqual(probe.json, { ok: true, available: false, gross: null });
+    assert.deepEqual(probe.json, { ok: true, available: false, gross: null, separate: false });
   });
 
-  it("production allows test credit when the users.role is test", async () => {
-    process.env.NODE_ENV = "production";
-    const { status, json } = await hit(base, "/api/economy/test-credit", {
-      method: "POST",
-      user: "user_role_test",
-      role: "member",
-      body: {},
-    });
-    assert.equal(status, 200);
-    assert.equal(json.ok, true);
-    assert.equal(json.gross, TEST_CREDIT_GROSS);
-    assert.equal(json.net, 98.54);
-    assert.equal(getBalance(db, "user_role_test").balance, 98.54);
-  });
-
-  it("production allows test credit when is_test_account is set", async () => {
-    process.env.NODE_ENV = "production";
-    const { status, json } = await hit(base, "/api/economy/test-credit", {
-      method: "POST",
-      user: "user_flagged",
-      body: { amount: 5000 },
-    });
-    assert.equal(status, 200);
-    assert.equal(json.ok, true);
-    assert.equal(json.gross, TEST_CREDIT_GROSS);
-    assert.equal(getBalance(db, "user_flagged").balance, 98.54);
+  it("a live server gives test accounts test credit in its own table, never the main ledger", async () => {
+    const before = ledgerCount(db);
+    const grants = {};
+    for (const env of ["production", "staging", undefined]) {
+      if (env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = env;
+      for (const user of ["user_role_test", "user_flagged"]) {
+        grants[user] = (grants[user] || 0) + 1;
+        const { status, json } = await hit(base, "/api/economy/test-credit", { method: "POST", user, role: "test", body: {} });
+        assert.equal(status, 200, `${env} ${user}`);
+        assert.equal(json.separate, true);
+        assert.equal(json.treasuryMinted, false);
+        assert.equal(json.testBalance, grants[user] * TEST_CREDIT_GROSS);
+        const probe = await hit(base, "/api/economy/test-credit", { user });
+        assert.equal(probe.json.available, true);
+        assert.equal(probe.json.separate, true);
+        assert.equal(getBalance(db, user).balance, 0, "test credit is never part of a real balance");
+      }
+    }
+    assert.equal(ledgerCount(db), before, "nothing is written to the main ledger");
+    const treasury = db.prepare("SELECT name FROM sqlite_master WHERE name = 'treasury'").get();
+    assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'test_credit_ledger'").get());
+    void treasury;
   });
 
   it("non-production allows a normal account to grant test credit to itself only", async () => {
@@ -312,8 +307,8 @@ describe("wallet clarity", { concurrency: false }, () => {
     });
     assert.equal(status, 200);
     assert.equal(json.ok, true);
-    assert.equal(json.net, 98.54);
-    assert.equal(getBalance(db, "user_member").balance, 98.54);
+    assert.equal(json.net, 100);
+    assert.equal(getBalance(db, "user_member").balance, 100);
     assert.equal(getBalance(db, "user_ada").balance, 0); // no P2P credit earlier (slice 9)
   });
 
@@ -334,7 +329,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     });
     assert.equal(blocked.status, 429);
     assert.equal(blocked.json.error, "test_credit_cap");
-    assert.equal(getBalance(db, "user_capped").balance, 985.4);
+    assert.equal(getBalance(db, "user_capped").balance, 1000);
   });
 
   it("resolve returns avatarUrl when a users.avatar_url column exists", () => {
@@ -388,16 +383,16 @@ describe("wallet clarity", { concurrency: false }, () => {
       VALUES (@id, @type, @from, 'user_earner', @amount, 0, @net, 'complete', @meta, @createdAt)
     `);
     const rows = [
-      // Settled sale (seller credit row, 72h old) and a pending sale (1h old).
-      { id: "ls_sale_settled", type: "MARKETPLACE_PURCHASE", from: null, amount: 94, net: 94, meta: '{"role":"credit"}', createdAt: stamp(72) },
+      // Settled sale (seller credit row, 15 days old) and a pending sale (1h old).
+      { id: "ls_sale_settled", type: "MARKETPLACE_PURCHASE", from: null, amount: 94, net: 94, meta: '{"role":"credit"}', createdAt: stamp(15 * 24) },
       { id: "ls_sale_pending", type: "MARKETPLACE_PURCHASE", from: null, amount: 47, net: 47, meta: '{"role":"credit"}', createdAt: stamp(1) },
       // The buyer debit half of the settled sale: never double-counted.
-      { id: "ls_sale_debit_half", type: "MARKETPLACE_PURCHASE", from: "user_sender", amount: 100, net: 94, meta: '{"role":"debit"}', createdAt: stamp(72) },
-      // Settled royalty (100h) and pending royalty (10h, earliest on hold).
-      { id: "ls_royalty_settled", type: "ROYALTY_PAYOUT", from: null, amount: 19.6, net: 19.6, meta: '{"role":"royalty"}', createdAt: stamp(100) },
+      { id: "ls_sale_debit_half", type: "MARKETPLACE_PURCHASE", from: "user_sender", amount: 100, net: 94, meta: '{"role":"debit"}', createdAt: stamp(15 * 24) },
+      // Settled royalty (16 days) and pending royalty (10h, earliest on hold).
+      { id: "ls_royalty_settled", type: "ROYALTY_PAYOUT", from: null, amount: 19.6, net: 19.6, meta: '{"role":"royalty"}', createdAt: stamp(16 * 24) },
       { id: "ls_royalty_pending", type: "ROYALTY_PAYOUT", from: null, amount: 9.8, net: 9.8, meta: '{"role":"creative_royalty_cascade"}', createdAt: stamp(10) },
       // Unstamped royalty claim: credits the balance, never counts as earned.
-      { id: "ls_royalty_forged", type: "ROYALTY_PAYOUT", from: null, amount: 500, net: 500, meta: '{"role":"credit"}', createdAt: stamp(100) },
+      { id: "ls_royalty_forged", type: "ROYALTY_PAYOUT", from: null, amount: 500, net: 500, meta: '{"role":"credit"}', createdAt: stamp(16 * 24) },
     ];
     for (const row of rows) insert.run(row);
 
@@ -416,7 +411,7 @@ describe("wallet clarity", { concurrency: false }, () => {
     // On hold = pending sale 47 + pending royalty 9.8.
     assert.equal(json.onHold, 56.8);
     const expectedRelease = new Date(
-      Date.parse(`${rows[4].createdAt.replace(" ", "T")}Z`) + 48 * 3600_000,
+      Date.parse(`${rows[4].createdAt.replace(" ", "T")}Z`) + 14 * 24 * 3600_000,
     ).toISOString();
     assert.equal(json.nextReleaseAt, expectedRelease);
     assert.deepEqual(json.earnings, {
@@ -430,11 +425,11 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.deepEqual(json.fees, {
       transferRate: 0,
       withdrawalRate: 0.01,
-      marketplaceRate: 0.06,
-      marketplaceTotalRate: 0.06,
+      marketplaceRate: 0.04,
+      marketplaceTotalRate: 0.04,
       royaltyRate: 0.02,
-      minWithdrawCoins: 5,
-      holdHours: 48,
+      minWithdrawCoins: 15,
+      holdHours: 336,
       pegUsd: 1,
     });
   });

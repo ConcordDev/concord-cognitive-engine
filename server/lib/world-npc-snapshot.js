@@ -10,32 +10,35 @@ function parseJson(v, fallback) {
   try { return JSON.parse(v); } catch { return fallback; }
 }
 
+/** The fullest of these reads that this database can answer; a minimal build lacks some tables. */
+function firstThatRuns(db, reads, ...args) {
+  for (const sql of reads) { try { return db.prepare(sql).all(...args); } catch { /* try the next */ } }
+  return [];
+}
+
 export function listNpcsForGatewaySnapshot(db, worldId, { limit = 48 } = {}) {
   if (!db || typeof db.prepare !== "function" || !worldId) return [];
   const cap = Math.min(64, Math.max(1, Number(limit) || 48));
-  let rows = [];
-  try {
-    rows = db.prepare(`
+  // The written cast first: the cap used to go to whoever was oldest, which was mostly animals.
+  const rows = firstThatRuns(db, [`
+      SELECT n.id, n.archetype, n.npc_type, n.faction, n.current_location, n.state,
+             r.activity_kind AS routine_activity_kind
+        FROM world_npcs n
+        LEFT JOIN npc_routine_state r ON r.npc_id = n.id
+       WHERE n.world_id = ? AND n.is_dead = 0
+       ORDER BY (n.spawn_method IS 'authored') DESC, n.created_at ASC
+       LIMIT ?`, `
       SELECT n.id, n.archetype, n.npc_type, n.faction, n.current_location, n.state,
              r.activity_kind AS routine_activity_kind
         FROM world_npcs n
         LEFT JOIN npc_routine_state r ON r.npc_id = n.id
        WHERE n.world_id = ? AND n.is_dead = 0
        ORDER BY n.created_at ASC
-       LIMIT ?
-    `).all(worldId, cap);
-  } catch {
-    try {
-      rows = db.prepare(`
-        SELECT id, archetype, npc_type, faction, current_location, state
-          FROM world_npcs
-         WHERE world_id = ? AND is_dead = 0
-         LIMIT ?
-      `).all(worldId, cap);
-    } catch {
-      return [];
-    }
-  }
+       LIMIT ?`, `
+      SELECT id, archetype, npc_type, faction, current_location, state
+        FROM world_npcs
+       WHERE world_id = ? AND is_dead = 0
+       LIMIT ?`], worldId, cap);
   return rows.map((r) => {
     const state = parseJson(r.state, {});
     const loc = parseJson(r.current_location, { x: 0, y: 0, z: 0 });
@@ -68,19 +71,22 @@ export function listNpcsForGatewaySnapshot(db, worldId, { limit = 48 } = {}) {
 export function listResidentsForGateway(db, worldId, { limit = 64 } = {}) {
   if (!db || typeof db.prepare !== "function" || !worldId) return [];
   const cap = Math.min(200, Math.max(1, Number(limit) || 64));
-  let rows = [];
-  try {
-    rows = db.prepare(`
+  const rows = firstThatRuns(db, [`
+      SELECT n.id, n.faction, COALESCE(j.job_type, n.job_type) AS job_type, r.activity_kind AS doing, n.current_activity, n.state, n.narrative_context
+        FROM world_npcs n
+        LEFT JOIN npc_routine_state r ON r.npc_id = n.id
+        LEFT JOIN npc_jobs j ON j.npc_id = n.id
+       WHERE n.world_id = ? AND n.is_dead = 0
+         AND json_extract(n.state, '$.name') IS NOT NULL
+         AND COALESCE(n.archetype, '') NOT LIKE 'creature:%'
+       ORDER BY (n.spawn_method IS 'authored') DESC, (COALESCE(j.job_type, n.job_type, 'generic') = 'generic') ASC, n.id ASC
+       LIMIT ?`, `
       SELECT id, faction, job_type, current_activity, state, narrative_context
         FROM world_npcs
        WHERE world_id = ? AND is_dead = 0
          AND json_extract(state, '$.name') IS NOT NULL
        ORDER BY (job_type IS NULL OR job_type = 'generic') ASC, id ASC
-       LIMIT ?
-    `).all(worldId, cap);
-  } catch {
-    return [];
-  }
+       LIMIT ?`], worldId, cap);
   return rows.map((r) => {
     const state = parseJson(r.state, {});
     const story = parseJson(r.narrative_context, {});
@@ -89,7 +95,7 @@ export function listResidentsForGateway(db, worldId, { limit = 64 } = {}) {
       id: r.id,
       name: String(state.name),
       job: r.job_type || "generic",
-      activity: r.current_activity || state.currentActivity || null,
+      activity: r.doing || r.current_activity || state.currentActivity || null,
       faction: r.faction || null,
       backstory,
     };

@@ -5,6 +5,13 @@ import { useState, type ReactNode } from 'react';
 import { lensRun } from '@/lib/api/client';
 import css from './board.module.css';
 
+/** Show a piece's words the way they will read: **bold** drawn bold, # and _ marks dropped. */
+export function plainWords(text: string): ReactNode[] {
+  const clean = text.replace(/^#{1,6}\s+/gm, '').replace(/(^|\s)_(\S[^_]*\S|\S)_(?=\s|$|[.,!?])/g, '$1$2');
+  return clean.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((part, i) =>
+    /^\*\*[^*]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : <span key={i}>{part}</span>);
+}
+
 export type Stage = 'draft' | 'in_review' | 'approved' | 'scheduled' | 'run_recorded';
 export interface Piece {
   id: string; campaignId: string; campaignName: string; channel: string; channelName: string; title: string; body: string; link: string; trackedLink: string;
@@ -97,7 +104,7 @@ export function Proof({ p, small }: { p: Pick<Piece, 'channel' | 'channelName' |
       {p.title && <h3>{p.title}</h3>}
       {/* eslint-disable-next-line @next/next/no-img-element -- the person's own picture */}
       {p.picture && <img src={p.picture.url} alt={p.picture.name} loading="lazy" />}
-      {p.body && <p className={css.words}>{p.body}</p>}
+      {p.body && <p className={css.words}>{plainWords(p.body)}</p>}
       {p.trackedLink && !small && <p className={css.address}>{p.trackedLink}</p>}
       {p.approved && !small && <p className={css.stamp}>Approved</p>}
       {!p.title && !p.body && <p className={css.words}>Your words appear here as you write.</p>}

@@ -272,6 +272,18 @@ export default function registerReadingRoom(registerLensAction) {
     return ok({ lessons: c.lessons.length });
   }));
 
+  // A draft course nobody has joined can be deleted outright. A published
+  // course, or one with learners, is taken off the shelf instead.
+  registerLensAction("education", "rr-course-delete", act(true, (db, uid, p) => {
+    const c = mine(db, uid, p.id);
+    if (!c) return { ok: false, error: "course not found" };
+    if (c.status === "published") return { ok: false, error: "take the course off the shelf first" };
+    const learners = db.prepare("SELECT COUNT(*) n FROM edu_enrollments WHERE course_id = ?").get(c.id).n;
+    if (learners > 0) return { ok: false, error: "people have joined this course, so it can't be deleted" };
+    db.prepare("DELETE FROM edu_courses WHERE id = ? AND author_id = ?").run(c.id, uid);
+    return ok({ id: c.id, deleted: true });
+  }));
+
   registerLensAction("education", "rr-lesson-move", act(true, (db, uid, p) => {
     const c = mine(db, uid, p.courseId);
     if (!c) return { ok: false, error: "course not found" };

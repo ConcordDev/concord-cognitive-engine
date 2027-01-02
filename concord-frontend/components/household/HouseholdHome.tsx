@@ -348,9 +348,12 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
     }
     return out;
   }, [budgetItems, houseJobs.jobs, petItems, calendarItems]);
+  // Overdue jobs first, then the ones due in the next 30 days.
   const upcomingMaintenance = useMemo(
-    () => houseJobs.jobs.filter(j => !j.done && j.daysUntil !== null && j.daysUntil >= 0 && j.daysUntil <= 30),
+    () => houseJobs.jobs.filter(j => !j.done && j.daysUntil !== null && j.daysUntil <= 30)
+      .sort((a, b) => (a.daysUntil ?? 0) - (b.daysUntil ?? 0)),
     [houseJobs.jobs]);
+  const overdueMaintenance = upcomingMaintenance.filter(j => (j.daysUntil ?? 0) < 0).length;
 
   const chorePointsByPerson = useMemo(() => {
     const points: Record<string, { points: number; hours: number; completed: number }> = {};
@@ -609,17 +612,17 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
           <p className={ds.textMuted}>{petItems.length} pet{petItems.length !== 1 ? 's' : ''}</p>
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-red-400')}>
-          <div className="flex items-center gap-2 mb-1"><AlertTriangle className="w-4 h-4 text-red-400" /><span className={ds.textMuted}>Overdue Chores</span></div>
+          <div className="flex items-center gap-2 mb-1"><AlertTriangle className="w-4 h-4 text-red-400" /><span className={ds.textMuted}>Overdue chores</span></div>
           <p className={ds.heading2}>{overdueChores.length}</p>
           <p className={ds.textMuted}>{choreItems.filter(i => i.meta.status === 'active').length} active</p>
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-yellow-400')}>
-          <div className="flex items-center gap-2 mb-1"><Wrench className="w-4 h-4 text-yellow-400" /><span className={ds.textMuted}>Maintenance Due</span></div>
+          <div className="flex items-center gap-2 mb-1"><Wrench className="w-4 h-4 text-yellow-400" /><span className={ds.textMuted}>Maintenance due</span></div>
           <p className={ds.heading2}>{upcomingMaintenance.length}</p>
-          <p className={ds.textMuted}>next 30 days</p>
+          <p className={cn(ds.textMuted, overdueMaintenance > 0 && 'text-red-400')}>{overdueMaintenance > 0 ? `${overdueMaintenance} overdue, ` : ''}next 30 days</p>
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-green-400')}>
-          <div className="flex items-center gap-2 mb-1"><DollarSign className="w-4 h-4 text-green-400" /><span className={ds.textMuted}>Bills Due</span></div>
+          <div className="flex items-center gap-2 mb-1"><DollarSign className="w-4 h-4 text-green-400" /><span className={ds.textMuted}>Bills due</span></div>
           <p className={ds.heading2}>{billsDueIn30.length}</p>
           <p className={ds.textMuted}>next 30 days</p>
         </div>
@@ -713,7 +716,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
       {/* Bills Due & Upcoming Maintenance */}
       <div className={ds.grid2}>
         <div className={ds.panel}>
-          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><CreditCard className="w-5 h-5 text-yellow-400" /> Bills Due This Week</h3>
+          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><CreditCard className="w-5 h-5 text-yellow-400" /> Bills due this week</h3>
           {billsDueThisWeek.length === 0 ? (
             <p className={ds.textMuted}>No bills due this week.</p>
           ) : (
@@ -732,9 +735,9 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
         </div>
 
         <div className={ds.panel}>
-          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><Wrench className="w-5 h-5 text-orange-400" /> Upcoming Maintenance</h3>
+          <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}><Wrench className="w-5 h-5 text-orange-400" /> Maintenance due</h3>
           {upcomingMaintenance.length === 0 ? (
-            <p className={ds.textMuted}>No maintenance due in the next 30 days.</p>
+            <p className={ds.textMuted}>No maintenance overdue or due in the next 30 days.</p>
           ) : (
             <div className="space-y-2">
               {upcomingMaintenance.slice(0, 5).map(m => {
@@ -743,7 +746,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
                   <div key={m.id} className="flex items-center justify-between p-2 rounded-lg bg-orange-500/10 border border-orange-500/20">
                     <div><p className="text-sm text-white">{m.task}</p><p className={ds.textMuted}>{m.area}</p></div>
                     <span className={cn('text-xs font-medium', daysLeft <= 7 ? 'text-red-400' : 'text-orange-400')}>
-                      {daysLeft === 0 ? 'today' : `${daysLeft}d left`}
+                      {daysLeft < 0 ? `${-daysLeft} day${daysLeft === -1 ? '' : 's'} overdue` : daysLeft === 0 ? 'today' : `${daysLeft}d left`}
                     </span>
                   </div>
                 );
@@ -1238,7 +1241,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
         <div className="flex items-center gap-1">
           <Filter className="w-4 h-4 text-gray-400" />
           {STATUS_TYPES.has(currentType as ArtifactType) && <select className={cn(ds.select, 'w-auto')} aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value as Status | 'all')}>
-            <option value="all">All Statuses</option>
+            <option value="all">All statuses</option>
             <option value="planned">Planned</option>
             <option value="active">Active</option>
             <option value="overdue">Overdue</option>
@@ -1252,7 +1255,7 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
         <div className="text-center py-20">
           <Heart className="w-12 h-12 text-gray-600 mx-auto mb-3" />
           <p className={ds.heading3}>{TYPE_NAMES[currentType as ArtifactType]?.none ?? 'Nothing here yet'}</p>
-          <p className={ds.textMuted}>Use the New button above to add the first one.</p>
+          <p className={ds.textMuted}>Press {MODE_CTA[mode as ModeTab] ?? 'Add'} to add the first one.</p>
           {/* FIX-household-006: no third create button in the empty state — the header New button and the shell CTA already offer create here. */}
         </div>
       ) : (
@@ -1549,8 +1552,8 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'House jobs', value: houseJobs.jobs.length, icon: Home },
-          { label: 'Chores Pending', value: choreItems.filter(c => c.meta?.status !== 'completed').length, icon: CheckSquare },
-          { label: 'Bills Due', value: billsDueIn30.length, icon: CreditCard },
+          { label: 'Chores to do', value: choreItems.filter(c => c.meta?.status !== 'completed').length, icon: CheckSquare },
+          { label: 'Bills due', value: billsDueIn30.length, icon: CreditCard },
           { label: 'Family', value: familyItems.length, icon: Users },
         ].map((stat) => (
           <div key={stat.label} className={ds.panel + ' flex items-center gap-3 p-3'}>
@@ -1573,10 +1576,10 @@ export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
       {mode !== 'Workshop' && (
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={() => handleAction('generateGroceryList')} className={cn(ds.btnSecondary, ds.btnSmall)}>
-          <ShoppingCart className="w-4 h-4" /> Generate Grocery List
+          <ShoppingCart className="w-4 h-4" /> Make a grocery list
         </button>
         <button onClick={() => handleAction('rotateChores')} className={cn(ds.btnSecondary, ds.btnSmall)}>
-          <RotateCcw className="w-4 h-4" /> Rotate Chores
+          <RotateCcw className="w-4 h-4" /> Rotate chores
         </button>
         <button onClick={() => handleAction('maintenanceCheck')} className={cn(ds.btnSecondary, ds.btnSmall)}>
           <ClipboardList className="w-4 h-4" /> Maintenance Check

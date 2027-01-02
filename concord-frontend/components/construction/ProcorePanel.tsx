@@ -87,7 +87,7 @@ function TakeoffEstimate() {
       </header>
 
       <div className="p-4 space-y-2">
-        <div className="grid grid-cols-[1fr_70px_70px_80px_70px_30px] gap-1.5 text-[9px] uppercase tracking-wider text-zinc-400">
+        <div className="grid grid-cols-[1fr_70px_70px_80px_70px_30px] gap-1.5 text-[11px] font-medium text-zinc-300">
           <span>Description</span><span>Qty</span><span>Unit</span><span>Unit $</span><span>Waste %</span><span></span>
         </div>
         {items.map((it, i) => (
@@ -169,21 +169,21 @@ function CriticalPathView() {
       </header>
 
       <div className="p-4 space-y-2">
-        <div className="grid grid-cols-[1fr_70px_1fr_30px] gap-1.5 text-[9px] uppercase tracking-wider text-zinc-400">
-          <span>Task</span><span>Days</span><span>Deps (comma)</span><span></span>
+        <div className="grid grid-cols-[1fr_70px_1fr_30px] gap-1.5 text-[11px] font-medium text-zinc-300">
+          <span>Task</span><span>Days</span><span>Comes after (names, comma separated)</span><span></span>
         </div>
         {tasks.map((t, i) => (
           <div key={i} className="grid grid-cols-[1fr_70px_1fr_30px] gap-1.5">
-            <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" placeholder="Foundation" value={t.name} onChange={(e) => setTasks((ts) => ts.map((x, idx) => idx === i ? { ...x, name: e.target.value } : x))} />
-            <input type="number" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={t.duration} onChange={(e) => setTasks((ts) => ts.map((x, idx) => idx === i ? { ...x, duration: e.target.value } : x))} />
-            <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" placeholder="Excavation, Permits" value={t.deps} onChange={(e) => setTasks((ts) => ts.map((x, idx) => idx === i ? { ...x, deps: e.target.value } : x))} />
-            <button aria-label="Delete" type="button" onClick={() => setTasks((ts) => ts.filter((_, idx) => idx !== i))} className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
+            <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" aria-label={`Task ${i + 1} name`} placeholder="Task name, e.g. Foundation" value={t.name} onChange={(e) => setTasks((ts) => ts.map((x, idx) => idx === i ? { ...x, name: e.target.value } : x))} />
+            <input type="number" min={0} aria-label={`Task ${i + 1} days`} placeholder="Days" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={t.duration} onChange={(e) => setTasks((ts) => ts.map((x, idx) => idx === i ? { ...x, duration: e.target.value } : x))} />
+            <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" aria-label={`Task ${i + 1} comes after`} placeholder="e.g. Excavation, Permits" value={t.deps} onChange={(e) => setTasks((ts) => ts.map((x, idx) => idx === i ? { ...x, deps: e.target.value } : x))} />
+            <button aria-label={`Remove task ${i + 1}`} type="button" onClick={() => setTasks((ts) => ts.filter((_, idx) => idx !== i))} className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
         <div className="flex items-center justify-between">
           <button type="button" onClick={() => setTasks((ts) => [...ts, { name: '', duration: '', deps: '' }])} className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-300 hover:border-purple-500/40"><Plus className="h-3 w-3" />Add task</button>
           <button type="button" onClick={() => compute.mutate()} disabled={compute.isPending || tasks.filter((t) => t.name.trim()).length === 0} className="rounded bg-purple-500 px-3 py-1 text-xs font-semibold text-white hover:bg-purple-400 disabled:opacity-50">
-            {compute.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Compute CPM'}
+            {compute.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Find the critical path'}
           </button>
         </div>
 
@@ -350,15 +350,15 @@ function ProgressReport() {
       </header>
 
       <div className="p-4 space-y-2">
-        <div className="grid grid-cols-[1fr_90px_90px_30px] gap-1.5 text-[9px] uppercase tracking-wider text-zinc-400">
+        <div className="grid grid-cols-[1fr_90px_90px_30px] gap-1.5 text-[11px] font-medium text-zinc-300">
           <span>Phase</span><span>Planned %</span><span>Actual %</span><span></span>
         </div>
         {phases.map((p, i) => (
           <div key={i} className="grid grid-cols-[1fr_90px_90px_30px] gap-1.5">
-            <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" placeholder="Foundation" value={p.name} onChange={(e) => setPhases((ps) => ps.map((x, idx) => idx === i ? { ...x, name: e.target.value } : x))} />
-            <input type="number" min={0} max={100} className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.plannedPercent} onChange={(e) => setPhases((ps) => ps.map((x, idx) => idx === i ? { ...x, plannedPercent: e.target.value } : x))} />
-            <input type="number" min={0} max={100} className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.actualPercent} onChange={(e) => setPhases((ps) => ps.map((x, idx) => idx === i ? { ...x, actualPercent: e.target.value } : x))} />
-            <button aria-label="Delete" type="button" onClick={() => setPhases((ps) => ps.filter((_, idx) => idx !== i))} className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
+            <input className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white" aria-label={`Phase ${i + 1} name`} placeholder="Phase name, e.g. Foundation" value={p.name} onChange={(e) => setPhases((ps) => ps.map((x, idx) => idx === i ? { ...x, name: e.target.value } : x))} />
+            <input type="number" min={0} max={100} aria-label={`Phase ${i + 1} planned percent`} placeholder="Planned %" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.plannedPercent} onChange={(e) => setPhases((ps) => ps.map((x, idx) => idx === i ? { ...x, plannedPercent: e.target.value } : x))} />
+            <input type="number" min={0} max={100} aria-label={`Phase ${i + 1} actual percent`} placeholder="Actual %" className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-xs text-white font-mono" value={p.actualPercent} onChange={(e) => setPhases((ps) => ps.map((x, idx) => idx === i ? { ...x, actualPercent: e.target.value } : x))} />
+            <button aria-label={`Remove phase ${i + 1}`} type="button" onClick={() => setPhases((ps) => ps.filter((_, idx) => idx !== i))} className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
           </div>
         ))}
         <div className="flex items-center justify-between">

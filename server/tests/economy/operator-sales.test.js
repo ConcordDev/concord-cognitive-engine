@@ -9,17 +9,18 @@ import { describe, it, before as beforeAll, beforeEach, after } from "node:test"
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { runMigrations } from "../../migrate.js";
-import { handleWebhook, refreshConnectStatus, _setStripeClientForTest } from "../../economy/stripe.js";
+import { handleWebhook, refreshConnectStatus, settleDueOperatorSales, _setStripeClientForTest } from "../../economy/stripe.js";
 import {
-  linkOperatorAccount, listOperatorSales, settleSale, settleWaitingSales, buildServiceOrder, salesConfig,
+  linkOperatorAccount, listOperatorSales, settleSale, settleWaitingSales, buildServiceOrder, salesConfig, DEFAULT_SALES,
 } from "../../economy/operator-sales.js";
-import { createOperatorKey, validateOperatorKey, dispatchOpsTool, _resetOpsRateLimits } from "../../lib/ops-provisioning.js";
+import { createOperatorKey, validateOperatorKey, dispatchOpsTool, handleCustomerStart, _resetOpsRateLimits } from "../../lib/ops-provisioning.js";
 
 const CONFIG = {
   services: { assistant: { name: "Test setup", min_cents: 7000 }, site: { name: "Test site", min_cents: 9000 } },
   hosting: { name: "Test hosting", cents: 1100 }, operator_share_bps: 3000,
+  hold_days: { setup: 0, hosting: 0 }, // the hold has its own tests below
 };
-const ENV = ["OPS_SALES_JSON", "CONCORD_MONEY_LIVE", "STRIPE_WEBHOOK_SECRET", "STRIPE_SECRET_KEY"];
+const ENV = ["OPS_SALES_JSON", "OPS_PRICE_IDS_JSON", "CONCORD_MONEY_LIVE", "CONCORD_SERVICES_MONEY_LIVE", "STRIPE_WEBHOOK_SECRET", "STRIPE_SECRET_KEY"];
 const before = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 after(() => {
   _setStripeClientForTest(null);
@@ -122,6 +123,7 @@ async function soldFor(usd) {
 
 beforeEach(async () => {
   process.env.CONCORD_MONEY_LIVE = "1";
+  delete process.env.CONCORD_SERVICES_MONEY_LIVE;
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_test0123456789";
   process.env.OPS_SALES_JSON = JSON.stringify(CONFIG);
   _resetOpsRateLimits();
@@ -174,13 +176,41 @@ describe("checkout at the operator's price", () => {
     const b = await link({ service: "assistant", setup_amount_usd: 80 });
     assert.equal(b.session_id, a.session_id);
   });
-  it("stays off without settings, with broken settings, or with money off", async () => {
-    for (const bad of ["", "{", "{}", JSON.stringify({ ...CONFIG, operator_share_bps: 10_001 }), JSON.stringify({ ...CONFIG, services: { a: { name: "x" } } })]) {
-      process.env.OPS_SALES_JSON = bad;
-      assert.equal(salesConfig(), null, bad);
-      assert.equal(buildServiceOrder({ service: "assistant", setup_amount_usd: 80 }).error, "services_not_configured");
-    }
-    process.env.OPS_SALES_JSON = JSON.stringify(CONFIG);
+  it("missing or broken settings fall back to the default prices, and a broken one is logged once", () => {
+    const logged = [];
+    const error = console.error, warn = console.warn, out = console.log;
+    console.error = console.warn = console.log = (...a) => logged.push(a.join(" "));
+    try {
+      const broken = ["{", "{}", "[]", "7", JSON.stringify({ ...CONFIG, operator_share_bps: 10_001 }),
+        JSON.stringify({ ...CONFIG, services: { a: { name: "x" } } }), JSON.stringify({ ...CONFIG, hosting: { name: "x", cents: 1 } }),
+        JSON.stringify({ ...CONFIG, hold_days: { setup: -1 } }), JSON.stringify({ ...CONFIG, services: { a: { name: "x", min_cents: 900, list_cents: 800 } } })];
+      for (const bad of ["", ...broken]) {
+        process.env.OPS_SALES_JSON = bad;
+        assert.equal(salesConfig(), DEFAULT_SALES, bad);
+        assert.equal(buildServiceOrder({ service: "agent_setup", setup_amount_usd: 100 }).ok, true);
+      }
+      const said = () => logged.filter((l) => l.includes("ops_sales_settings_invalid_using_defaults")).length;
+      assert.equal(said(), broken.length);
+      salesConfig();
+      assert.equal(said(), broken.length, "the same bad value isn't logged again");
+    } finally { Object.assign(console, { error, warn, log: out }); }
+  });
+  it("the default prices: floors hold, list prices fill in, hosting has one price", () => {
+    process.env.OPS_SALES_JSON = "";
+    const cents = (args) => { const o = buildServiceOrder(args); return o.ok ? o.lineItems.map((l) => l.price_data.unit_amount) : o.error; };
+    assert.deepEqual(cents({ service: "agent_setup", setup_amount_usd: 100 }), [10000]);
+    assert.equal(cents({ service: "agent_setup", setup_amount_usd: 99.99 }), "below_minimum_price");
+    assert.equal(cents({ service: "agent_setup" }), "invalid_amount");
+    assert.deepEqual(cents({ service: "website_ai_bot", hosting: true }), [50000, 2000]);
+    assert.deepEqual(cents({ service: "website_ai_bot", setup_amount_usd: 400 }), [40000]);
+    assert.equal(cents({ service: "website_ai_bot", setup_amount_usd: 399 }), "below_minimum_price");
+    assert.deepEqual(cents({ service: "security_check" }), [75000]);
+    assert.equal(cents({ service: "security_check", setup_amount_usd: 599 }), "below_minimum_price");
+    assert.equal(cents({ service: "agent_setup", setup_amount_usd: 100, hosting: 10 }), "invalid_hosting");
+    assert.equal(salesConfig().operator_share_bps, 5000);
+    assert.deepEqual(salesConfig().hold_days, { setup: 7, hosting: 3 });
+  });
+  it("stays off with money off", async () => {
     delete process.env.CONCORD_MONEY_LIVE;
     assert.equal((await link({ service: "assistant", setup_amount_usd: 80 })).error, "payments_not_enabled");
   });
@@ -308,6 +338,310 @@ describe("refunds and disputes", () => {
     assert.equal(stripe.net(), 3000);
     assert.equal(stripe.sent[1].source_transaction, undefined);
     await dispute("lost", "charge.dispute.closed");
+    assert.equal(stripe.net(), 0);
+  });
+});
+
+describe("the hold before a payout", () => {
+  const DAY = 86_400;
+  const at = (sec) => ({ now: () => sec * 1000 });
+  beforeEach(() => { process.env.OPS_SALES_JSON = ""; connect(); });
+  /** A website sale with hosting, first bill paid. Returns the checkout session id. */
+  async function hosted() {
+    const made = await link({ service: "website_ai_bot", hosting: true });
+    stripe.subscriptions.sub_1 = { id: "sub_1", status: "active", metadata: stripe.sessions[made.session_id].subscription_data.metadata };
+    const { done } = pay(made.session_id);
+    stripe.sessions[made.session_id].payment_intent = null;
+    await deliver(done);
+    const first = invoice(made.session_id, "in_1", 52000);
+    stripe.invoices.in_1.billing_reason = "subscription_create";
+    assert.equal((await deliver(first)).ok, true);
+    return made.session_id;
+  }
+  const month = async (session, id) => {
+    const e = invoice(session, id, 2000);
+    stripe.invoices[id].billing_reason = "subscription_cycle";
+    assert.equal((await deliver(e)).ok, true);
+  };
+  const sale = (id) => listOperatorSales(db).find((x) => x.charge_id === id);
+
+  it("half of a setup after 7 days and half of a hosting month after 3, each sent once", async () => {
+    const session = await hosted();
+    await month(session, "in_2");
+    const setup = sale("ch_in_1"), hosting = sale("ch_in_2");
+    assert.equal(setup.release_at - setup.created_at, 7 * DAY);
+    assert.equal(hosting.release_at - hosting.created_at, 3 * DAY);
+    assert.equal(setup.on_hold, true);
+    assert.equal(stripe.calls.length, 0);
+    await settleWaitingSales(db, stripe.client, {}, at(hosting.release_at - 1));
+    assert.equal(stripe.calls.length, 0, "a second early sends nothing");
+    await settleWaitingSales(db, stripe.client, {}, at(hosting.release_at));
+    assert.deepEqual(stripe.sent.map((t) => t.amount), [1000]);
+    await settleWaitingSales(db, stripe.client, {}, at(setup.release_at - 1));
+    assert.equal(stripe.sent.length, 1);
+    for (let i = 0; i < 2; i += 1) await settleWaitingSales(db, stripe.client, {}, at(setup.release_at));
+    assert.deepEqual(stripe.sent.map((t) => t.amount), [1000, 26000]);
+  });
+  it("counts the hold from when the client paid, however late the event", async () => {
+    const made = await link({ service: "agent_setup", setup_amount_usd: 100 });
+    const { charge, done } = pay(made.session_id);
+    charge.created = Math.floor(Date.now() / 1000) - 8 * DAY;
+    await deliver(done);
+    assert.equal(stripe.net(), 5000);
+  });
+  it("a refund or a dispute inside the hold means nothing is ever sent", async () => {
+    const made = await link({ service: "agent_setup", setup_amount_usd: 100 });
+    const { charge, done } = pay(made.session_id);
+    await deliver(done);
+    charge.amount_refunded = 4000;
+    await deliver(event("charge.refunded", { id: charge.id }));
+    stripe.disputes.dp_1 = { id: "dp_1", charge: charge.id, amount: 6000, status: "needs_response" };
+    await deliver(event("charge.dispute.created", { id: "dp_1", charge: charge.id }));
+    await settleWaitingSales(db, stripe.client, {}, at(sale(charge.id).release_at + DAY));
+    assert.equal(stripe.calls.length, 0);
+  });
+  it("a sale on hold doesn't keep an older one that is due waiting", async () => {
+    await hosted();
+    db.prepare("UPDATE ops_sales SET release_at = 1").run();
+    const other = await dispatchOpsTool(db, operator, "concord.ops.business.create", {
+      name: "Second Shop", type: "shop", owner_contact: { email: "p@example.com" }, escalation_contact: { phone: "2" }, hours: "9-5",
+    });
+    await deliver(pay((await link({ business_id: other.business_id, service: "agent_setup", setup_amount_usd: 100 })).session_id).done);
+    assert.deepEqual(stripe.sent.map((t) => t.amount), [26000]);
+  });
+  it("the hourly run sends nothing while money is off", async () => {
+    await hosted();
+    db.prepare("UPDATE ops_sales SET release_at = 1").run();
+    delete process.env.CONCORD_MONEY_LIVE;
+    assert.equal((await settleDueOperatorSales(db)).skipped, "money_off");
+    assert.equal(stripe.calls.length, 0);
+  });
+
+  const customerGetsIn = () => {
+    const { slug } = db.prepare("SELECT slug FROM ops_businesses WHERE business_id = ?").get(business);
+    return handleCustomerStart(db, `/start biz_${slug}`, { customerId: "tg:1" }).ok === true;
+  };
+  const end = async (state, type = "customer.subscription.updated") => {
+    stripe.subscriptions.sub_1.status = state;
+    return deliver(event(type, { id: "sub_1", metadata: stripe.subscriptions.sub_1.metadata }));
+  };
+  it("ending the hosting suspends the client's assistant; a late card or a cancel at month end doesn't yet", async () => {
+    const session = await hosted();
+    await end("past_due");
+    await end("active");
+    assert.equal(status(), "paid");
+    assert.equal(customerGetsIn(), true);
+    await end("canceled", "customer.subscription.deleted");
+    assert.equal(status(), "suspended");
+    assert.equal(customerGetsIn(), false, "customers can no longer reach it");
+    const again = await link({ service: "agent_setup", setup_amount_usd: 100, hosting: true });
+    assert.equal(again.ok, true, "the client can buy again");
+    assert.notEqual(again.session_id, session);
+  });
+  it("an unpaid month suspends it, and paying turns it back on", async () => {
+    const session = await hosted();
+    await end("unpaid");
+    assert.equal(status(), "suspended");
+    stripe.subscriptions.sub_1.status = "active";
+    await month(session, "in_2");
+    assert.equal(status(), "paid");
+  });
+  it("a full refund suspends it; part of the money back doesn't", async () => {
+    await hosted();
+    const charge = stripe.charges.ch_in_1;
+    charge.amount_refunded = 51999;
+    await deliver(event("charge.refunded", { id: charge.id }));
+    assert.equal(status(), "paid");
+    charge.amount_refunded = 52000;
+    await deliver(event("charge.refunded", { id: charge.id }));
+    assert.equal(status(), "suspended");
+  });
+  it("a refund heard of before the payment still suspends it", async () => {
+    const { charge, done } = pay((await link({ service: "agent_setup", setup_amount_usd: 100 })).session_id);
+    charge.amount_refunded = charge.amount;
+    await deliver(event("charge.refunded", { id: charge.id }));
+    await deliver(done);
+    assert.equal(status(), "suspended");
+  });
+  it("an old sale or an old subscription can't switch off the one that replaced it", async () => {
+    await hosted();
+    await end("canceled", "customer.subscription.deleted");
+    const { done } = pay((await link({ service: "agent_setup", setup_amount_usd: 100 })).session_id);
+    await deliver(done);
+    assert.equal(status(), "paid");
+    await end("canceled", "customer.subscription.deleted");
+    const old = stripe.charges.ch_in_1;
+    old.amount_refunded = old.amount;
+    await deliver(event("charge.refunded", { id: old.id }));
+    assert.equal(status(), "paid");
+  });
+  it("someone else's subscription is left alone", async () => {
+    await hosted();
+    stripe.subscriptions.sub_9 = { id: "sub_9", status: "canceled", metadata: { purpose: "OTHER", business_id: business } };
+    await deliver(event("customer.subscription.deleted", { id: "sub_9", metadata: stripe.subscriptions.sub_9.metadata }));
+    assert.equal(status(), "paid");
+  });
+});
+
+describe("the services-only switch", () => {
+  const DAY = 86_400;
+  const at = (sec) => ({ now: () => sec * 1000 });
+  const sale = (id) => listOperatorSales(db).find((x) => x.charge_id === id);
+  const order = { service: "agent_setup", setup_amount_usd: 100 };
+  beforeEach(() => {
+    process.env.OPS_SALES_JSON = "";
+    process.env.OPS_PRICE_IDS_JSON = JSON.stringify({ starter: "price_starter", extra: "price_extra" });
+    delete process.env.CONCORD_MONEY_LIVE;
+    process.env.CONCORD_SERVICES_MONEY_LIVE = "1";
+  });
+  /** Sell a website with hosting and have the client pay the first bill. */
+  async function hosted() {
+    const made = await link({ service: "website_ai_bot", hosting: true });
+    assert.equal(made.ok, true, JSON.stringify(made));
+    stripe.subscriptions.sub_1 = { id: "sub_1", status: "active", metadata: stripe.sessions[made.session_id].subscription_data.metadata };
+    const { done } = pay(made.session_id);
+    stripe.sessions[made.session_id].payment_intent = null;
+    assert.equal((await deliver(done)).ok, true);
+    return made.session_id;
+  }
+  const bill = async (session, id, cents, reason) => {
+    const e = invoice(session, id, cents);
+    stripe.invoices[id].billing_reason = reason;
+    assert.equal((await deliver(e)).ok, true);
+    return e;
+  };
+
+  it("both switches off, or anything but exactly 1, refuses checkout and never reaches Stripe", async () => {
+    for (const v of [undefined, "", "0", "true", "yes", "on", "01", " 1", "1 "]) {
+      if (v === undefined) delete process.env.CONCORD_SERVICES_MONEY_LIVE; else process.env.CONCORD_SERVICES_MONEY_LIVE = v;
+      assert.equal((await link(order)).error, "payments_not_enabled", String(v));
+    }
+    assert.equal(Object.keys(stripe.sessions).length, 0);
+    process.env.CONCORD_SERVICES_MONEY_LIVE = "1";
+    assert.equal((await link(order)).ok, true);
+  });
+  it("sells named services only: plans and add-ons need the global switch", async () => {
+    const refused = [
+      [{ plan: "starter" }, "payments_not_enabled"],
+      [{ plan: "starter", add_ons: ["extra"] }, "payments_not_enabled"],
+      [{}, "payments_not_enabled"],
+      [{ setup_amount_usd: 100, hosting: true }, "payments_not_enabled"],
+      [{ ...order, plan: "starter" }, "choose_service_or_plan"],
+      [{ ...order, add_ons: ["extra"] }, "choose_service_or_plan"],
+      [{ ...order, addons: ["extra"] }, "choose_service_or_plan"],
+      [{ service: "starter", setup_amount_usd: 100 }, "unknown_service"],
+      [{ service: null, setup_amount_usd: 100 }, "unknown_service"],
+      [{ service: "agent_setup", setup_amount_usd: 99.99 }, "below_minimum_price"],
+    ];
+    for (const [args, error] of refused) assert.equal((await link(args)).error, error, JSON.stringify(args));
+    assert.equal(Object.keys(stripe.sessions).length, 0);
+    process.env.CONCORD_MONEY_LIVE = "1";
+    assert.equal((await link({ plan: "starter", add_ons: ["extra"] })).ok, true, "the global switch still opens them");
+  });
+  it("records a sale and each hosting month once, and sends half of each after its hold", async () => {
+    connect();
+    const session = await hosted();
+    assert.equal(status(), "paid");
+    const first = await bill(session, "in_1", 52000, "subscription_create");
+    const renewal = await bill(session, "in_2", 2000, "subscription_cycle");
+    for (const e of [first, renewal]) {
+      assert.equal((await deliver(e)).skipped, true);
+      assert.equal((await deliver({ ...e, id: `evt_again_${++ev}` })).ok, true);
+    }
+    assert.deepEqual(listOperatorSales(db).map((s) => [s.charge_id, s.amount_cents, s.operator_owed_cents]).sort(),
+      [["ch_in_1", 52000, 26000], ["ch_in_2", 2000, 1000]]);
+    const setup = sale("ch_in_1"), month = sale("ch_in_2");
+    assert.equal(setup.release_at - setup.created_at, 7 * DAY);
+    assert.equal(month.release_at - month.created_at, 3 * DAY);
+    await settleDueOperatorSales(db);
+    assert.equal(stripe.calls.length, 0, "nothing leaves during the hold");
+    db.prepare("UPDATE ops_sales SET release_at = 1").run();
+    for (let i = 0; i < 2; i += 1) assert.equal((await settleDueOperatorSales(db)).ok, true);
+    assert.deepEqual(stripe.sent.map((t) => t.amount).sort((a, b) => a - b), [1000, 26000]);
+  });
+  it("an operator with no payout account still sells; the share shows as owed by hand once the hold ends", async () => {
+    db.prepare("DELETE FROM ops_operator_accounts").run();
+    const charge = await soldFor100();
+    assert.equal(status(), "paid");
+    assert.equal(sale(charge.id).operator_owed_cents, 5000);
+    assert.equal(sale(charge.id).pay_by_hand_cents, 0, "not yet: the client can still be refunded");
+    db.prepare("UPDATE ops_sales SET release_at = 1").run();
+    assert.deepEqual(await settleDueOperatorSales(db), { ok: true, checked: 1, settled: 0, waiting: 1, failed: 0 });
+    assert.equal(sale(charge.id).pay_by_hand_cents, 5000);
+    assert.equal(stripe.calls.length, 0);
+    linkOperatorAccount(db, { operatorId: "op_a", userId: "u_op", by: "owner" }); connect();
+    assert.equal(sale(charge.id).pay_by_hand_cents, 0, "Stripe will send it now");
+  });
+  async function soldFor100() {
+    const made = await link(order);
+    assert.equal(made.ok, true, JSON.stringify(made));
+    const { charge, done } = pay(made.session_id);
+    assert.equal((await deliver(done)).ok, true);
+    return charge;
+  }
+  it("a client who has paid can't be given a second link, even before the webhook arrives", async () => {
+    const made = await link(order);
+    pay(made.session_id);
+    assert.equal((await link({ ...order, setup_amount_usd: 150 })).error, "already_paid");
+    assert.equal(Object.keys(stripe.sessions).length, 1);
+    assert.equal(status(), "paid");
+  });
+  it("two links asked for at once leave one the client can pay", async () => {
+    await Promise.all([link(order), link({ ...order, setup_amount_usd: 150 }), link(order)]);
+    assert.equal(Object.values(stripe.sessions).filter((s) => s.status === "open").length, 1);
+  });
+  it("a plan link left from before is closed before a service link is made", async () => {
+    process.env.CONCORD_MONEY_LIVE = "1";
+    const plan = (await link({ plan: "starter" })).session_id;
+    delete process.env.CONCORD_MONEY_LIVE;
+    assert.equal((await link(order)).ok, true);
+    assert.equal(stripe.sessions[plan].status, "expired");
+  });
+  it("a paid plan is not a service sale: no operator share, and no service link on top of it", async () => {
+    process.env.CONCORD_MONEY_LIVE = "1";
+    const plan = (await link({ plan: "starter" })).session_id;
+    delete process.env.CONCORD_MONEY_LIVE;
+    Object.assign(stripe.sessions[plan], { status: "complete", payment_status: "paid" });
+    await deliver(event("checkout.session.completed", { id: plan, metadata: stripe.sessions[plan].metadata }));
+    assert.equal(listOperatorSales(db).length, 0);
+    assert.equal((await link(order)).error, "already_paid");
+  });
+  it("status reads the payment from Stripe", async () => {
+    pay((await link(order)).session_id);
+    const s = await dispatchOpsTool(db, operator, "concord.ops.status", { business_id: business }, { stripe: stripe.client });
+    assert.equal(s.payment_status, "paid");
+  });
+  it("refunds work: inside the hold nothing is sent, after it the share comes back, and the assistant stops", async () => {
+    connect();
+    const charge = await soldFor100();
+    charge.amount_refunded = 4000;
+    await deliver(event("charge.refunded", { id: charge.id }));
+    await settleWaitingSales(db, stripe.client, {}, at(sale(charge.id).release_at));
+    assert.equal(stripe.net(), 3000, "half of the 60 the client didn't get back");
+    assert.equal(status(), "paid");
+    charge.amount_refunded = 10000;
+    await deliver(event("charge.refunded", { id: charge.id }));
+    assert.equal(stripe.net(), 0);
+    assert.equal(status(), "suspended");
+  });
+  it("hosting that ends stops the assistant", async () => {
+    const session = await hosted();
+    await bill(session, "in_1", 52000, "subscription_create");
+    stripe.subscriptions.sub_1.status = "canceled";
+    await deliver(event("customer.subscription.deleted", { id: "sub_1", metadata: stripe.subscriptions.sub_1.metadata }));
+    assert.equal(status(), "suspended");
+  });
+  it("turned off again: nothing more is sold or sent, and a refund still takes the share back", async () => {
+    connect();
+    const charge = await soldFor100();
+    db.prepare("UPDATE ops_sales SET release_at = 1").run();
+    await settleDueOperatorSales(db);
+    assert.equal(stripe.net(), 5000);
+    delete process.env.CONCORD_SERVICES_MONEY_LIVE;
+    assert.equal((await settleDueOperatorSales(db)).skipped, "money_off");
+    assert.equal((await link(order)).error, "payments_not_enabled");
+    charge.amount_refunded = 10000;
+    await deliver(event("charge.refunded", { id: charge.id }));
     assert.equal(stripe.net(), 0);
   });
 });

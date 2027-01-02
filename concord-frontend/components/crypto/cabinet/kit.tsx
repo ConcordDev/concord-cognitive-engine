@@ -39,7 +39,8 @@ export const amount = (n: number) => n.toLocaleString(undefined, { maximumFracti
 export const many = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
 export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', ...(iso.length === 10 ? { timeZone: 'UTC' } : {}) });
-export const moment = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+/** A moment with its time zone, so "7:05 AM" says whose 7:05 it is. */
+export const moment = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 export const trend = (n: number | null | undefined) => (!n ? undefined : n > 0 ? 'up' : 'down');
 
 export function Tray({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {

@@ -22,9 +22,10 @@ export function FlapStatus({ value, bad = false, byHand }: { value: string; bad?
   }, [value]);
   return (
     <span className={cn('db-flap', flip && 'db-flap-flip', bad && 'db-flap-bad')}>
-      <span className="db-flap-word" aria-label={word}>
+      <span className="sr-only">{word}</span>
+      <span className="db-flap-word" aria-hidden="true">
         {[...word].map((ch, i) => (
-          <span key={i} className="db-flap-letter" aria-hidden="true" style={{ ['--i' as string]: Math.min(i, 7) }}>{ch === ' ' ? '\u00a0' : ch}</span>
+          <span key={i} className="db-flap-letter" style={{ ['--i' as string]: Math.min(i, 7) }}>{ch === ' ' ? '\u00a0' : ch}</span>
         ))}
       </span>
       {byHand ? <span className="db-bytag" title="Someone typed this status; nothing has confirmed it">by hand</span> : null}

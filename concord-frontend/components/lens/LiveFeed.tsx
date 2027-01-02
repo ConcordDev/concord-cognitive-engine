@@ -17,7 +17,7 @@
 // The component is domain-aware: the accent color, "Live Wire" label,
 // and empty-state copy adapt per domain.
 
-import { ExternalLink, Clock, Wifi, WifiOff } from 'lucide-react';
+import { ExternalLink, Clock, Wifi } from 'lucide-react';
 
 export interface LiveFeedArticle {
   source: string;
@@ -42,16 +42,16 @@ interface LiveFeedProps {
 // canonical real-world tone for each surface.
 const DOMAIN_META: Record<string, { accent: string; label: string; emptyTip: string }> = {
   legal:         { accent: 'border-amber-400/30 text-amber-300',     label: 'Court Wire',           emptyTip: 'CourtListener + Federal Register feeds connecting…' },
-  government:    { accent: 'border-blue-400/30 text-blue-300',       label: 'Federal Register',     emptyTip: 'Federal Register + House Clerk feeds connecting…' },
+  government:    { accent: 'border-blue-400/30 text-blue-300',       label: 'Federal Register',     emptyTip: 'Federal Register + GAO feeds connecting…' },
   realestate:    { accent: 'border-emerald-400/30 text-emerald-300', label: 'Housing Wire',         emptyTip: 'HUD + Realtor.com Research feeds connecting…' },
-  aviation:      { accent: 'border-sky-400/30 text-sky-300',         label: 'Aviation Safety Wire', emptyTip: 'NTSB + FAA + ASN feeds connecting…' },
-  insurance:     { accent: 'border-violet-400/30 text-violet-300',   label: 'Insurance Wire',       emptyTip: 'Treasury FIO + NAIC feeds connecting…' },
+  aviation:      { accent: 'border-sky-400/30 text-sky-300',         label: 'Aviation Safety Wire', emptyTip: 'FAA + NASA Aeronautics feeds connecting…' },
+  insurance:     { accent: 'border-violet-400/30 text-violet-300',   label: 'Insurance Wire',       emptyTip: 'Insurance Journal + Federal Register feeds connecting…' },
   manufacturing: { accent: 'border-orange-400/30 text-orange-300',   label: 'Industry Wire',        emptyTip: 'BLS PPI + Federal Reserve G.17 feeds connecting…' },
-  logistics:     { accent: 'border-teal-400/30 text-teal-300',       label: 'Transit Wire',         emptyTip: 'BTS + DOT feeds connecting…' },
-  retail:        { accent: 'border-pink-400/30 text-pink-300',       label: 'Retail Wire',          emptyTip: 'BLS CPI + Census Retail feeds connecting…' },
-  fitness:       { accent: 'border-lime-400/30 text-lime-300',       label: 'Health & Fitness',     emptyTip: 'CDC + MMWR feeds connecting…' },
-  agriculture:   { accent: 'border-green-400/30 text-green-300',     label: 'Ag Wire',              emptyTip: 'USDA AMS + USDA Press feeds connecting…' },
-  education:     { accent: 'border-indigo-400/30 text-indigo-300',   label: 'Education Wire',       emptyTip: 'Department of Education + NCES feeds connecting…' },
+  logistics:     { accent: 'border-teal-400/30 text-teal-300',       label: 'Transit Wire',         emptyTip: 'CBP Trade + FMCSA feeds connecting…' },
+  retail:        { accent: 'border-pink-400/30 text-pink-300',       label: 'Retail Wire',          emptyTip: 'BLS CPI + Census feeds connecting…' },
+  fitness:       { accent: 'border-lime-400/30 text-lime-300',       label: 'Health & Fitness',     emptyTip: 'ScienceDaily + CDC feeds connecting…' },
+  agriculture:   { accent: 'border-green-400/30 text-green-300',     label: 'Ag Wire',              emptyTip: 'USDA research + ScienceDaily feeds connecting…' },
+  education:     { accent: 'border-indigo-400/30 text-indigo-300',   label: 'Education Wire',       emptyTip: 'Department of Education + NASA feeds connecting…' },
   healthcare:    { accent: 'border-red-400/30 text-red-300',         label: 'Health Wire',          emptyTip: 'WHO Disease Outbreak News feeds connecting…' },
   food:          { accent: 'border-yellow-400/30 text-yellow-300',   label: 'Food Safety Wire',     emptyTip: 'WHO + FDA food safety feeds connecting…' },
   research:      { accent: 'border-purple-400/30 text-purple-300',   label: 'Research Wire',        emptyTip: 'arXiv feeds connecting…' },
@@ -110,7 +110,13 @@ export default function LiveFeed({
   className = '',
 }: LiveFeedProps) {
   const meta = DOMAIN_META[domain] || { accent: 'border-zinc-400/30 text-zinc-300', label: 'Live Wire', emptyTip: 'Realtime feed connecting…' };
-  const list = (articles || []).slice(0, limit);
+  // One story shows once, even when it is filed under several categories.
+  const seen = new Set<string>();
+  const list = (articles || []).filter((a) => {
+    const key = (a.link || a.title || '').trim().toLowerCase();
+    if (!key || seen.has(key)) return !key;
+    seen.add(key); return true;
+  }).slice(0, limit);
   const hero = heroFirst ? list[0] : null;
   const rest = heroFirst ? list.slice(1) : list;
 
@@ -128,12 +134,7 @@ export default function LiveFeed({
               <Wifi className="w-3 h-3 animate-pulse" />
               <span>live</span>
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
-              <WifiOff className="w-3 h-3" />
-              <span>offline</span>
-            </span>
-          )}
+          ) : null /* Stories are on screen with their time; an offline badge over them would contradict it. */}
         </div>
         {lastUpdated && (
           <span className="text-[10px] text-zinc-400 inline-flex items-center gap-1">

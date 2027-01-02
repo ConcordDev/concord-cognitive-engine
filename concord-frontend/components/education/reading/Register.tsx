@@ -725,11 +725,7 @@ export function Register({ onToast }: { onToast: (msg: string) => void }) {
         <footer className="border-t border-[color:var(--rr-line)] px-4 py-3 text-[12.5px] text-[color:var(--rr-ink-2)]">
           <p>{board.note}</p>
           <p className="mt-1">
-            Elsewhere: <strong>Calendar</strong> due-date reminders (confirmed + deduped) · <strong>Files</strong> via gradebook CSV ·
-            Catalogue/Carrel/Teaching rooms above. Not in the Register yet, named: drafting state (no draft record),
-            live presence, timetable/periods, nudges or messages to learners (nothing sent), peer-review queue
-            (classmate submissions are not listed to learners, by privacy design), median trend, fee/price copy
-            (ruling open — nothing invented), manifest label held for the Home pass.
+            Due dates can go to <strong>Calendar</strong> as reminders, and the gradebook downloads as a CSV file.
           </p>
         </footer>
       </div>

@@ -277,7 +277,7 @@ export default function TicklerFile() {
                       <SlipList slips={(board?.today.doneSlips || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone} empty="" />
                     </>
                   )}
-                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview}
+                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview} onDiscard={() => setNotice('Preview discarded. Nothing was saved.')}
                     doPreview={doPreview} confirmAdd={confirmAdd} busy={busy} today={today} />
                 </>
               )}
@@ -293,7 +293,7 @@ export default function TicklerFile() {
                       <SlipList slips={(board?.noDate || []).filter(matches)} board={board} act={act} busy={busy} today={today} timezone={timezone} empty="" />
                     </>
                   )}
-                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview}
+                  <QuickAdd quick={quick} setQuick={setQuick} preview={preview} setPreview={setPreview} onDiscard={() => setNotice('Preview discarded. Nothing was saved.')}
                     doPreview={doPreview} confirmAdd={confirmAdd} busy={busy} today={today} />
                 </>
               )}
@@ -381,7 +381,7 @@ export default function TicklerFile() {
   );
 }
 
-function QuickAdd({ quick, setQuick, preview, setPreview, doPreview, confirmAdd, busy, today }: any) {
+function QuickAdd({ quick, setQuick, preview, setPreview, doPreview, confirmAdd, busy, today, onDiscard }: any) {
   return (
     <div className="mt-6 border-t border-[color:var(--tk-rule-soft)] pt-4">
       <label className="block text-sm font-medium" htmlFor="tickler-quick">Quick add</label>
@@ -439,8 +439,8 @@ function QuickAdd({ quick, setQuick, preview, setPreview, doPreview, confirmAdd,
           </p>
           <div className="mt-3 flex gap-2">
             <button type="button" disabled={busy || !preview.content.trim() || !!preview.invalidDate} onClick={confirmAdd}
-              className="min-h-[44px] rounded-lg bg-[color:var(--tk-accent)] px-5 font-medium text-[color:var(--tk-on-accent)] disabled:opacity-50">Confirm and file</button>
-            <button type="button" onClick={() => setPreview(null)} className="min-h-[44px] rounded-lg border border-[color:var(--tk-rule-strong)] px-4">Discard preview</button>
+              className="min-h-[44px] rounded-lg bg-[color:var(--tk-accent)] px-5 font-medium text-[color:var(--tk-on-accent)] disabled:opacity-50">{busy ? "Working…" : "Confirm and file"}</button>
+            <button type="button" onClick={() => { setPreview(null); setQuick(''); onDiscard?.(); }} className="min-h-[44px] rounded-lg border border-[color:var(--tk-rule-strong)] px-4">Discard preview</button>
           </div>
         </div>
       )}

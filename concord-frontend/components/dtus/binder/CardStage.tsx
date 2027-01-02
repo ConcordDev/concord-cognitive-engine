@@ -71,7 +71,9 @@ export function CardStage({ id, onFuse }: { id: string; onFuse: (card: Card) => 
   // gate silently no-opped wherever native dialogs are suppressed, leaving
   // the button inert (FIX-ml-011).
   const del = async () => {
-    try { await api.delete(`/api/dtus/${encodeURIComponent(id)}`); changed(); writeAddress({ card: null }); }
+    // Close the card first: reloading the shelf while it is still open would ask
+    // for the deleted card and report it as not found.
+    try { await api.delete(`/api/dtus/${encodeURIComponent(id)}`); writeAddress({ card: null }); changed(); }
     catch { setMsg({ ok: false, text: 'It could not be deleted.' }); }
   };
 

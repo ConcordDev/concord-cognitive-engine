@@ -321,6 +321,18 @@ describe("tryComposeForUser", () => {
     assert.ok(r.count < MIN_FRAGMENTS);
   });
 
+  it("a day of only saving notes is not a dream (255 copies of one line on the live site)", async () => {
+    const db2 = setupDb(); const now = Math.floor(Date.now() / 1000);
+    const note = db2.prepare("INSERT INTO dtus (id, creator_id, kind, type, title, scope, data, created_at) VALUES (?, 'u', 'note', 'note', 'Note', 'personal', '{}', ?)");
+    for (let i = 0; i < 25; i++) note.run(`n${i}`, now - 60 * i);
+    const r = await tryComposeForUser(db2, "u");
+    assert.equal(r.ok, false);
+    assert.equal(r.reason, "nothing_lived");
+    assert.equal(db2.prepare("SELECT count(*) n FROM dtus WHERE type = 'dream'").get().n, 0);
+    db2.prepare("INSERT INTO pain_signals (id, user_id, world_id, region, intensity, source, recorded_at) VALUES ('p', 'u', 'w1', 'torso', 0.3, 'combat', ?)").run(now - 90);
+    assert.equal((await tryComposeForUser(db2, "u")).ok, true, "one thing lived is enough");
+  });
+
   // DET-C batch 3 — the 'dream:composed' realtime emit omitted the
   // realtimeEmit options argument entirely, so it fell through to the
   // unscoped global-broadcast branch: every connected client received

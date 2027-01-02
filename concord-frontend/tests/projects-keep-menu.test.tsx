@@ -37,8 +37,8 @@ describe('ProjectsKeepMenu', () => {
       return { data: { ok: false, error: 'unexpected' } };
     });
     renderMenu();
-    fireEvent.click(screen.getByRole('button', { name: 'Save project as DTU' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as private DTU dtu_9'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save project as a card' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as a private card in your Binder'));
     // F17: the verified save is written onto the project record.
     const noteCall = lensRunMock.mock.calls.find((c) => c[0] === 'projects' && c[1] === 'project-note-dtu-save');
     expect(noteCall?.[2]).toEqual({ id: 'prj_1', dtuId: 'dtu_9' });
@@ -60,7 +60,7 @@ describe('ProjectsKeepMenu', () => {
     });
     renderMenu();
     // The persistent receipt: the record's truth, not view-local state.
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved as private DTU dtu_kept');
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved as a private card in your Binder');
     const draftBtn = screen.getByRole('button', { name: 'Draft in Thread' }) as HTMLButtonElement;
     expect(draftBtn.disabled).toBe(false);
     fireEvent.click(draftBtn);

@@ -284,7 +284,7 @@ export function CreateEpisodePanel({ onCreated }: { onCreated?: () => void }) {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <h2 className="text-lg font-semibold flex items-center gap-2"><Plus className="w-4 h-4" /> Create New Episode</h2>
+      <h2 className="text-lg font-semibold flex items-center gap-2"><Plus className="w-4 h-4" /> New episode</h2>
 
       <div>
         <label className="text-xs text-gray-400 mb-1 block">Title</label>

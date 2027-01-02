@@ -57,6 +57,13 @@ describe('FIX-science-008 Escape closes science editors', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('the empty list and the status filter read in sentence case', () => {
+    render(<ArtifactsPanel artifactType="Experiment" />);
+    expect(screen.getByText('No experiments yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add experiment/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Any status' })).toBeTruthy();
+  });
+
   it('Notebook entry editor closes on Escape', async () => {
     render(<ScienceNotebook />);
     fireEvent.click(await screen.findByRole('button', { name: /Entry one/i }));

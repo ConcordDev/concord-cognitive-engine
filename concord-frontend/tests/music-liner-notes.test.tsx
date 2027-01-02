@@ -70,6 +70,10 @@ describe('ReleasePage', () => {
     expect(screen.getByText('June')).toBeTruthy();
     expect(screen.getByText('Paper Moons (Dusk Mix)')).toBeTruthy();
     expect(screen.getByText('E')).toBeTruthy();
+    // Details read plainly: a written-out date and no internal id.
+    expect(screen.getByText('Nov 19, 2026')).toBeTruthy();
+    expect(screen.queryByText('dtu_rel')).toBeNull();
+    expect(screen.queryByText('Release DTU')).toBeNull();
   });
 
   it('binds checkout to the displayed version and rejects mismatched receipts', async () => {
@@ -94,7 +98,7 @@ describe('ReleasePage', () => {
     render(<ReleasePage id="rel_paper" onArtist={() => {}} onRelease={() => {}} />);
     fireEvent.click(await screen.findByTestId('ln-buy'));
     expect(calls.some((c) => c.action === 'release-buy')).toBe(false);
-    expect(screen.getByText(/94% to the artist's creator pool/)).toBeTruthy();
+    expect(screen.getByText(/96% to the artist's creator pool/)).toBeTruthy();
     fireEvent.click(screen.getByTestId('ln-buy-confirm'));
     expect(await screen.findByTestId('ln-owned')).toBeTruthy();
     expect(calls.find((c) => c.action === 'release-buy')!.input).toEqual({ id: 'rel_paper' });
@@ -215,7 +219,7 @@ describe('ForArtists', () => {
     handler = (a) => (a === 'release-list-mine' ? ok({ releases: [draft], artist: draft.artist, salesGrossCC: 0, creatorPoolCC: 0 }) : ok({ profile: { bio: '', links: [] } }));
     render(<ForArtists onRelease={() => {}} onArtist={() => {}} focusId="rel_d" onFocus={() => {}} />);
     fireEvent.change(await screen.findByTestId('ln-edit-price'), { target: { value: '7' } });
-    expect(screen.getByText(/Each sale of 7 CC: 6\.58 CC to your creator pool .* 0\.42 CC marketplace fee/)).toBeTruthy();
+    expect(screen.getByText(/Each sale of 7 CC: 6\.72 CC to your creator pool .* 0\.28 CC marketplace fee/)).toBeTruthy();
   });
 });
 
@@ -228,7 +232,7 @@ describe('player mapping and formatting', () => {
     expect(releaseRefOf('trk_123')).toBeNull();
   });
   it('formats durations', () => {
-    expect([fmtDuration(95), fmtDuration(3725), fmtDuration(null), fmtTotal(215), fmtTotal(4500)]).toEqual(['1:35', '1:02:05', '—', '4 min', '1 hr 15 min']);
+    expect([fmtDuration(95), fmtDuration(3725), fmtDuration(null), fmtTotal(215), fmtTotal(4500), fmtTotal(138), fmtTotal(120)]).toEqual(['1:35', '1:02:05', '—', '3 min 35 sec', '1 hr 15 min', '2 min 18 sec', '2 min']);
   });
 });
 

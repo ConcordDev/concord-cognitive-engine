@@ -143,7 +143,7 @@ export default function Observatory() {
         <header className="flex flex-wrap items-end justify-between gap-3 px-4 pb-2 pt-4 sm:px-6">
           <div>
             <h1 className="sk-atlas text-[2.4rem] leading-none text-[var(--sk-ink)] sm:text-[2.9rem]">Graph</h1>
-            <p className="sk-atlas mt-1 text-[15px] italic text-[var(--sk-ink-2)]">a chart of everything that connects</p>
+            <p className="sk-atlas mt-1 text-[15px] italic text-[var(--sk-ink-2)]">Map how your notes and records connect</p>
           </div>
           <nav role="tablist" aria-label="Rooms" className="flex gap-5">
             <button type="button" role="tab" aria-selected={room === 'sky'} className="sk-tab" onClick={() => setRoom('sky')} data-testid="sk-room-sky">The sky</button>

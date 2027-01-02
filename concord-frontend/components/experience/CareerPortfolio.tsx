@@ -130,6 +130,8 @@ export function CareerPortfolio() {
   const saveData = async (patch: Partial<PortfolioData>) => {
     if (!portfolio) return;
     await update(portfolio.id, { data: { ...data, ...patch } });
+    // A result made from the old portfolio no longer describes it.
+    setResult(null);
   };
 
   const clearSkillDraft = () => {
@@ -557,6 +559,63 @@ function PeerDirectory({ items, isLoading, busy, peerStatus, onEndorse }: {
   );
 }
 
+interface ResumeSections {
+  summary: { name?: string; title?: string };
+  skills: { name?: string; level?: string; category?: string }[];
+  experience: { role?: string; company?: string; startDate?: string; endDate?: string; current?: boolean }[];
+  education: { institution?: string; degree?: string; field?: string; year?: string | number }[];
+}
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+const span = (e: ResumeSections['experience'][number]) => [e.startDate, e.current ? 'now' : e.endDate].filter(Boolean).join(' to ');
+
+/** The resume as a person reads it, with a print view that saves to PDF. */
+export function resumeHtml(r: ResumeSections): string {
+  const skills = r.skills.map((s) => s.name).filter(Boolean).map(esc).join(', ');
+  const jobs = r.experience.map((e) => `<li><b>${esc(e.role)}</b>${e.company ? `, ${esc(e.company)}` : ''}${span(e) ? ` <span>${esc(span(e))}</span>` : ''}</li>`).join('');
+  const schools = r.education.map((e) => `<li><b>${esc([e.degree, e.field].filter(Boolean).join(' in '))}</b>${e.institution ? `, ${esc(e.institution)}` : ''}${e.year ? ` <span>${esc(e.year)}</span>` : ''}</li>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.summary.name || 'Resume')}</title><style>body{font:15px/1.5 Georgia,serif;max-width:720px;margin:40px auto;color:#111}h1{margin:0;font-size:28px}h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid #999;margin-top:24px}ul{padding-left:18px}span{color:#555}</style></head><body><h1>${esc(r.summary.name)}</h1>${r.summary.title ? `<p>${esc(r.summary.title)}</p>` : ''}${jobs ? `<h2>Experience</h2><ul>${jobs}</ul>` : ''}${schools ? `<h2>Education</h2><ul>${schools}</ul>` : ''}${skills ? `<h2>Skills</h2><p>${skills}</p>` : ''}</body></html>`;
+}
+
+function ResumeView({ sections }: { sections: ResumeSections }) {
+  const print = () => {
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write(resumeHtml(sections));
+    w.document.close();
+    w.focus();
+    w.print();
+  };
+  return (
+    <article aria-label="Your resume" className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-4 space-y-3">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 className="text-lg font-semibold text-white">{sections.summary.name}</h4>
+          {sections.summary.title && <p className="text-sm text-gray-300">{sections.summary.title}</p>}
+        </div>
+        <button type="button" onClick={print} className="btn-neon text-xs flex items-center gap-1"><FileText className="w-3 h-3" /> Print or save as PDF</button>
+      </header>
+      {sections.experience.length > 0 && (
+        <section><h5 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Experience</h5>
+          <ul className="mt-1 space-y-1 text-sm text-gray-200">{sections.experience.map((e, i) => <li key={i}><b>{e.role}</b>{e.company ? `, ${e.company}` : ''}{span(e) && <span className="text-gray-400"> · {span(e)}</span>}</li>)}</ul>
+        </section>
+      )}
+      {sections.education.length > 0 && (
+        <section><h5 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Education</h5>
+          <ul className="mt-1 space-y-1 text-sm text-gray-200">{sections.education.map((e, i) => <li key={i}><b>{[e.degree, e.field].filter(Boolean).join(' in ')}</b>{e.institution ? `, ${e.institution}` : ''}{e.year ? <span className="text-gray-400"> · {e.year}</span> : null}</li>)}</ul>
+        </section>
+      )}
+      {sections.skills.length > 0 && (
+        <section><h5 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Skills</h5>
+          <p className="mt-1 text-sm text-gray-200">{sections.skills.map((s) => s.name).filter(Boolean).join(', ')}</p>
+        </section>
+      )}
+      {!sections.experience.length && !sections.education.length && !sections.skills.length && (
+        <p className="text-sm text-gray-400">Add experience, education or skills above, then generate it again.</p>
+      )}
+    </article>
+  );
+}
+
 function ActionResult({ kind, data }: { kind: string; data: Record<string, unknown> }) {
   if (kind === 'analyze') {
     const analysis = data.analysis as { skillCount: number; topSkills: { skill: string; strength: number; endorsements: number; evidenceCount: number }[]; categories: Record<string, number>; totalEndorsements: number } | undefined;
@@ -577,14 +636,9 @@ function ActionResult({ kind, data }: { kind: string; data: Record<string, unkno
     );
   }
   if (kind === 'generate_resume') {
-    const resume = data.resume as { sections: { summary: Record<string, unknown>; skills: unknown[]; experience: unknown[]; education: unknown[] } } | undefined;
+    const resume = data.resume as { sections: ResumeSections } | undefined;
     if (!resume) return null;
-    return (
-      <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 space-y-1">
-        <p className="text-xs font-semibold text-white flex items-center gap-1"><FileText className="w-3.5 h-3.5" /> Resume generated ({resume.sections.skills.length} skills, {resume.sections.experience.length} roles, {resume.sections.education.length} degrees)</p>
-        <pre className="text-[10px] text-gray-400 bg-black/30 rounded p-2 overflow-x-auto max-h-48">{JSON.stringify(resume.sections, null, 2)}</pre>
-      </div>
-    );
+    return <ResumeView sections={resume.sections} />;
   }
   if (kind === 'compare_versions') {
     const comparison = data.comparison as { note?: string; added?: string[]; removed?: string[]; retained?: number; growthRate?: number | null } | undefined;

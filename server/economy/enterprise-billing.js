@@ -33,7 +33,7 @@ export const ENTERPRISE_TIERS = ECONOMIC_POLICY.commercial.enterprise.tiers;
  * independent-Stripe mode must be genuinely independent — business
  * retains the Stripe relationship, funds control, and customer
  * relationship; Concord takes no application fee in business-OS
- * mode (6% is marketplace-discovery only). This shape is not a
+ * mode (4% is marketplace-discovery only). This shape is not a
  * determination.
  */
 export const DIRECT_CHARGES_INVESTIGATION = Object.freeze({

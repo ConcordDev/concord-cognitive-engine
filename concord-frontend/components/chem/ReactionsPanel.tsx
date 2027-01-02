@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { Atom, Beaker, FlaskConical, Sparkles, Zap, AlertTriangle } from 'lucide-react';
+import { Atom, FlaskConical, Sparkles, Zap, AlertTriangle } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import type { Compound, Reaction } from './types';
@@ -37,7 +37,7 @@ export function ReactionsPanel({ onGotoCompounds }: { onGotoCompounds?: () => vo
   const { items: compoundItems, refetch: refetch, create: createCompound } = useLensData<Record<string, unknown>>('chem', 'compound', { seed: [] });
   const compounds = compoundItems.map(i => ({ id: i.id, ...(i.data || {}) })) as unknown as Compound[];
 
-  const { items: reactionItems, refetch: refetch2, create: createReaction } = useLensData<Record<string, unknown>>('chem', 'reaction', { seed: [] });
+  const { items: reactionItems, isLoading: reactionsLoading, refetch: refetch2, create: createReaction } = useLensData<Record<string, unknown>>('chem', 'reaction', { seed: [] });
   const reactions = reactionItems.map(i => ({ id: i.id, createdAt: i.createdAt, ...(i.data || {}) })) as unknown as Reaction[];
 
   const runReaction = useMutation({
@@ -88,23 +88,16 @@ export function ReactionsPanel({ onGotoCompounds }: { onGotoCompounds?: () => vo
         <div className="lg:col-span-2 panel p-4 space-y-4">
           <h3 className="font-semibold flex items-center gap-2">
             <FlaskConical className="w-4 h-4 text-neon-purple" />
-            Reaction Chamber
+            Balance a reaction
           </h3>
-          <div className="graph-container flex items-center justify-center relative">
-            <div className="absolute inset-0 bg-gradient-to-b from-neon-purple/5 to-neon-blue/5" />
-            <div className="text-center">
-              <Beaker className="w-24 h-24 mx-auto text-neon-cyan animate-pulse" />
-              <p className="text-gray-400 mt-4">Enter a reaction formula to simulate</p>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <input type="text" aria-label="Reaction formula" value={reactionInput}onChange={(e) => setReactionInput(e.target.value)}
-              placeholder="e.g., H2 + O2 → H2O" className="input-lattice flex-1 font-mono" />
-            <button onClick={() => runReaction.mutate(reactionInput)} disabled={!reactionInput || runReaction.isPending} className="btn-neon purple">
+          <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (reactionInput && !runReaction.isPending) runReaction.mutate(reactionInput); }}>
+            <input type="text" aria-label="Reaction formula" value={reactionInput} onChange={(e) => setReactionInput(e.target.value)}
+              placeholder="e.g., H2 + O2 → H2O" className="input-lattice min-w-0 flex-1 font-mono" />
+            <button type="submit" disabled={!reactionInput || runReaction.isPending} className="btn-neon purple">
               <Zap className="w-4 h-4 mr-2 inline" />
-              {runReaction.isPending ? 'Reacting...' : 'React'}
+              {runReaction.isPending ? 'Balancing…' : 'Balance'}
             </button>
-          </div>
+          </form>
           {runReaction.isError && (
             <p className="text-xs text-red-400 flex items-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5" /> {runReaction.error instanceof Error ? runReaction.error.message : 'Could not balance that equation.'}
@@ -121,13 +114,13 @@ export function ReactionsPanel({ onGotoCompounds }: { onGotoCompounds?: () => vo
               )}
             </div>
           )}
-          <p className="text-xs text-gray-400">Balances the equation with a real Gaussian-elimination solver, so coefficients are computed, not guessed. Each product is minted into the Compound Library with its real molecular weight.</p>
+          <p className="text-xs text-gray-400">Coefficients are solved exactly, not guessed. Each product is saved to your compound library with its molecular weight.</p>
         </div>
 
         <div className="panel p-4 space-y-4">
           <h3 className="font-semibold flex items-center gap-2">
             <Atom className="w-4 h-4 text-neon-blue" />
-            Compound Library
+            Compound library
           </h3>
           <div className="space-y-2 max-h-[400px] overflow-auto">
             {compounds?.map((compound: Compound) => (
@@ -153,8 +146,10 @@ export function ReactionsPanel({ onGotoCompounds }: { onGotoCompounds?: () => vo
           Recent Reactions
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {reactions?.length === 0 ? (
-            <p className="col-span-full text-center py-8 text-gray-400">No reactions yet. Try the reaction chamber!</p>
+          {reactionsLoading ? (
+            <p className="col-span-full text-center py-8 text-gray-400">Loading your reactions…</p>
+          ) : reactions?.length === 0 ? (
+            <p className="col-span-full text-center py-8 text-gray-400">No reactions yet. Type one above and press Enter.</p>
           ) : (
             reactions?.slice(0, 6).map((reaction: Reaction, i: number) => (
               <motion.div key={reaction.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.05 }} className="lens-card">

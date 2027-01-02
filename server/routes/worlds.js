@@ -29,6 +29,7 @@ import { recordCombatReject } from "../lib/desync-metrics.js";
 import { worldDensityEnabled, ensureInterior, recordInteriorActivity } from "../lib/world-density.js";
 import { checkRoomAccess, attemptLockpick, forceEntry, recordTheft, getOpenCrimes, getActiveWarrants } from "../lib/world-crime.js";
 import { broadcastOpinionEvent, getWorldReputation, willNPCInteract } from "../lib/npc-relations.js";
+import { breakTheDay, peopleOfRoom, whatJustHappened } from "../lib/npc-interruptions.js";
 import { gainSkillXP } from "../lib/skills/skill-engine.js";
 import {
   getActiveQuests,
@@ -911,7 +912,7 @@ export default function createWorldsRouter({ requireAuth, db, emitToWorld }) {
           LEFT JOIN npc_routine_state r ON r.npc_id = n.id
           LEFT JOIN npc_stress st ON st.npc_id = n.id
           WHERE n.world_id = ? AND n.is_dead = 0
-          ORDER BY n.created_at ASC
+          ORDER BY n.is_conscious DESC, n.created_at ASC
           LIMIT 200
         `).all(worldId);
       } catch {
@@ -1093,6 +1094,10 @@ export default function createWorldsRouter({ requireAuth, db, emitToWorld }) {
       const state   = _tryParseJSON(npc.state, {});
       const npcName = state.name || npc.archetype || 'NPC';
 
+      // Talking holds them where they are; whatever else has just broken into their day, they can speak of.
+      const justHappened = whatJustHappened(db, npcId);
+      breakTheDay(db, { worldId, what: 'talk', targetIds: [npcId], actorId: playerId });
+
       // Wave 7 / C1 HARD DISCLOSURE — is this NPC an autonomous AI? Computed once,
       // surfaced on every dialogue response so the human always knows.
       let isAgentNpc = false;
@@ -1247,6 +1252,7 @@ export default function createWorldsRouter({ requireAuth, db, emitToWorld }) {
         }),
         ...asymmetryLines,
         ...playerStateLines,
+        ...(justHappened ? [justHappened.words + (justHappened.actorId === playerId ? ' The player in front of you did it.' : '')] : []),
         `Job: ${npc.job_type || 'none'}. Current task: ${npc.current_task || 'idle'}.`,
         `Schedule phase: ${npc.schedule_phase || 'day'}. Grief level: ${npc.grief_level ?? 0}.`,
         `Criminal reputation: ${npc.criminal_rep || 0}. Wanted: ${npc.is_wanted ? 'yes' : 'no'}.`,
@@ -1426,6 +1432,7 @@ export default function createWorldsRouter({ requireAuth, db, emitToWorld }) {
       // Fetch NPC state
       const npc = db.prepare("SELECT * FROM world_npcs WHERE id = ? AND world_id = ?").get(npcId, worldId);
       if (!npc || npc.is_dead) return res.status(404).json({ ok: false, error: 'npc_not_found' });
+      if (choice !== 'goodbye') breakTheDay(db, { worldId, what: 'talk', targetIds: [npcId], actorId: req.user?.id });
 
       const state   = _tryParseJSON(npc.state, {});
       const npcName = state.name || npc.archetype || 'NPC';
@@ -2208,16 +2215,20 @@ export default function createWorldsRouter({ requireAuth, db, emitToWorld }) {
       if (access.requiresLockpick && method === 'lockpick') {
         const result = attemptLockpick(db, roomId, req.user.id, 'player', parseInt(lockpick_skill));
         if (result.success) {
+          const { scene, people } = peopleOfRoom(db, roomId);
           broadcastOpinionEvent(db, worldId, req.user.id, 'player', 'broke_into_building',
-            {}, { radius: 25, context: 'lockpicking a room' });
+            scene || {}, { radius: 25, context: 'lockpicking a room' });
+          if (result.noisy) breakTheDay(db, { worldId, what: 'broke_in', targetIds: people, actorId: req.user.id, at: scene });
         }
         return res.json({ ok: result.success, entered: result.success, crimeEventId: result.crimeEventId, noisy: result.noisy });
       }
 
       if (method === 'force') {
         const result = forceEntry(db, roomId, req.user.id, 'player');
+        const { scene, people } = peopleOfRoom(db, roomId);
         broadcastOpinionEvent(db, worldId, req.user.id, 'player', 'destroyed_property',
-          {}, { radius: 40, context: 'forcing entry to a room' });
+          scene || {}, { radius: 40, context: 'forcing entry to a room' });
+        if (result.ok) breakTheDay(db, { worldId, what: 'broke_in', targetIds: people, actorId: req.user.id, at: scene });
         return res.json({ ok: result.ok, entered: result.ok, crimeEventId: result.crimeEventId });
       }
 
@@ -2231,8 +2242,10 @@ export default function createWorldsRouter({ requireAuth, db, emitToWorld }) {
       const { roomId, worldId } = req.params;
       const { items = [] } = req.body;
       const crimeEventId = recordTheft(db, roomId, req.user.id, 'player', items);
+      const { scene, people } = peopleOfRoom(db, roomId);
       broadcastOpinionEvent(db, worldId, req.user.id, 'player', 'stole_from_npc',
-        {}, { radius: 15, context: 'theft' });
+        scene || {}, { radius: 15, context: 'theft' });
+      if (crimeEventId) breakTheDay(db, { worldId, what: 'robbed', targetIds: people, actorId: req.user.id, at: scene });
       res.json({ ok: true, crimeEventId });
     } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
   });
@@ -3142,6 +3155,7 @@ export default function createWorldsRouter({ requireAuth, db, emitToWorld }) {
           broadcastOpinionEvent(db, worldId, userId, 'player', 'attacked_bystander',
             { x: npc.x || 0, z: npc.z || 0 }, { witnessRadius: 20 });
         }
+        if (!kill) breakTheDay(db, { worldId, what: 'attacked', targetIds: [npcId], actorId: userId });
       } catch { /* non-critical */ }
 
       // Track kill / defeat quest objectives when NPC dies. Some authored

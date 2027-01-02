@@ -37,6 +37,12 @@
       ]
     },
     {
+      "file": "art-cycle.js",
+      "handlers": [
+        "runArt"
+      ]
+    },
+    {
       "file": "atlas-antigaming.js",
       "handlers": [
         "runAntiGamingScan"
@@ -264,6 +270,18 @@
       ]
     },
     {
+      "file": "entity-economy.js",
+      "handlers": [
+        "runEconomicCycle"
+      ]
+    },
+    {
+      "file": "entity-growth.js",
+      "handlers": [
+        "runGrowthAutonomyTick"
+      ]
+    },
+    {
       "file": "entity-teaching.js",
       "handlers": [
         "advanceStep"
@@ -365,13 +383,20 @@
       "file": "heartbeat-registry.js",
       "handlers": [
         "tickAllRegistered",
-        "runHeartbeatModuleNow"
+        "runHeartbeatModuleNow",
+        "runEssentialLivenessIfDue"
       ]
     },
     {
       "file": "hlm-engine.js",
       "handlers": [
         "runHLMPass"
+      ]
+    },
+    {
+      "file": "hlm-offthread.js",
+      "handlers": [
+        "runHLMPassOffThread"
       ]
     },
     {
@@ -457,6 +482,12 @@
       ]
     },
     {
+      "file": "maintenance-rollover-cycle.js",
+      "handlers": [
+        "runMaintenanceRolloverHeartbeat"
+      ]
+    },
+    {
       "file": "mercy-fund-cycle.js",
       "handlers": [
         "runMercyFundCycle"
@@ -491,6 +522,12 @@
       "file": "movement-recruitment-cycle.js",
       "handlers": [
         "runMovementRecruitmentCycle"
+      ]
+    },
+    {
+      "file": "music-cycle.js",
+      "handlers": [
+        "runMusic"
       ]
     },
     {
@@ -728,6 +765,12 @@
       ]
     },
     {
+      "file": "solver-research-cycle.js",
+      "handlers": [
+        "runSolverResearch"
+      ]
+    },
+    {
       "file": "sovereign-manifestation-cycle.js",
       "handlers": [
         "runSovereignManifestationCycle"
@@ -737,6 +780,12 @@
       "file": "tessera-parity-cycle.js",
       "handlers": [
         "runTesseraParity"
+      ]
+    },
+    {
+      "file": "use-lens-cycle.js",
+      "handlers": [
+        "runUseLens"
       ]
     },
     {
@@ -966,15 +1015,7 @@
       "handlers": []
     },
     {
-      "file": "entity-economy.js",
-      "handlers": []
-    },
-    {
       "file": "entity-emergence.js",
-      "handlers": []
-    },
-    {
-      "file": "entity-growth.js",
       "handlers": []
     },
     {
@@ -1194,6 +1235,10 @@
       "handlers": []
     },
     {
+      "file": "starter-citizens.js",
+      "handlers": []
+    },
+    {
       "file": "state-migration.js",
       "handlers": []
     },
@@ -1231,5 +1276,5 @@
     }
   ],
   "orphan": [],
-  "scannedAt": "2026-09-30T05:57:09.454Z"
+  "scannedAt": "2027-01-01T19:04:44.755Z"
 }

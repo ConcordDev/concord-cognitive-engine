@@ -381,8 +381,9 @@ export function TownClerkVault() {
             <div className={panel}>
               <h3 className="text-[22px] font-black">Next step</h3>
               <p className="mt-1 text-sm">Start a new 311 request in plain language. Prepare it here first.</p>
-              <button type="button" className={`${primary} mt-3 w-full`} style={{ backgroundColor: GREEN }}
-                onClick={() => setTab('311/Permits')}>Prepare my 311 request →</button>
+              {/* With no entries the empty ledger already offers this button; one is enough. */}
+              {filtered.length > 0 && <button type="button" className={`${primary} mt-3 w-full`} style={{ backgroundColor: GREEN }}
+                onClick={() => setTab('311/Permits')}>Prepare my 311 request →</button>}
               <p className="mt-2 text-[13px] opacity-80">
                 You will review and send it yourself on the official site — nothing is filed here.</p>
             </div>

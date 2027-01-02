@@ -50,16 +50,16 @@ describe("D3 purchaseDTU listing verification", () => {
     assert.equal(bal("buyer"), 500);
     assert.equal(bal("seller"), 0);
   });
-  it("real listing settles 6% once; retry idempotent, no second charge", () => {
+  it("real listing settles 4% once; retry idempotent, no second charge", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
     const r = purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 100 });
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.purchase.fee, 6);
-    assert.equal(r.purchase.sellerNet, 94);
+    assert.equal(r.purchase.fee, 4);
+    assert.equal(r.purchase.sellerNet, 96);
     const r2 = purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 100 });
     assert.equal(r2.ok, true, JSON.stringify(r2));
     assert.equal(bal("buyer"), 400);
-    assert.equal(bal("seller"), 94);
+    assert.equal(bal("seller"), 96);
   });
   it("money-off paid listing refuses; price-0 listing grants ownership free", () => {
     assert.equal(purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 100 }).error, "money_off");

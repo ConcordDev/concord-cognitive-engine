@@ -211,7 +211,7 @@ export default function CleanersRail() {
             </span>
             <span className="block truncate text-sm font-extrabold">{item.name}</span>
             <span className="block text-[11px] capitalize text-[color:var(--cr-muted)]">
-              {item.color ? `${item.color} · ` : ''}{item.category} · {item.timesWorn} wears
+              {item.color ? `${item.color} · ` : ''}{item.category} · {item.timesWorn} {item.timesWorn === 1 ? 'wear' : 'wears'}
               {item.costPerWear != null ? ` · ${money(item.costPerWear)}/wear` : ''}
             </span>
             {item.railLend && <span className="block text-[11px] text-[color:var(--cr-muted)]">To {item.railLend.person}{item.railLend.returnDate ? ` · back ${item.railLend.returnDate}` : ''}</span>}
@@ -226,7 +226,7 @@ export default function CleanersRail() {
       <span aria-hidden="true" className="h-4 w-4 rounded" style={{ backgroundColor: garmentColor(item) }} />
       <strong>{item.name}</strong>
       <span className={chip}>{item.stateLabel}</span>
-      <span className="text-xs capitalize text-[color:var(--cr-muted)]">{item.category} · {item.timesWorn} wears{item.lastWorn ? ` · last ${item.lastWorn}` : ' · never worn'}</span>
+      <span className="text-xs capitalize text-[color:var(--cr-muted)]">{item.category} · {item.timesWorn} {item.timesWorn === 1 ? 'wear' : 'wears'}{item.lastWorn ? ` · last ${item.lastWorn}` : ' · never worn'}</span>
     </p>
   );
 
@@ -248,7 +248,7 @@ export default function CleanersRail() {
             </button>
           ))}
           <span className="ml-auto hidden items-center text-xs text-[color:var(--cr-muted)] sm:flex">
-            {agg.pieces} pieces · {agg.byState.clean} clean · {agg.wornToday} worn today
+            {agg.pieces} {agg.pieces === 1 ? 'piece' : 'pieces'} · {agg.byState.clean} clean · {agg.wornToday} worn today
           </span>
         </nav>
         {error && <p role="alert" className="mt-3 rounded border border-[#8c2f24] bg-[#fbeae7] px-3 py-2 text-sm font-medium text-[#6e2118]">{error}</p>}
@@ -262,8 +262,8 @@ export default function CleanersRail() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-end gap-3">
                 <h2 className="text-3xl font-extrabold">
-                  {agg.pieces} pieces <span className="text-[color:var(--cr-muted)]">·</span> {agg.byState.clean} clean{' '}
-                  <span className="text-[color:var(--cr-muted)]">·</span> {wornThisWeek} wears this week
+                  {agg.pieces} {agg.pieces === 1 ? 'piece' : 'pieces'} <span className="text-[color:var(--cr-muted)]">·</span> {agg.byState.clean} clean{' '}
+                  <span className="text-[color:var(--cr-muted)]">·</span> {wornThisWeek} {wornThisWeek === 1 ? 'wear' : 'wears'} this week
                 </h2>
                 <span className="ml-auto w-full sm:w-72">
                   <label className={labelCls} htmlFor="rail-search">Search pieces, tags, state</label>
@@ -317,7 +317,7 @@ export default function CleanersRail() {
                     </span>
                   </span>
                   <p className="mt-1 text-sm">
-                    {selected.timesWorn} wears{selected.lastWorn ? ` · last worn ${selected.lastWorn}` : ' · never worn'}
+                    {selected.timesWorn} {selected.timesWorn === 1 ? 'wear' : 'wears'}{selected.lastWorn ? ` · last worn ${selected.lastWorn}` : ' · never worn'}
                     {selected.cost > 0 ? ` · cost ${money(selected.cost)}` : ' · cost not stated'}
                     {selected.costPerWear != null ? ` · ${money(selected.costPerWear)} per wear (cost ÷ wears)` : ''}
                     {selected.railLend ? ` · lent to ${selected.railLend.person} since ${selected.railLend.since}${selected.railLend.returnDate ? `, back by ${selected.railLend.returnDate}` : ''}` : ''}
@@ -451,10 +451,10 @@ export default function CleanersRail() {
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Plans · Capsule / Trip</h3>
                 {board.packing.slice(0, 2).map((p: any) => (
-                  <p key={p.id} className="mt-1.5 text-sm"><strong>{p.name}</strong>{p.destination ? ` — ${p.destination}` : ''} · {p.pieces.length} pieces listed</p>
+                  <p key={p.id} className="mt-1.5 text-sm"><strong>{p.name}</strong>{p.destination ? ` — ${p.destination}` : ''} · {p.pieces.length} {p.pieces.length === 1 ? 'piece' : 'pieces'} listed</p>
                 ))}
                 {board.capsules.slice(0, 2).map((c: any) => (
-                  <p key={c.id} className="mt-1.5 text-sm"><strong>{c.name}</strong> · {c.pieces.length}{c.targetSize ? ` of ${c.targetSize}` : ''} pieces</p>
+                  <p key={c.id} className="mt-1.5 text-sm"><strong>{c.name}</strong> · {c.pieces.length}{c.targetSize ? ` of ${c.targetSize}` : ''} {(c.targetSize || c.pieces.length) === 1 ? 'piece' : 'pieces'}</p>
                 ))}
                 {board.packing.length === 0 && board.capsules.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No capsule or trip list yet.</p>}
                 <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('plans')}>Open Plans</button>
@@ -464,9 +464,9 @@ export default function CleanersRail() {
                   <h3 className="font-extrabold">Pass on</h3>
                   <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Pieces that don't earn their place, reasons stated.</p>
                   {board.declutter.slice(0, 3).map((d: any) => (
-                    <p key={d.id} className="mt-1.5 text-sm"><strong>{d.name}</strong><span className="block text-xs text-[color:var(--cr-muted)]">{d.timesWorn} wears · {d.reasons.join('; ')}</span></p>
+                    <p key={d.id} className="mt-1.5 text-sm"><strong>{d.name}</strong><span className="block text-xs text-[color:var(--cr-muted)]">{d.timesWorn} {d.timesWorn === 1 ? 'wear' : 'wears'} · {d.reasons.join('; ')}</span></p>
                   ))}
-                  <p className="mt-1 text-sm">{board.declutter.length} pieces to review</p>
+                  <p className="mt-1 text-sm">{board.declutter.length} {board.declutter.length === 1 ? 'piece' : 'pieces'} to review</p>
                   <button type="button" className={btnLink} onClick={() => setRoom('passon')}>Review</button>
                 </div>
                 <div className={`${panel} p-4`}>
@@ -639,7 +639,7 @@ export default function CleanersRail() {
                     }}>
                     Wear this today →
                   </button>
-                  <p className="mt-1 text-center text-xs text-[color:var(--cr-muted)]">Records {pick.pieces.length} wears · updates rail tags · already-logged pieces never double-count</p>
+                  <p className="mt-1 text-center text-xs text-[color:var(--cr-muted)]">Records {pick.pieces.length} {pick.pieces.length === 1 ? 'wear' : 'wears'} · updates rail tags · already-logged pieces never double-count</p>
                 </div>
               )}
             </div>
@@ -652,7 +652,7 @@ export default function CleanersRail() {
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                       <strong>{o.name}</strong>
                       <span className={chip}>{o.occasion}</span>
-                      <span className="text-xs text-[color:var(--cr-muted)]">{o.timesWorn} wears{o.lastWorn ? ` · last ${o.lastWorn}` : ''}</span>
+                      <span className="text-xs text-[color:var(--cr-muted)]">{o.timesWorn} {o.timesWorn === 1 ? 'wear' : 'wears'}{o.lastWorn ? ` · last ${o.lastWorn}` : ''}</span>
                     </p>
                     <p className="mt-0.5 text-sm text-[color:var(--cr-ink-2)]">
                       {o.pieces.map((p: any) => `${p.name} (${p.stateLabel})`).join(' · ') || 'No pieces left on the rail'}
@@ -775,7 +775,7 @@ export default function CleanersRail() {
               <div className={`${panel} p-4`}>
                 <h3 className="font-extrabold">Most worn</h3>
                 {[...items].sort((a, b) => b.timesWorn - a.timesWorn).slice(0, 5).map((i) => (
-                  <p key={i.id} className="mt-1.5 flex justify-between text-sm"><span>{i.name}</span><span>{i.timesWorn} wears</span></p>
+                  <p key={i.id} className="mt-1.5 flex justify-between text-sm"><span>{i.name}</span><span>{i.timesWorn} {i.timesWorn === 1 ? 'wear' : 'wears'}</span></p>
                 ))}
                 {items.length === 0 && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">No pieces yet.</p>}
               </div>
@@ -784,7 +784,7 @@ export default function CleanersRail() {
                 <p className="mt-1 text-xs text-[color:var(--cr-muted)]">Entered cost ÷ recorded wears. Arithmetic only — no excellent/poor judgement, no valuation.</p>
                 {items.filter((i) => i.costPerWear != null).sort((a, b) => a.costPerWear - b.costPerWear).slice(0, 6).map((i) => (
                   <p key={i.id} className="mt-1.5 flex justify-between text-sm">
-                    <span>{i.name}</span><span>{money(i.costPerWear)}/wear · {i.timesWorn} wears</span>
+                    <span>{i.name}</span><span>{money(i.costPerWear)}/wear · {i.timesWorn} {i.timesWorn === 1 ? 'wear' : 'wears'}</span>
                   </p>
                 ))}
                 {items.every((i) => i.costPerWear == null) && <p className="mt-1 text-sm text-[color:var(--cr-muted)]">Needs a stated cost and at least one recorded wear.</p>}
@@ -985,7 +985,7 @@ export default function CleanersRail() {
               {board.declutter.map((d: any) => (
                 <div key={d.id} className="mt-2 border-b border-[color:var(--cr-bg)] pb-2 text-sm">
                   <p><strong>{d.name}</strong> <span className="capitalize text-[color:var(--cr-muted)]">{d.category}</span></p>
-                  <p className="text-xs text-[color:var(--cr-muted)]">{d.timesWorn} wears{d.lastWorn ? ` · last ${d.lastWorn}` : ''} · {d.reasons.join('; ')}</p>
+                  <p className="text-xs text-[color:var(--cr-muted)]">{d.timesWorn} {d.timesWorn === 1 ? 'wear' : 'wears'}{d.lastWorn ? ` · last ${d.lastWorn}` : ''} · {d.reasons.join('; ')}</p>
                   <button type="button" className={btnLink} onClick={() => setResaleForm({ ...resaleForm, itemId: d.id })}>
                     Record a pass-on listing
                   </button>
@@ -1008,7 +1008,7 @@ export default function CleanersRail() {
                   onChange={(e) => setResaleForm({ ...resaleForm, itemId: e.target.value })}>
                   <option value="">Choose piece</option>
                   {items.filter((i) => !i.resaleListed).map((i) => (
-                    <option key={i.id} value={i.id}>{i.name} ({i.timesWorn} wears)</option>
+                    <option key={i.id} value={i.id}>{i.name} ({i.timesWorn} {i.timesWorn === 1 ? 'wear' : 'wears'})</option>
                   ))}
                 </select>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -1037,7 +1037,7 @@ export default function CleanersRail() {
                 {board.resale.map((r: any) => (
                   <p key={r.id} className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
                     <strong>{r.name}</strong>
-                    <span>asking {money(r.askingPrice)} on {r.channel} · {r.condition} · {r.timesWorn} wears</span>
+                    <span>asking {money(r.askingPrice)} on {r.channel} · {r.condition} · {r.timesWorn} {r.timesWorn === 1 ? 'wear' : 'wears'}</span>
                     <button type="button" disabled={busy} className={btnLink}
                       onClick={() => act(() => runRaw('resale-unlist-item', { id: r.id }))
                         .then((res) => res && setNotice(`${r.name} pass-on record removed. It stays on your rail.`))}>

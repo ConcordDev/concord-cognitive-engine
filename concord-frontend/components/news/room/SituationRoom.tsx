@@ -15,7 +15,7 @@ import { RefreshCw, PanelRightOpen, Map as MapIcon, ListTree } from 'lucide-reac
 import { cn } from '@/lib/utils';
 import LensAgentFab from '@/components/lens/LensAgentFab';
 import { roomFontVars } from './roomFonts';
-import { CATEGORIES, DEFAULT_CATEGORIES, fetchSituation, localClock, since, unavailableLine, utcClock, type Arc, type Category, type Region, type Situation, type Story } from './roomApi';
+import { CATEGORIES, DEFAULT_CATEGORIES, fetchSituation, localClock, reasonWords, since, unavailableLine, utcClock, type Arc, type Category, type Region, type Situation, type Story } from './roomApi';
 import { WorldMap, placeName } from './WorldMap';
 import { Timeline } from './Timeline';
 import { Dossier } from './Dossier';
@@ -129,8 +129,8 @@ export function SituationRoom() {
   const select = (k: string | null) => { setSelected(k); setOpenStory(null); if (narrow && k) setMobile('dossier'); };
   const feed = data?.feed;
   const feedLine = !feed ? 'Connecting…'
-    : feed.status === 'fresh' ? `Live · pulled ${since(feed.fetchedAt)} ago`
-    : feed.status === 'stale' ? `Delayed · last pull ${since(feed.fetchedAt)} ago`
+    : feed.status === 'fresh' ? (since(feed.fetchedAt) ? `Live · pulled ${since(feed.fetchedAt) === 'now' ? 'just now' : `${since(feed.fetchedAt)} ago`}` : 'Live')
+    : feed.status === 'stale' ? (since(feed.fetchedAt) ? `Delayed · last pull ${since(feed.fetchedAt)} ago` : 'Delayed')
     : unavailableLine(feed.reasons, feed.retryAt);
 
   return (
@@ -149,12 +149,12 @@ export function SituationRoom() {
             the detail and the reasons either way. */}
         {feed && feed.status !== 'fresh' && (
           <span className="sr-tier-chip" data-testid="sr-tier-chip" data-s={feed.status} role="note">
-            {feed.status === 'stale' ? `Data delayed · last pull ${since(feed.fetchedAt)} ago` : 'Data degraded · showing the library'}
+            {feed.status === 'stale' ? (since(feed.fetchedAt) ? `Data delayed · last pull ${since(feed.fetchedAt)} ago` : 'Data delayed') : 'Data degraded · showing the library'}
           </span>
         )}
         <p className="flex items-center gap-2 text-[12.5px]" data-testid="sr-feed" role="status">
           <span className="sr-lamp" data-s={feed?.status || 'unavailable'} aria-hidden />
-          <span className={feed?.status === 'fresh' ? 'sr-text-2' : feed?.status === 'stale' ? 'sr-warn-text' : 'sr-muted'} title={feed?.reasons.join('; ') || undefined}>{feedLine}</span>
+          <span className={feed?.status === 'fresh' ? 'sr-text-2' : feed?.status === 'stale' ? 'sr-warn-text' : 'sr-muted'} title={feed?.reasons.length ? reasonWords(feed.reasons) : undefined}>{feedLine}</span>
         </p>
         <div className="ml-auto flex items-center gap-1.5">
           <div className="flex gap-1" role="radiogroup" aria-label="Window">

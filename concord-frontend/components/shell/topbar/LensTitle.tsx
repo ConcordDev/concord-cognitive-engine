@@ -97,6 +97,7 @@ export function LensTitle() {
   const { family } = lensIdentity(pathname);
   const color = appFrame(pathname).accent;
 
+  const TitleTag = first === 'hub' ? 'h1' : 'p';
   return (
     <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5" data-testid="lens-title">
       {lensEntry && (
@@ -110,14 +111,15 @@ export function LensTitle() {
         </span>
       )}
       <div className="flex min-w-0 items-baseline gap-2">
-        <h1
+        {/* Inside an app the page's own title is its one h1; the top bar names it in plain text. */}
+        <TitleTag
           className={`truncate tracking-tight ${first === 'hub' ? 'text-base font-normal sm:text-xl' : 'text-sm font-medium sm:text-lg'}`}
           title={pages.length ? undefined : displayName}
         >
           {app && pages.length ? (
             <AppTitle key={pathname} name={displayName} app={app} pages={pages} pathname={pathname} />
           ) : displayName}
-        </h1>
+        </TitleTag>
         {app?.page && (
           <Link href={`/lenses/${homeLens(app.shelf!)}`} className="hidden shrink-0 text-xs text-stone-300 hover:text-white sm:inline">
             in {app.name}

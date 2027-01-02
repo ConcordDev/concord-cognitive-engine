@@ -43,24 +43,24 @@ interface Sub { id: string; label: string; render: (refresh: () => void, rackKey
 interface Room { id: RoomId; label: string; key: string; icon: typeof Users; title: string; blurb: string; subs: Sub[] }
 
 const ROOMS: Room[] = [
-  { id: 'rack', label: 'Rack', key: '1', icon: Users, title: 'The Rack', blurb: 'Everyone on the team, one time card each.',
+  { id: 'rack', label: 'Team', key: '1', icon: Users, title: 'Team', blurb: 'Everyone on the team, one time card each.',
     subs: [
       { id: 'people', label: 'People', render: (refresh, rackKey) => (<div className="space-y-6"><RackBoard refreshKey={rackKey} /><HrPeoplePanel onChange={refresh} /></div>) },
       { id: 'reviews', label: 'Reviews and goals', render: () => <HrPerformancePanel /> },
     ] },
-  { id: 'clock', label: 'Clock', key: '2', icon: Clock, title: 'The Clock', blurb: 'Punches, shifts waiting for approval, and time off.',
+  { id: 'clock', label: 'Clock', key: '2', icon: Clock, title: 'Time clock', blurb: 'Punches, shifts waiting for approval, and time off.',
     subs: [
       { id: 'time', label: 'Time clock', render: (_r, key) => (<><ClockMachine refreshKey={key} /><HrClockPanel /></>) },
       { id: 'off', label: 'Time off', render: (refresh) => <HrTimeOffPanel onChange={refresh} /> },
     ] },
-  { id: 'pay', label: 'Pay Window', key: '3', icon: FileText, title: 'The Pay Window', blurb: 'Pay is worked out from approved hours. This only calculates; it does not pay anyone.',
+  { id: 'pay', label: 'Pay', key: '3', icon: FileText, title: 'Pay', blurb: 'Pay is worked out from approved hours. This only calculates; it does not pay anyone.',
     subs: [
       { id: 'runs', label: 'Pay runs', render: () => <HrPayrollPanel /> },
       { id: 'benefits', label: 'Benefits', render: () => <HrBenefitsPanel /> },
     ] },
-  { id: 'hiring', label: 'Hiring Board', key: '4', icon: Briefcase, title: 'The Hiring Board', blurb: 'Jobs, applicants and who is next.',
+  { id: 'hiring', label: 'Hiring', key: '4', icon: Briefcase, title: 'Hiring', blurb: 'Jobs, applicants and who is next.',
     subs: [{ id: 'board', label: 'Board', render: (refresh) => <HrRecruitingPanel onChange={refresh} /> }] },
-  { id: 'office', label: 'Back Office', key: '5', icon: Archive, title: 'The Back Office', blurb: 'Paperwork, training, org design, numbers and labour data.',
+  { id: 'office', label: 'Back office', key: '5', icon: Archive, title: 'Back office', blurb: 'Paperwork, training, org design, numbers and labour data.',
     subs: [
       { id: 'paperwork', label: 'Paperwork', render: () => <HrCompliancePanel /> },
       { id: 'training', label: 'Training', render: () => <HrLearningPanel /> },

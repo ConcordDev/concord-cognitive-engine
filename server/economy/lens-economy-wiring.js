@@ -269,7 +269,7 @@ export function checkLoanEligibility(db, userId) {
 
 /**
  * Purchase a DTU from the marketplace.
- * Marketplace take is 6%: seller nets 94% before
+ * Marketplace take is 4%: seller nets 96% before
  * royalties, via calculateFee("MARKETPLACE_PURCHASE") in executeTransfer.
  * Money-off: paid purchases
  * refuse before any ledger/ownership row.

@@ -45,6 +45,13 @@ export interface InteractionCheckResult {
 export const NO_MATCH_TEXT =
   "No mention found in these two labels. That is not proof they're safe; ask a pharmacist.";
 
+/** One plain sentence first: which label mentions the other drug, and what to do. Never a severity the label does not give. */
+export function plainLine(p: InteractionPairResult): string {
+  const m = (p.matches ?? [])[0];
+  const where = m ? `The ${m.label.name || m.mentionedIn} label mentions ${m.matchKind === 'class' ? `drugs like ${p.drug1 === m.mentionedIn ? p.drug2 : p.drug1}` : (p.drug1 === m.mentionedIn ? p.drug2 : p.drug1)}` : `These labels mention ${p.drug1} and ${p.drug2} together`;
+  return `${where}. Ask your pharmacist or doctor before taking them together.`;
+}
+
 function fieldName(f: string): string {
   return f.replace(/_/g, ' ');
 }
@@ -77,6 +84,9 @@ export function InteractionReviewResult({ result, drug1, drug2 }: {
               Review
             </span>
           </div>
+          <p className="mt-1.5 text-sm font-medium text-white" data-testid="interaction-plain-line">
+            {plainLine(p)}
+          </p>
           {(p.matches ?? []).map((m, j) => (
             <div key={j} className="mt-2 text-xs">
               <blockquote className="border-l-2 border-zinc-600 pl-2 italic leading-relaxed text-zinc-200">

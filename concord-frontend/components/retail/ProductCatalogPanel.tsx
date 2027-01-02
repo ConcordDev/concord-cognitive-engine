@@ -298,7 +298,7 @@ export function ProductCatalogPanel() {
                       ${p.price} · {p.stock} in stock · {p.category || 'uncategorized'}
                       {p.supplier && <> · {p.supplier}</>}
                       {p.leadTimeDays !== null && <> · {p.leadTimeDays}d lead</>}
-                      {p.turnoverRate !== null && <> · turnover {p.turnoverRate}×/yr</>}
+                      {p.turnoverRate !== null && <> · sells through its stock {Math.round(p.turnoverRate)} times a year</>}
                     </p>
                   </div>
                 </button>

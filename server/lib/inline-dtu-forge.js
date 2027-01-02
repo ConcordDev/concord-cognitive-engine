@@ -10,8 +10,8 @@
  *
  * Revenue flows from:
  *   1. Licensing (enterprise/institutional)
- *   2. Marketplace transaction fee (6% flat total on every DTU sale,
- *      creator pool keeps 94% before citation royalties; typed
+ *   2. Marketplace transaction fee (4% flat total on every DTU sale,
+ *      creator pool keeps 96% before citation royalties; typed
  *      circulation is fee-free, royalty payouts carry the coin fee,
  *      plain P2P disabled)
  *

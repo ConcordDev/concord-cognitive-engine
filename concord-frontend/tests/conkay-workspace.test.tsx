@@ -212,9 +212,9 @@ describe('ConKay workspace — study edits', () => {
     render(<ConKayWorkspace />);
     await waitFor(() => expect(screen.getByText(/Not solved yet/)).toBeTruthy());
     send('run fea');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Keep as DTU' })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Keep as DTU' }));
-    await waitFor(() => expect(screen.getByText('Kept as DTU')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save as a card' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a card' }));
+    await waitFor(() => expect(screen.getByText('Kept as a card')).toBeTruthy());
     expect(screen.getByText('dtu_k1')).toBeTruthy();
     const create = lensRun.mock.calls.find((c) => c[0] === 'dtu' && c[1] === 'create');
     expect(create?.[2]).toMatchObject({ source: 'conkay-workspace:beam-study', machine: { jobId: 'sim_1', pass: true } });
@@ -253,7 +253,7 @@ describe('ConKay workspace — agent and reopen', () => {
     const before = lensRun.mock.calls.filter((c) => c[1] === 'beamStudy-get').length;
     send('why does a deeper section reduce the bending stress?');
     await waitFor(() => expect(within(convo()).getByText('A deeper section raises I faster than c.')).toBeTruthy());
-    expect(within(convo()).getByText('ran engineering.beamStudy')).toBeTruthy();
+    expect(within(convo()).getByText('used engineering beamStudy')).toBeTruthy();
     await waitFor(() => expect(lensRun.mock.calls.filter((c) => c[1] === 'beamStudy-get').length).toBe(before + 1));
   });
 

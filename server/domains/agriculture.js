@@ -1872,6 +1872,10 @@ export default function registerAgricultureActions(registerLensAction) {
     return { ok: true, result: { fields } };
   });
 
+  // A field's soil pH from a soil test: blank is unrecorded (null); anything
+  // outside 3–10 isn't a real soil and is refused (false).
+  const fieldPh = (v) => { if (v == null || v === "") return null; const n = agNum(v); return n === null || n < 3 || n > 10 ? false : Math.round(n * 10) / 10; };
+
   registerLensAction("agriculture", "field-create", (ctx, _artifact, params = {}) => {
   try {
     const s = getAgriState();
@@ -1899,9 +1903,11 @@ export default function registerAgricultureActions(registerLensAction) {
     if ((params.soilType != null && typeof params.soilType !== "string") || (params.currentCrop != null && typeof params.currentCrop !== "string")) return AG_BAD("soilType/currentCrop");
     const soilType = (params.soilType || "").slice(0, 24); // absent stays unrecorded — never loam
     const currentCrop = (params.currentCrop || "").slice(0, 40);
+    const ph = fieldPh(params.ph);
+    if (ph === false) return { ok: false, error: "Soil pH must be a number between 3 and 10" };
     const field = {
       id: nextAgriId("field"),
-      name, acreage, lat, lng, soilType, currentCrop,
+      name, acreage, lat, lng, soilType, currentCrop, ph,
       createdAt: nowIsoAgri(),
       updatedAt: nowIsoAgri(),
     };
@@ -1936,6 +1942,7 @@ export default function registerAgricultureActions(registerLensAction) {
     }
     if (params.soilType !== undefined) { if (typeof params.soilType !== "string") return AG_BAD("soilType"); patch.soilType = params.soilType.slice(0, 24); }
     if (params.currentCrop !== undefined) { if (typeof params.currentCrop !== "string") return AG_BAD("currentCrop"); patch.currentCrop = params.currentCrop.slice(0, 40); }
+    if ("ph" in params) { const ph = fieldPh(params.ph); if (ph === false) return { ok: false, error: "Soil pH must be a number between 3 and 10" }; patch.ph = ph; }
     for (const [key, lo, hi] of [["lat", -90, 90], ["lng", -180, 180]]) {
       if (key in params) {
         if (params[key] == null || params[key] === "") patch[key] = null;

@@ -64,6 +64,8 @@ describe('Estate Agent Window', () => {
     expect(within(sheet).getByText(/Down \$15,000 since/)).toBeTruthy();
     expect(within(sheet).getByText('$3,052.42')).toBeTruthy();
     expect(within(sheet).getByText(/Not counted yet: home insurance/)).toBeTruthy();
+    // The headline itself says what the monthly figure leaves out.
+    expect(within(sheet).getByText(/a month, before home insurance/)).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Rule out' }));
     await waitFor(() => expect(sent('place-verdict')).toEqual([{ id: 'p1', verdict: 'no' }]));
     await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Photo 2' })).toBeTruthy());
@@ -91,6 +93,16 @@ describe('Estate Agent Window', () => {
     press('Change'); type('Asking price', '5'); press('Save changes');
     expect((await screen.findByRole('alert')).textContent).toMatch(/asking price must be a number/);
     expect((screen.getByLabelText('Asking price') as HTMLInputElement).value).toBe('5');
+  });
+
+  it('a home can be deleted from its sheet after a confirm, with what goes with it named', async () => {
+    await at(); press('Brick bungalow');
+    press('Delete Brick bungalow');
+    expect(sent('place-delete')).toEqual([]);
+    expect(screen.getByText(/photos, notes, viewings, offers and papers go with it/)).toBeTruthy();
+    press('Yes, delete Brick bungalow');
+    await waitFor(() => expect(sent('place-delete')).toEqual([{ id: 'p1' }]));
+    expect(await screen.findByText('Brick bungalow was deleted.')).toBeTruthy();
   });
 
   it('search, filters and order change the cards; an old listing asks to be checked', async () => {

@@ -9,6 +9,7 @@
  */
 
 import express from "express";
+import { keyHasAdmin } from "../lib/key-power.js";
 import {
   generateKey,
   validateKey,
@@ -46,6 +47,7 @@ export default function createAPIKeysRouter({ requireAuth } = {}) {
     }
 
     const { scopes, rateLimit, name } = req.body || {};
+    if (keyHasAdmin(scopes)) return res.status(400).json({ ok: false, error: "invalid_scopes" });
     const result = generateKey(userId, scopes, rateLimit);
 
     if (!result.ok) {
@@ -93,6 +95,7 @@ export default function createAPIKeysRouter({ requireAuth } = {}) {
     }
 
     const { scopes, rateLimit } = req.body || {};
+    if (keyHasAdmin(scopes)) return res.status(400).json({ ok: false, error: "invalid_scopes" });
     const result = updateKey(req.params.id, userId, { scopes, rateLimit });
 
     if (!result.ok) {

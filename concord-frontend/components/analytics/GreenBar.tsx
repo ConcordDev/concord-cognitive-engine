@@ -323,6 +323,11 @@ export function GreenBar() {
               <textarea aria-label="CSV rows" required className={`${input} mt-2 min-h-28 font-mono text-[12.5px]`} value={importForm.csv}
                 onChange={(e) => setImportForm({ ...importForm, csv: e.target.value })}
                 placeholder={'distinctId,group,value\nr1,A,10\nr2,B,20'} />
+              <label className="mt-2 inline-flex cursor-pointer items-center text-[13px] font-bold underline">
+                Or choose a CSV file
+                <input type="file" accept=".csv,text/csv" aria-label="Choose a CSV file" className="sr-only"
+                  onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const csv = await f.text(); setImportForm((cur) => ({ ...cur, csv, table: cur.table || f.name.replace(/\.csv$/i, '').replace(/[^a-z0-9_]+/gi, '_').toLowerCase() })); }} />
+              </label>
               <button type="submit" disabled={busy} className={`${primary} mt-3`} style={{ backgroundColor: OLIVE }}>
                 Import rows
               </button>

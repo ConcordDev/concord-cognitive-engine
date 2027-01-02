@@ -374,7 +374,7 @@ jobs:
       # with regardless of pattern.
       - name: Upload server-coverage log artifact
         if: failure() && steps.server_coverage.outcome == 'failure'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: server-coverage-log
           path: /tmp/server-coverage.log
@@ -454,7 +454,7 @@ jobs:
           --coverage.thresholds.branches=0 --coverage.thresholds.functions=0
 
       - name: Upload this share's report
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-blob-${{ matrix.shard }}
           path: concord-frontend/.vitest-reports/
@@ -528,7 +528,7 @@ jobs:
           node scripts/check-diff-coverage.mjs "origin/$base"
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: concord-frontend/coverage/
@@ -576,7 +576,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Upload mobile coverage report
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: mobile-coverage-report
           path: concord-mobile/coverage/
@@ -1186,7 +1186,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-core
           path: concord-frontend/playwright-report/
@@ -1390,7 +1390,7 @@ jobs:
 
       - name: Upload infra-tier test results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-infra
           path: concord-frontend/playwright-report/

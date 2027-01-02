@@ -346,7 +346,7 @@ export function IssueInbox() {
           onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
           className="px-2 py-1 bg-lattice-surface border border-lattice-border rounded text-xs"
         >
-          <option value="">All Statuses</option>
+          <option value="">All statuses</option>
           <option value="open">Open</option>
           <option value="resolved">Resolved</option>
           <option value="ignored">Ignored</option>

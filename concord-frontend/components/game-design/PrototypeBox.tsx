@@ -310,7 +310,7 @@ export function PrototypeBox() {
               <textarea aria-label="Game pitch" className={input} rows={3} value={gameForm.pitch} onChange={(e) => setGameForm({ ...gameForm, pitch: e.target.value })} placeholder="One-line pitch — what does the player do?" />
               <button type="submit" disabled={busy} className={primary} style={{ backgroundColor: LILAC }}>Create prototype</button>
             </div>
-            <p className="mt-3 text-[12.5px] opacity-65">Prototype numbers honesty: every count in this box comes from placed tiles, design records, or recorded playtest runs — never from the concept art.</p>
+            <p className="mt-3 text-[12.5px] opacity-65">Counts here come from your placed tiles, design records and playtests.</p>
           </form>
         </div>
       )}

@@ -32,7 +32,7 @@ const board = {
     capturesInbox: 1, capturesFiled: 0, openTodos: 1, doneTodos: 1,
     openComments: 1, sharedPages: 1, basis: 'Counts from records.',
   },
-  note: 'A version slip pastes only when you save a version and the server confirms the snapshot. A loan tag appears only from real share state. Saving a page is explicit — no autosave is claimed.',
+  note: 'A version slip pastes only when you save a version and the server confirms the snapshot. A loan tag appears only from real share state. Edits save on their own a few seconds after you stop typing.',
 };
 const detail = {
   page: {
@@ -75,7 +75,7 @@ describe('Docs Herbarium', () => {
       expect(screen.getAllByRole('button', { name: new RegExp(`^${room}`) }).length).toBeGreaterThanOrEqual(1);
     }
     expect(screen.getByText(/A version slip pastes only/)).toBeInTheDocument();
-    expect(screen.getByText(/no autosave is claimed/i)).toBeInTheDocument();
+    expect(screen.getByText(/save on their own a few seconds/i)).toBeInTheDocument();
     expect(screen.getByDisplayValue('Soil survey')).toBeInTheDocument();
     expect(screen.getByText('v1')).toBeInTheDocument();
     expect(screen.getByText(/Before rain/)).toBeInTheDocument();
@@ -83,10 +83,21 @@ describe('Docs Herbarium', () => {
     expect(screen.getByText(/list entries, not people with access/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save page' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Block 1 text'), { target: { value: 'Changed loam' } });
-    expect(screen.getByText(/Unsaved edits in this editor — not stored yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved edits. They save on their own/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save page' })).not.toBeDisabled();
     expect(screen.getAllByText(/Specimens/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('— blank')).toBeInTheDocument();
+  });
+
+  it('saves the open page on its own after a pause in typing', async () => {
+    render(<Herbarium />);
+    await screen.findByText(/1 spaces · 1 pages/);
+    fireEvent.change(screen.getByLabelText('Block 1 text'), { target: { value: 'Autosaved loam' } });
+    await vi.waitFor(() => {
+      const save = lensRunMock.mock.calls.find(([spec]: any[]) => spec?.action === 'herb-page-save');
+      expect(save?.[0]?.input).toMatchObject({ id: 'pg1' });
+    }, { timeout: 5000 });
+    expect(screen.getByLabelText('Block 1 text')).toHaveValue('Autosaved loam');
   });
 
   it('databases typed table and captures/shared honesty', async () => {
@@ -112,14 +123,14 @@ describe('Docs Herbarium', () => {
     render(<Herbarium />);
     await screen.findByText(/1 spaces · 1 pages/);
     fireEvent.change(screen.getByLabelText('Block 1 text'), { target: { value: 'Dirty draft wording' } });
-    expect(screen.getByText(/Unsaved edits in this editor/)).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved edits. They save on their own/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Restore v1/ })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'Check this' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
     // comment-add + board/detail reload complete (5 calls total)
     await vi.waitFor(() => expect(lensRunMock.mock.calls.length).toBeGreaterThanOrEqual(5));
     expect(screen.getByLabelText('Block 1 text')).toHaveValue('Dirty draft wording');
-    expect(screen.getByText(/Unsaved edits in this editor/)).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved edits. They save on their own/)).toBeInTheDocument();
   });
 
   it('audit1 P1: switching page while dirty asks first; declining keeps draft and page', async () => {

@@ -3,7 +3,7 @@
  *
  * Comprehensive tests for economy/fees.js covering:
  * - FEES constant structure and values (owner-ruled 2026-12-26:
- *   marketplace 6% flat, cash-out 1% cap $25, royalty/emergent/typed
+ *   marketplace 4% flat, cash-out 1% cap $25, royalty/emergent/typed
  *   transfer 0%; allocation staged on fee profit — policy-registry)
  * - allocation stages (must sum to 1.0)
  * - Platform account ID constants
@@ -47,8 +47,8 @@ describe("FEES constant", () => {
     }
   });
 
-  it("has correct rate for TOKEN_PURCHASE (1.46%)", () => {
-    assert.equal(FEES.TOKEN_PURCHASE, 0.0146);
+  it("charges nothing on the coins for TOKEN_PURCHASE (1:1 deposit)", () => {
+    assert.equal(FEES.TOKEN_PURCHASE, 0);
   });
 
   it("TRANSFER is 0% (typed circulation; plain P2P disabled)", () => {
@@ -59,8 +59,8 @@ describe("FEES constant", () => {
     assert.equal(FEES.WITHDRAWAL, 0.01);
   });
 
-  it("MARKETPLACE_PURCHASE is the ruled 6% flat total", () => {
-    assert.equal(FEES.MARKETPLACE_PURCHASE, 0.06);
+  it("MARKETPLACE_PURCHASE is the ruled 4% flat total", () => {
+    assert.equal(FEES.MARKETPLACE_PURCHASE, 0.04);
   });
 
   it("EMERGENT_TRANSFER is 0% (emergent pool 100% cited humans)", () => {
@@ -71,12 +71,12 @@ describe("FEES constant", () => {
     assert.equal(FEES.ROYALTY_PAYOUT, 0.02);
   });
 
-  it("musicDistribution prices at the ruled marketplace 6%", () => {
-    assert.equal(FEES.musicDistribution, 0.06);
+  it("musicDistribution prices at the ruled marketplace 4%", () => {
+    assert.equal(FEES.musicDistribution, 0.04);
   });
 
-  it("artDistribution prices at the ruled marketplace 6%", () => {
-    assert.equal(FEES.artDistribution, 0.06);
+  it("artDistribution prices at the ruled marketplace 4%", () => {
+    assert.equal(FEES.artDistribution, 0.04);
   });
 
   it("all fee rates are non-negative numbers", () => {
@@ -157,25 +157,24 @@ describe("Platform account IDs", () => {
 
 describe("calculateFee", () => {
   // ── TOKEN_PURCHASE ──────────────────────────────────────────────────────
-  describe("TOKEN_PURCHASE (1.46%)", () => {
-    it("calculates fee on a round amount of 100", () => {
+  describe("TOKEN_PURCHASE (0%, 1:1 deposit)", () => {
+    it("takes nothing from 100", () => {
       const { fee, net, rate } = calculateFee("TOKEN_PURCHASE", 100);
-      assert.equal(rate, 0.0146);
-      assert.equal(fee, 1.46);
-      assert.equal(net, 98.54);
+      assert.equal(rate, 0);
+      assert.equal(fee, 0);
+      assert.equal(net, 100);
     });
 
     it("calculates fee on 1000", () => {
       const { fee, net } = calculateFee("TOKEN_PURCHASE", 1000);
-      assert.equal(fee, 14.6);
-      assert.equal(net, 985.4);
+      assert.equal(fee, 0);
+      assert.equal(net, 1000);
     });
 
     it("calculates fee on 1 (small amount)", () => {
       const { fee, net } = calculateFee("TOKEN_PURCHASE", 1);
-      // 1 * 0.0146 = 0.0146 -> rounded to 0.01
-      assert.equal(fee, 0.01);
-      assert.equal(net, 0.99);
+      assert.equal(fee, 0);
+      assert.equal(net, 1);
     });
 
     it("fee + net equals original amount", () => {
@@ -237,26 +236,26 @@ describe("calculateFee", () => {
   });
 
   // ── MARKETPLACE_PURCHASE (combined fee) ─────────────────────────────────
-  describe("MARKETPLACE_PURCHASE (ruled 6% flat total)", () => {
-    it("applies the flat 6% marketplace fee", () => {
+  describe("MARKETPLACE_PURCHASE (ruled 4% flat total)", () => {
+    it("applies the flat 4% marketplace fee", () => {
       const { fee, net, rate } = calculateFee("MARKETPLACE_PURCHASE", 100);
-      assert.equal(rate, 0.06);
-      assert.equal(fee, 6);
-      assert.equal(net, 94);
+      assert.equal(rate, 0.04);
+      assert.equal(fee, 4);
+      assert.equal(net, 96);
     });
 
     it("calculates combined fee on 1000", () => {
       const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 1000);
-      // 1000 * 0.06 = 60
-      assert.equal(fee, 60);
-      assert.equal(net, 940);
+      // 1000 * 0.04 = 40
+      assert.equal(fee, 40);
+      assert.equal(net, 960);
     });
 
     it("calculates combined fee on 9.99 (small marketplace purchase)", () => {
       const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 9.99);
-      // 999 cents * 0.06 = 59.94 -> rounded to 60 cents
-      assert.equal(fee, 0.6);
-      assert.equal(net, 9.39);
+      // 999 cents * 0.04 = 39.96 -> rounded to 40 cents
+      assert.equal(fee, 0.4);
+      assert.equal(net, 9.59);
     });
 
     it("rate equals the FEES schedule rate (no stacked coin fee)", () => {
@@ -272,34 +271,34 @@ describe("calculateFee", () => {
   });
 
   // ── musicDistribution ───────────────────────────────────────────────────
-  describe("musicDistribution (ruled marketplace 6%)", () => {
+  describe("musicDistribution (ruled marketplace 4%)", () => {
     it("calculates fee on 100", () => {
       const { fee, net, rate } = calculateFee("musicDistribution", 100);
-      assert.equal(rate, 0.06);
-      assert.equal(fee, 6);
-      assert.equal(net, 94);
+      assert.equal(rate, 0.04);
+      assert.equal(fee, 4);
+      assert.equal(net, 96);
     });
 
     it("calculates fee on 25.50", () => {
       const { fee, net } = calculateFee("musicDistribution", 25.50);
-      assert.equal(fee, 1.53);
-      assert.equal(net, 23.97);
+      assert.equal(fee, 1.02);
+      assert.equal(net, 24.48);
     });
   });
 
   // ── artDistribution ─────────────────────────────────────────────────────
-  describe("artDistribution (ruled marketplace 6%)", () => {
+  describe("artDistribution (ruled marketplace 4%)", () => {
     it("calculates fee on 100", () => {
       const { fee, net, rate } = calculateFee("artDistribution", 100);
-      assert.equal(rate, 0.06);
-      assert.equal(fee, 6);
-      assert.equal(net, 94);
+      assert.equal(rate, 0.04);
+      assert.equal(fee, 4);
+      assert.equal(net, 96);
     });
 
     it("calculates fee on 750", () => {
       const { fee, net } = calculateFee("artDistribution", 750);
-      assert.equal(fee, 45);
-      assert.equal(net, 705);
+      assert.equal(fee, 30);
+      assert.equal(net, 720);
     });
   });
 });
@@ -352,29 +351,29 @@ describe("calculateFee — zero amount", () => {
 // =============================================================================
 
 describe("calculateFee — very small amounts and rounding", () => {
-  it("rounds fee to two decimal places for 0.01 TOKEN_PURCHASE", () => {
-    const { fee, net } = calculateFee("TOKEN_PURCHASE", 0.01);
-    // 0.01 * 0.0146 = 0.000146 -> rounded to 0.00
+  it("rounds fee to two decimal places for 0.01 ROYALTY_PAYOUT", () => {
+    const { fee, net } = calculateFee("ROYALTY_PAYOUT", 0.01);
+    // 0.01 * 0.02 = 0.0002 -> rounded to 0.00
     assert.equal(fee, 0);
     assert.equal(net, 0.01);
   });
 
-  it("rounds fee to two decimal places for 0.10 TOKEN_PURCHASE", () => {
-    const { fee } = calculateFee("TOKEN_PURCHASE", 0.10);
-    // 0.10 * 0.0146 = 0.00146 -> rounded to 0.00
+  it("rounds fee to two decimal places for 0.10 ROYALTY_PAYOUT", () => {
+    const { fee } = calculateFee("ROYALTY_PAYOUT", 0.10);
+    // 0.10 * 0.02 = 0.002 -> rounded to 0.00
     assert.equal(fee, 0);
   });
 
-  it("rounds fee correctly for 0.50 TOKEN_PURCHASE", () => {
-    const { fee } = calculateFee("TOKEN_PURCHASE", 0.50);
-    // 0.50 * 0.0146 = 0.0073 -> rounded to 0.01
+  it("rounds fee correctly for 0.50 ROYALTY_PAYOUT", () => {
+    const { fee } = calculateFee("ROYALTY_PAYOUT", 0.50);
+    // 0.50 * 0.02 = 0.01
     assert.equal(fee, 0.01);
   });
 
   it("rounds fee correctly for 3.33 MARKETPLACE_PURCHASE", () => {
     const { fee } = calculateFee("MARKETPLACE_PURCHASE", 3.33);
-    // 333 cents * 0.06 = 19.98 -> Math.round -> 20 cents
-    assert.equal(fee, 0.2);
+    // 333 cents * 0.04 = 13.32 -> Math.round -> 13 cents
+    assert.equal(fee, 0.13);
   });
 
   it("fee is always non-negative for positive amounts", () => {
@@ -393,16 +392,15 @@ describe("calculateFee — very small amounts and rounding", () => {
 describe("calculateFee — very large amounts", () => {
   it("handles 1,000,000 TOKEN_PURCHASE", () => {
     const { fee, net } = calculateFee("TOKEN_PURCHASE", 1_000_000);
-    // 1_000_000 * 0.0146 = 14600
-    assert.equal(fee, 14600);
-    assert.equal(net, 985400);
+    assert.equal(fee, 0);
+    assert.equal(net, 1_000_000);
   });
 
   it("handles 10,000,000 MARKETPLACE_PURCHASE", () => {
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 10_000_000);
-    // 10_000_000 * 0.06 = 600000
-    assert.equal(fee, 600000);
-    assert.equal(net, 9_400_000);
+    // 10_000_000 * 0.04 = 400000
+    assert.equal(fee, 400000);
+    assert.equal(net, 9_600_000);
   });
 
   it("fee + net sums to amount for large values", () => {
@@ -462,9 +460,9 @@ describe("calculateFee — return shape", () => {
 // =============================================================================
 
 describe("calculateFee — same act, same charge", () => {
-  it("marketplace and distribution types all price at the ruled 6%", () => {
+  it("marketplace and distribution types all price at the ruled 4%", () => {
     for (const type of ["MARKETPLACE_PURCHASE", "musicDistribution", "artDistribution"]) {
-      assert.equal(calculateFee(type, 100).fee, 6, type);
+      assert.equal(calculateFee(type, 100).fee, 4, type);
     }
   });
 
@@ -570,22 +568,13 @@ describe("calculateFee — rounding precision", () => {
   });
 
   it("Math.round banker's rounding at midpoint: 0.005 rounds to 0.01", () => {
-    // For TOKEN_PURCHASE, find an amount where fee lands exactly at X.XX5
-    // amount * 0.0146 * 100 should end in .5
-    // e.g., amount = 50/146 * 5 ... let's just test a known value
-    // 3.4246575... * 0.0146 = 0.05 exactly -> rounds to 0.05
-    // Instead, let's verify the function uses Math.round:
-    // amount * 0.0146 = 0.005 -> amount = 0.005/0.0146 ~ 0.3424657...
-    // Math.round(0.005 * 100) / 100 = Math.round(0.5) / 100 = 1/100 = 0.01
-    // But due to floating point, 0.3424657534... * 0.0146 * 100 might not be exactly 0.5
-    // Use a simpler verification: just confirm that Math.round is being used, not floor/ceil
     const { fee: fee1 } = calculateFee("MARKETPLACE_PURCHASE", 50);
-    // 5000 cents * 0.06 = 300 cents
-    assert.equal(fee1, 3);
+    // 5000 cents * 0.04 = 200 cents
+    assert.equal(fee1, 2);
 
-    const { fee: fee2 } = calculateFee("TOKEN_PURCHASE", 10);
-    // 10 * 0.0146 = 0.146 -> Math.round(14.6)/100 = 15/100 = 0.15
-    assert.equal(fee2, 0.15);
+    const { fee: fee2 } = calculateFee("ROYALTY_PAYOUT", 0.25);
+    // 25 cents * 0.02 = exactly half a cent, which rounds up
+    assert.equal(fee2, 0.01);
   });
 });
 

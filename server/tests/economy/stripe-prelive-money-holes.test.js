@@ -32,6 +32,7 @@ import { runMigrations } from "../../migrate.js";
 import { executePurchase, executeMarketplacePurchase } from "../../economy/transfer.js";
 import { mintCoins, getTreasuryState } from "../../economy/coin-service.js";
 import { getBalance } from "../../economy/balances.js";
+import { recordTransactionBatch } from "../../economy/ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "../../economy/purchase-clawback.js";
 import { runTreasuryReconciliation } from "../../economy/treasury-reconciliation.js";
@@ -39,7 +40,7 @@ import { applyConnectAccountState } from "../../economy/stripe.js";
 import { registerEconomyRoutes } from "../../economy/routes.js";
 import {
   stripeSecretKey, stripeWebhookSecrets, estimateStripeFeeCents, destinationChargeFields,
-  payeeConnectedAccount,
+  payeeConnectedAccount, shopFeeRate, LENS_PLATFORM_FEE_RATE, NO_FEE_BUSINESS_CODES,
 } from "../../lib/stripe.js";
 
 // Settlement subject: paid purchases must settle here, so money is
@@ -164,7 +165,7 @@ describe("2 — purchased CC cannot be paid to yourself to become withdrawable",
     assert.equal(wrongSeller.status, 409);
     const ok = await post("mule", { listing_id: "lst_pub" });
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
-    assert.equal(getBalance(db, "mule").balance, Math.round((98.54 - 25) * 100) / 100, "charged the listing price, 25 CC");
+    assert.equal(getBalance(db, "mule").balance, 75, "charged the listing price, 25 CC");
   });
 });
 
@@ -182,17 +183,17 @@ describe("3 — refunds and chargebacks take the coin back", () => {
   it("finds the card purchase by its PaymentIntent", () => {
     buyWithCard(db, { userId: "buyer", tokens: 100, pi: "pi_refund", cashCents: 9680 });
     const p = findTokenPurchase(db, "pi_refund");
-    assert.deepEqual(p, { userId: "buyer", netCents: 9854, feeCents: 146, grossCents: 10000 });
+    assert.deepEqual(p, { userId: "buyer", netCents: 10000, feeCents: 0, grossCents: 10000 });
   });
 
   it("a partial refund claws back the matching share; a re-delivery takes nothing more", () => {
     const before = getTreasuryState(db);
     const r = clawBackTokenPurchase(db, { paymentIntentId: "pi_refund", reason: "refund", fraction: 0.5, cashOutCents: 5000, sourceId: "ch_1" });
     assert.equal(r.action, "clawed_back");
-    assert.equal(getBalance(db, "buyer").balance, 49.27, "half of the 98.54 CC credited");
+    assert.equal(getBalance(db, "buyer").balance, 50, "half of the 100 CC credited");
     const again = clawBackTokenPurchase(db, { paymentIntentId: "pi_refund", reason: "refund", fraction: 0.5, cashOutCents: 5000, sourceId: "ch_1" });
     assert.equal(again.action, "already_clawed_back");
-    assert.equal(getBalance(db, "buyer").balance, 49.27);
+    assert.equal(getBalance(db, "buyer").balance, 50);
     const after1 = getTreasuryState(db);
     assert.equal(Math.round((before.total_coins - after1.total_coins) * 100), 5000, "50 coins left the treasury");
     assert.equal(Math.round((before.total_usd - after1.total_usd) * 100), 5000, "$50 cash refunded");
@@ -209,7 +210,7 @@ describe("3 — refunds and chargebacks take the coin back", () => {
     assert.equal(spend.ok, true);
     const r = clawBackTokenPurchase(db, { paymentIntentId: "pi_cb", reason: "dispute", fraction: 1, cashOutCents: 11500, sourceId: "dp_1" });
     assert.equal(r.action, "clawed_back");
-    assert.equal(getBalance(db, "spender").balance, Math.round((8.54 - 98.54) * 100) / 100, "-90 CC owed");
+    assert.equal(getBalance(db, "spender").balance, -90, "-90 CC owed");
     const debt = db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'chargeback_debt' AND user_id = 'spender'").get();
     assert.equal(debt.c, 1);
     const blocked = executeMarketplacePurchase(db, { buyerId: "spender", sellerId: "shop", amount: 1, listingId: "l" });
@@ -219,17 +220,24 @@ describe("3 — refunds and chargebacks take the coin back", () => {
   it("a won dispute gives the coin back once", () => {
     const r = restoreDisputedPurchase(db, { paymentIntentId: "pi_cb", disputeId: "dp_1", cashInCents: 10000 });
     assert.equal(r.action, "restored");
-    assert.equal(getBalance(db, "spender").balance, 8.54);
+    assert.equal(getBalance(db, "spender").balance, 10);
     assert.equal(restoreDisputedPurchase(db, { paymentIntentId: "pi_cb", disputeId: "dp_1", cashInCents: 10000 }).action, "already_restored");
-    assert.equal(getBalance(db, "spender").balance, 8.54);
+    assert.equal(getBalance(db, "spender").balance, 10);
   });
 
-  it("the platform's purchase-fee share is clawed back too", () => {
-    const platformRows = db.prepare(`
-      SELECT COUNT(*) AS c FROM economy_ledger
-      WHERE type = 'REVERSAL' AND from_user_id = ? AND json_extract(metadata_json, '$.clawbackFor') = 'pi_refund'
-    `).get(PLATFORM_ACCOUNT_ID);
-    assert.ok(platformRows.c >= 1);
+  it("a purchase made when the platform still took a fee gives that share back too", () => {
+    // Older purchases carry a FEE row beside the credit; new ones never do.
+    const platform = getBalance(db, PLATFORM_ACCOUNT_ID).balance;
+    recordTransactionBatch(db, [
+      { id: "old_credit", type: "TOKEN_PURCHASE", from: null, to: "early", amount: 98.54, fee: 0, net: 98.54, status: "complete", refId: "stripe_checkout:cs_old", metadata: { stripePaymentIntentId: "pi_old" } },
+      { id: "old_fee", type: "FEE", from: null, to: PLATFORM_ACCOUNT_ID, amount: 1.46, fee: 0, net: 1.46, status: "complete", refId: "stripe_checkout:cs_old", metadata: {} },
+    ]);
+    assert.equal(mintCoins(db, { amount: 100, usdAmount: 100, userId: "early", refId: "stripe_mint:cs_old" }).ok, true);
+    assert.deepEqual(findTokenPurchase(db, "pi_old"), { userId: "early", netCents: 9854, feeCents: 146, grossCents: 10000 });
+    const r = clawBackTokenPurchase(db, { paymentIntentId: "pi_old", reason: "refund", fraction: 1, cashOutCents: 10000, sourceId: "ch_old" });
+    assert.equal(r.clawedCents, 10000);
+    assert.equal(getBalance(db, "early").balance, 0);
+    assert.equal(getBalance(db, PLATFORM_ACCOUNT_ID).balance, platform);
   });
 
   it("a payment that is not a CC purchase is left alone", () => {
@@ -269,6 +277,47 @@ describe("5 — lens charges go to the owner's account", () => {
       on_behalf_of: "acct_shop",
       "transfer_data[destination]": "acct_shop",
       application_fee_amount: "320",
+    });
+  });
+
+  describe("Concord's share", () => {
+    let db;
+    const shop = (user, mcc) => {
+      db.prepare(`INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete, created_at, updated_at)
+        VALUES (?, ?, ?, 0, datetime('now'), datetime('now'))`).run(`sa_${user}`, user, `acct_${user}`);
+      applyConnectAccountState(db, `acct_${user}`, { details_submitted: true, payouts_enabled: true, ...(mcc ? { business_profile: { mcc } } : {}) }, "test");
+      return `acct_${user}`;
+    };
+    const feeOn100 = (acct) => destinationChargeFields(acct, 10000, shopFeeRate(db, acct)).application_fee_amount;
+    before(async () => { db = await freshDb(); });
+    after(() => db?.close());
+
+    it("is 2% of a shop's card payment, on top of Stripe's own fee", () => {
+      assert.equal(LENS_PLATFORM_FEE_RATE, 0.02);
+      assert.equal(feeOn100(shop("bakery", "5462")), "520");
+    });
+
+    it("is nothing for healthcare and government businesses", () => {
+      assert.equal(feeOn100(shop("dentist", "8021")), "320");
+      assert.equal(feeOn100(shop("court", "9211")), "320");
+      for (const code of Object.values(NO_FEE_BUSINESS_CODES).flat()) {
+        assert.equal(shopFeeRate(db, shop(`k${code}`, code)), 0, code);
+      }
+    });
+
+    it("is nothing until Stripe says what kind of business it is", () => {
+      assert.equal(feeOn100(shop("newshop", null)), "320");
+      assert.equal(shopFeeRate(db, "acct_nobody"), 0);
+      assert.equal(shopFeeRate(null, "acct_bakery"), 0);
+      applyConnectAccountState(db, "acct_newshop", { details_submitted: true, payouts_enabled: true, business_profile: { mcc: "5999" } }, "test");
+      assert.equal(feeOn100("acct_newshop"), "520");
+      // A later message that leaves the kind out doesn't wipe it.
+      applyConnectAccountState(db, "acct_newshop", { details_submitted: true, payouts_enabled: true }, "test");
+      assert.equal(feeOn100("acct_newshop"), "520");
+    });
+
+    it("never takes more than the payment itself", () => {
+      assert.equal(destinationChargeFields("acct_bakery", 20, 0.02).application_fee_amount, "20");
     });
   });
 });

@@ -185,9 +185,9 @@ export function DiyWorkbench() {
   );
 
   return (
-    <div className="dw-root text-[color:var(--dw-ink)]">
+    <div className="dw-root rounded-2xl bg-[color:var(--dw-paper)] p-4 text-[color:var(--dw-ink)]">
       <header className="mb-3">
-        <h2 className="text-2xl font-extrabold">DIY — Make &amp; Mend Workshop</h2>
+        <h2 className="text-2xl font-extrabold">Workshop</h2>
         <p className="mt-1 max-w-3xl text-sm text-[color:var(--dw-ink-2)]">
           Plan a real project tray by tray: tick steps as you finish them, track materials
           have vs need, keep safety notes on the step they apply to, and hand a too-big job
@@ -952,11 +952,6 @@ export function DiyWorkbench() {
           <Link className="font-bold underline" href="/lenses/trades">Get a quote in Trades</Link><span>handoff in Steps, confirmed + deduped</span>
           <span><strong>Photos on your computer</strong> — step photos by URL only, no upload yet</span>
           <span><strong>Schedule in Calendar</strong> — in Done, confirmed + deduped</span>
-        </p>
-        <p className="mt-1">
-          Not in the drawer yet, named: old library notebook items (projects/tools/materials/instructions/ideas/gallery DTUs),
-          workshop and showcase panels — unmounted, records preserved; photo uploads; retailer buy links (record only);
-          tool rental/buy price estimates; safety score or clear-to-start verdict; manifest label held for the Home pass.
         </p>
       </footer>
     </div>

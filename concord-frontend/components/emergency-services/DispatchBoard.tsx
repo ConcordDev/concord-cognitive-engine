@@ -23,6 +23,15 @@ import { lensRun } from '@/lib/api/client';
 import { EmergencyServicesTools } from './EmergencyServicesTools';
 import './dispatchboard.css';
 
+/** How long something has waited, in words a dispatcher reads at a glance. */
+export function waitWords(min: number): string {
+  const m = Math.max(0, Math.round(Number(min) || 0));
+  if (m < 60) return `${m} min`;
+  if (m < 1440) { const h = Math.floor(m / 60), r = m % 60; return r ? `${h} h ${r} min` : `${h} h`; }
+  const d = Math.floor(m / 1440);
+  return `${d} ${d === 1 ? 'day' : 'days'}`;
+}
+
 export const ROOMS = [
   ['board', 'Board'], ['incidents', 'Incidents'], ['units', 'Units'],
   ['triage', 'Triage'], ['timeline', 'Timeline'], ['readiness', 'Readiness'],
@@ -215,7 +224,7 @@ function BoardMap({ board, selected, nearest, onSelect }: {
               stroke={selected?.id === i.id ? BLUE : '#475569'} strokeWidth={selected?.id === i.id ? 2.6 : 1.6} />
             <text x={x(Number(i.lng))} y={y(Number(i.lat)) + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="#334155">P{i.priority}</text>
             <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) - 2} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="12" fontWeight="600" fill="#1e293b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.summary.slice(0, 34)}</text>
-            <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) + 12} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="10" fill="#64748b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.statusWords} · waiting {i.ageMinutes} min</text>
+            <text x={x(Number(i.lng)) > W - 230 ? x(Number(i.lng)) - 18 : x(Number(i.lng)) + 18} y={y(Number(i.lat)) + 12} textAnchor={x(Number(i.lng)) > W - 230 ? 'end' : 'start'} fontSize="10" fill="#64748b" stroke="#eef3f8" strokeWidth="3" paintOrder="stroke">{i.statusWords} · waiting {waitWords(i.ageMinutes)}</text>
             <title>{`Select incident ${i.summary}`}</title>
           </g>
         ))}
@@ -420,7 +429,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
         <span className="font-semibold">{i.summary}</span>
         <span className="ml-2 text-sm text-[color:var(--ps-muted-2)]">{i.priorityLabel} · {i.band} · {i.kind}</span>
         <span className="block text-sm text-[color:var(--ps-muted-2)]">
-          {i.statusWords} · waiting {i.ageMinutes} min
+          {i.statusWords} · waiting {waitWords(i.ageMinutes)}
           {i.assignedUnitId ? ` · unit ${unitName(i.assignedUnitId) || 'record removed'}` : ' · unassigned'}
           {i.hasPosition ? ` · pinned ${Number(i.lat).toFixed(3)}, ${Number(i.lng).toFixed(3)}` : ' · no position recorded'}
         </span>
@@ -480,7 +489,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
         {board.alerts.length ? (
           <p className="mb-3 flex items-start gap-2 rounded-xl border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] px-4 py-3 text-sm text-[color:var(--ps-amber-ink)]" role="alert">
             <Siren className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>{board.alerts.length} high-priority incident(s) unassigned: {board.alerts.map((a) => `${a.summary} (${a.level}, waiting ${a.ageMinutes} min${a.boardRuleBreach ? ', board-rule breach: P1/P2 unassigned over 5 min' : ''})`).join('; ')}. Board rule, not an official SLA.</span>
+            <span>{board.alerts.length} high-priority incident(s) unassigned: {board.alerts.map((a) => `${a.summary} (${a.level}, waiting ${waitWords(a.ageMinutes)}${a.boardRuleBreach ? ', board-rule breach: P1/P2 unassigned over 5 min' : ''})`).join('; ')}. Board rule, not an official SLA.</span>
           </p>
         ) : null}
 
@@ -501,7 +510,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                       <button type="button" aria-label={`Select queued incident ${q.summary}`} onClick={() => setSelectedId(q.id)}
                         className={`min-h-11 w-full rounded-lg border p-3 text-left ${selected?.id === q.id ? 'border-[color:var(--ps-blue)] bg-[color:var(--ps-blue-wash)]' : 'border-[color:var(--ps-line)] bg-[color:var(--ps-card)]'}`}>
                         <span className="font-semibold">#{idx + 1} {q.summary}</span>
-                        <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · score {q.dispatchScore}</span>
+                        <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {waitWords(q.ageMinutes)} · score {q.dispatchScore}</span>
                         <span className="block text-sm text-[color:var(--ps-muted-2)]">{q.statusWords}{q.waitingUnassigned ? ' · unassigned' : ` · unit ${unitName(q.assignedUnitId) || 'assigned'}`}{q.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned > 5 min)' : ''}</span>
                       </button>
                     </li>
@@ -519,7 +528,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             <div className="min-w-0 space-y-4">
               <BoardMap board={board} selected={selected} nearest={nearest} onSelect={setSelectedId} />
               {selected ? (
-                <Section title={`Selected: ${selected.summary}`} sub={`${selected.priorityLabel} · ${selected.kind} · ${selected.statusWords} · waiting ${selected.ageMinutes} min`}>
+                <Section title={`Selected: ${selected.summary}`} sub={`${selected.priorityLabel} · ${selected.kind} · ${selected.statusWords} · waiting ${waitWords(selected.ageMinutes)}`}>
                   <div className="text-sm text-[color:var(--ps-ink-3)]">
                     {selected.location ? <p>Location as recorded: {selected.location}</p> : <p>No location text recorded.</p>}
                     <p>{selected.hasPosition ? `Position recorded: ${Number(selected.lat).toFixed(4)}, ${Number(selected.lng).toFixed(4)} (operator-entered, not live GPS).` : 'No position recorded — nearest-unit cannot rank and no pin is guessed. Add coordinates when the incident is created, or dispatch manually from the Incidents room.'}</p>
@@ -635,7 +644,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             <div className="min-w-0 space-y-4">
               <Section title="Record an incident" sub="Coordinates optional — without them the incident lists in triage but never pins and nearest-unit will not guess">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Lbl label="Summary"><input aria-label="Incident summary" className={inputCls} placeholder="TEST structure fire report" value={incForm.summary} onChange={(e) => setIncForm({ ...incForm, summary: e.target.value })} /></Lbl>
+                  <Lbl label="Summary"><input aria-label="Incident summary" className={inputCls} placeholder="e.g. Kitchen fire, smoke showing" value={incForm.summary} onChange={(e) => setIncForm({ ...incForm, summary: e.target.value })} /></Lbl>
                   <Lbl label="Kind">
                     <select aria-label="Incident kind" className={inputCls} value={incForm.kind} onChange={(e) => setIncForm({ ...incForm, kind: e.target.value })}>
                       {['medical', 'fire', 'police', 'rescue', 'hazmat', 'traffic', 'other'].map((k) => <option key={k} value={k}>{k}</option>)}
@@ -650,7 +659,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                       <option value="5">P5 — Non-urgent (Low)</option>
                     </select>
                   </Lbl>
-                  <Lbl label="Location as reported"><input aria-label="Incident location" className={inputCls} placeholder="TEST corner of Main and 1st" value={incForm.location} onChange={(e) => setIncForm({ ...incForm, location: e.target.value })} /></Lbl>
+                  <Lbl label="Location as reported"><input aria-label="Incident location" className={inputCls} placeholder="e.g. corner of Main and 1st" value={incForm.location} onChange={(e) => setIncForm({ ...incForm, location: e.target.value })} /></Lbl>
                   <Lbl label="Latitude (optional)"><input aria-label="Incident latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.700" value={incForm.lat} onChange={(e) => setIncForm({ ...incForm, lat: e.target.value })} /></Lbl>
                   <Lbl label="Longitude (optional)"><input aria-label="Incident longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.900" value={incForm.lng} onChange={(e) => setIncForm({ ...incForm, lng: e.target.value })} /></Lbl>
                 </div>
@@ -780,13 +789,13 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
             </Section>
             <Section title="Add a unit" sub="Kind drives nearest-unit fitness: medical→ambulance, fire→engine/ladder, police/traffic→patrol, rescue→rescue, hazmat→hazmat">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Lbl label="Unit name / call sign"><input aria-label="Unit name" className={inputCls} placeholder="TEST Amb 1" value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} /></Lbl>
+                <Lbl label="Unit name / call sign"><input aria-label="Unit name" className={inputCls} placeholder="e.g. Amb 1" value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} /></Lbl>
                 <Lbl label="Kind">
                   <select aria-label="Unit kind" className={inputCls} value={unitForm.kind} onChange={(e) => setUnitForm({ ...unitForm, kind: e.target.value })}>
                     {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
                 </Lbl>
-                <Lbl label="Station"><input aria-label="Unit station" className={inputCls} placeholder="TEST Station 1" value={unitForm.station} onChange={(e) => setUnitForm({ ...unitForm, station: e.target.value })} /></Lbl>
+                <Lbl label="Station"><input aria-label="Unit station" className={inputCls} placeholder="e.g. Station 1" value={unitForm.station} onChange={(e) => setUnitForm({ ...unitForm, station: e.target.value })} /></Lbl>
                 <Lbl label="Latitude (optional)"><input aria-label="Unit latitude" type="number" step="any" className={inputCls} placeholder="e.g. 41.710" value={unitForm.lat} onChange={(e) => setUnitForm({ ...unitForm, lat: e.target.value })} /></Lbl>
                 <Lbl label="Longitude (optional)"><input aria-label="Unit longitude" type="number" step="any" className={inputCls} placeholder="e.g. -73.910" value={unitForm.lng} onChange={(e) => setUnitForm({ ...unitForm, lng: e.target.value })} /></Lbl>
               </div>
@@ -807,7 +816,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                     <li key={q.id} className="rounded-lg border border-[color:var(--ps-line)] bg-[color:var(--ps-card)] p-3 text-sm">
                       <button type="button" className="min-h-11 w-full text-left" aria-label={`Select triage incident ${q.summary}`} onClick={() => { setSelectedId(q.id); onRoomChange('board'); }}>
                         <span className="font-semibold">#{idx + 1} {q.summary}</span>
-                        <span className="block text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {q.ageMinutes} min · dispatch score {q.dispatchScore} = (6−{q.priority})×20 + min(40, {q.ageMinutes}) + {q.waitingUnassigned ? 25 : 0}</span>
+                        <span className="block text-[color:var(--ps-muted-2)]">{q.priorityLabel} · {q.band} · {q.kind} · waiting {waitWords(q.ageMinutes)} · dispatch score {q.dispatchScore} = (6−{q.priority})×20 + min(40, {q.ageMinutes}) + {q.waitingUnassigned ? 25 : 0}</span>
                         <span className="block text-[color:var(--ps-muted-2)]">{q.statusWords}{q.boardRuleBreach ? ' · board-rule breach: P1/P2 unassigned over 5 minutes (board rule, not an official SLA)' : ''}</span>
                       </button>
                     </li>
@@ -936,7 +945,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   <ul className="space-y-2 text-sm">
                     {board.alerts.map((a) => (
                       <li key={a.incidentId} className="rounded-lg border border-[color:var(--ps-amber-line)] bg-[color:var(--ps-amber-wash)] p-3">
-                        <strong>{a.level}:</strong> {a.summary} · waiting {a.ageMinutes} min
+                        <strong>{a.level}:</strong> {a.summary} · waiting {waitWords(a.ageMinutes)}
                         {a.boardRuleBreach ? ' · board-rule breach (P1/P2 unassigned over 5 minutes — this board\u2019s rule, not an official SLA)' : ''}
                       </li>
                     ))}
@@ -959,7 +968,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   </ul>
                 ) : <p className="mt-2 text-sm text-[color:var(--ps-muted-2)]">You belong to no agencies yet. Create one to share a board with a crew, or join an open agency by id.</p>}
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Lbl label="New agency name"><input aria-label="New agency name" className={inputCls} placeholder="TEST Volunteer Fire Co" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} /></Lbl>
+                  <Lbl label="New agency name"><input aria-label="New agency name" className={inputCls} placeholder="e.g. Volunteer Fire Co" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} /></Lbl>
                   <Lbl label="New agency listing">
                     <select aria-label="New agency listing" className={inputCls} value={agencyForm.visibility} onChange={(e) => setAgencyForm({ ...agencyForm, visibility: e.target.value })}>
                       <option value="private">Private — join by invitation only (join-by-id refused)</option>
@@ -1079,7 +1088,7 @@ export default function DispatchBoard({ room, onRoomChange }: { room: Room; onRo
                   <>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <Lbl label="Target agency id"><input aria-label="Mutual aid target agency id" className={inputCls} placeholder="Consenting agency id" value={agencyForm.targetOrgId} onChange={(e) => setAgencyForm({ ...agencyForm, targetOrgId: e.target.value })} /></Lbl>
-                      <Lbl label="Share note"><input aria-label="Mutual aid share note" className={inputCls} placeholder="TEST request: one engine" value={agencyForm.shareNote} onChange={(e) => setAgencyForm({ ...agencyForm, shareNote: e.target.value })} /></Lbl>
+                      <Lbl label="Share note"><input aria-label="Mutual aid share note" className={inputCls} placeholder="e.g. request: one engine" value={agencyForm.shareNote} onChange={(e) => setAgencyForm({ ...agencyForm, shareNote: e.target.value })} /></Lbl>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button type="button" className={btnCls} disabled={busy || !selected || !agencyForm.targetOrgId.trim()} onClick={async () => {

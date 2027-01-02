@@ -43,6 +43,7 @@ export default function CorkWall() {
   const [newBoard, setNewBoard] = useState('');
   const [rev, setRev] = useState(0);
   const [signedOut, setSignedOut] = useState(false);
+  const [confirmDeleteBoard, setConfirmDeleteBoard] = useState(false);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t); }, [toast]);
@@ -169,11 +170,23 @@ export default function CorkWall() {
                   <button type="button" className="cw-btn" aria-pressed={drawer === 'activity'} onClick={() => setDrawer(drawer === 'activity' ? null : 'activity')}>Activity</button>
                   <button type="button" className="cw-btn" aria-pressed={drawer === 'automations'} onClick={() => setDrawer(drawer === 'automations' ? null : 'automations')} data-testid="cw-open-automations">Automations</button>
                   <button type="button" className="cw-btn cw-btn-pin" aria-pressed={drawer === 'share'} onClick={() => setDrawer(drawer === 'share' ? null : 'share')} data-testid="cw-open-share"><Users className="h-4 w-4" /> Share</button>
+                  {role === 'owner' && (!confirmDeleteBoard
+                    ? <button type="button" className="cw-btn" onClick={() => setConfirmDeleteBoard(true)}>Delete board</button>
+                    : <span role="group" aria-label="Delete this board?" className="cw-on-cork flex items-center gap-2 text-[13px] font-semibold">Delete “{board.name}” and all its cards for everyone?
+                        <button type="button" className="cw-btn cw-btn-pin" onClick={async () => {
+                          const r = await bx('board-delete', { id: board.id });
+                          setConfirmDeleteBoard(false);
+                          if (!r.ok) { setToast(r.error || 'The board was not deleted.'); return; }
+                          setToast(`Deleted “${board.name}”.`);
+                          setCurrent('mine'); await loadList();
+                        }}>Delete</button>
+                        <button type="button" className="cw-btn" onClick={() => setConfirmDeleteBoard(false)}>Keep</button>
+                      </span>)}
                 </span>
               </header>
               <div className="flex flex-wrap items-end gap-2 px-4 pt-3">
                 <div role="tablist" aria-label="Views" className="flex gap-1">
-                  {(['wall', 'timeline', 'table', 'bgg'] as View[]).map((v, i) => <button key={v} type="button" role="tab" aria-selected={view === v} className="cw-tab" onClick={() => setView(v)}>{v === 'wall' ? 'Wall' : v === 'timeline' ? 'Timeline' : v === 'table' ? 'Table' : 'BGG'} <span className="cw-mono text-[10px] opacity-60">{i + 1}</span></button>)}
+                  {(['wall', 'timeline', 'table', 'bgg'] as View[]).map((v, i) => <button key={v} type="button" role="tab" aria-selected={view === v} className="cw-tab" onClick={() => setView(v)}>{v === 'wall' ? 'Wall' : v === 'timeline' ? 'Timeline' : v === 'table' ? 'Table' : 'Board games'} <span className="cw-mono text-[10px] opacity-60">{i + 1}</span></button>)}
                 </div>
                 {view === 'wall' && (
                   <div className="ml-auto flex flex-wrap items-center gap-2 pb-1" data-testid="cw-filters">

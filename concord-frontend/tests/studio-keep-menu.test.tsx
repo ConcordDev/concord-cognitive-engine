@@ -17,7 +17,7 @@ const project: StudioProject = {
   tracks: [{ id: 'trk_1', name: 'Lead', kind: 'synth', volume: 0.8, muted: false }],
 };
 
-const save = () => screen.getByRole('button', { name: /Save project as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save project as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 function mockStudioGet() {
@@ -53,7 +53,7 @@ describe('studio project handoff', () => {
 
     render(<StudioKeepMenu project={project} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_a1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     expect(save()).not.toHaveTextContent('Saving');
 
     fireEvent.click(draft());
@@ -142,7 +142,7 @@ describe('studio project handoff', () => {
 
     render(<StudioKeepMenu project={project} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_a1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeDisabled());
     expect(screen.getByText(/Drafted in Thread as th_9/)).toBeTruthy();
   });

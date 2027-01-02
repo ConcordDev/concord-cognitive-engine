@@ -19,6 +19,7 @@ process.env.CONCORD_MONEY_LIVE = "1";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_atomic_mint";
 
 const { runMigrations } = await import("../../migrate.js");
+const { depositChargeCents } = await import("../../economy/policy-registry.js");
 const { handleWebhook, processStripeWithdrawal, _setStripeClientForTest } = await import("../../economy/stripe.js");
 const { getBalance } = await import("../../economy/balances.js");
 const { mintCoins, getTreasuryState } = await import("../../economy/coin-service.js");
@@ -61,7 +62,7 @@ function checkoutEvent(id, userId, coins = 20) {
         livemode: false,
         payment_status: "paid",
         currency: "usd",
-        amount_total: coins * 100,
+        amount_total: depositChargeCents(coins * 100),
         metadata: { purpose: "TOKEN_PURCHASE", userId, tokens: String(coins) },
       },
     },
@@ -101,10 +102,8 @@ describe("P0: checkout mint is atomic with the buyer's credit", () => {
     healTreasury(db);
     const retry = await handleWebhook(db, { rawBody: "{}", signature: "sig" });
     assert.equal(retry.ok, true);
-    // Current main still nets a purchase fee; the deposit-pricing PR changes
-    // that. What matters here is that the credit and the mint land together.
     const booked = getBalance(db, "buyer1").balance;
-    assert.ok(booked > 0, "credited on retry");
+    assert.equal(booked, 20, "every coin credited on retry");
     assert.equal(getTreasuryState(db).total_coins, coinsBefore + 20);
     assert.equal(processed(db, event.id), true);
 

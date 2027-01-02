@@ -176,7 +176,7 @@ describe("social safety", { concurrency: 1 }, () => {
     assert.equal(shared.listing.transferRate, FEES.TRANSFER);
     assert.equal(shared.listing.marketplaceRate, FEES.MARKETPLACE_PURCHASE);
     assert.equal(shared.listing.transferRate, 0);
-    assert.equal(shared.listing.marketplaceRate, 0.06);
+    assert.equal(shared.listing.marketplaceRate, 0.04);
 
     STATE.db.exec(`CREATE TABLE route_studio_projects (
       project_id TEXT PRIMARY KEY, name TEXT, created_by TEXT

@@ -177,6 +177,21 @@ describe('teaching', () => {
     expect(await screen.findByTestId('rr-studio')).toHaveTextContent('DRAFT');
     expect(window.location.search).toBe('?studio=c9');
   });
+  it('a draft course can be deleted from its desk after a confirm', async () => {
+    window.history.replaceState(null, '', '/lenses/education?studio=c9');
+    publicReads({});
+    lensRun.mockImplementation((_d: string, a: string) => {
+      if (a === 'rr-my-learning') return ok({ courses: [], certificates: [], teaching: [] });
+      if (a === 'rr-studio') return ok({ course: { ...CARD({ id: 'c9', status: 'draft', title: 'Knots', lessons: 0 }), description: '', outcomes: [] }, lessons: [] });
+      if (a === 'rr-course-delete') return ok({ id: 'c9', deleted: true });
+      return ok({});
+    });
+    render(<ReadingRoom />);
+    fireEvent.click(await screen.findByRole('button', { name: /Delete draft/ }));
+    expect(calls('rr-course-delete')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(calls('rr-course-delete')[0]).toEqual({ id: 'c9' }));
+  });
   it('a slow save never pulls the author out of the new lesson they moved on to', async () => {
     window.history.replaceState(null, '', '/lenses/education?studio=c9');
     publicReads({});

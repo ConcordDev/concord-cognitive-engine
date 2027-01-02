@@ -20,7 +20,7 @@ const facts: PhysicsFacts = {
   summary: { id: 'scene_001', name: 'Pendulum Lab', bodyCount: 1, constraintCount: 1, fluidCount: 0 },
 };
 
-const save = () => screen.getByRole('button', { name: /Save scene as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save scene as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -50,7 +50,7 @@ describe('physics scene report handoff', () => {
 
     render(<PhysicsKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_sc1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Drafted in Thread as th_1, citing dtu_sc1\. Not posted\./)).toBeTruthy());
@@ -97,7 +97,7 @@ describe('physics scene report handoff', () => {
 
     render(<PhysicsKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_sc1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Not drafted\. cited DTU not found: dtu_sc1/)).toBeTruthy());
   });
@@ -115,7 +115,7 @@ describe('physics scene report handoff', () => {
 
     render(<PhysicsKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_sc1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeTruthy());
   });
 });

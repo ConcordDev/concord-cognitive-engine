@@ -109,11 +109,11 @@ function seedPlatformFees(db, amount, id = `seed_${amount}_${Math.random()}`) {
     VALUES (?, 'FEE', NULL, '__PLATFORM__', ?, 0, ?, 'complete', '{}', datetime('now'))`)
     .run(id, amount, amount);
 }
-/** Fund the canonical pool with exactly `coins` via bootstrap allocation (50% treasury). */
+/** Fund the canonical pool with exactly `coins` via bootstrap allocation (50% of the 65% left after the set-asides). */
 function fundPool(db, coins, sourceTxId = "tx_fund") {
-  seedPlatformFees(db, coins / 0.5);
+  seedPlatformFees(db, coins / 0.325);
   const result = distributeFee(db, {
-    distributableFeeProfit: coins / 0.5,
+    distributableFeeProfit: coins / 0.325,
     reserveMonths: 0,
     sourceTxId,
     requestId: "req_fund",
@@ -129,7 +129,7 @@ describe("canonical fee split funds the pool", () => {
   let db;
   beforeEach(() => { db = createTestDb(); });
 
-  it("routes bootstrap 50% to treasury and 25%/25% to operating/payroll", () => {
+  it("sets aside 10% fraud reserve and 25% tax, then splits the rest 50/25/25", () => {
     seedPlatformFees(db, 100);
     const result = distributeFee(db, {
       distributableFeeProfit: 100,
@@ -140,15 +140,20 @@ describe("canonical fee split funds the pool", () => {
     });
 
     assert.ok(result.ok, "distributeFee should return ok");
-    assert.strictEqual(result.distribution.treasury,  50, "50% to treasury");
-    assert.strictEqual(result.distribution.operating, 25, "25% to operating");
-    assert.strictEqual(result.distribution.payroll,   25, "25% to payroll");
+    assert.strictEqual(result.distribution.fraudReserve, 10, "10% to the fraud reserve");
+    assert.strictEqual(result.distribution.tax, 25, "25% held for tax");
+    assert.strictEqual(result.distribution.treasury,  32.5, "50% of the other 65");
+    assert.strictEqual(result.distribution.operating, 16.25, "25% of the other 65");
+    assert.strictEqual(result.distribution.payroll,   16.25, "25% of the other 65");
 
     const balances = getFeeSplitBalances(db);
-    assert.strictEqual(balances.treasury,  50, "treasury balance = 50");
-    assert.strictEqual(balances.operating, 25, "operating balance = 25");
-    assert.strictEqual(balances.payroll,   25, "payroll balance = 25");
-    assert.strictEqual(getTreasuryBalance(db), 50, "pool reads 50");
+    assert.strictEqual(balances.fraudReserve, 10);
+    assert.strictEqual(balances.tax, 25);
+    assert.strictEqual(balances.treasury,  32.5);
+    assert.strictEqual(balances.operating, 16.25);
+    assert.strictEqual(balances.payroll,   16.25);
+    assert.strictEqual(balances.platform, 0, "every cent of the profit is placed");
+    assert.strictEqual(getTreasuryBalance(db), 32.5, "pool reads 32.5");
   });
 
   it("rejects a zero fee and accumulates correctly across distributions", () => {
@@ -161,7 +166,7 @@ describe("canonical fee split funds the pool", () => {
     seedPlatformFees(db, 100);
     distributeFee(db, { distributableFeeProfit: 50, reserveMonths: 0, sourceTxId: "tx_a" });
     distributeFee(db, { distributableFeeProfit: 50, reserveMonths: 0, sourceTxId: "tx_b" });
-    assert.strictEqual(getTreasuryBalance(db), 50, "50% of 100 distributable profit");
+    assert.strictEqual(getTreasuryBalance(db), 32.5, "50% of the 65 left from 100 profit");
   });
 });
 

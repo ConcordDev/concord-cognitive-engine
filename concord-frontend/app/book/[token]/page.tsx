@@ -29,6 +29,7 @@ const ERRORS: Record<string, string> = {
   name_required: 'Type your name.',
   contact_required: 'Add an email or a phone number so the business can reach you.',
   date_out_of_range: 'That day is not open for booking.',
+  closed_that_day: 'The business is closed that day. Pick another day.',
   service_not_offered: 'That service is not offered here.',
 };
 
@@ -80,7 +81,7 @@ export default function BookingPage() {
       if (res.ok && body?.ok) setDone({ ...body.result.booked, note: body.result.note });
       else {
         setError(ERRORS[body?.error] || GONE[body?.error] || 'Your booking was not saved. Try again.');
-        if (body?.error === 'slot_taken') { setChosen(null); void load(); }
+        if (body?.error === 'slot_taken' || body?.error === 'closed_that_day') { setChosen(null); void load(); }
       }
     } catch {
       setError('Your booking was not saved. Check your connection and try again.');
@@ -124,7 +125,7 @@ export default function BookingPage() {
           </div>
           <div className="mt-4" aria-label="Open times">
             {view.slots.length === 0 ? (
-              <p className="text-sm text-stone-600">{view.reason === 'date_out_of_range' ? 'That day is not open for booking.' : 'No open times that day. Try another day.'}</p>
+              <p className="text-sm text-stone-600">{(view.reason && ERRORS[view.reason]) || 'No open times that day. Try another day.'}</p>
             ) : (
               <ul className="flex flex-wrap gap-2">
                 {view.slots.map((s) => (

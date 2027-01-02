@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
+import { SettingsNav } from '@/app/settings/SettingsNav';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { SettingsHealth } from '@/components/settings/SettingsHealth';
@@ -12,6 +13,7 @@ import { PreferencesPanel } from '@/components/settings/PreferencesPanel';
 import { KeybindingPanel } from '@/components/settings/KeybindingPanel';
 import { SnapshotManager } from '@/components/settings/SnapshotManager';
 import { AccountSecurityPanel } from '@/components/settings/AccountSecurityPanel';
+import { SharedComputersPanel } from '@/components/settings/SharedComputersPanel';
 import { PresenceStatusControl } from '@/components/settings/PresenceStatusControl';
 import { WorldVisibilityControl } from '@/components/settings/WorldVisibilityControl';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -78,13 +80,16 @@ export default function SettingsPage() {
         tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon }))}
         activeTab={tab}
         onTab={(id) => setTab(id as Tab)}
-        tabsLabel="Settings sections"
+        tabsLabel="General settings"
         cta={{ label: 'Review', onClick: () => setTab('account'), title: 'Review account and security' }}
       >
+        {/* The other Settings pages (Accessibility, Memory, Agents, Local files) are one tap away from here too. */}
+        <SettingsNav active="general" />
         <div className="max-w-3xl">
           {tab === 'account' && (
             <section aria-label="Account and security" className="space-y-6">
               <AccountSecurityPanel />
+              <SharedComputersPanel />
               <PresenceStatusControl />
               <p className="text-sm text-zinc-400">
                 Data controls — download, sharing, and deletion — live in{' '}

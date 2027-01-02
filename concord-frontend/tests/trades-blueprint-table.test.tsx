@@ -74,7 +74,7 @@ describe('Blueprint Table', () => {
     render(<BlueprintTable />);
     expect(await screen.findByRole('button', { name: 'Pin 1: Tiles' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Pin \d/ }).map((b) => b.textContent)).toEqual(['1', '2', '3']);
-    expect(screen.getByText(/Sample drawing, not this job/)).toBeInTheDocument();
+    expect(screen.getByText(/No drawing for this job yet/)).toBeInTheDocument();
     expect(screen.getByText(/Concord doesn’t deliver it/)).toBeInTheDocument();
     expect(step()).toContain('Quote');
     press('Mark as sent');
@@ -90,6 +90,18 @@ describe('Blueprint Table', () => {
     expect(calls('schedule-set')).toEqual([{ jobId: 'j1', date: '2027-01-04', slot: 9, tech: 'Dana' }]);
     press('Quote');
     expect(screen.getByRole('img', { name: 'Approved by the customer' })).toBeInTheDocument();
+  });
+
+  it('a job that will not go ahead can be cancelled after a confirm, and leaves the schedule', async () => {
+    db.quotes = [accepted]; db.jobs = [job({ scheduledFor: '2027-01-04T09:00', assignedTech: 'Dana' })];
+    window.history.replaceState(null, '', '/lenses/trades?room=schedule');
+    render(<BlueprintTable />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Cancel / }));
+    expect(calls('job-update-status')).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, cancel the job' }));
+    await waitFor(() => expect(calls('job-update-status')).toEqual([{ id: 'j1', status: 'cancelled' }]));
+    expect(await screen.findByText('Job cancelled. It is off the schedule.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancel / })).toBeNull();
   });
 
   it('a pin and its line light up together', async () => {

@@ -43,6 +43,8 @@ const denial = (ctx, domain, name) => humanMacroAclDenial({ ctx, domain, name, m
 const MACHINERY = [
   ["dtu", "dedupeSweep"], ["evolution", "dedupe"], ["system", "promotionTick"],
   ["heartbeat", "tick"], ["agent", "enable"], ["agent", "tick"],
+  // AI writing over the whole shared library.
+  ["system", "dream"], ["system", "autogen"], ["system", "evolution"], ["system", "synthesize"],
 ];
 for (const [d, n] of MACHINERY) {
   test(`member is denied ${d}.${n}`, () => {
@@ -61,6 +63,7 @@ test("member-facing macros stay open (no collateral lockdown)", () => {
   assert.equal(denial(member, "chat", "forge.save"), null);
   assert.equal(denial(member, "paper", "build"), null);
   assert.equal(denial(member, "verify", "lineageLink"), null);
+  assert.equal(denial(member, "system", "status"), null);
 });
 
 test("pre-existing owner tag still denies members (goals.approve)", () => {

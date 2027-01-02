@@ -14,19 +14,41 @@
 // carries an idempotency key, so a crash or retry finishes the same movement
 // instead of paying again.
 //
-// Prices, minimums and the share are private business settings. They come from
-// OPS_SALES_JSON on the server and have no default: unset or malformed means
-// no service checkout and no payout.
-//   {"services":{"<id>":{"name":"...","min_cents":123}},
-//    "hosting":{"name":"...","cents":123},"operator_share_bps":1234}
+// New money is held before the operator's share is sent, so most refunds and
+// disputes land while Concord still has it. settleWaitingSales pays what has
+// come due; the server runs it every hour.
+//
+// Prices, minimums, the share and the hold come from OPS_SALES_JSON, or from
+// DEFAULT_SALES when that is unset. A malformed value is logged and the
+// defaults are used: a typo must not stop sales or payouts.
+//   {"services":{"<id>":{"name":"...","min_cents":123,"list_cents":456}},
+//    "hosting":{"name":"...","cents":123},"operator_share_bps":1234,
+//    "hold_days":{"setup":7,"hosting":3}}
+// list_cents is optional: the price when the operator doesn't name one.
 
 import crypto from "node:crypto";
 import { moneyLive } from "./money-gate.js";
+import { servicesMoneyLive } from "./services-money.js";
+import { economyAudit } from "./audit.js";
+import { log } from "../logger.js";
 
 export const OPS_SALE_PURPOSE = "OPS_SERVICE";
 const MAX_CENTS = 99_999_999; // Stripe's largest USD charge
 const MIN_CENTS = 50;         // Stripe's smallest USD charge
 const STALE_MOVE_SEC = 600;
+const DAY_SEC = 86_400;
+
+/** Used whenever OPS_SALES_JSON is unset or malformed. */
+export const DEFAULT_SALES = Object.freeze({
+  services: Object.freeze({
+    agent_setup: Object.freeze({ name: "AI agent setup", min_cents: 10_000 }),
+    website_ai_bot: Object.freeze({ name: "Website and AI assistant", min_cents: 40_000, list_cents: 50_000 }),
+    security_check: Object.freeze({ name: "Security check", min_cents: 60_000, list_cents: 75_000 }),
+  }),
+  hosting: Object.freeze({ name: "Monthly hosting", cents: 2_000 }),
+  operator_share_bps: 5_000,
+  hold_days: Object.freeze({ setup: 7, hosting: 3 }),
+});
 
 const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS ops_operator_accounts (
@@ -67,43 +89,88 @@ const SCHEMA_SQL = `
   );
 `;
 
-export function ensureOperatorSalesSchema(db) { db.exec(SCHEMA_SQL); }
+export function ensureOperatorSalesSchema(db) {
+  db.exec(SCHEMA_SQL);
+  const have = new Set(db.prepare("PRAGMA table_info(ops_sales)").all().map((c) => c.name));
+  // When the operator's share may be sent (unix seconds), and the hosting
+  // subscription that billed the charge, if one did.
+  for (const [name, sql] of [
+    ["release_at", "ALTER TABLE ops_sales ADD COLUMN release_at INTEGER"],
+    ["subscription_id", "ALTER TABLE ops_sales ADD COLUMN subscription_id TEXT"],
+  ]) {
+    if (have.has(name)) continue;
+    try { db.exec(sql); } catch (e) {
+      // Two processes starting together can both see it missing.
+      if (!db.prepare("PRAGMA table_info(ops_sales)").all().some((c) => c.name === name)) throw e;
+    }
+  }
+}
 
 const nowSec = (deps = {}) => Math.floor((deps.now ? deps.now() : Date.now()) / 1000);
-const isLive = (deps = {}) => (deps.moneyLive !== undefined ? !!deps.moneyLive : moneyLive());
+// Only service sales are ever recorded here, so the services-only switch is enough.
+const isLive = (deps = {}) => (deps.moneyLive !== undefined ? !!deps.moneyLive : moneyLive() || servicesMoneyLive());
 const isCents = (n, min = 0) => Number.isSafeInteger(n) && n >= min && n <= MAX_CENTS;
 
-/** The private price settings, or null when unset or malformed (fail closed). */
-export function salesConfig(deps = {}) {
-  let raw = deps.salesConfig;
-  if (raw === undefined) {
-    try { raw = JSON.parse(process.env.OPS_SALES_JSON || "null"); } catch { return null; }
-  }
-  if (!raw || typeof raw !== "object" || !raw.services || typeof raw.services !== "object") return null;
+const isDays = (n) => Number.isInteger(n) && n >= 0 && n <= 90;
+
+/** What is wrong with these settings, or null when they can be used. */
+function settingsProblem(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "not_an_object";
   const bps = raw.operator_share_bps;
-  if (!Number.isInteger(bps) || bps < 0 || bps > 10_000) return null;
-  const services = Object.entries(raw.services);
-  if (!services.length) return null;
+  if (bps !== undefined && (!Number.isInteger(bps) || bps < 0 || bps > 10_000)) return "operator_share_bps";
+  const services = raw.services && typeof raw.services === "object" ? Object.entries(raw.services) : [];
+  if (!services.length) return "services";
   for (const [id, s] of services) {
     if (!/^[a-z0-9_]{1,40}$/.test(id) || typeof s?.name !== "string" || !s.name.trim()
-      || !isCents(s.min_cents, MIN_CENTS)) return null;
+      || !isCents(s.min_cents, MIN_CENTS)
+      || (s.list_cents !== undefined && !isCents(s.list_cents, s.min_cents))) return `services.${id.slice(0, 40)}`;
   }
   if (raw.hosting != null && (typeof raw.hosting.name !== "string" || !raw.hosting.name.trim()
-    || !isCents(raw.hosting.cents, MIN_CENTS))) return null;
-  return raw;
+    || !isCents(raw.hosting.cents, MIN_CENTS))) return "hosting";
+  const hold = raw.hold_days;
+  if (hold !== undefined && (!hold || typeof hold !== "object"
+    || Object.keys(DEFAULT_SALES.hold_days).some((k) => hold[k] !== undefined && !isDays(hold[k])))) return "hold_days";
+  return null;
+}
+
+let _reported = null;
+
+/** The price settings in force: OPS_SALES_JSON, or the defaults. Never null. */
+export function salesConfig(deps = {}) {
+  let raw = deps.salesConfig;
+  const text = String(process.env.OPS_SALES_JSON || "").trim();
+  if (raw === undefined) {
+    if (!text) return DEFAULT_SALES;
+    try { raw = JSON.parse(text); } catch { raw = undefined; }
+  }
+  const problem = raw === undefined ? "not_json" : settingsProblem(raw);
+  if (problem) {
+    // Said once per bad value, and the value itself is never logged.
+    if (_reported !== text) {
+      _reported = text;
+      log("error", "economy", "ops_sales_settings_invalid_using_defaults", { problem });
+    }
+    return DEFAULT_SALES;
+  }
+  return {
+    ...raw,
+    operator_share_bps: raw.operator_share_bps ?? DEFAULT_SALES.operator_share_bps,
+    hold_days: { ...DEFAULT_SALES.hold_days, ...raw.hold_days },
+  };
 }
 
 /**
  * Turn { service, setup_amount_usd, hosting } into checkout parameters.
  * The caller's price is accepted only at or above the server's minimum;
- * there is no maximum besides Stripe's own.
+ * there is no maximum besides Stripe's own. With no price given, the list
+ * price is used when there is one. Hosting has one price, set on the server.
  */
 export function buildServiceOrder(args, deps = {}) {
   const cfg = salesConfig(deps);
-  if (!cfg) return { ok: false, error: "services_not_configured" };
   const id = typeof args.service === "string" ? args.service.trim() : "";
   if (!Object.hasOwn(cfg.services, id)) return { ok: false, error: "unknown_service" };
-  const usd = args.setup_amount_usd;
+  const list = cfg.services[id].list_cents;
+  const usd = args.setup_amount_usd === undefined && list ? list / 100 : args.setup_amount_usd;
   if (typeof usd !== "number" || !Number.isFinite(usd)) return { ok: false, error: "invalid_amount" };
   const cents = Math.round(usd * 100);
   if (Math.abs(usd * 100 - cents) > 1e-6 || !isCents(cents, MIN_CENTS)) return { ok: false, error: "invalid_amount" };
@@ -166,6 +233,7 @@ function nextMove(db, sale, moves, deps) {
   if (diff === 0) return { done: true };
   if (diff > 0) {
     if (!isLive(deps)) return { held: "money_off" };
+    if (sale.release_at > nowSec(deps)) return { held: "on_hold" };
     const destination = payoutAccount(db, sale.operator_id);
     if (!destination) return { held: "payout_account_not_ready" };
     return { kind: "transfer", cents: diff, destination, parent: null };
@@ -294,13 +362,15 @@ export function settleSale(db, stripe, chargeId, deps = {}) {
 /** Pay out what was waiting for an operator (or everyone when omitted). */
 export async function settleWaitingSales(db, stripe, { operatorId = null, skip = null, limit = 200 } = {}, deps = {}) {
   ensureOperatorSalesSchema(db);
+  // A sale still on hold with nothing sent has nothing to do yet.
   const rows = db.prepare(`SELECT s.* FROM ops_sales s WHERE (? IS NULL OR s.operator_id = ?)
+    AND (COALESCE(s.release_at, 0) <= ? OR EXISTS (SELECT 1 FROM ops_sale_moves h WHERE h.charge_id = s.charge_id))
     AND (EXISTS (SELECT 1 FROM ops_sale_moves m WHERE m.charge_id = s.charge_id AND m.status = 'pending')
       OR (CASE WHEN s.amount_cents - s.refunded_cents - s.disputed_cents > 0
             THEN (s.amount_cents - s.refunded_cents - s.disputed_cents) * s.share_bps / 10000 ELSE 0 END)
         != (SELECT COALESCE(SUM(CASE m.kind WHEN 'transfer' THEN m.cents ELSE -m.cents END), 0)
               FROM ops_sale_moves m WHERE m.charge_id = s.charge_id AND m.status = 'done'))
-    ORDER BY s.created_at LIMIT ?`).all(operatorId, operatorId, limit);
+    ORDER BY s.created_at LIMIT ?`).all(operatorId, operatorId, nowSec(deps), limit);
   const out = { ok: true, checked: 0, settled: 0, waiting: 0, failed: 0 };
   for (const sale of rows) {
     if (sale.charge_id === skip) continue;
@@ -321,7 +391,7 @@ export async function settleForUser(db, stripe, userId, deps = {}) {
 const idOf = (v) => (v && typeof v === "object" ? v.id : v) || null;
 
 /** Record (or refresh) the sale behind a charge from Stripe's own numbers. */
-async function recordCharge(db, stripe, chargeId, metadata, deps) {
+async function recordCharge(db, stripe, chargeId, metadata, deps, { kind = "setup", subscriptionId = null } = {}) {
   const biz = db.prepare("SELECT business_id, operator_id FROM ops_businesses WHERE business_id = ?")
     .get(metadata.business_id || "");
   if (!biz || biz.operator_id !== metadata.operator_id) return { ok: true, handled: true, state: "business_mismatch" };
@@ -331,22 +401,54 @@ async function recordCharge(db, stripe, chargeId, metadata, deps) {
   if (!isCents(amount, 1)) return { ok: true, handled: true, state: "no_amount" };
   if (!saleOf(db, chargeId)) {
     const cfg = salesConfig(deps);
-    if (!cfg) return { ok: false, error: "services_not_configured" }; // Stripe retries; nothing is lost
     const ts = nowSec(deps);
+    // The hold runs from when the client paid, not from when we heard of it.
+    const paidAt = Number.isSafeInteger(charge.created) ? Math.min(charge.created, ts) : ts;
     db.prepare(`INSERT OR IGNORE INTO ops_sales (charge_id, business_id, operator_id, plan, currency, amount_cents,
-        refunded_cents, disputed_cents, share_bps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        refunded_cents, disputed_cents, share_bps, release_at, subscription_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(chargeId, biz.business_id, biz.operator_id, String(metadata.plan || "").slice(0, 80), charge.currency || "usd",
-        amount, charge.amount_refunded || 0, charge.disputed ? amount : 0, cfg.operator_share_bps, ts, ts);
+        amount, charge.amount_refunded || 0, charge.disputed ? amount : 0, cfg.operator_share_bps,
+        paidAt + cfg.hold_days[kind] * DAY_SEC, subscriptionId, ts, ts);
   }
   return finishSale(db, stripe, chargeId, deps);
 }
 
+/** The charge a business is running on: its newest one. */
+const currentSale = (db, businessId) => db.prepare(
+  "SELECT * FROM ops_sales WHERE business_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+).get(businessId) || null;
+
+/**
+ * The client's assistant stops when what paid for it is refunded in full or
+ * its hosting ends. The business can buy again from there; an owner's own
+ * override still counts.
+ */
+function suspendBusiness(db, businessId, reason, deps) {
+  const r = db.prepare("UPDATE ops_businesses SET payment_status = 'suspended', updated_at = ? WHERE business_id = ? AND payment_status = 'paid'")
+    .run(nowSec(deps), businessId);
+  if (r.changes) economyAudit(db, { action: "ops_business_suspended", details: { businessId, reason } });
+}
+
+/** A paid hosting invoice turns a suspended business back on. */
+function resumeBusiness(db, businessId, deps) {
+  const r = db.prepare("UPDATE ops_businesses SET payment_status = 'paid', updated_at = ? WHERE business_id = ? AND payment_status = 'suspended'")
+    .run(nowSec(deps), businessId);
+  if (r.changes) economyAudit(db, { action: "ops_business_resumed", details: { businessId } });
+}
+
 async function finishSale(db, stripe, chargeId, deps) {
+  // Before the payout: a slow or failing Stripe must not keep a refunded
+  // client's assistant running.
+  const sale = saleOf(db, chargeId);
+  if (sale.refunded_cents >= sale.amount_cents && currentSale(db, sale.business_id)?.charge_id === chargeId) {
+    suspendBusiness(db, sale.business_id, "refunded", deps);
+  }
   const r = await settleSale(db, stripe, chargeId, deps);
   if (!r.ok) return r;
   // Anything that was waiting for this operator gets another try; its own
   // failure must not make Stripe resend this event.
-  if (r.state === "settled") {
+  if (r.state === "settled" || r.state === "on_hold") {
     try { await settleWaitingSales(db, stripe, { operatorId: saleOf(db, chargeId).operator_id, skip: chargeId, limit: 20 }, deps); } catch { /* stays recorded as waiting */ }
   }
   return { ok: true, handled: true, state: r.state };
@@ -379,15 +481,39 @@ export async function handleOperatorSaleEvent(db, stripe, event, deps = {}) {
     // Read it back: event payloads follow the endpoint's API version, the
     // client's reads follow ours.
     const invoice = await stripe.invoices.retrieve(obj.id);
+    const subscriptionId = idOf(invoice.subscription);
     let metadata = invoice.subscription_details?.metadata;
-    if (metadata?.purpose === undefined && invoice.subscription) {
-      metadata = (await stripe.subscriptions.retrieve(idOf(invoice.subscription))).metadata;
+    if (metadata?.purpose === undefined && subscriptionId) {
+      metadata = (await stripe.subscriptions.retrieve(subscriptionId)).metadata;
     }
     if (metadata?.purpose !== OPS_SALE_PURPOSE) return null;
     ensureOperatorSalesSchema(db);
     const chargeId = idOf(invoice.charge);
     if (!chargeId) return { ok: true, handled: true, state: "no_charge" };
-    return recordCharge(db, stripe, chargeId, metadata, deps);
+    // The first bill carries the setup; the ones after it are hosting alone.
+    const monthly = invoice.billing_reason === "subscription_cycle";
+    const r = await recordCharge(db, stripe, chargeId, metadata, deps, { kind: monthly ? "hosting" : "setup", subscriptionId });
+    const sale = saleOf(db, chargeId);
+    if (monthly && sale && sale.refunded_cents < sale.amount_cents
+      && (await stripe.subscriptions.retrieve(subscriptionId))?.status === "active") resumeBusiness(db, sale.business_id, deps);
+    return r;
+  }
+  case "customer.subscription.deleted":
+  case "customer.subscription.updated": {
+    // Read back like everything else. Cancelling at the end of the month
+    // leaves it active until then, and a late card is retried by Stripe first.
+    if (obj.metadata?.purpose !== OPS_SALE_PURPOSE) return null;
+    ensureOperatorSalesSchema(db);
+    const subscription = await stripe.subscriptions.retrieve(obj.id);
+    const { business_id: businessId, operator_id: operatorId } = subscription.metadata || {};
+    if (!["canceled", "unpaid", "incomplete_expired"].includes(subscription.status)) return { ok: true, handled: true, state: "hosting_running" };
+    const biz = db.prepare("SELECT operator_id FROM ops_businesses WHERE business_id = ?").get(businessId || "");
+    if (!biz || biz.operator_id !== operatorId) return { ok: true, handled: true, state: "business_mismatch" };
+    // An old subscription ending says nothing about the one that replaced it.
+    const current = currentSale(db, businessId);
+    if (current && current.subscription_id !== obj.id) return { ok: true, handled: true, state: "not_current" };
+    suspendBusiness(db, businessId, "hosting_ended", deps);
+    return { ok: true, handled: true, state: "suspended" };
   }
   case "charge.refunded": {
     ensureOperatorSalesSchema(db);
@@ -421,8 +547,12 @@ export function listOperatorSales(db, { operatorId = null, limit = 200 } = {}) {
       const moves = movesOf(db, s.charge_id);
       const owed = operatorShareCents(s);
       const sent = heldCents(moves);
+      const due = owed > sent && s.release_at <= nowSec();
       return {
         ...s, operator_owed_cents: owed, operator_sent_cents: sent, settled: owed === sent,
+        on_hold: owed > sent && s.release_at > nowSec(),
+        // Nowhere to send it: the hold is over and this much is owed by hand.
+        pay_by_hand_cents: due && !payoutAccount(db, s.operator_id) ? owed - sent : 0,
         last_error: moves.find((m) => m.status === "pending")?.last_error || null,
       };
     });

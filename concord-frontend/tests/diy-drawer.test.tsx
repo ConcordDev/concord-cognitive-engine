@@ -5,7 +5,7 @@
  * honesty; no retailer buy links, no safety score.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 
 const lensRun = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/client', () => ({ lensRun }));
@@ -52,7 +52,7 @@ describe('DIY Workbench Drawer', () => {
   it('rooms once, tray progress 2 of 6 = 33%, have/need counts', async () => {
     render(<DiyWorkbench />);
     expect(await screen.findByText('Fix the garden gate')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /DIY — Make & Mend Workshop/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Workshop' })).toBeTruthy();
     expect(screen.getByText(/tick steps as you finish them/)).toBeTruthy();
     for (const label of ['Projects', 'Steps', 'Materials', 'Safety', 'Done']) {
       expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
@@ -60,6 +60,14 @@ describe('DIY Workbench Drawer', () => {
     expect(screen.getByText(/2 of 6 steps done · 33%/)).toBeTruthy();
     expect(screen.queryByText(/50%/)).toBeNull();
     expect(screen.getByText(/Materials: 1 have · 1 need/)).toBeTruthy();
+  });
+
+  it('paints its own workshop background, so it reads inside any page', async () => {
+    const { container } = render(<DiyWorkbench />);
+    await waitFor(() => expect(container.querySelector('.dw-root')).not.toBeNull());
+    const root = container.querySelector('.dw-root');
+    expect(root?.className).toMatch(/bg-\[color:var\(--dw-paper\)\]/);
+    expect(root?.className).toMatch(/text-\[color:var\(--dw-ink\)\]/);
   });
 
   it('step runner: you-are-here, safety on its step, tools chips, measurement stated', async () => {

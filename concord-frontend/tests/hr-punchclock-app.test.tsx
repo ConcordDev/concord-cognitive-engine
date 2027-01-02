@@ -70,8 +70,8 @@ describe('HrApp rooms', () => {
     const { container } = render(<HrApp />);
     const rail = container.querySelector('nav[aria-label="HR rooms"]') as HTMLElement;
     const labels = Array.from(rail.querySelectorAll('button.pc-room')).map((b) => b.textContent?.replace(/\d$/, '').trim());
-    expect(labels).toEqual(['Rack', 'Clock', 'Pay Window', 'Hiring Board', 'Back Office']);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The Rack');
+    expect(labels).toEqual(['Team', 'Clock', 'Pay', 'Hiring', 'Back office']);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Team');
     expect(await screen.findByTestId('panel-people')).toBeInTheDocument();
     expect(container.querySelector('.rounded-full')).toBeNull();
   });
@@ -96,7 +96,7 @@ describe('HrApp rooms', () => {
     render(<HrApp />);
     await screen.findByTestId('panel-people');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Clock/ })); });
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The Clock');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Time clock');
     expect(screen.getByTestId('panel-clock')).toBeInTheDocument();
     // the Rack stays mounted (hidden), so it keeps its state
     expect(screen.getByTestId('panel-people').closest('[hidden]')).not.toBeNull();
@@ -111,7 +111,7 @@ describe('HrApp rooms', () => {
     await screen.findByTestId('panel-people');
     expect(registered.filter((c) => /^[1-5]$/.test(c.keys)).map((c) => c.keys)).toEqual(['1', '2', '3', '4', '5']);
     await act(async () => { registered.find((c) => c.keys === '3')!.action(); });
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The Pay Window');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Pay');
     expect(screen.getByText(/only calculates; it does not pay anyone/)).toBeInTheDocument();
     expect(registered.some((c) => c.keys === 'n')).toBe(true);
   });

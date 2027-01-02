@@ -16,7 +16,7 @@ const facts: SrsFacts = {
   cardCount: 50,
 };
 
-const save = () => screen.getByRole('button', { name: /Save deck as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save deck as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -46,7 +46,7 @@ describe('srs deck report handoff', () => {
 
     render(<SrsDeckMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_deck1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Drafted in Thread as th_1, citing dtu_deck1\. Not posted\./)).toBeTruthy());
@@ -93,7 +93,7 @@ describe('srs deck report handoff', () => {
 
     render(<SrsDeckMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_deck1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Not drafted\. cited DTU not found: dtu_deck1/)).toBeTruthy());
   });
@@ -111,7 +111,7 @@ describe('srs deck report handoff', () => {
 
     render(<SrsDeckMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_deck1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeTruthy());
   });
 });

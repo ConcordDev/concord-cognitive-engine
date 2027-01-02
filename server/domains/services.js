@@ -3,8 +3,10 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
-import { payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { payeeConnectedAccount, shopFeeRate, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { onlyServicesLive } from "../economy/services-money.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
+import { bookingAlerts, shopBusy, shopDay, shopSlug, tellShopOfBooking } from "../lib/ops-booking-alert.js";
 export default function registerServicesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("services", "scheduleOptimize", (ctx, artifact, _params) => {
@@ -721,7 +723,7 @@ export default function registerServicesActions(registerLensAction) {
 
   registerLensAction("services", "bookingCreatePaymentIntent", async (ctx, artifact, params) => {
     if (isAirgapEnabled()) return airgapOfflineResult("stripe");
-    if (paymentsOff()) return PAYMENTS_OFF;
+    if (paymentsOff() || onlyServicesLive()) return PAYMENTS_OFF;
     try {
       const s = svcStore();
       const userId = svcActor(ctx);
@@ -775,7 +777,7 @@ export default function registerServicesActions(registerLensAction) {
           "metadata[concord_user_id]": userId,
           "metadata[concord_purpose]": "services_booking",
           "metadata[concord_payment_id]": payment.id,
-          ...destinationChargeFields(payee, amountCents),
+          ...destinationChargeFields(payee, amountCents, shopFeeRate(ctx, payee)),
         };
         if (bookingId) formBody["metadata[concord_booking_id]"] = bookingId;
         const pi = await stripePostServices("/payment_intents", formBody);
@@ -1363,6 +1365,19 @@ export default function registerServicesActions(registerLensAction) {
     if (link.expiresAt && Date.parse(link.expiresAt) < Date.now()) return "expired";
     return "ok";
   }
+  /** Open times on this link's page, going by what the owner told their agent about the day. */
+  function pageSlots(s, { link, ownerId }, date, duration) {
+    const day = link.shop ? shopDay(globalThis._concordDB, link, date) : null;
+    if (day?.closed) return { slots: [], closed: true };
+    const open = day ? hhmmFromMins(day.open) : link.open, close = day ? hhmmFromMins(Math.min(day.close, 1439)) : link.close;
+    const { slots } = svcFreeSlots(s, ownerId, { date, duration, open, close, staff: link.staff.length ? link.staff : undefined });
+    const inHours = day ? slots.filter((x) => minsFromHHMM(x.time) >= day.open && minsFromHHMM(x.time) + duration <= day.close) : slots;
+    // Times taken through the shop's chat agent aren't free here either.
+    const { busy, places } = link.shop ? shopBusy(globalThis._concordDB, link, date) : { busy: [], places: 1 };
+    const mine = svcList(s.bookings, ownerId).filter((b) => b.date === date && b.status !== "cancelled").map((b) => [b.startMin, b.startMin + b.duration]);
+    const over = (list, t) => list.filter(([a, b]) => t < b && t + duration > a).length;
+    return { slots: inHours.filter((x) => { const t = minsFromHHMM(x.time), chat = over(busy, t); return !chat || chat + over(mine, t) < places; }), closed: false };
+  }
   const linkView = (l) => ({
     businessName: l.businessName, services: l.services, staff: l.staff, open: l.open, close: l.close,
     daysAhead: l.daysAhead, expiresAt: l.expiresAt,
@@ -1381,12 +1396,14 @@ export default function registerServicesActions(registerLensAction) {
       const open = minsFromHHMM(params.open || "09:00"), close = minsFromHHMM(params.close || "17:00");
       if (open == null || close == null || close <= open) return { ok: false, error: "closing time must be after opening time" };
       const days = Math.min(90, Math.max(1, Math.round(Number(params.daysAhead) || 30)));
+      const shop = params.shop ? shopSlug(params.shop) : null;
+      if (params.shop && !shop) return { ok: false, error: "paste the chat agent's page link, or its short name" };
       const link = {
         id: svcId("bl"), token: randomBytes(24).toString("base64url"), businessName, services,
         staff: (Array.isArray(params.staff) ? params.staff : []).map((x) => clean(x, 60)).filter(Boolean).slice(0, 20),
         open: hhmmFromMins(open), close: hhmmFromMins(close), daysAhead: days,
         expiresAt: params.expiresInDays ? new Date(Date.now() + Math.min(365, Math.max(1, Number(params.expiresInDays))) * LINK_DAY).toISOString() : null,
-        revokedAt: null, createdAt: new Date().toISOString(), bookedCount: 0,
+        revokedAt: null, createdAt: new Date().toISOString(), bookedCount: 0, ...(shop ? { shop } : {}),
       };
       svcList(s.bookingLinks, userId).push(link);
       return { ok: true, result: { link } };
@@ -1395,7 +1412,7 @@ export default function registerServicesActions(registerLensAction) {
 
   registerLensAction("services", "booking-link-list", (ctx) => {
     try {
-      const links = svcList(svcStore().bookingLinks, svcActor(ctx));
+      const links = svcList(svcStore().bookingLinks, svcActor(ctx)).map((l) => (l.shop ? { ...l, alerts: bookingAlerts(globalThis._concordDB, l.shop, l.token) } : l));
       return { ok: true, result: { links, count: links.length } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
@@ -1416,7 +1433,7 @@ export default function registerServicesActions(registerLensAction) {
       const state = linkState(hit?.link);
       if (state === "unknown") return { ok: false, error: "link_not_found" };
       if (state !== "ok") return { ok: false, error: `link_${state}` };
-      const { link, ownerId } = hit;
+      const { link } = hit;
       const today = new Date().toISOString().slice(0, 10);
       const last = new Date(Date.now() + link.daysAhead * LINK_DAY).toISOString().slice(0, 10);
       const date = String(params.date || today);
@@ -1424,11 +1441,8 @@ export default function registerServicesActions(registerLensAction) {
         return { ok: true, result: { page: linkView(link), date, slots: [], reason: "date_out_of_range", firstDate: today, lastDate: last } };
       }
       const wanted = link.services.find((x) => x.name === params.service) || link.services[0];
-      const { slots } = svcFreeSlots(s, ownerId, {
-        date, duration: wanted.duration, open: link.open, close: link.close,
-        staff: link.staff.length ? link.staff : undefined,
-      });
-      return { ok: true, result: { page: linkView(link), date, service: wanted.name, slots: slots.map(({ staff, time, duration }) => ({ staff, time, duration })), firstDate: today, lastDate: last } };
+      const { slots, closed } = pageSlots(s, hit, date, wanted.duration);
+      return { ok: true, result: { page: linkView(link), date, service: wanted.name, slots: slots.map(({ staff, time, duration }) => ({ staff, time, duration })), firstDate: today, lastDate: last, ...(closed ? { reason: "closed_that_day" } : {}) } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -1454,7 +1468,8 @@ export default function registerServicesActions(registerLensAction) {
       if (start == null) return { ok: false, error: "valid time (HH:MM) required" };
       // The slot must be one the page actually offers right now — a hand-made time is refused.
       const staff = clean(params.staff, 60) || "Any";
-      const { slots } = svcFreeSlots(s, ownerId, { date, duration: service.duration, open: link.open, close: link.close, staff: link.staff.length ? link.staff : undefined });
+      const { slots, closed } = pageSlots(s, hit, date, service.duration);
+      if (closed) return { ok: false, error: "closed_that_day" };
       if (!slots.some((x) => x.time === hhmmFromMins(start) && x.staff === staff)) return { ok: false, error: "slot_taken" };
       if (link.bookedCount >= 500) return { ok: false, error: "link_full" };
       const list = svcList(s.bookings, ownerId);
@@ -1468,7 +1483,9 @@ export default function registerServicesActions(registerLensAction) {
       link.bookedCount += 1;
       // A signed-in action is saved by /api/lens/run; this one arrives on a public route, so save it here.
       globalThis._concordSaveStateDebounced?.();
-      return { ok: true, result: { booked: { service: booking.service, date, time: booking.time, duration: booking.duration, businessName: link.businessName }, note: "Concord does not send confirmations. The business will see your booking; keep this page's details." } };
+      let told = false;
+      try { told = !!link.shop && tellShopOfBooking(globalThis._concordDB, { shop: link.shop, token: link.token, booking }); } catch { /* the booking stands; the note says only what is true */ }
+      return { ok: true, result: { booked: { service: booking.service, date, time: booking.time, duration: booking.duration, businessName: link.businessName }, note: `Concord does not send confirmations. ${told ? "The business is being told about your booking now" : "The business will see your booking"}; keep this page's details.` } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 

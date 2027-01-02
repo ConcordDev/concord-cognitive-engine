@@ -139,6 +139,7 @@ export function recomputeCitizenLoyalty(db, kingdomId) {
     INSERT INTO realm_citizens (npc_id, kingdom_id, loyalty)
     VALUES (?, ?, ?)
     ON CONFLICT(npc_id, kingdom_id) DO UPDATE SET loyalty = excluded.loyalty, last_review_at = unixepoch()
+      WHERE realm_citizens.loyalty <> excluded.loyalty
   `);
   const taxPenalty = Math.max(0, (Number(k.tax_rate) - 0.20) * 100);
 

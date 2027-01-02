@@ -177,6 +177,7 @@ export default function NightWatchDesk() {
   const filteredNeeds = needs.filter((n) => !needsSearch
     || `${n.label} ${n.detail}`.toLowerCase().includes(needsSearch.toLowerCase()));
   const shownNeeds = filteredNeeds.slice(0, 5);
+  const nothingOnFile = !(counts.openIncidents || counts.assets || counts.openVulns || counts.checkpointsTotal || counts.badgeEvents || counts.cameras);
   const phaseText = useMemo(() => Object.entries(counts.incidentsByPhase ?? {})
     .map(([p, n]) => `${n} ${p}`).join(' + '), [counts.incidentsByPhase]);
   const sevText = useMemo(() => {
@@ -248,6 +249,14 @@ export default function NightWatchDesk() {
       {room === 'Dashboard' && (
         <div className="mt-4 grid min-w-0 gap-4 [&>*]:min-w-0 xl:grid-cols-[300px_minmax(0,1fr)_330px]">
           <div className="space-y-4">
+            {nothingOnFile ? (
+              <div className={darkCardCls} data-testid="nw-start">
+                <h3 className="text-[19px] font-bold">Start your watch desk</h3>
+                <p className="mt-2 text-[14px]">Add the first thing you look after, a building, a server or a door, and the desk fills in from there.</p>
+                <button type="button" className={`${darkBtnCls} mt-3`} onClick={() => setRoom('Assets')}>Add an asset</button>
+                <p className="mt-3 text-[12.5px] text-[color:var(--nw-dim)]">Or log an incident, set up a patrol round, or import badge events from their rooms.</p>
+              </div>
+            ) : (
             <div className={darkCardCls}>
               <h3 className="text-[19px] font-bold">Tonight at a glance</h3>
               <dl className="mt-3 space-y-3 text-[14px]">
@@ -258,11 +267,12 @@ export default function NightWatchDesk() {
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Open vulnerabilities:</span><span className="font-serif text-[27px] leading-none">{counts.openVulns ?? 0}</span></dt>
                   <dd className="text-[12.5px] text-[color:var(--nw-dim)]">{sevText} = {counts.openVulns ?? 0} · {counts.openKev ?? 0} known-exploited (KEV flag on file)</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Patrol checkpoints:</span><span className="font-serif text-[23px] leading-none">{counts.checkpointsClocked ?? 0} of {counts.checkpointsTotal ?? 0}</span></dt>
-                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">clocked across {counts.patrols ?? 0} round(s); unclocked checkpoints stay pending, never inked in</dd></div>
+                  <dd className="text-[12.5px] text-[color:var(--nw-dim)]">clocked across {counts.patrols ?? 0} round(s)</dd></div>
                 <div><dt className="flex items-baseline justify-between gap-3 font-bold"><span>Access anomalies to review:</span><span className="font-serif text-[27px] leading-none">{counts.anomalies ?? 0}</span></dt>
                   <dd className="text-[12.5px] text-[color:var(--nw-dim)]">from {counts.badgeEvents ?? 0} badge event(s) on file</dd></div>
               </dl>
             </div>
+            )}
             <div className={darkCardCls}>
               <h3 className="text-[18px] font-bold">Needs a person</h3>
               <label className={labelCls} htmlFor="nw-needs-search">Search needs</label>
@@ -275,7 +285,7 @@ export default function NightWatchDesk() {
                     <p className="text-[12.5px] text-[color:var(--nw-dim)]">{n.kind} · {n.detail}</p>
                   </div>
                 ))}
-                {filteredNeeds.length === 0 ? <p className="text-[13.5px] text-[color:var(--nw-dim)]">Nothing needs a person right now. That is a statement about your records, not a guarantee about the world.</p> : null}
+                {filteredNeeds.length === 0 ? <p className="text-[13.5px] text-[color:var(--nw-dim)]">Nothing on file needs a person right now.</p> : null}
                 {filteredNeeds.length > shownNeeds.length ? (
                   <p className="text-[13px] font-bold text-[color:var(--nw-dim)]">+{filteredNeeds.length - shownNeeds.length} more — search to narrow ({shownNeeds.length} of {filteredNeeds.length} shown)</p>
                 ) : null}
@@ -360,7 +370,12 @@ export default function NightWatchDesk() {
               </div>
               <label className={`${labelCls} mt-4`} htmlFor="nw-import">Import watch log JSON</label>
               <textarea id="nw-import" aria-label="Import watch log JSON" rows={4} className={`${inputCls} font-mono`}
-                value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste a nightwatch.json…" />
+                value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="Paste an exported watch log, or choose the file below" />
+              <label className={`${btnCls} mt-2 inline-flex cursor-pointer items-center`}>
+                Choose a file
+                <input type="file" accept=".json,application/json" aria-label="Choose a watch log file" className="sr-only"
+                  onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setImportText(await f.text()); }} />
+              </label>
               <button type="button" className={`${btnCls} mt-2`} disabled={busy || !importText.trim()} onClick={async () => {
                 const r = await act('nightwatch-import', { content: importText }, '');
                 if (r) setImportText('');
@@ -425,10 +440,12 @@ export default function NightWatchDesk() {
               ))}
               {evidence.length === 0 ? <p className="mt-2 text-[13.5px] text-[color:var(--nw-dim)]">No evidence sealed yet. Custody moves Sealed → Logged → Handed over, one confirmed step at a time.</p> : null}
               <div className="mt-3 space-y-2">
-                <input aria-label="Evidence label" className={inputCls} placeholder="Evidence label" value={evidenceForm.label}
-                  onChange={(e) => setEvidenceForm({ ...evidenceForm, label: e.target.value })} />
-                <input aria-label="Evidence handler" className={inputCls} placeholder="Handler (custody is never anonymous)" value={evidenceForm.handler}
-                  onChange={(e) => setEvidenceForm({ ...evidenceForm, handler: e.target.value })} />
+                <label className="block text-[13px] text-[color:var(--nw-dim)]">Evidence label
+                  <input className={inputCls} placeholder="Laptop from front desk" value={evidenceForm.label}
+                    onChange={(e) => setEvidenceForm({ ...evidenceForm, label: e.target.value })} /></label>
+                <label className="block text-[13px] text-[color:var(--nw-dim)]">Evidence handler
+                  <input className={inputCls} placeholder="Who holds it now (custody is never anonymous)" value={evidenceForm.handler}
+                    onChange={(e) => setEvidenceForm({ ...evidenceForm, handler: e.target.value })} /></label>
                 <button type="button" className={primaryCls} disabled={busy || !evidenceForm.label.trim() || !evidenceForm.handler.trim()}
                   onClick={async () => {
                     const r = await act('nightwatch-evidence-add', evidenceForm, '');

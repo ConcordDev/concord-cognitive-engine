@@ -35,7 +35,7 @@ test("empty board aggregate, create duplicate refused, template scaffold named, 
   const empty = (await call(A, "glass-board")).result;
   assert.equal(empty.aggregate.boards, 0);
   assert.match(empty.note, /Dots appear only when a vote is recorded/);
-  assert.match(empty.note, /no autosave/i);
+  assert.match(empty.note, /save on their own a few seconds/i);
   const created = (await call(A, "glass-create", { title: "Onboarding ideas" })).result;
   assert.equal(created.board.elementCount, 0);
   assert.equal((await call(A, "glass-create", { title: "onboarding ideas" })).ok, false);
@@ -64,7 +64,7 @@ test("explicit save validates elements, dirty honesty, counts by lane/kind", asy
   assert.equal(saved.elementCount, 3);
   assert.equal(saved.stickyCount, 2);
   assert.match(saved.note, /Saved on the server/);
-  assert.match(saved.note, /no autosave/i);
+  assert.match(saved.note, /save on their own a few seconds/i);
   const detail = (await call(A, "glass-detail", { id: board.id })).result;
   assert.equal(detail.board.elements.filter((e) => e.lane === "clean").length, 1);
   assert.equal(detail.versions.length, 0);
@@ -527,4 +527,15 @@ test("pass3 P2: id-less legacy stroke + duplicate-id legacy pair rename via deta
   assert.equal(again.ok, true, again.error);
   raw = (await call(A, "board-load", { id: saved.board.id })).result.board;
   assert.deepEqual(raw.scene.elements.slice(0, 3), legacyEls.slice(0, 3));
+});
+
+test("a trashed board can be deleted for good, only from trash and with its exact title", async () => {
+  const board = (await call(A, "glass-create", { title: "Purge me board" })).result.board;
+  assert.match((await call(A, "glass-purge", { id: board.id, confirmTitle: "Purge me board" })).error, /trash first/);
+  await call(A, "glass-delete", { id: board.id, confirmTitle: "Purge me board" });
+  assert.equal((await call(B, "glass-purge", { id: board.id, confirmTitle: "Purge me board" })).error, "board not found");
+  assert.match((await call(A, "glass-purge", { id: board.id, confirmTitle: "wrong" })).error, /exact board title/);
+  const gone = await call(A, "glass-purge", { id: board.id, confirmTitle: "Purge me board" });
+  assert.equal(gone.result.purged, board.id);
+  assert.equal((await call(A, "glass-restore", { id: board.id })).error, "board not found");
 });

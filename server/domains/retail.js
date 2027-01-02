@@ -3,7 +3,8 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { finiteOrNull, badNumber } from "../lib/finite-input.js";
 import { measuredPercent } from "../lib/measured-rate.js";
-import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { stripeSecretKey, payeeConnectedAccount, shopFeeRate, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
+import { onlyServicesLive } from "../economy/services-money.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 
 // Cap on a single gift card's face value (USD).
@@ -1335,8 +1336,12 @@ export default function registerRetailActions(registerLensAction) {
       const lead = Number(p.leadTimeDays);
       if (!(rate > 0) || !(lead > 0)) return { reorderPoint: threshold, reorderBasis: "flat" };
       const safetyDays = Number.isFinite(safetyArg) && safetyArg >= 0 ? safetyArg : lead / 2;
+      const reorderPoint = Math.ceil(rate * lead + rate * safetyDays);
+      const reorderLeadUnits = Math.min(reorderPoint, Math.round(rate * lead));
       return {
-        reorderPoint: Math.ceil(rate * lead + rate * safetyDays),
+        reorderPoint,
+        reorderLeadUnits,
+        reorderSafetyUnits: reorderPoint - reorderLeadUnits,
         reorderBasis: "lead_time",
         reorderFormula: `${rate}/day × ${lead} days lead + ${rate}/day × ${safetyDays} days safety`,
       };
@@ -1417,7 +1422,7 @@ export default function registerRetailActions(registerLensAction) {
     const cart = s.carts.get(userId)?.get(cartId);
     if (!cart) return { ok: false, error: "cart not found" };
     if (cart.lines.length === 0) return { ok: false, error: "cart is empty" };
-    if (!stripeSecretKey()) {
+    if (!stripeSecretKey() || onlyServicesLive()) {
       return { ok: false, error: CARD_UNAVAILABLE };
     }
     const { rate: taxRate, source: taxRateSource } = resolveTaxRate(s, userId, params);
@@ -1440,7 +1445,7 @@ export default function registerRetailActions(registerLensAction) {
         "automatic_payment_methods[enabled]": "true",
         "metadata[concord_user_id]": userId,
         "metadata[concord_cart_id]": cartId,
-        ...destinationChargeFields(payee, amountCents),
+        ...destinationChargeFields(payee, amountCents, shopFeeRate(ctx, payee)),
       };
       // Reader-driven Terminal: caller passes terminal=true to request
       // a manual capture flow that the Terminal SDK can complete.

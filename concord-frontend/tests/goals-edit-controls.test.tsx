@@ -116,7 +116,7 @@ describe('goals edit controls', () => {
         <SaveAsDtuButton apiSource="reddit-goals" title="Top posts" content="hello" />
       </QueryClientProvider>,
     );
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save as DTU' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save as a card' })); });
     expect(await screen.findByText(/will be saved as Private — only you can see it/)).toBeTruthy();
     expect(screen.getByText(/License scopes: private/)).toBeTruthy();
   });

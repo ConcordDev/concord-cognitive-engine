@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { fmtInZone } from './hrFormat';
+import { fmtInZone, adoptDeviceZone } from './hrFormat';
 import { StampMark, PUNCH_EVENT, type PunchDetail } from './StampMark';
 
 interface Person { id: string; name: string; title: string | null; department: string; status: string }
@@ -66,7 +66,7 @@ export function RackBoard({ refreshKey = 0 }: { refreshKey?: number }) {
       const [e, t] = await Promise.all([lensRun('hr', 'employee-list', {}), lensRun('hr', 'timeclock-list', {})]);
       setPeople(((e.data?.result?.employees as Person[]) || []).filter((p) => p.status !== 'terminated'));
       setEntries((t.data?.result?.entries as Entry[]) || []);
-      setTz((t.data?.result?.timeZone as string) || 'UTC');
+      setTz(await adoptDeviceZone((t.data?.result?.timeZone as string) || 'UTC', t.data?.result?.timeZoneSet as boolean | undefined, (z) => lensRun('hr', 'hr-settings-set', { timeZone: z })));
       setAsOf(Date.now());
       setFailed(false);
     } catch {

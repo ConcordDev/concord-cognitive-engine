@@ -49,7 +49,7 @@ function fakeStripe(events) {
 }
 const checkout = (id, user = "buyer1", coins = 100) => ({
   id, type: "checkout.session.completed", livemode: false,
-  data: { object: { id: `cs_${id}`, payment_intent: `pi_${id}`, status: "complete", mode: "payment", livemode: false, payment_status: "paid", currency: "usd", amount_total: 10000,
+  data: { object: { id: `cs_${id}`, payment_intent: `pi_${id}`, status: "complete", mode: "payment", livemode: false, payment_status: "paid", currency: "usd", amount_total: 10340,
     metadata: { purpose: "TOKEN_PURCHASE", userId: user, tokens: String(coins) } } },
 });
 
@@ -164,7 +164,7 @@ describe("phase5 rail migration proof", () => {
     assert.deepEqual(offenders, []);
   });
 
-  it("balance preservation simulation: legacy balances carry, new rail 6%, rollback compensating", () => {
+  it("balance preservation simulation: legacy balances carry, new rail 4%, rollback compensating", () => {
     // Legacy-era balances (test data) as pre-migration snapshot.
     for (const [u, amt] of [["legacy_seller", 950], ["legacy_buyer", 1000], ["__PLATFORM__", 50]]) {
       db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
@@ -175,8 +175,8 @@ describe("phase5 rail migration proof", () => {
       .map((u) => [u, Math.round(getBalance(db, u).balance * 100)]));
     const sale = settleTransaction(db, { type: "marketplace", payerId: "legacy_buyer", payeeId: "legacy_seller", amount: 100, refId: "p5:migrated-sale" });
     assert.equal(sale.ok, true);
-    assert.equal(sale.quote.feeCents, 600, "new rail 6%, not legacy 5%");
-    assert.equal(Math.round(getBalance(db, "legacy_seller").balance * 100), snap.legacy_seller + 9400);
+    assert.equal(sale.quote.feeCents, 400, "new rail 4%, not legacy 5%");
+    assert.equal(Math.round(getBalance(db, "legacy_seller").balance * 100), snap.legacy_seller + 9600);
     // Rollback = compensating entries; legacy snapshot restored exactly.
     const legs = db.prepare("SELECT * FROM economy_ledger WHERE ref_id='p5:migrated-sale'").all();
     recordTransactionBatch(db, compensatingEntriesFor(legs, { refId: "p5:migrated-sale:rollback" }));

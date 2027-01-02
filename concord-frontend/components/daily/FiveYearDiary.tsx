@@ -271,6 +271,8 @@ export default function FiveYearDiary() {
     const r = await diaryRun('entry-delete', { id: e.id });
     if (!r.data?.ok) { setError(diaryWords(r.data?.error, 'Could not delete.')); return; }
     if (editId === e.id) resetEditor(true);
+    // Take it off the page as the notice appears, not a reload later.
+    setEntries((list) => list.filter((x) => x.id !== e.id));
     setNotice('Entry deleted.');
     await refresh();
   };
@@ -811,7 +813,7 @@ export default function FiveYearDiary() {
             <p className="mt-4 text-xs text-[color:var(--dy-muted)]">Showing {browseShown.length} of {entries.length} entries{results ? ` matching “${search}”` : ''}{tagFilter ? ` tagged #${tagFilter}` : ''}{monthFilter ? ` in ${monthFilter}` : ''}.</p>
             <div className="mt-3 divide-y divide-[color:var(--dy-rule-soft)]">
               {browseShown.length === 0
-                ? <p className="py-10 text-center italic text-[color:var(--dy-faint)]" style={SERIF}>{entries.length === 0 ? 'No entries yet. Next year, this page will show what you write today.' : 'Nothing matches — clear a filter and the days come back.'}</p>
+                ? <p className="py-10 text-center italic text-[color:var(--dy-faint)]" style={SERIF}>{entries.length === 0 ? 'No entries yet. Everything you write on Today shows up here to browse.' : 'Nothing matches — clear a filter and the days come back.'}</p>
                 : browseShown.map((e) => (
                   <div key={e.id} className="py-4">
                     <button type="button" onClick={() => { setDateOverride(e.date); setRoom('today'); }}

@@ -96,7 +96,7 @@ export function PubMedPanel({ domain, macro = 'live_pubmed', title, initialQuery
         <h3 className="text-sm font-medium text-zinc-100 flex-1">
           {title || `PubMed · ${domain}`}
         </h3>
-        <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        <span className="text-[10px] text-emerald-400 font-mono">Live source</span>
         <button
           type="button"
           onClick={() => void fetchData(query)}

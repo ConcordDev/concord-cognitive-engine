@@ -85,11 +85,11 @@ You purchase CC using US dollars through Stripe. Every dollar spent to purchase 
 
 ### 5.3 Spending CC
 
-CC can be spent on marketplace purchases, tips, and other Platform transactions. All transactions incur a 1.46% platform fee. Marketplace transactions incur an additional 4% marketplace fee.
+CC can be spent on marketplace purchases, tips, and other Platform transactions. Marketplace sales incur a 4% marketplace fee, taken from the seller's proceeds.
 
 ### 5.4 Withdrawing CC
 
-If you have connected a bank account via Stripe Connect, you may withdraw CC to US dollars. Withdrawals incur a 1.46% fee. Withdrawals are processed by Stripe, not Concord. A minimum balance of 10 CC is required for withdrawal. A 48-hour hold applies to newly earned CC before it becomes eligible for withdrawal.
+If you have connected a bank account via Stripe Connect, you may withdraw CC to US dollars. Only CC you have earned can be withdrawn, never CC you bought. Withdrawals incur a 1% fee, capped at $25. Withdrawals are processed by Stripe, not Concord. The minimum withdrawal is 15 CC. A 14-day hold applies to newly earned CC before it becomes eligible for withdrawal.
 
 ### 5.5 No Interest or Appreciation
 

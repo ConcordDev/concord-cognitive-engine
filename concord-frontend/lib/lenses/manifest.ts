@@ -265,7 +265,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
 
   {
     domain: 'vault',
-    label: 'TheVault',
+    label: 'Vault',
     artifacts: ['vault_record', 'submission'],
     // Real vault.* macros, registered via registerLensAction in
     // server/domains/vault.js. `create` maps to vault.submit — anyone may
@@ -2581,7 +2581,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'astronomy',
-    label: 'Astronomy',
+    label: 'Sky',
     artifacts: ['star', 'planet', 'constellation', 'observation', 'catalog'],
     macros: { list: 'lens.astronomy.list', get: 'lens.astronomy.get', create: 'lens.astronomy.create', update: 'lens.astronomy.update', delete: 'lens.astronomy.delete', run: 'lens.astronomy.run', export: 'lens.astronomy.export' },
     exports: ['json', 'csv', 'pdf'],
@@ -3595,7 +3595,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'law-enforcement',
-    label: 'Law Enforcement',
+    label: 'Public Safety',
     artifacts: ['case', 'officer', 'report', 'evidence', 'warrant'],
     macros: { list: 'lens.law-enforcement.list', get: 'lens.law-enforcement.get', create: 'lens.law-enforcement.create', update: 'lens.law-enforcement.update', delete: 'lens.law-enforcement.delete', run: 'lens.law-enforcement.run', export: 'lens.law-enforcement.export' },
     exports: ['json', 'csv', 'pdf'],
@@ -3639,7 +3639,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'linguistics',
-    label: 'Linguistics',
+    label: 'Language',
     artifacts: ['corpus', 'analysis', 'grammar', 'phoneme', 'translation'],
     macros: { list: 'lens.linguistics.list', get: 'lens.linguistics.get', create: 'lens.linguistics.create', update: 'lens.linguistics.update', delete: 'lens.linguistics.delete', run: 'lens.linguistics.run', export: 'lens.linguistics.export' },
     exports: ['json', 'csv', 'pdf'],
@@ -3837,7 +3837,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
   },
   {
     domain: 'mining',
-    label: 'Mining',
+    label: 'Mine',
     artifacts: ['deposit', 'extraction', 'survey', 'safety', 'yield'],
     macros: { list: 'lens.mining.list', get: 'lens.mining.get', create: 'lens.mining.create', update: 'lens.mining.update', delete: 'lens.mining.delete', run: 'lens.mining.run', export: 'lens.mining.export' },
     exports: ['json', 'csv', 'pdf'],
@@ -4509,8 +4509,8 @@ export const LENS_MANIFESTS: LensManifest[] = [
     firstRunGuide: {
       steps: [
         { caption: 'Your balance sits at the top — substrate-real, not a price quote. CC earned from royalties shows up immediately.' },
-        { caption: 'The history rail shows every credit / debit with refId — refunds idempotent, withdrawal holds tracked at 48h.' },
-        { caption: 'Send and receive use the standard Concord Coin ledger. The 48-hour withdrawal hold is the anti-refund-exploit gate.' },
+        { caption: 'The history rail shows every credit / debit with refId — refunds idempotent, withdrawal holds tracked for 14 days.' },
+        { caption: 'Send and receive use the standard Concord Coin ledger. The 14-day withdrawal hold is the anti-refund-exploit gate.' },
       ],
     },
   },

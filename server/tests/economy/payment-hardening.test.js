@@ -58,7 +58,7 @@ function checkoutEvent(id, sessionId, overrides = {}) {
         livemode: false,
         payment_status: "paid",
         currency: "usd",
-        amount_total: 2000,
+        amount_total: 2101, // $20 of coins: ceil((2000 + 10 + 30) / 0.971)
         metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer", tokens: "20" },
         ...overrides.session,
       },
@@ -102,7 +102,7 @@ describe("checkout settlement refuses non-payment", () => {
 
   it("wrong currency, underpayment, and malformed token counts credit nothing", async () => {
     await deliver(checkoutEvent("evt_c1", "cs_eur", { session: { currency: "eur" } }));
-    await deliver(checkoutEvent("evt_c2", "cs_low", { session: { amount_total: 1999 } }));
+    await deliver(checkoutEvent("evt_c2", "cs_low", { session: { amount_total: 2100 } }));
     await deliver(checkoutEvent("evt_c3", "cs_bad", {
       session: { metadata: { purpose: "TOKEN_PURCHASE", userId: "buyer", tokens: "20abc" } },
     }));
@@ -129,8 +129,8 @@ describe("checkout settlement refuses non-payment", () => {
       ["cs_nops", { payment_status: undefined }],
       ["cs_nocur", { currency: undefined }],
       ["cs_noamt", { amount_total: undefined }],
-      ["cs_stramt", { amount_total: "2000" }],
-      ["cs_fracamt", { amount_total: 2000.5 }],
+      ["cs_stramt", { amount_total: "2101" }],
+      ["cs_fracamt", { amount_total: 2101.5 }],
     ];
     for (const [sessionId, session] of cases) {
       openSession(sessionId);
@@ -194,12 +194,12 @@ describe("refund after payout", () => {
 
 describe("double payout", () => {
   it("concurrent processStripeWithdrawal pays once", async () => {
-    // Earned, settled seller credit 72h ago; treasury-backed.
+    // Earned, settled seller credit 15 days ago; treasury-backed.
     recordTransactionBatch(db, [{
       id: generateTxId(), type: "MARKETPLACE_PURCHASE", from: null, to: "creator",
       amount: 100, fee: 0, net: 100, status: "complete", metadata: { role: "credit" },
     }]);
-    db.prepare("UPDATE economy_ledger SET created_at = datetime('now', '-72 hours')").run();
+    db.prepare("UPDATE economy_ledger SET created_at = datetime('now', '-15 days')").run();
     assert.equal(mintCoins(db, { amount: 100, usdAmount: 100, userId: "creator", refId: "m:wd_hard", internalCarveout: "paid_checkout_settlement" }).ok, true);
     db.prepare("INSERT INTO economy_withdrawals (id, user_id, amount, fee, net, status) VALUES ('wd_hard', 'creator', 50, 0.5, 49.5, 'approved')").run();
     db.prepare(`INSERT INTO stripe_connected_accounts (id, user_id, stripe_account_id, onboarding_complete)

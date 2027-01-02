@@ -133,7 +133,7 @@ export function keepOutcome(
     const dtu = asRecord(payload.dtu);
     const id = String(dtu?.id || payload.id || '');
     if (!id) return { claimed: false, text: 'Not saved. No DTU id returned.' };
-    return { claimed: true, text: `Saved as private DTU ${id}.` };
+    return { claimed: true, text: `Saved as a private card in your Binder.` };
   }
 
   if (kind === 'forum') {

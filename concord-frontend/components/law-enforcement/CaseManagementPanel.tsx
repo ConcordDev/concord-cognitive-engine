@@ -217,7 +217,7 @@ export function CaseManagementPanel() {
       ...(nextStatus === 'closed' ? { closureReason: closureReason.trim() } : {}),
     });
     if (r.ok && r.result) {
-      setFeedback({ kind: 'ok', text: `Status → ${nextStatus.replace(/_/g, ' ')}.` });
+      setFeedback({ kind: 'ok', text: `Status is now ${statusWord(nextStatus).toLowerCase()}.` });
       setClosureReason('');
       await refreshList();
       await loadLinked(id);
@@ -270,13 +270,13 @@ export function CaseManagementPanel() {
       <Banner feedback={feedback} />
 
       <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 space-y-2">
-        <h4 className="text-xs font-semibold text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5 text-blue-400" /> Open Case</h4>
+        <h4 className="text-xs font-semibold text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5 text-blue-400" /> Open a case</h4>
         {!formOpen ? (
           <button
             ref={formToggleRef}
             onClick={() => setFormOpen(true)}
             className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors bg-blue-600 hover:bg-blue-500 text-white"
-          ><Plus className="w-3.5 h-3.5" /> Open Case</button>
+          ><Plus className="w-3.5 h-3.5" /> Open a case</button>
         ) : (
         <div
           className="space-y-2"
@@ -291,7 +291,7 @@ export function CaseManagementPanel() {
         </div>
         {title.trim().length > BOUNDS.TITLE && <p role="note" className="text-[11px] text-rose-300">{`Case title must be at most ${BOUNDS.TITLE} characters.`}</p>}
         <Field label="Synopsis" value={synopsis} onChange={(e) => setSynopsis(e.target.value)} placeholder="3 linked break-ins on the same block, same MO" />
-        <Btn busy={busy === 'create'} onClick={create}><Plus className="w-3.5 h-3.5" /> Open Case</Btn>
+        <Btn busy={busy === 'create'} onClick={create}><Plus className="w-3.5 h-3.5" /> Open a case</Btn>
         </div>
         )}
       </div>
@@ -300,17 +300,17 @@ export function CaseManagementPanel() {
         {/* ---- case list ---- */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <h4 className="text-xs font-semibold text-white">Case Board ({cases.length})</h4>
+            <h4 className="text-xs font-semibold text-white">Case board ({cases.length})</h4>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[10px] text-zinc-300 focus:border-blue-500 focus:outline-none"
             >
-              <option value="">all statuses</option>
-              <option value="open">open</option>
-              <option value="under_investigation">under investigation</option>
-              <option value="closed">closed</option>
-              <option value="cold">cold</option>
+              <option value="">All statuses</option>
+              <option value="open">Open</option>
+              <option value="under_investigation">Under investigation</option>
+              <option value="closed">Closed</option>
+              <option value="cold">Cold</option>
             </select>
           </div>
           {loading && cases.length === 0 && (
@@ -334,7 +334,7 @@ export function CaseManagementPanel() {
                   <div className="flex items-center gap-2">
                     <Icon className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">{c.caseNumber}</span>
-                    <span className={cn('text-[10px] px-1.5 py-0.5 rounded font-semibold', STATUS_TONE[c.status])}>{c.status.replace(/_/g, ' ')}</span>
+                    <span className={cn('text-[10px] px-1.5 py-0.5 rounded font-semibold', STATUS_TONE[c.status])}>{statusWord(c.status)}</span>
                   </div>
                   <div className="text-xs font-semibold text-white truncate mt-1">{c.title}</div>
                   <div className="text-[10px] text-zinc-400 truncate">{c.assignedDetective || 'unassigned'} · opened {new Date(c.openedAt).toLocaleDateString()}</div>
@@ -353,7 +353,7 @@ export function CaseManagementPanel() {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300">{selected.caseNumber}</span>
-                  <span className={cn('text-[10px] px-1.5 py-0.5 rounded font-semibold', STATUS_TONE[selected.status])}>{selected.status.replace(/_/g, ' ')}</span>
+                  <span className={cn('text-[10px] px-1.5 py-0.5 rounded font-semibold', STATUS_TONE[selected.status])}>{statusWord(selected.status)}</span>
                 </div>
                 {!editing ? (
                   <>
@@ -435,7 +435,7 @@ export function CaseManagementPanel() {
                     onClick={() => transition(selected.id, next)}
                     className="flex items-center gap-1 text-[10px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-zinc-200 transition-colors"
                   >
-                    <ArrowRight className="w-3 h-3" /> {next.replace(/_/g, ' ')}
+                    <ArrowRight className="w-3 h-3" /> {statusWord(next)}
                   </button>
                 ))}
                 {(CASE_TRANSITIONS[selected.status] || []).includes('closed') && (
@@ -471,7 +471,7 @@ export function CaseManagementPanel() {
                 </div>
               )}
               {linked && (linked.reports.length + linked.evidence.length + linked.bookings.length + linked.warrants.length === 0) && (
-                <p className="text-[10px] text-zinc-500">No reports, evidence, bookings, or warrants filed against this case number yet — file one with the same Case Number ({selected.caseNumber}) in the RMS/CAD Console or Quick Analysis tab to link it.</p>
+                <p className="text-[10px] text-zinc-500">No reports, evidence, bookings, or warrants filed against this case number yet — file one with the same Case Number ({selected.caseNumber}) in Records and dispatch or Quick analysis to link it.</p>
               )}
             </div>
           )}
@@ -482,3 +482,9 @@ export function CaseManagementPanel() {
 }
 
 export default CaseManagementPanel;
+
+/** A case status as people read it: "under_investigation" reads "Under investigation". */
+export function statusWord(status: string): string {
+  const w = String(status || '').replace(/_/g, ' ');
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}

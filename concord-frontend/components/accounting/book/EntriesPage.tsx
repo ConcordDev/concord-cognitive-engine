@@ -39,8 +39,8 @@ export default function EntriesPage({ ov, fmt, act, busy, search, setSearch }: P
                           {e.reconciledTxnId && <span className={css.stamp} data-tone="good">Matches the bank</span>}
                           {!e.reversedBy && !e.reversalOf && !e.reconciledTxnId && !owned(e) && (
                             <Ask open="Undo" label="Why is it wrong?" confirm="Undo entry" required busy={busy} onDone={(reason) => act(async () => {
-                              const r = await run<{ entry: Entry }>('je-reverse', { entryId: e.id, reason, date: today() });
-                              return `${e.number} is undone by ${r.entry.number}. Both stay in the book.`;
+                              const r = await run<{ entry: Entry }>('je-reverse', { entryId: e.id, reason });
+                              return `${e.number} is undone by ${r.entry.number}, dated ${day(r.entry.date)}${r.entry.date === e.date ? ', the same day as the entry' : ' because that period is closed'}. Both stay in the book.`;
                             })} />
                           )}
                         </span>
@@ -123,8 +123,8 @@ function Write({ ov, fmt, act, busy }: PageProps) {
               <Field label="Amount"><input type="number" required min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
               <Field label="Date"><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             </div>
-            <AccountPick label={mode === 'in' ? 'What kind of money is it?' : 'What was it spent on?'} accounts={ov.accounts} value={kind} onChange={setKind} only={mode === 'in' ? ['revenue', 'equity', 'liability', 'asset'] : ['expense', 'cogs', 'asset', 'liability', 'equity']} />
-            <AccountPick label={mode === 'in' ? 'Where did it go?' : 'Where did it come from?'} accounts={ov.accounts} value={cash} onChange={setCash} only={['asset', 'liability']} />
+            <AccountPick label={mode === 'in' ? 'What kind of money is it?' : 'What was it spent on?'} accounts={ov.accounts} value={kind} onChange={setKind} only={mode === 'in' ? ['revenue', 'equity', 'liability', 'asset'] : ['expense', 'cogs', 'asset', 'liability']} exclude={cash ? [cash] : []} />
+            <AccountPick label={mode === 'in' ? 'Where did it go?' : 'Where did it come from?'} accounts={ov.accounts} value={cash} onChange={setCash} only={['asset', 'liability']} exclude={kind ? [kind] : []} />
           </>
         )}
         <button type="submit" className={css.main} disabled={busy || !ready}>Post entry</button>

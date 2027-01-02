@@ -2449,7 +2449,7 @@ export default function CouncilLensPage() {
               onChange={(e) => setAuditCategory(e.target.value as AuditEntry['category'] | 'all')}
               className={cn(ds.select, '!w-40')}
             >
-              <option value="all">All Categories</option>
+              <option value="all">All categories</option>
               <option value="vote">Votes</option>
               <option value="proposal">Proposals</option>
               <option value="amendment">Amendments</option>

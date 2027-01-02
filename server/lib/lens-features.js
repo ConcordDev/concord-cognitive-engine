@@ -13,7 +13,7 @@ import { EXTENDED_FEATURES, UNIVERSAL_FEATURES } from "./lens-features-extended.
 import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
 
 // Creator share presented in this served catalog derives from the
-// policy registry (ruled 6% marketplace fee -> 94% creator pool
+// policy registry (ruled 4% marketplace fee -> 96% creator pool
 // before royalties), never a restated retired figure.
 const CREATOR_PCT = Math.round((1 - ECONOMIC_POLICY.marketplace.rate) * 100);
 

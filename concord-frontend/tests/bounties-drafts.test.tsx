@@ -51,5 +51,7 @@ describe('Bounties drafts', () => {
     expect((screen.getByPlaceholderText('A poster for the spring fair') as HTMLInputElement).value).toBe('Old idea');
     fireEvent.click(screen.getByRole('button', { name: 'Delete the draft Old idea' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Your drafts' })).toBeNull());
+    // The open draft was deleted, so the form no longer holds it to post by mistake.
+    expect((screen.getByPlaceholderText('A poster for the spring fair') as HTMLInputElement).value).toBe('');
   });
 });

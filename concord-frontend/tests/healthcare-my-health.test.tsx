@@ -28,6 +28,7 @@ vi.mock('@/lib/api/client', () => {
     if (action === 'allergies-list') return { data: { ok: true, result: { allergies: [], nkda: { at: '2026-12-01T00:00:00Z' } } } };
     if (action === 'fhir-export') return { data: { ok: true, result: { bundle: { resourceType: 'Bundle' } } } };
     if (action === 'fhir-import') return { data: { ok: true, result: { person: { id: 'p-imp', kind: 'self', displayName: 'Imported' }, imported: { allergies: 1, immunizations: 1, medications: 1, skipped: 1 } } } };
+    if (action === 'people-delete') { people = people.filter((x) => x.id !== input.id); return { data: { ok: true, result: { deleted: input.id } } }; }
     if (action === 'dose-log') return { data: { ok: true, result: { dose: { id: 'd1' } } } };
     return { data: { ok: true, result: {} } };
   };
@@ -41,6 +42,20 @@ import { MyHealth } from '@/components/healthcare/MyHealth';
 
 describe('My Health', () => {
   beforeEach(() => { calls.length = 0; people = []; });
+
+  it('someone added by mistake can be removed after a confirm; you cannot remove yourself', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me' }, { id: 'p2', kind: 'dependent', displayName: 'TEST Kid' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    expect(await screen.findByRole('heading', { name: 'Me' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Remove Me$/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'TEST Kid' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove TEST Kid' }));
+    expect(calls.some((c) => c.action === 'people-delete')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(calls.find((c) => c.action === 'people-delete')?.input).toEqual({ id: 'p2' }));
+    expect(await screen.findByText('Removed TEST Kid and their records.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'TEST Kid' })).toBeNull());
+  });
 
   it('a fresh account is asked who it is keeping track of', async () => {
     render(<MyHealth onOpenChart={() => {}} />);
@@ -69,7 +84,9 @@ describe('My Health', () => {
     const { container } = render(<MyHealth onOpenChart={() => {}} />);
     fireEvent.click(await screen.findByText('Check my list'));
     expect(await screen.findByText(/NSAIDs increase bleeding risk/)).toBeTruthy();
-    expect(screen.getByText(/Review with a pharmacist/)).toBeTruthy();
+    expect(screen.getByText(/Review with a pharmacist:/)).toBeTruthy();
+    expect(screen.getByText('1 pair to review with a pharmacist')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('What the labels say about your list'));
     expect(container.innerHTML).not.toMatch(/emerald|green|#86efac/);
   });
 

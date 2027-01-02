@@ -2,7 +2,7 @@
 // Royalty Cascade — System Invariant
 //
 // Display mirror of server economy/royalty-engine.js, the source of
-// truth, so quote = settlement: 6%
+// truth, so quote = settlement: 4%
 // marketplace fee, generation n = max(21%/2^n, 0.05%) of NET, pool
 // cap 30% of net, seller floor 70% of net, cap binds pro-rata.
 //
@@ -24,7 +24,7 @@ const HALVING_FACTOR = 0.5;
 const ROYALTY_FLOOR = 0.0005; // 0.05% of net
 
 /** Marketplace fee. */
-const PLATFORM_FEE_RATE = 0.06; // 6% flat total
+const PLATFORM_FEE_RATE = 0.04; // 4% flat total
 
 /** Royalty pool cap / seller floor, of net. */
 const POOL_CAP_RATE = 0.30;
@@ -58,10 +58,10 @@ interface AncestorInfo {
  *   lineage = [{ derivativeArtifactId: B, sourceArtifactId: A, depth: 1 }]
  *
  *   $10.00 sale
- *   -$0.60 marketplace fee (6%)
- *   $9.40 net
- *   -$1.97 to Artist A (21% of net, generation 0)
- *   =$7.43 to Producer B (remainder)
+ *   -$0.40 marketplace fee (4%)
+ *   $9.60 net
+ *   -$2.02 to Artist A (21% of net, generation 0)
+ *   =$7.58 to Producer B (remainder)
  */
 export function computeRoyaltyCascade(
   salePrice: number,

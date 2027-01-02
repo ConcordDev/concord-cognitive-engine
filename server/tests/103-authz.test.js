@@ -133,11 +133,11 @@ describe("INC-103 — auction house authz", () => {
     assert.equal(placeBid(db, c.auctionId, "bidder", 20).ok, true);
     const s = settleAuction(db, c.auctionId, { reason: "manual" });
     assert.equal(s.ok, true);
-    assert.equal(balance(db, "alice"), 18.8, "seller gets bid minus the 6% marketplace fee");
+    assert.equal(balance(db, "alice"), 19.2, "seller gets bid minus the 4% marketplace fee");
     const feeRow = db.prepare(
       "SELECT amount, metadata_json FROM economy_ledger WHERE ref_id = ? AND type = 'FEE'",
     ).get(`auction_settle:${c.auctionId}`);
-    assert.equal(feeRow.amount, 1.2);
+    assert.equal(feeRow.amount, 0.8);
     assert.equal(JSON.parse(feeRow.metadata_json).policyVersion, POLICY_VERSION);
     assert.equal(db.prepare(`SELECT creator_id FROM dtus WHERE id = ?`).get("dtu_a").creator_id, "bidder");
     assert.equal(db.prepare(`SELECT status FROM auctions WHERE id = ?`).get(c.auctionId).status, "sold");
@@ -193,10 +193,10 @@ describe("INC-103 — auction house authz", () => {
     const f2 = fillBuyOrder(db, placed.buyOrderId, "seller", 5);
     assert.equal(f2.ok, true);
     assert.equal(f2.payment, 25);
-    // 6% marketplace fee on 25 Sparks rounds to 2; seller keeps 23.
-    assert.equal(f2.platformFee, 2);
-    assert.equal(f2.sellerPayout, 23);
-    assert.equal(sparksBalance(db, "seller"), 23);
+    // 4% marketplace fee on 25 Sparks is 1; seller keeps 24.
+    assert.equal(f2.platformFee, 1);
+    assert.equal(f2.sellerPayout, 24);
+    assert.equal(sparksBalance(db, "seller"), 24);
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("seller", "herb").quantity, 5);
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("buyer", "herb").quantity, 5);
   });
@@ -242,10 +242,10 @@ describe("INC-103 — auction house authz", () => {
     const f = fillBuyOrder(db, placed.buyOrderId, "seller", 6);
     assert.equal(f.ok, true, JSON.stringify(f));
     assert.equal(f.payment, 30);
-    // 6% of 30 Sparks rounds to 2; seller keeps 28.
-    assert.equal(f.platformFee, 2);
-    assert.equal(f.sellerPayout, 28);
-    assert.equal(sparksBalance(db, "seller"), 28);
+    // 4% of 30 Sparks rounds to 1; seller keeps 29.
+    assert.equal(f.platformFee, 1);
+    assert.equal(f.sellerPayout, 29);
+    assert.equal(sparksBalance(db, "seller"), 29);
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("seller", "herb").quantity, 4, "seller loses 6 units");
     // buyer had no row — INSERT path must create one
     assert.equal(db.prepare(`SELECT quantity FROM player_inventory WHERE user_id = ? AND item_id = ?`).get("buyer", "herb").quantity, 6, "buyer gains 6 units");

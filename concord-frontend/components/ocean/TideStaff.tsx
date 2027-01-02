@@ -160,7 +160,9 @@ export function TideStaff() {
   const [fetching, setFetching] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [station, setStation] = useState({ id: '', name: '', units: 'metric' });
+  // Until a station is saved with its own units, US English starts on feet (english), others on metres.
+  const firstUnits = typeof navigator !== 'undefined' && /^en-US$/i.test(navigator.language || '') ? 'english' : 'metric';
+  const [station, setStation] = useState({ id: '', name: '', units: firstUnits });
   const [tide, setTide] = useState<any>(null);
   const [tideError, setTideError] = useState('');
   const [directory, setDirectory] = useState<any>(null);
@@ -192,7 +194,7 @@ export function TideStaff() {
       const raw = localStorage.getItem(STATION_KEY);
       if (raw) {
         const p = JSON.parse(raw);
-        if (p.id) { setStation({ id: p.id, name: p.name || '', units: p.units || 'metric' }); setAlertForm((f) => ({ ...f, stationId: p.id, stationName: p.name || '' })); }
+        if (p.id) { setStation({ id: p.id, name: p.name || '', units: p.units || firstUnits }); setAlertForm((f) => ({ ...f, stationId: p.id, stationName: p.name || '' })); }
       }
     } catch { /* no saved station */ }
     void load();

@@ -2277,7 +2277,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     if (!GLASS_INK_COLORS.includes(color)) return { error: `Unknown ink colour "${String(color)}" — nothing was saved.` };
     return { value: { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), color, points } };
   }
-  const GLASS_NOTE = "Dots appear only when a vote is recorded. Saving is explicit — no autosave is claimed in the Glass Wall; unsaved edits live only in this editor.";
+  const GLASS_NOTE = "Dots appear only when a vote is recorded. Edits save on their own a few seconds after you stop.";
   function glassStore(s) {
     if (!s.glassBoards) s.glassBoards = new Map(); // boardId -> {versions,comments,votes,timer,receipts}
     return s.glassBoards;
@@ -2654,7 +2654,7 @@ export default function registerWhiteboardActions(registerLensAction) {
     const legacyNote = legacyRaw.length ? ` ${legacyRaw.length} legacy element${legacyRaw.length === 1 ? "" : "s"} from the old canvas kept as-is, untouched by this save.` : "";
     const defaultsNote = checked.defaultsApplied ? ` ${checked.defaultsApplied} element${checked.defaultsApplied === 1 ? "" : "s"} had no lane/colour and took the named defaults (sketch lane, yellow).` : "";
     return { ok: true, result: { board: view, elementCount: view.elementCount, stickyCount: view.stickyCount, legacyCount: legacyRaw.length, savedAt: board.updatedAt,
-      note: `Saved on the server (${board.updatedAt.slice(0, 10)}): ${view.elementCount} elements, ${view.stickyCount} stickies.${legacyNote}${defaultsNote} No autosave is claimed — edits after this are unsaved until you save again.` } };
+      note: `Saved on the server (${board.updatedAt.slice(0, 10)}): ${view.elementCount} elements, ${view.stickyCount} stickies.${legacyNote}${defaultsNote} Edits save on their own a few seconds after you stop.` } };
   });
 
   registerLensAction("whiteboard", "glass-version-save", (ctx, _a, params = {}) => {
@@ -3019,6 +3019,20 @@ export default function registerWhiteboardActions(registerLensAction) {
     board.deletedAt = null;
     saveWhiteboardState();
     return { ok: true, result: { restored: board.id, note: `"${board.title}" restored from trash whole.` } };
+  });
+
+  /** Delete a trashed board for good. Only from trash, and only with its exact title typed. */
+  registerLensAction("whiteboard", "glass-purge", (ctx, _a, params = {}) => {
+    const s = getWhiteboardState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = wbActor(ctx);
+    const mine = s.boards.get(userId);
+    const board = mine?.get(String(params.id || ""));
+    if (!board) return { ok: false, error: "board not found" };
+    if (!board.deletedAt) return { ok: false, error: "Move the board to trash first; only trashed boards can be deleted for good." };
+    if (typeof params.confirmTitle !== "string" || params.confirmTitle !== board.title) return { ok: false, error: "Type the exact board title to delete it for good. Nothing was deleted." };
+    mine.delete(board.id);
+    saveWhiteboardState();
+    return { ok: true, result: { purged: board.id, note: `"${board.title}" is deleted for good, with its elements, votes and versions. Shared copies are separate and unchanged.` } };
   });
 
   registerLensAction("whiteboard", "glass-search", (ctx, _a, params = {}) => {

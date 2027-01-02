@@ -134,7 +134,7 @@ jobs:
               "${RERUN[@]}" > /dev/null 2>&1 || true
           fi
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: junit-shard-${{ matrix.shard }}
@@ -183,7 +183,7 @@ jobs:
         run: |
           mkdir -p ci-out
           echo "${{ steps.tsc.outcome }}" > ci-out/fe-tsc-outcome.txt
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: junit-fe
@@ -247,7 +247,7 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=../scripts/ci/junit-file-reporter.mjs --test-reporter-destination=../ci-out/junit-behavior.xml \
             tests/behavior/lens-behavior-smoke.behavior.js
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: junit-behavior
@@ -321,7 +321,7 @@ jobs:
 
       # Only main runs become the next baseline, and only when every shard reported (an incomplete run would
       # under-report failures and make the next PR look worse than it is).
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always() && github.ref == 'refs/heads/main'
         with:
           name: full-suite-failing

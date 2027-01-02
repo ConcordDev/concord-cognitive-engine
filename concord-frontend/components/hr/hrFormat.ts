@@ -49,3 +49,25 @@ export function downloadFile(fileName: string, mime: string, body: string, base6
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/**
+ * Until the business has chosen a time zone, adopt the owner's own from
+ * this device (saved, and changeable in settings) rather than show UTC.
+ * Returns the zone to show.
+ */
+export async function adoptDeviceZone(
+  current: string,
+  isSet: boolean | undefined,
+  save: (timeZone: string) => Promise<unknown>,
+): Promise<string> {
+  if (isSet !== false) return current;
+  let device = '';
+  try { device = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { device = ''; }
+  if (!device || device === current) return current;
+  // Several panels load at once; save the zone once for all of them.
+  adopting ??= Promise.resolve(save(device)).then(() => device, () => { adopting = null; return current; });
+  return adopting;
+}
+let adopting: Promise<string> | null = null;
+/** For tests: forget an adoption made earlier in this page. */
+export function _resetAdoptedZone() { adopting = null; }

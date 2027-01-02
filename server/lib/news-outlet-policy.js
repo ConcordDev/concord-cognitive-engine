@@ -83,11 +83,12 @@ export function contentPolicyFor(tier) { return tier === "full" ? "full" : "summ
 
 // ── text helpers ────────────────────────────────────────────────────────────
 
-const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " " };
+const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " ",
+  "&hellip;": "…", "&mdash;": "—", "&ndash;": "–", "&lsquo;": "‘", "&rsquo;": "’", "&ldquo;": "“", "&rdquo;": "”", "&bull;": "•", "&middot;": "·", "&deg;": "°" };
 
 export function decodeEntities(s) {
   return String(s || "")
-    .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (m) => ENTITIES[m] ?? m)
+    .replace(/&(amp|lt|gt|quot|apos|nbsp|hellip|mdash|ndash|lsquo|rsquo|ldquo|rdquo|bull|middot|deg|#39);/g, (m) => ENTITIES[m] ?? m)
     .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ""; })
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => { const c = parseInt(n, 16); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ""; });
 }
@@ -100,7 +101,19 @@ export function plainText(s) {
     if (next === t) break;
     t = next;
   }
-  return decodeEntities(t).replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  // Some feeds escape their HTML, some of them twice: decode, then drop any tags that appear.
+  for (let i = 0; i < 3; i++) {
+    const next = decodeEntities(t).replace(/<\/?[a-z][^>]*>/gi, " ");
+    if (next === t) break;
+    t = next;
+  }
+  return t.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** A feed item's link, ready to click ("&amp;" is "&"). Anything but http(s) is "". */
+export function feedLink(s) {
+  const link = decodeEntities(String(s || "").replace(/<!\[CDATA\[|\]\]>/g, "")).trim();
+  return /^https?:\/\//i.test(link) ? link : "";
 }
 
 /** Short snippet for FULL-tier items: the feed's own words, cut (never reworded) to <= SNIPPET_MAX. */

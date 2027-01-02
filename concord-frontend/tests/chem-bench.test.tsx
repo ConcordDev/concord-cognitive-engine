@@ -47,14 +47,12 @@ beforeEach(() => {
 });
 
 describe('Lab bench (S4)', () => {
-  it('the mint receipt renders the FULL DTU id', async () => {
+  it('saving says where the card went, with no raw id', async () => {
     render(<ChemActionPanel />);
-    fireEvent.click(screen.getByRole('button', { name: /Private lab DTU/ }));
-    // The full id renders on the receipt AND in the mint button's own
-    // description ("Minted: <id>") — findByText would fail on the multiple
-    // match, so collect all of them.
-    const hits = await screen.findAllByText(new RegExp(FULL_ID));
-    expect(hits.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByRole('button', { name: /A private card/ }));
+    await screen.findByText(/Saved as a private card in your Binder/);
+    expect(screen.getByRole('button', { name: /In your Binder/ })).toBeTruthy();
+    expect(document.body.textContent).not.toContain(FULL_ID);
     expect(screen.queryByText(/dtu_chem12…/)).toBeNull();
   });
 
@@ -66,9 +64,9 @@ describe('Lab bench (S4)', () => {
       return { data: { ok: true } };
     });
     render(<ChemActionPanel />);
-    fireEvent.click(screen.getByRole('button', { name: /Agent: use \+ safety/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Uses and one safety note/ }));
     await waitFor(() => expect(apiPost).toHaveBeenCalled());
-    const mwButton = screen.getByRole('button', { name: /molecular-weight/ });
+    const mwButton = screen.getByRole('button', { name: /Grams per mole/ });
     expect(mwButton).not.toBeDisabled();
   });
 

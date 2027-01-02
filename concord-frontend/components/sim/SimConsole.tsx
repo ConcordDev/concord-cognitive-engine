@@ -1763,7 +1763,7 @@ export function SimConsole() {
 
 // ─── SCENARIOS TAB ───────────────────────────────────────────────────────────
 
-function ScenariosTab({
+export function ScenariosTab({
   scenarios, backendSims, selectedId, onSelect, onEdit, onDelete, onClone, onRun, onExport,
 }: {
   scenarios: Scenario[];
@@ -1776,6 +1776,7 @@ function ScenariosTab({
   onRun: (s: Scenario) => void;
   onExport: (s: Scenario) => void;
 }) {
+  const [asking, setAsking] = useState<string | null>(null);
   return (
     <div className="space-y-3">
       {scenarios.length === 0 && backendSims.length === 0 && (
@@ -1830,10 +1831,17 @@ function ScenariosTab({
               <button onClick={() => onExport(scenario)} className={cn(ds.btnGhost, 'p-1.5')} title="Export JSON">
                 <Download className="w-4 h-4" />
               </button>
-              <button onClick={() => onDelete(scenario.id)} className={cn(ds.btnGhost, 'p-1.5 text-red-400')} title="Delete">
+              <button onClick={() => setAsking(scenario.id)} className={cn(ds.btnGhost, 'p-1.5 text-red-400')} title="Delete" aria-label={`Delete ${scenario.name}`}>
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
+            {asking === scenario.id && (
+              <div role="group" aria-label="Delete this scenario?" className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-red-300">Delete {scenario.name}? Its runs go with it.</span>
+                <button type="button" className={cn(ds.btnGhost, 'text-red-400')} onClick={() => { setAsking(null); onDelete(scenario.id); }}>Delete</button>
+                <button type="button" className={ds.btnGhost} onClick={() => setAsking(null)}>Keep it</button>
+              </div>
+            )}
           </div>
         </motion.div>
       ))}

@@ -228,7 +228,7 @@ describe('estimates', () => {
     await fill('Federal tax for 2026', { Wages: '85,000' }); await says('$9,870.00');
     await fill('Savings growth', { 'Start with': '1000', 'Rate % a year': '6', Years: '2' }); await says('$1,127.16');
     await fill('Paying off debt', { Name: 'Card', Owed: '1000', 'Rate % a year': '24', 'You pay a month': '10' }); await says('This never clears');
-    await fill('Will it last?', { 'Age now': '40', 'Stop work at': '65', 'Saved so far': '80000', 'Growth % a year': '5', 'Yearly swing %': '11', 'Spend a year after': '40000', 'What if you stop at': '68' }); await says(/stopping at 68/);
+    await fill('Will it last?', { 'Age now': '40', 'Stop work at': '65', 'Saved so far': '80000', 'Growth % a year': '5', 'How much it rises and falls a year, %': '11', 'Spend each year after you stop': '40000', 'Compare: stop work at': '68' }); await says(/stopping at 68/);
     await fill('Savings growth', { 'Start with': 'lots' }); await says(/Type the amount as a number/);
   });
   it('keeps credit scores, and says plainly when rates or answers are not there', async () => {

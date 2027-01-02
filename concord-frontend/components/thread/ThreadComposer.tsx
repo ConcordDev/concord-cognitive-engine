@@ -182,7 +182,7 @@ export function ThreadComposer() {
         return;
       }
       setSavedDtuId(id);
-      setMarkNote(`Saved as DTU ${id}.`);
+      setMarkNote(`Saved as a card ${id}.`);
     } catch (err) {
       setMarkNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);
     } finally {
@@ -281,7 +281,7 @@ export function ThreadComposer() {
                 <Check className="w-3 h-3" />I posted this
               </button>
               <button onClick={() => { void saveDtu(); }} disabled={dtuBusy !== null} className="px-2 py-1 text-[11px] rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 disabled:opacity-40">
-                {dtuBusy === 'save' ? 'Saving DTU…' : 'Save as DTU'}
+                {dtuBusy === 'save' ? 'Saving DTU…' : 'Save as a card'}
               </button>
               {savedDtuId && (
                 <button onClick={() => { void sendDtu(); }} disabled={dtuBusy !== null} className="px-2 py-1 text-[11px] rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 disabled:opacity-40">

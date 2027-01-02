@@ -1843,7 +1843,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'manufacturing',
-    name: 'Manufacturing',
+    name: 'Operations',
     icon: Factory,
     description: 'Manufacturing & production',
     category: 'superlens',
@@ -1855,7 +1855,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'environment',
-    name: 'Environment',
+    name: 'Earth',
     icon: TreePine,
     description: 'Environmental & outdoors',
     category: 'superlens',
@@ -2383,7 +2383,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'law-enforcement',
-    name: 'Law Enforcement',
+    name: 'Public Safety',
     icon: Shield,
     description: 'Law enforcement operations',
     category: 'superlens',
@@ -2419,7 +2419,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'mining',
-    name: 'Mining',
+    name: 'Mine',
     icon: Hammer,
     description: 'Mining operations & exploration',
     category: 'superlens',
@@ -2565,7 +2565,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'creative-writing',
-    name: 'Creative Writing',
+    name: 'Writing',
     icon: PenTool,
     description: 'Fiction, poetry & storytelling',
     category: 'creative',
@@ -2627,7 +2627,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   // ── Unregistered Knowledge & Science Lenses ────────────────────
   {
     id: 'astronomy',
-    name: 'Astronomy',
+    name: 'Sky',
     icon: Orbit,
     description: 'Astronomy & celestial observation',
     category: 'science',
@@ -2667,7 +2667,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'linguistics',
-    name: 'Linguistics',
+    name: 'Language',
     icon: Globe,
     description: 'Language analysis & translation',
     category: 'knowledge',
@@ -3251,7 +3251,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   // admitted by a named human curator with a written statement, or not at all.
   // Distinct from `gallery`, which is a viewer over OTHER institutions' images
   // (Met/AIC/CMA IIIF); TheVault is a canon of admitted works with provenance.
-  { id: 'vault', name: 'TheVault', icon: Landmark, description: 'A curated archive of work that outlives trends', category: 'creative', showInSidebar: false, showInCommandPalette: true, path: '/lenses/vault', order: 90, keywords: ['vault', 'archive', 'curated', 'canon', 'preservation', 'recognition', 'museum', 'induction'] },
+  { id: 'vault', name: 'Vault', icon: Landmark, description: 'A curated archive of work that outlives trends', category: 'creative', showInSidebar: false, showInCommandPalette: true, path: '/lenses/vault', order: 90, keywords: ['vault', 'archive', 'curated', 'canon', 'preservation', 'recognition', 'museum', 'induction'] },
   { id: 'self', name: 'Self', icon: User, description: 'Your habits, health and activity in one place', category: 'progression', showInSidebar: false, showInCommandPalette: true, path: '/lenses/self', order: 90, keywords: ['self', 'profile', 'identity', 'model'] },
   { id: 'sentinel', name: 'Sentinel', icon: Shield, description: 'Watch for security threats', category: 'system', showInSidebar: false, showInCommandPalette: true, path: '/lenses/sentinel', order: 90, keywords: ['sentinel', 'security', 'guard', 'watch'] },
   { id: 'sessions', name: 'Sessions', icon: Clock, description: 'Active sessions', category: 'system', showInSidebar: false, showInCommandPalette: true, path: '/lenses/sessions', order: 90, keywords: ['session', 'active', 'login', 'device'] },

@@ -532,7 +532,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
       <div className="mx-auto max-w-[1500px] px-3 pb-10 pt-3 sm:px-5">
         <div className="rounded-t-xl bg-[color:var(--sp-bar)] px-4 py-2.5 text-[color:var(--sp-bar-ink)]">
           <span className="flex flex-wrap items-center gap-3">
-            <strong className="tracking-wide">SOUND SPECTROGRAPH</strong>
+            <strong className="tracking-wide">Sound spectrograph</strong>
             <span className="text-xs text-[color:var(--sp-bar-ink-2)]">{recordings.length} strip{recordings.length === 1 ? '' : 's'} · {recordings.filter((r) => r.hasAudio).length} with stored audio · {(board?.sharedWithMe || []).length} shared with you</span>
             <button type="button" className={`${btnMain} ml-auto`} style={{ backgroundColor: CHART }} onClick={() => setRoom('record')}>
               ● Record
@@ -627,7 +627,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
                 ))}
                 {visible.length === 0 && (
                   <p className="rounded-lg bg-[color:var(--sp-field)] p-3 text-sm text-[color:var(--sp-ink-2)]">
-                    No strips yet. Record with consent, upload stored audio, or enter a timed/untimed transcript in Record — nothing is drawn from invented audio.
+                    No recordings yet. Record (with everyone's consent), upload audio, or type a transcript in Record.
                   </p>
                 )}
               </div>
@@ -677,7 +677,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
               ) : (
                 <div className={`${panel} p-6 text-center`}>
                   <p className="text-lg font-extrabold">The paper strip is blank</p>
-                  <p className="mx-auto mt-1 max-w-md text-sm text-[color:var(--sp-ink-2)]">No recording selected. Strips appear only from stored audio or stated timecodes — untimed transcripts are kept honestly strip-less.</p>
+                  <p className="mx-auto mt-1 max-w-md text-sm text-[color:var(--sp-ink-2)]">Pick a recording to see its sound. A transcript without times has no picture to show.</p>
                   <button type="button" className={`${btnMain} mt-4`} style={{ backgroundColor: CHART }} onClick={() => setRoom('record')}>● Record</button>
                 </div>
               )}
@@ -1316,7 +1316,7 @@ export default function Spectrograph({ exportSlot, feedSlot }: {
 
         <footer className="mt-8 border-t border-[color:var(--sp-line-2)] pt-3 text-xs text-[color:var(--sp-ink-2)]">
           <p>
-            Elsewhere: <strong>Calendar</strong> recording reminders (Record → Meetings, confirmed + deduped) ·{' '}
+            Elsewhere: <strong>Calendar</strong> recording reminders (Record → Meetings) ·{' '}
             <Link className="underline" href="/lenses/docs">Docs</Link> (link only — copy notes there) ·{' '}
             <Link className="underline" href="/lenses/message">Messages</Link> (link only — nothing sent) ·{' '}
             <strong>Files on your computer</strong> via strips export download. Link-only stops copy nothing automatically.

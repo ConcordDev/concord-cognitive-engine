@@ -131,12 +131,23 @@ export function MyHealth({ onOpenChart }: MyHealthProps) {
         </label>
       </nav>
       {form}
-      <PersonDay key={person.id} person={person} onOpenChart={onOpenChart} onNotice={setNotice} />
+      <PersonDay key={person.id} person={person} onOpenChart={onOpenChart} onNotice={setNotice} onRemoved={() => { setPersonId(null); void loadPeople(); }} />
     </div>
   );
 }
 
-function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenChart: (id: string) => void; onNotice: (n: Notice) => void }) {
+function PersonDay({ person, onOpenChart, onNotice, onRemoved }: { person: Person; onOpenChart: (id: string) => void; onNotice: (n: Notice) => void; onRemoved?: () => void }) {
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const removePerson = async () => {
+    setConfirmRemove(false);
+    try {
+      const r = await lensRun({ domain: 'healthcare', action: 'people-delete', input: { id: person.id } });
+      const d = r.data as { ok?: boolean; message?: string; error?: string; result?: { ok?: boolean; message?: string; error?: string } } | undefined;
+      if (!d?.ok || d.result?.ok === false) { onNotice({ text: d?.result?.message || d?.message || `${person.displayName} was not removed. Try again.`, tone: 'error' }); return; }
+      onNotice({ text: `Removed ${person.displayName} and their records.`, tone: 'ok' });
+      onRemoved?.();
+    } catch { onNotice({ text: `${person.displayName} was not removed. Try again.`, tone: 'error' }); }
+  };
   const [doses, setDoses] = useState<Dose[]>([]);
   const [meds, setMeds] = useState<Med[]>([]);
   const [refills, setRefills] = useState<Refill[]>([]);
@@ -247,13 +258,14 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
     return true;
   }
 
+  const checkRef = useRef<HTMLDivElement | null>(null);
   async function checkList(names: string[] = meds.map((m) => m.name)) {
     setChecking(true); setCheck(null);
     try {
       const r = await lensRun('pharmacy', 'drugInteractionCheck', { medications: names });
       const d = r.data as { ok?: boolean; error?: string; result?: CheckResult };
       if (d?.ok === false || !d.result) onNotice({ text: d?.error || 'Could not read the FDA labels. Try again.', tone: 'error' });
-      else setCheck(d.result);
+      else { setCheck(d.result); requestAnimationFrame(() => { checkRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); checkRef.current?.focus({ preventScroll: true }); }); }
     } catch { onNotice({ text: 'Could not read the FDA labels. Try again.', tone: 'error' }); }
     finally { setChecking(false); }
   }
@@ -296,6 +308,12 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
           <button onClick={printSummary} className="inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><Printer className="h-3 w-3" />Print summary</button>
           <button onClick={downloadFhir} className="inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><Download className="h-3 w-3" />Download FHIR file</button>
           <button onClick={() => onOpenChart(pid)} className="inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><FileText className="h-3 w-3" />Open chart</button>
+          {person.kind !== 'self' && (!confirmRemove
+            ? <button onClick={() => setConfirmRemove(true)} className="rounded border border-white/15 px-2.5 py-1 text-xs text-gray-300 hover:text-red-300">Remove {person.displayName}</button>
+            : <span role="group" aria-label={`Remove ${person.displayName}?`} className="inline-flex items-center gap-2 text-xs text-gray-300">Remove {person.displayName} and all their medicines, vaccines and records?
+                <button onClick={() => void removePerson()} className="rounded bg-red-700/40 px-2 py-1 text-red-100 hover:bg-red-700/60">Remove</button>
+                <button onClick={() => setConfirmRemove(false)} className="text-gray-300 hover:text-white">Keep</button>
+              </span>)}
         </div>
       </header>
 
@@ -319,7 +337,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
           </div>
         ))}
         {check && (
-          <div className="mt-3 space-y-2" aria-live="polite">
+          <div ref={checkRef} tabIndex={-1} className="mt-3 space-y-2 outline-none" aria-live="polite" aria-label="What the labels say about your list">
+            <p className="text-sm font-semibold">{check.interactions.length ? `${check.interactions.length} ${check.interactions.length === 1 ? 'pair' : 'pairs'} to review with a pharmacist` : 'No interactions found on the labels for this list'}</p>
             {check.interactions.map((ix, i) => (
               <div key={i} className="rounded border border-amber-700/50 bg-amber-950/30 p-2 text-xs text-amber-100">
                 <strong>Review with a pharmacist:</strong> {ix.drug1} + {ix.drug2}. The {ix.labelName} label says: &ldquo;{ix.sentence}&rdquo;{ix.labelDate ? ` (label dated ${ix.labelDate})` : ''}

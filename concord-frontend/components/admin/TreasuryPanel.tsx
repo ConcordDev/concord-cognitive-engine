@@ -14,9 +14,12 @@ interface TreasuryData {
   treasury: number;
   operating: number;
   payroll: number;
+  fraudReserve?: number;
+  tax?: number;
   allocation?: {
     basis: string;
     policyVersion: string;
+    setAside?: { fraudReserve: number; tax: number };
     stages: Array<{ id: string; treasury: number; operating: number; payroll: number }>;
   };
   platformBalance: number;
@@ -73,10 +76,15 @@ export function TreasuryPanel() {
     );
   }
 
-  const totalSplit = data.treasury + data.operating + data.payroll;
+  const fraudReserve = data.fraudReserve ?? 0;
+  const tax = data.tax ?? 0;
+  const setAside = data.allocation?.setAside;
+  const totalSplit = data.treasury + data.operating + data.payroll + fraudReserve + tax;
   const reservePct = totalSplit > 0 ? (data.treasury / totalSplit) * 100 : 0;
   const operatingPct = totalSplit > 0 ? (data.operating / totalSplit) * 100 : 0;
   const payrollPct = totalSplit > 0 ? (data.payroll / totalSplit) * 100 : 0;
+  const fraudReservePct = totalSplit > 0 ? (fraudReserve / totalSplit) * 100 : 0;
+  const taxPct = totalSplit > 0 ? (tax / totalSplit) * 100 : 0;
   const stages = data.allocation?.stages ?? [];
   const stageLabel = stages
     .map((st) => `${st.id} ${Math.round(st.treasury * 100)}/${Math.round(st.operating * 1000) / 10}/${Math.round(st.payroll * 1000) / 10}`)
@@ -127,13 +135,17 @@ export function TreasuryPanel() {
           Allocation of distributable fee profit
         </h3>
         <p className="text-xs text-gray-400 mb-4">
-          Staged by reserve position (treasury/operating/payroll): {stageLabel}.
+          {setAside &&
+            `First ${Math.round(setAside.fraudReserve * 100)}% goes to the fraud reserve and ${Math.round(setAside.tax * 100)}% is held for tax. The rest is staged`}
+          {!setAside && 'Staged'} by reserve position (treasury/operating/payroll): {stageLabel}.
           Gross fees and creator funds are never allocated.
         </p>
         <div className="space-y-4">
           <SplitRow label="Treasury / reserves" amount={data.treasury} pct={reservePct} />
           <SplitRow label="Operating" amount={data.operating} pct={operatingPct} />
           <SplitRow label="Payroll" amount={data.payroll} pct={payrollPct} />
+          <SplitRow label="Fraud reserve" amount={fraudReserve} pct={fraudReservePct} />
+          <SplitRow label="Held for tax" amount={tax} pct={taxPct} />
         </div>
       </div>
 

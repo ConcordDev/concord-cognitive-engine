@@ -34,13 +34,19 @@ function recordHistory(entry: Record<string, unknown>): void {
 
 const PANELS: { id: Panel; label: string; icon: typeof Sigma }[] = [
   { id: 'nlquery', label: 'Ask', icon: Wand2 },
-  { id: 'symbolic', label: 'Symbolic CAS', icon: Sigma },
-  { id: 'solve', label: 'Step Solver', icon: ListOrdered },
+  { id: 'symbolic', label: 'Algebra', icon: Sigma },
+  { id: 'solve', label: 'Step by step', icon: ListOrdered },
   { id: 'plot', label: 'Plotter', icon: LineIcon },
   { id: 'units', label: 'Units', icon: Ruler },
-  { id: 'numbertheory', label: 'Number Theory', icon: Hash },
+  { id: 'numbertheory', label: 'Number theory', icon: Hash },
   { id: 'history', label: 'History', icon: History },
 ];
+
+/** Plain names for the kinds of entry the history keeps. */
+export const HISTORY_KIND_WORDS: Record<string, string> = {
+  naturalQuery: 'Question', stepSolve: 'Solve', plot: 'Plot', unitConvert: 'Unit conversion',
+  symbolicCompute: 'Algebra', compute: 'Calculation',
+};
 
 export function SymbolicWorkbench() {
   const [panel, setPanel] = useState<Panel>('nlquery');
@@ -146,7 +152,7 @@ function NaturalQueryPanel() {
   return (
     <div className="space-y-3">
       <p className="text-[11px] text-zinc-400">
-        Ask in plain English — parsed and computed server-side by the CAS.
+        Ask in plain English, like “integrate x^2 from 0 to 3”.
       </p>
       <div className="flex gap-2">
         <input
@@ -332,7 +338,7 @@ function SolvePanel() {
         <div className="space-y-2">
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
             <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">
-              Solution · {res.kind}
+              Solution · {String(res.kind).replace(/[-_]/g, ' ')}
             </div>
             <div className="font-mono text-lg text-emerald-200">{variable} = {fmtRoots(res.roots)}</div>
           </div>
@@ -726,7 +732,7 @@ function HistoryPanel({ active }: { active: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] text-zinc-400">Your saved CAS computations (server-persisted).</p>
+        <p className="text-[11px] text-zinc-400">Your saved answers.</p>
         <div className="flex gap-2">
           <button
             type="button"
@@ -785,11 +791,11 @@ function HistoryPanel({ active }: { active: boolean }) {
             return (
             <div key={i} className="rounded border border-zinc-800 bg-zinc-900/40 px-2.5 py-1.5">
               <div className="flex items-center justify-between">
-                <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-indigo-300">
-                  {e.kind || 'compute'}
+                <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                  {HISTORY_KIND_WORDS[e.kind || ''] || 'Calculation'}
                 </span>
                 {e.at && (
-                  <span className="text-[9px] text-zinc-400">{new Date(e.at).toLocaleString()}</span>
+                  <span className="text-[10px] text-zinc-400">{new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
                 )}
               </div>
               <div className="mt-1 font-mono text-[11px] text-zinc-300 truncate">{e.input}</div>

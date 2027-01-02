@@ -34,6 +34,7 @@ import { Phase2Panel } from './Phase2Panel';
 import { HoodDesign, HoodStudy } from './UnderTheHood';
 import { MyWork } from './MyWork';
 import { IdeaLinePanel } from './IdeaLinePanel';
+import { SculptPanel } from './sculpt/SculptPanel';
 import { PlacesBar } from './PlacesBar';
 import { isView, placeOf, viewForStage, type WorkshopView } from './places';
 import './workshop.css';
@@ -138,8 +139,8 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
   const t = useBuildTable(c, place.id, phone, () => go('hood'));
   // Test and Make act on the build in view; without one they have their own page.
   const onStage = !designId && (view === 'table' || (Boolean(t.report) && (view === 'hood' || view === 'make')));
-  // An opened design brings its own Kay panel (that design's session).
-  const ownPanel = Boolean(designId) && (view === 'table' || view === 'make');
+  // An opened design brings its own Kay panel (that design's session), and From scratch has its own box to ask in.
+  const ownPanel = view === 'sculpt' || (Boolean(designId) && (view === 'table' || view === 'make'));
   const tab = onStage ? panelTab : 'kay';
 
   const openView = useCallback((v: WorkshopView) => {
@@ -175,14 +176,15 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
         <KayHome c={c} onSend={send} draft={draft} onDraft={(text) => setDraft({ id: Date.now(), text })} />
       ) : (<>
         {/* The drawing title block in the shell's lens bar (concept B). */}
-        <ConKayBarStrip c={c} />
+        {view !== 'sculpt' && <ConKayBarStrip c={c} />}
         <div className="flex min-h-0 flex-1 max-md:flex-col">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {onStage && <BuildStage c={c} t={t} phone={phone} tight={phone && sheetOpen} onPickPart={() => { setPanelTab('design'); setPanelOpen(true); setSheetTab('main'); setSheetOpen(true); }} onDimFocus={() => { setPanelTab('design'); setPanelOpen(true); setSheetTab('parameters'); setSheetOpen(true); }} />}
-            {ownPanel && <DesignOnTable id={designId!} onBack={() => go('wall', null)} />}
+            {ownPanel && view !== 'sculpt' && <DesignOnTable id={designId!} onBack={() => go('wall', null)} />}
             {view === 'hood' && !onStage && (designId ? <HoodDesign id={designId} onBack={() => go('table')} /> : <HoodStudy c={c} onTable={() => go('table', null)} />)}
             {view === 'make' && !onStage && !ownPanel && <NothingToMake onWork={() => go('wall')} onDuct={() => go('duct')} />}
             {view === 'wall' && <MyWork c={c} designId={designId} onTable={() => go('table', null)} onOpenDesign={(id) => go('table', id)} onOpenBuild={(id) => { setPanelTab('design'); void c.openBuild(id); go('table', null, id); }} />}
+            {view === 'sculpt' && <SculptPanel guest={guest} />}
             {view === 'idea' && <IdeaLinePanel guest={guest} />}
             {view === 'duct' && <DuctTakeoffPanel guest={guest} />}
             {view === 'chain' && <ChainEditor guest={guest} />}

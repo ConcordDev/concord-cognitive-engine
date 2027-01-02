@@ -139,6 +139,13 @@ export default function registerAviationActions(registerLensAction) {
     const iso = avDateTime(v);
     return iso ? { value: iso, ms: new Date(iso).getTime() } : null;
   };
+  // A METAR's observation time, as epoch seconds. Refused when unreadable
+  // or more than ten minutes ahead of this clock.
+  const avObsTime = (v) => {
+    const t = avTimestamp(typeof v === "string" ? v.trim() : v);
+    if (!t || t.ms > Date.now() + 10 * 60000) return null;
+    return Math.round(t.ms / 1000);
+  };
   const avTimestampBad = (v, futureGraceMs = null) => {
     if (v == null || v === "") return false;
     const t = avTimestamp(v);
@@ -1407,6 +1414,9 @@ export default function registerAviationActions(registerLensAction) {
           icaoId: avIdent(m.icaoId, 5),
           rawText: clean("rawOb", typeof m.rawOb === "string" ? m.rawOb : null),
           reportTime: clean("reportTime", avTimestamp(m.reportTime)?.value ?? null),
+          // When the weather was observed (obsTime, epoch seconds). reportTime
+          // is the rounded reporting hour and can sit minutes in the future.
+          observedTime: avObsTime(m.obsTime),
           tempC: clean("temp", avNum(m.temp)),
           dewpC: clean("dewp", avNum(m.dewp)),
           windDir: clean("wdir", m.wdir === "VRB" ? null : avNum(m.wdir)),
@@ -2250,6 +2260,7 @@ export default function registerAviationActions(registerLensAction) {
             return {
               icaoId: avIdent(m.icaoId, 5), rawOb: m.rawOb,
               reportTime: cleanB("reportTime", avTimestamp(m.reportTime)?.value ?? null),
+              observedTime: avObsTime(m.obsTime),
               temp: cleanB("temp", avNum(m.temp)), dewp: cleanB("dewp", avNum(m.dewp)),
               wdir: cleanB("wdir", m.wdir === "VRB" ? null : avNum(m.wdir)), wspd: cleanB("wspd", avNum(m.wspd)), wgst: cleanB("wgst", avNum(m.wgst)),
               visib: cleanB("visib", m.visib ?? null), altim: cleanB("altim", avNum(m.altim)),

@@ -744,14 +744,14 @@ export function ProjectRegistryPanel({ mode }: { mode: RegistryMode }) {
           <Hammer className="w-5 h-5 text-orange-400" />
           <div>
             <p className="text-lg font-bold text-white">{isEstimates ? allJobs.length : activeCount}</p>
-            <p className="text-xs text-gray-400">{isEstimates ? 'Estimates' : 'Active Projects'}</p>
+            <p className="text-xs text-gray-400">{isEstimates ? 'Estimates' : 'Active projects'}</p>
           </div>
         </div>
         <div className="p-3 bg-lattice-elevated rounded-lg border border-lattice-border flex items-center gap-3">
           <DollarSign className="w-5 h-5 text-green-400" />
           <div>
             <p className="text-lg font-bold text-white">${(isEstimates ? estimateTotal : budgetTotal).toLocaleString()}</p>
-            <p className="text-xs text-gray-400">{isEstimates ? 'Total Estimated' : 'Budget Total'}</p>
+            <p className="text-xs text-gray-400">{isEstimates ? 'Total estimated' : 'Total budget'}</p>
           </div>
         </div>
         <div className="p-3 bg-lattice-elevated rounded-lg border border-lattice-border flex items-center gap-3">

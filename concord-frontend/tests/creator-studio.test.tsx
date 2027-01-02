@@ -176,7 +176,7 @@ describe('Creator Studio v2', () => {
     expect(screen.getByText(/Nothing here is pulled live/)).toBeTruthy();
     expect(screen.getByText(/growth \+410 since first of 2/)).toBeTruthy();
     expect(screen.getByText(/70% of logged/)).toBeTruthy();
-    expect(screen.getByText(/Concord DTUs 5 \(2 published\) — kept apart/)).toBeTruthy();
+    expect(screen.getByText(/Cards on Concord 5 \(2 published\), counted on their own/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Media kit' }));
     fireEvent.click(screen.getByRole('button', { name: 'Build media kit' }));
     expect(await screen.findByText(/Published creations: 1/)).toBeTruthy();

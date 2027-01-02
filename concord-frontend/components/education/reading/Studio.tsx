@@ -61,6 +61,7 @@ export function StudioDesk({ id, onBack, onPreview, onToast }: { id: string; onB
   // while a save is in flight never drops you into the wrong lesson.
   const [editing, setEditing] = useState<string | null>(null);
   const [newSeq, setNewSeq] = useState(0);
+  const [askDelete, setAskDelete] = useState(false);
   const load = useCallback(async () => {
     const r = await rx<StudioData>('rr-studio', { id });
     if (!r.ok) { setError(r.error); return; }
@@ -89,7 +90,15 @@ export function StudioDesk({ id, onBack, onPreview, onToast }: { id: string; onB
         {published
           ? <button type="button" className="rr-btn rr-btn-room h-8" onClick={() => publish(false)} data-testid="rr-unpublish">Take off the shelf</button>
           : <button type="button" className="rr-btn rr-btn-lamp h-8" onClick={() => publish(true)} data-testid="rr-publish">Publish{c.priceCC > 0 ? ` for ${cc(c.priceCC)}` : ' free'}</button>}
+        {!published && !askDelete && <button type="button" className="rr-btn rr-btn-ghost rr-btn-danger h-8" onClick={() => setAskDelete(true)}><Trash2 className="h-4 w-4" /> Delete draft</button>}
       </div>
+      {askDelete && (
+        <div role="group" aria-label="Delete this draft?" className="mt-2 flex flex-wrap items-center gap-2 text-[13.5px] text-[#f0e6cc]">
+          <span>Delete “{c.title}” and its {data.lessons.length} {data.lessons.length === 1 ? 'lesson' : 'lessons'}? This can&apos;t be undone.</span>
+          <button type="button" className="rr-btn rr-btn-ghost rr-btn-danger h-8" onClick={async () => { const r = await rx('rr-course-delete', { id }); setAskDelete(false); if (!r.ok) { onToast(r.error || 'Not deleted.'); return; } onToast('Draft deleted.'); onBack(); }}>Delete</button>
+          <button type="button" className="rr-btn rr-btn-room h-8" onClick={() => setAskDelete(false)}>Keep it</button>
+        </div>
+      )}
       <div role="tablist" aria-label="Course desk" className="mt-4 flex gap-1">
         {(['page', 'lessons', 'learners'] as Pane[]).map((p) => <button key={p} type="button" role="tab" aria-selected={pane === p} className="rr-room" aria-current={pane === p ? 'page' : undefined} onClick={() => setPane(p)} data-testid={`rr-pane-${p}`}>{p === 'page' ? 'Title page' : p === 'lessons' ? `Lessons (${data.lessons.length})` : 'Learners'}</button>)}
       </div>
@@ -145,7 +154,7 @@ function CourseForm({ data, onSaved, onToast }: { data: StudioData; onSaved: () 
       <label className="md:col-span-2"><span className="text-[12.5px] font-semibold">You will learn to… (one per line)</span><textarea className="rr-input mt-1" rows={4} value={f.outcomes} onChange={(e) => setF({ ...f, outcomes: e.target.value })} /></label>
       <label className="md:col-span-2"><span className="text-[12.5px] font-semibold">About the course (markdown)</span><textarea className="rr-input mt-1" rows={6} value={f.description} maxLength={8000} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
       <label><span className="text-[12.5px] font-semibold">Price in CC (blank or 0 is free)</span><input className="rr-input mt-1" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="0" data-testid="rr-price" />
-        <span className="mt-1 block text-[12px] text-[var(--rr-ink-2)]">{Number.isFinite(priceNum) && priceNum > 0 ? `Sold through the marketplace: you keep ${cc(marketplaceQuoteCents(priceNum).netCents / 100)} of each sale before citation royalties (6% marketplace fee). ${c.status === 'published' ? 'To switch between free and paid, take the course off the shelf first.' : ''}` : 'Free: anyone can enroll.'}</span>
+        <span className="mt-1 block text-[12px] text-[var(--rr-ink-2)]">{Number.isFinite(priceNum) && priceNum > 0 ? `Sold through the marketplace: you keep ${cc(marketplaceQuoteCents(priceNum).netCents / 100)} of each sale before citation royalties (4% marketplace fee). ${c.status === 'published' ? 'To switch between free and paid, take the course off the shelf first.' : ''}` : 'Free: anyone can enroll.'}</span>
       </label>
       <div className="flex items-end md:col-span-2"><button type="submit" className="rr-btn rr-btn-lamp" disabled={saving || !f.title.trim() || !Number.isFinite(priceNum)}>{saving ? 'Saving…' : 'Save title page'}</button></div>
     </form>

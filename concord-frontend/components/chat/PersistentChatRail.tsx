@@ -16,7 +16,7 @@
  *
  * Also adds:
  *   - Proactive messages (time-based, idle, lens navigation, DTU events)
- *   - Action buttons on messages (Save as DTU, Explore deeper, etc.)
+ *   - Action buttons on messages (Save as a card, Explore deeper, etc.)
  *   - Cross-lens memory indicator (lens trail, context badge, clear/preserve toggle)
  */
 

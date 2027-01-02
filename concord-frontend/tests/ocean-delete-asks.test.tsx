@@ -36,3 +36,12 @@ describe('Tide Staff deletes', () => {
     await waitFor(() => expect(deletes()).toHaveLength(1));
   });
 });
+
+describe('Tide Staff units', () => {
+  it('a new station starts in feet for US English', async () => {
+    const lang = vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
+    render(<TideStaff />);
+    expect(await screen.findByLabelText('Height units')).toHaveValue('english');
+    lang.mockRestore();
+  });
+});

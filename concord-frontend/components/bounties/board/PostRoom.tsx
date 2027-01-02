@@ -42,7 +42,7 @@ export default function PostRoom({ w, act, busy, open, draft }: RoomProps) {
   const drop = (d: SavedDraft) => void act(async () => {
     await run('board-draft-delete', { draftId: d.id });
     setSaved((x) => (x || []).filter((y) => y.id !== d.id));
-    if (draftId === d.id) setDraftId(null);
+    if (draftId === d.id) { setDraftId(null); setF(from(null)); setAdvisory(null); return 'Draft deleted, and the form is clear.'; }
     return 'Draft deleted.';
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } } | string) => { setF((x) => ({ ...x, [k]: typeof e === 'string' ? e : e.target.value })); if (k === 'title') setTwin(false); };

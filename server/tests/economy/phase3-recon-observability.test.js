@@ -139,7 +139,7 @@ describe("phase3-2 recon + observability", () => {
     assert.ok(dash.creatorLiabilitiesCents >= 9400);
     assert.equal(dash.refundsCents, 0);
     assert.equal(typeof dash.reconDiffs.open, "number");
-    assert.equal(dash.policyVersion, "economy-policy-2026-12-31-v2");
+    assert.equal(dash.policyVersion, "economy-policy-2027-01-01-v3");
     // getBalance sanity: seller holds proceeds (liability, not reserve).
     assert.equal(getBalance(db, "seller").balance, 94);
   });

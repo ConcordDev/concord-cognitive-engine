@@ -23,7 +23,7 @@ describe('WalletReceiptMenu', () => {
       .mockResolvedValueOnce({ data: { ok: true, result: { receipt: { id: 'fin_1', citedDtuId: 'dtu_1' } } } });
     render(<WalletReceiptMenu receipt={{ kind: 'request', sourceId: 'r1', amount: 12, batchId: 'batch-1', counterparty: 'u2' }} />);
     fireEvent.click(screen.getByRole('button', { name: /Save receipt/i }));
-    expect(await screen.findByText(/Saved as private DTU dtu_1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Saved as a private card in your Binder/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Send this DTU/i }));
     expect(await screen.findByRole('link', { name: /Open Finance receipt fin_1/i })).toHaveAttribute('href', '/lenses/finance');
   });

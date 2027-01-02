@@ -14,7 +14,7 @@ import { createMediaDTU, getMediaDTU } from "../../lib/media-dtu.js";
 import { viewerMayStreamFull, pricedCreateOrCommercial } from "../../lib/media-preview-window.js";
 import { __setPublicFetchTestTransport } from "../../lib/public-fetch.js";
 import {
-  buildShowFeed, feedReadiness, mountPodcastPublicRoutes, PREVIEW_SEC,
+  buildShowFeed, feedReadiness, originFor, mountPodcastPublicRoutes, PREVIEW_SEC,
 } from "../../domains/podcast-studio.js";
 import { parseVtt, parseSrt, parsePodcastJson, parsePlain, parseTimestamp, toVtt } from "../../lib/podcast-transcript.js";
 import { POLICY_VERSION } from "../../economy/policy-registry.js";
@@ -52,6 +52,41 @@ function publicRoutes() {
   };
   return call;
 }
+
+describe("feed addresses use the public host, never the proxy's", () => {
+  const req = (host) => ({ protocol: "http", get: () => host });
+  it("ignores loopback and private hosts from behind the reverse proxy", () => {
+    const saved = { o: process.env.CONCORD_PUBLIC_ORIGIN, f: process.env.FRONTEND_URL };
+    delete process.env.CONCORD_PUBLIC_ORIGIN;
+    process.env.FRONTEND_URL = "https://concord-os.org";
+    try {
+      for (const host of ["127.0.0.1:5050", "localhost:5050", "10.0.0.7", "192.168.1.4:80", "172.20.0.3:5050", "[::1]:5050", "backend"]) {
+        assert.equal(originFor(req(host)), "https://concord-os.org", host);
+      }
+      assert.equal(originFor({ protocol: "https", get: () => "concord.example" }), "https://concord.example");
+      process.env.CONCORD_PUBLIC_ORIGIN = "https://127.0.0.1:5050";
+      assert.equal(originFor(req("127.0.0.1:5050")), "https://concord-os.org", "a loopback setting is not used either");
+      process.env.CONCORD_PUBLIC_ORIGIN = "https://pods.concord-os.org";
+      assert.equal(originFor(req("127.0.0.1:5050")), "https://pods.concord-os.org");
+    } finally {
+      if (saved.o == null) delete process.env.CONCORD_PUBLIC_ORIGIN; else process.env.CONCORD_PUBLIC_ORIGIN = saved.o;
+      if (saved.f == null) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = saved.f;
+    }
+  });
+  it("a feed served through the proxy carries no 127.0.0.1 link", () => {
+    const saved = { o: process.env.CONCORD_PUBLIC_ORIGIN, f: process.env.FRONTEND_URL };
+    delete process.env.CONCORD_PUBLIC_ORIGIN;
+    process.env.FRONTEND_URL = "https://concord-os.org";
+    try {
+      const xml = buildShowFeed({ episodes: new Map() }, { id: "show_x", title: "T" }, originFor(req("127.0.0.1:5050")));
+      assert.doesNotMatch(xml, /127\.0\.0\.1/);
+      assert.match(xml, /https:\/\/concord-os\.org\/api\/podcast\/shows\/show_x\/feed\.xml/);
+    } finally {
+      if (saved.o == null) delete process.env.CONCORD_PUBLIC_ORIGIN; else process.env.CONCORD_PUBLIC_ORIGIN = saved.o;
+      if (saved.f == null) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = saved.f;
+    }
+  });
+});
 
 describe("transcript parsing keeps real times and invents none", () => {
   it("reads timestamps in every caption shape", () => {
@@ -354,12 +389,12 @@ describe("tips and the supporter pass", () => {
     assert.equal(r.ok, true, r.error);
     assert.equal(r.result.supporter, true);
     assert.equal(wallet("pc-pay-fan"), 6);
-    // The creator's share is the 94% net of the 4 CC pass (6% fee),
+    // The creator's share is the 96% net of the 4 CC pass (4% fee),
     // with nothing above the price minted.
     const gained = wallet("pc-pay-creator");
-    assert.equal(gained, 3.76);
-    assert.equal(r.result.breakdown.platformFee, 0.24);
-    assert.equal(r.result.breakdown.sellerReceived, 3.76);
+    assert.equal(gained, 3.84);
+    assert.equal(r.result.breakdown.platformFee, 0.16);
+    assert.equal(r.result.breakdown.sellerReceived, 3.84);
     assert.equal(r.result.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     assert.equal(viewerMayStreamFull(STATE, media(locked.mediaId), "pc-pay-fan"), true);
     const t = (await run("transcript-get", { episodeId: locked.id }, fan)).result;

@@ -255,11 +255,11 @@ describe('WithdrawFlow', () => {
     });
 
     const input = screen.getByPlaceholderText(/min/i);
-    // Below the $5 cash-out minimum.
-    fireEvent.change(input, { target: { value: '4' } });
+    // Below the 15-coin cash-out minimum.
+    fireEvent.change(input, { target: { value: '14' } });
 
     await waitFor(() => {
-      expect(screen.getByText(/minimum withdrawal is 5 cc/i)).toBeDefined();
+      expect(screen.getByText(/minimum withdrawal is 15 cc/i)).toBeDefined();
     });
   });
 

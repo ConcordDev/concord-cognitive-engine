@@ -58,7 +58,7 @@ describe('case title note (FIX-law-enforcement-008 completion)', () => {
     expect(input.value.length).toBe(250);
     expect(screen.getByRole('note').textContent).toContain('Case title must be at most 200 characters.');
 
-    fireEvent.click(screen.getByRole('button', { name: /Open Case/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Open a case/ }));
     await waitFor(() => expect(document.body.textContent).toContain('Case title must be at most 200 characters.'));
     expect(callsFor('caseCreate').length).toBe(0);
   });
@@ -92,7 +92,7 @@ describe('case title note (FIX-law-enforcement-008 completion)', () => {
     const input = screen.getByPlaceholderText('Oak St burglary series') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'z'.repeat(200) } });
     expect(screen.queryByRole('note')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Open Case/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Open a case/ }));
     await waitFor(() => expect(callsFor('caseCreate').length).toBe(1));
   });
 });

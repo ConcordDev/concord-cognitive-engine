@@ -70,8 +70,8 @@ describe('ChatHandoffMenu', () => {
     });
     const onNote = vi.fn();
     render(<ChatHandoffMenu messages={messages} sessionId="sess-1" title="Tides" onNote={onNote} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save transcript as DTU' }));
-    await waitFor(() => expect(onNote).toHaveBeenCalledWith('Saved as DTU dtu_9.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transcript as a card' }));
+    await waitFor(() => expect(onNote).toHaveBeenCalledWith('Saved as a card dtu_9.'));
     fireEvent.click(screen.getByRole('button', { name: 'Send this DTU to Timeline' }));
     await waitFor(() => expect(onNote).toHaveBeenCalledWith('Sent DTU dtu_9 to your Timeline as private post pst_9.'));
     expect(screen.getByRole('link', { name: 'Open Timeline post pst_9' })).toHaveAttribute('href', '/lenses/timeline?tab=feed');
@@ -88,7 +88,7 @@ describe('ChatHandoffMenu', () => {
     });
     const onNote = vi.fn();
     render(<ChatHandoffMenu messages={messages} sessionId="sess-1" title="Tides" onNote={onNote} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save transcript as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transcript as a card' }));
     await waitFor(() => expect(onNote).toHaveBeenCalled());
     expect(onNote.mock.calls[0][0]).toMatch(/could not be read back/);
     expect(onNote.mock.calls[0][0]).not.toMatch(/^Saved/);
@@ -97,6 +97,6 @@ describe('ChatHandoffMenu', () => {
 
   it('leaves the buttons disabled when there is nothing to send', () => {
     render(<ChatHandoffMenu messages={[{ role: 'user', content: ' ' }]} sessionId={null} title="Empty" />);
-    expect(screen.getByRole('button', { name: 'Save transcript as DTU' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transcript as a card' })).toBeDisabled();
   });
 });

@@ -15,6 +15,8 @@
 // Money stays off unless CONCORD_MONEY_LIVE=1: checkout then returns a
 // hosted-checkout URL (card details never touch this server); while
 // off it returns payments_not_enabled and never contacts the provider.
+// CONCORD_SERVICES_MONEY_LIVE=1 opens checkout for named services only;
+// preconfigured plans and their add-ons still need CONCORD_MONEY_LIVE.
 
 import crypto from "node:crypto";
 import net from "node:net";
@@ -22,6 +24,18 @@ import { qrSvgDataUrl } from "./qr-svg.js";
 import { validateSafeFetchUrl, fetchWithPinnedIp, isPrivateIpAddress } from "./ssrf-guard.js";
 import { reserveAiSpend } from "./ops-ai-budget.js";
 import { buildServiceOrder, OPS_SALE_PURPOSE } from "../economy/operator-sales.js";
+import { blankSensitive, findContact, kindOf, languageOf } from "./ops-safe-text.js";
+import { changedDayAnswer, hoursNote, openNowAnswer, validTimezone } from "./ops-shop-clock.js";
+import { businessClock } from "./ops-special-days.js";
+import { findPrice, readPriceChange } from "./ops-price-change.js";
+import { ensureClientRecordsSchema, customerFor, findCustomer, forgetCustomer, noteContact, isVisitor, recentMessages, saveMessage } from "./ops-client-records.js";
+import { alertOwner, inOrder, openQuestion } from "./ops-escalations.js";
+import { ownerMessageReply } from "./ops-owner-inbox.js";
+import { bookingTurn } from "./ops-booking-talk.js";
+import { paperTurn } from "./ops-papers-talk.js";
+import { configureBooking } from "./ops-booking-setup.js";
+import { blankedNotice, followUpsStopped, forgottenReceipt, mediaReply, passedOn, wantsForgetting, wantsNoFollowUp } from "./ops-agent-wording.js";
+import { servicesMoneyLive } from "../economy/services-money.js";
 
 export const OPS_SCOPE = "ops:provision";
 export const OPS_KEY_PREFIX = "cops_";
@@ -33,6 +47,7 @@ export const OPS_TOOL_NAMES = Object.freeze([
   "concord.ops.knowledge.add",
   "concord.ops.agent.test",
   "concord.ops.checkout.link",
+  "concord.ops.booking.configure",
   "concord.ops.pairing.issue",
   "concord.ops.status",
 ]);
@@ -167,10 +182,7 @@ export function ensureOpsSchema(db, opts = {}) {
   const escCols = db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name);
   if (!escCols.includes("notified_at")) db.exec("ALTER TABLE ops_escalations ADD COLUMN notified_at INTEGER");
   if (!escCols.includes("question_key")) db.exec("ALTER TABLE ops_escalations ADD COLUMN question_key TEXT");
-  try {
-    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_question ON ops_escalations(business_id, question) WHERE status = 'open'");
-    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_escalations_open_key ON ops_escalations(business_id, question_key) WHERE status = 'open' AND question_key IS NOT NULL");
-  } catch { /* pre-existing duplicate open rows: dedupe stays best-effort */ }
+  ensureClientRecordsSchema(db);
   _schemaReady.add(db);
 }
 
@@ -392,6 +404,10 @@ function sanitizeConfig(raw) {
     config.avatar_url = capField(raw.avatar_url, 2048);
   }
   if (typeof raw?.tone === "string" && raw.tone) config.tone = capField(raw.tone, 40);
+  if (validTimezone(raw?.timezone)) config.timezone = raw.timezone;
+  const websites = (Array.isArray(raw?.websites) ? raw.websites : []).map(websiteHost).filter(Boolean).slice(0, 5);
+  if (websites.length) config.websites = websites;
+  if (typeof raw?.booking_url === "string" && checkPublicHttpsUrlShape(raw.booking_url).ok) config.booking_url = raw.booking_url;
   if (Array.isArray(raw?.never_say)) {
     const phrases = raw.never_say
       .filter((phrase) => typeof phrase === "string" && phrase)
@@ -422,7 +438,7 @@ function sanitizeHours(raw) {
   return hours;
 }
 
-function publicBusiness(row) {
+export function publicBusiness(row) {
   return {
     business_id: capField(row.business_id, 64),
     slug: capField(row.slug, 80),
@@ -473,6 +489,23 @@ function isLocalHostName(hostname) {
     || host.endsWith(".local") || host.endsWith(".internal")
     || host === "localdomain" || host.endsWith(".localdomain");
 }
+
+/** "https://www.Shine.example/about" -> "shine.example", or null when it isn't a public website. */
+function websiteHost(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text || text.length > 300) return null;
+  let url;
+  try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
+  const host = normalizeHost(url.hostname).replace(/^www\./, "");
+  if (url.username || url.port || net.isIP(host) || isLocalHostName(host)) return null;
+  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(host) ? host : null;
+}
+
+export const publicBase = () => (process.env.CONCORD_PUBLIC_URL || "https://concord-os.org").replace(/\/$/, "");
+/** The one line that puts the chat on a website. */
+export const websiteLine = (slug) => `<script async src="${publicBase()}/embed/chat.js" data-shop="${slug}"></script>`;
+/** A page with nothing but the chat, for a shop with no website, a QR code or a bio link. */
+export const chatPage = (slug) => `${publicBase()}/ask/${slug}`;
 
 /**
  * Synchronous URL shape rules shared by knowledge ingest and avatar
@@ -640,6 +673,8 @@ function businessCreate(db, actor, args, deps) {
   if (!owner) return fail("invalid_owner_contact");
   if (!escalation) return fail("invalid_escalation_contact");
   if (!hours) return fail("invalid_hours");
+  if (args.timezone !== undefined && !validTimezone(args.timezone)) return fail("invalid_timezone");
+  const config = JSON.stringify(args.timezone ? { timezone: args.timezone } : {});
   const maxBusinesses = deps.maxBusinessesPerOperator
     || envInt("OPS_BUSINESSES_MAX_PER_OPERATOR", 200);
   const ts = nowSec(deps);
@@ -659,9 +694,9 @@ function businessCreate(db, actor, args, deps) {
       db.prepare(
         `INSERT INTO ops_businesses (business_id, operator_id, slug, name, type, owner_contact_json,
            hours_json, escalation_contact_json, config_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(business_id, actor.operatorId, slug, name, type, JSON.stringify(owner),
-        JSON.stringify(hours), JSON.stringify(escalation), ts, ts);
+        JSON.stringify(hours), JSON.stringify(escalation), config, ts, ts);
       return { ok: true, business_id: capField(business_id, 64), slug, name, type, payment_status: "unpaid" };
     } catch (err) {
       if (!/UNIQUE constraint failed/.test(String(err?.message || err)) || attempt === 7) throw err;
@@ -760,6 +795,27 @@ function agentConfigure(db, actor, args, deps) {
       config.tone = tone;
     }
   }
+  if (args.timezone !== undefined) {
+    if (args.timezone === null) delete config.timezone;
+    else if (!validTimezone(args.timezone)) return fail("invalid_timezone");
+    else config.timezone = args.timezone;
+  }
+  if (args.websites !== undefined) {
+    if (args.websites === null) delete config.websites;
+    else {
+      const hosts = Array.isArray(args.websites) ? args.websites.map(websiteHost) : [];
+      if (!hosts.length || hosts.length > 5 || hosts.includes(null)) return fail("invalid_websites", { message: "Give up to five website addresses, like shine.example." });
+      config.websites = [...new Set(hosts)];
+    }
+  }
+  if (args.booking_url !== undefined) {
+    if (args.booking_url === null) delete config.booking_url;
+    else {
+      const shape = checkPublicHttpsUrlShape(args.booking_url);
+      if (!shape.ok) return fail("invalid_booking_url");
+      config.booking_url = shape.url.toString();
+    }
+  }
   if (args.never_say !== undefined) {
     if (args.never_say === null) delete config.never_say;
     else {
@@ -777,7 +833,15 @@ function agentConfigure(db, actor, args, deps) {
   }
   db.prepare("UPDATE ops_businesses SET config_json = ?, updated_at = ? WHERE business_id = ?")
     .run(JSON.stringify(config), nowSec(deps), row.business_id);
-  return { ok: true, business_id: capField(row.business_id, 64), config };
+  return { ok: true, business_id: capField(row.business_id, 64), config, ...(config.websites ? { website_line: websiteLine(row.slug) } : {}) };
+}
+
+/** What people can book with this business, and whether each booking waits for the owner. */
+function bookingConfigure(db, actor, args, deps) {
+  const row = ownBusiness(db, actor, args.business_id);
+  if (!row) return fail("business_not_found");
+  const done = configureBooking(db, publicBusiness(row), args, deps);
+  return done.ok ? { ...done, business_id: capField(row.business_id, 64) } : done;
 }
 
 function looksBinaryText(text) {
@@ -892,23 +956,6 @@ function applyNeverSay(text, phrases) {
 
 const NEGATION_RE = /\b(not|no|never|without|cannot|can't|cant|won't|wont|don't|dont|doesn't|doesnt|isn't|isnt|aren't|arent|no longer)\b/i;
 
-// Escalation retention for one business: rows older than the
-// retention window go, and history beyond the newest cap goes, so
-// the table stays bounded even if questions keep arriving.
-function pruneEscalations(db, businessId, deps = {}) {
-  const days = deps.escalationRetentionDays || envInt("OPS_ESCALATION_RETENTION_DAYS", 90);
-  const maxRows = deps.escalationMaxRows || envInt("OPS_ESCALATION_MAX_ROWS", 500);
-  try {
-    db.prepare("DELETE FROM ops_escalations WHERE business_id = ? AND created_at < ?")
-      .run(businessId, nowSec(deps) - days * 86400);
-    db.prepare(
-      `DELETE FROM ops_escalations WHERE business_id = ?
-         AND rowid NOT IN (SELECT rowid FROM ops_escalations
-                            WHERE business_id = ? ORDER BY rowid DESC LIMIT ?)`,
-    ).run(businessId, businessId, maxRows);
-  } catch { /* retention must not mask the answer */ }
-}
-
 // Hosted-answerer spend bound: per-business and global daily caps,
 // reserved in the database before the call so concurrent customer
 // messages cannot race past them. Over cap -> extractive/escalation.
@@ -961,12 +1008,15 @@ const GATEWAY_ACTION_STRIPPED_RE = /(refundedyou|refundedyour|beenrefunded|refun
 const STAFF_TOLD_RE = /\b(?:i|we)(?: have)?(?: just| already)? let (?:the |our |my )?(?:manager|owner|team|kitchen|staff|chef|driver|boss|front desk)(?: \w+)? know\b|\b(?:manager|owner|team|kitchen|staff|chef|driver|boss|front desk)(?: now| already)? (?:has|have|got) your (?:\w+ )?(?:note|message|request|details|number|name|address|booking|reservation|order)\b/;
 const ES_CLAIM_RE = /\b(?:tu|su) (?:mesa|reserva|reservacion|cita|pedido|orden|reembolso|pago|mensaje|solicitud) (?:ya )?(?:esta|ha sido|fue|quedo|queda) (?:ya )?(?:reservad|confirmad|cancelad|agendad|programad|reembolsad|procesad|enviad|aprobad|recibid|pagad|cobrad|anotad)[oa]\b|(?<!\bno )\b(?:he|hemos) (?:ya )?(?:reservado|confirmado|cancelado|agendado|reembolsado|cobrado|avisado|informado|notificado|anotado|enviado) (?:tu|su|el|la|al|a la|una|un)\b|\b(?:te|le) (?:he|hemos) (?:reservado|confirmado|cancelado|agendado|reembolsado|cobrado|enviado)\b|\bya (?:te |le )?(?:avise|informe|reserve|cancele|confirme|reembolse|envie|avisamos|reservamos|cancelamos|confirmamos|reembolsamos|enviamos)\b/;
 const FR_CLAIM_RE = /\b(?:votre|ta|ton) (?:table|reservation|commande|rendez vous|paiement|remboursement|message|demande) (?:est|a ete|a bien ete|a deja ete) (?:bien |deja |maintenant )?(?:reserve|confirme|annule|rembourse|traite|envoye|enregistre|expedie|paye|valide|programme|transmis)e?\b|\b(?:j.?ai|nous avons|on a) (?:bien |deja )?(?:reserve|confirme|annule|rembourse|envoye|prevenu|informe|averti|transmis|enregistre) (?:votre|ta|ton|une|un|le|la|l)\b|\b(?:je vous ai|nous vous avons|je t.?ai) (?:bien |deja )?(?:reserve|confirme|annule|rembourse|envoye)\b/;
+const PT_CLAIM_RE = /\b(?:sua|seu|tua|teu) (?:mesa|reserva|consulta|pedido|horario|agendamento|pagamento|reembolso|mensagem) (?:ja )?(?:esta|foi|ficou) (?:ja )?(?:reservad|confirmad|cancelad|agendad|marcad|reembolsad|processad|enviad|aprovad|recebid|pag)[oa]\b|\b(?:ja )?(?:reservei|confirmei|cancelei|agendei|marquei|reembolsei|enviei|avisei|reservamos|confirmamos|cancelamos|agendamos|marcamos|reembolsamos|enviamos|avisamos) (?:sua|seu|para voce|a equipe|o dono)\b/;
+const ZH_VI_CLAIM_RE = /(?:已经?|成功)(?:为您|帮您|替您)?(?:预订|预约|确认|取消|退款|通知|安排|发送|扣款|下单|发货)|(?:预约|预订|订单|退款|付款)(?:已经?|成功)(?!满)|(?:da|đa) (?:đat|dat|xac nhan|huy|hoan tien|thong bao|gui|len lich|giu cho)\b/;
 const ES_FR_CONDITIONAL_RE = /\b(?:si|cuando|una vez|hasta que|quand|lorsque|une fois|des que|jusqu)\b/;
 
 function claimsDoneInOtherWords(sentence) {
   if (sentence.endsWith("?")) return false;
   if (STAFF_TOLD_RE.test(sentence)) return !/\b(?:if|when|once|unless)\b/.test(sentence);
-  return (ES_CLAIM_RE.test(sentence) || FR_CLAIM_RE.test(sentence)) && !ES_FR_CONDITIONAL_RE.test(sentence);
+  if (ZH_VI_CLAIM_RE.test(sentence)) return true;
+  return (ES_CLAIM_RE.test(sentence) || FR_CLAIM_RE.test(sentence) || PT_CLAIM_RE.test(sentence)) && !ES_FR_CONDITIONAL_RE.test(sentence);
 }
 
 function gatewayAnswerAcceptable(answer, neverSay) {
@@ -1141,6 +1191,15 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   if (!question) return fail("invalid_question");
   const business = publicBusiness(row);
   const neverSay = business.config?.never_say || [];
+  const { customer = null, history = [] } = opts;
+  const kind = customer ? kindOf(question) : "question";
+  const clock = businessClock(db, business, deps);
+  // Complaints, call-back requests and the like reach the owner even when the agent has an answer.
+  const answered = (answer, source, needsOwner) => {
+    if (customer && (needsOwner || opts.forOwner)) return handOff(db, row, business, { actor, question, customer, kind: kind === "question" && opts.forOwner ? "callback" : kind, answer, source }, deps, opts);
+    return { ok: true, business_id: capField(row.business_id, 64), answer, source, escalated: false };
+  };
+  if (kind === "emergency") return handOff(db, row, business, { actor, question, customer, kind }, deps, opts);
   const knowledge = db.prepare(
     "SELECT content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100",
   ).all(row.business_id).map((r) => r.content);
@@ -1153,7 +1212,7 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   // over budget behaves like over the daily cap (saved facts / escalation).
   let budget = null;
   if (hosted && typeof deps.answerer.worstCaseMicros === "function") {
-    budget = reserveAiSpend(db, row, deps.answerer.worstCaseMicros({ business, question, knowledge }), deps);
+    budget = reserveAiSpend(db, row, deps.answerer.worstCaseMicros({ business, question, knowledge, history, clock }), deps);
     hosted = !!budget;
   }
   if (hosted && !reserveGatewayCall(db, row.business_id, deps)) {
@@ -1163,9 +1222,12 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   if (hosted) {
     let viaGateway = null;
     let cost = 0;
+    let wantsOwner = false;
     try {
       viaGateway = await deps.answerer({
-        business, question, knowledge, onCost: (micros) => { cost += micros; },
+        business, question, knowledge, history, clock,
+        onCost: (micros) => { cost += micros; },
+        onEscalate: () => { wantsOwner = true; },
         // Lets the model reword a refused answer. The check below still decides.
         acceptable: (text) => gatewayAnswerAcceptable(text, neverSay),
       });
@@ -1174,10 +1236,14 @@ async function agentTest(db, actor, args, deps, opts = {}) {
     if (viaGateway?.answer && gatewayAnswerAcceptable(viaGateway.answer, neverSay)) {
       const filtered = applyNeverSay(String(viaGateway.answer), neverSay).trim().slice(0, 4000);
       if (filtered && filtered !== "[removed]") {
-        return { ok: true, business_id: capField(row.business_id, 64), answer: filtered, source: "gateway", escalated: false };
+        return answered(filtered, "gateway", viaGateway.handoff || kind === "complaint" || kind === "callback");
       }
     }
+    // The AI read it and chose the owner. Matching words in a saved fact don't overrule that.
+    if (wantsOwner && customer) return handOff(db, row, business, { actor, question, customer, kind }, deps, opts);
   }
+  const openNow = applyNeverSay(openNowAnswer(question, clock) || changedDayAnswer(question, clock) || "", neverSay);
+  if (openNow) return answered(openNow, "profile", kind !== "question");
 
   const qTokens = new Set(tokens(question));
   const chunks = [];
@@ -1221,119 +1287,73 @@ async function agentTest(db, actor, args, deps, opts = {}) {
   const numbersGrounded = best && questionNumbers.every((n) => best.text.includes(n));
   const negated = NEGATION_RE.test(question) || (best && NEGATION_RE.test(best.text));
   if (strongOverlap && numbersGrounded && !negated) {
-    const answer = applyNeverSay(best.text, neverSay).slice(0, 4000);
-    return { ok: true, business_id: capField(row.business_id, 64), answer, source: best.source, escalated: false };
+    return answered(applyNeverSay([best.text, hoursNote(question, clock)].filter(Boolean).join(" "), neverSay).slice(0, 4000), best.source, kind !== "question");
   }
+  return handOff(db, row, business, { actor, question, customer, kind }, deps, opts);
+}
 
-  // Escalation retention + cap: ancient rows are pruned and the open
-  // inbox per business is bounded, so unknown-question spam (paired
-  // chat included) cannot grow the table without limit. A repeat of
-  // an already-open question still resolves to its existing row.
-  pruneEscalations(db, row.business_id, deps);
-  const questionKey = question.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || question.toLowerCase();
-  const existingEsc = db.prepare(
-    "SELECT id, notified_at FROM ops_escalations WHERE business_id = ? AND (question_key = ? OR question = ?) AND status = 'open' ORDER BY created_at LIMIT 1",
-  ).get(row.business_id, questionKey, question);
-  const maxOpen = deps.escalationMaxOpen || envInt("OPS_ESCALATION_MAX_OPEN", 100);
-  let escalationId = existingEsc?.id || null;
-  let escalationCapped = false;
-  let escalationCreated = false;
-  if (!existingEsc) {
-    const openCount = db.prepare(
-      "SELECT COUNT(*) AS n FROM ops_escalations WHERE business_id = ? AND status = 'open'",
-    ).get(row.business_id).n;
-    if (openCount >= maxOpen) {
-      escalationCapped = true;
-    } else {
-      escalationId = randomId("esc_");
-      try {
-        db.prepare(
-          "INSERT INTO ops_escalations (id, business_id, operator_id, question, question_key, status, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)",
-        ).run(escalationId, row.business_id, actor.operatorId, question, questionKey, nowSec(deps));
-        escalationCreated = true;
-      } catch {
-        // Concurrent duplicate: the open-question unique index kept one
-        // row; resolve to it and do not alert twice.
-        const raced = db.prepare(
-          "SELECT id FROM ops_escalations WHERE business_id = ? AND (question_key = ? OR question = ?) AND status = 'open' ORDER BY created_at LIMIT 1",
-        ).get(row.business_id, questionKey, question);
-        if (!raced) throw new Error("escalation_insert_failed");
-        escalationId = raced.id;
-      }
-    }
-  }
-  // Owner alert only when a new escalation actually opens on a live
-  // customer/owner chat path (not operator agent.test probes, not
-  // repeats of an already-open question, not a capped inbox).
-  let escalationNotified = !!(existingEsc?.notified_at);
-  const alertDue = escalationId && !escalationCapped && !escalationNotified
-    && opts.alertEscalations && typeof deps.notifyEscalation === "function";
-  if (alertDue) {
-    const owner = db.prepare(
-      `SELECT redeemed_by FROM ops_pairings
-        WHERE business_id = ? AND redeemed_by IS NOT NULL
-        ORDER BY redeemed_at DESC, rowid DESC LIMIT 1`,
-    ).get(row.business_id);
-    const alertWindowSec = deps.escalationAlertWindowSec
-      || envInt("OPS_ESCALATION_ALERT_WINDOW_SEC", 600);
-    // Claim the alert slot atomically before awaiting delivery, so
-    // concurrent questions cannot burst past the throttle. The claim
-    // timestamp also backs off failed-delivery retries.
-    let throttled = false;
-    const willAttempt = owner?.redeemed_by && owner.redeemed_by !== opts.askerIdentity;
-    if (!willAttempt) throttled = true;
-    try {
-      if (!willAttempt) throw new Error("no_alert_attempt");
-      const claim = () => {
-        const prior = db.prepare(
-          "SELECT claimed_at FROM ops_alert_claims WHERE business_id = ?",
-        ).get(row.business_id)?.claimed_at || 0;
-        if (prior && nowSec(deps) - prior < alertWindowSec) return false;
-        db.prepare(
-          `INSERT INTO ops_alert_claims (business_id, claimed_at) VALUES (?, ?)
-           ON CONFLICT(business_id) DO UPDATE SET claimed_at = excluded.claimed_at`,
-        ).run(row.business_id, nowSec(deps));
-        return true;
-      };
-      throttled = !(typeof db.transaction === "function" ? db.transaction(claim)() : claim());
-    } catch { throttled = true; }
-    if (owner?.redeemed_by && owner.redeemed_by !== opts.askerIdentity && !throttled) {
-      try {
-        escalationNotified = !!(await deps.notifyEscalation({
-          business, escalation_id: escalationId, question,
-          owner_identity: owner.redeemed_by,
-        }));
-      } catch { escalationNotified = false; }
-      if (escalationNotified) {
-        try {
-          db.prepare("UPDATE ops_escalations SET notified_at = ? WHERE id = ?")
-            .run(nowSec(deps), escalationId);
-        } catch { /* alert already delivered */ }
-      }
-    }
-  }
+/** A short piece of writing for the owner by the hosted AI, from the same monthly budget as answers. Null when it can't or may not. */
+async function writeWithAi(db, row, deps, job) {
+  const active = row.payment_status === "paid" || !!row.payment_override_by;
+  if (!active || !deps.answerer?.configured || typeof deps.answerer.write !== "function") return null;
+  const budget = reserveAiSpend(db, row, deps.answerer.writeWorstMicros(job), deps);
+  if (!budget) return null;
+  if (!reserveGatewayCall(db, row.business_id, deps)) { budget.settle(0); return null; }
+  let cost = 0;
+  try { return await deps.answerer.write({ ...job, onCost: (micros) => { cost += micros; } }); } catch { cost = NaN; return null; } finally { budget.settle(cost); }
+}
+
+/** A small job for the owner (ops-owner-work.js), from the same monthly budget as answers. */
+async function helpWithAi(db, row, business, deps, { kind, asked, before, check }) {
+  const active = row.payment_status === "paid" || !!row.payment_override_by;
+  if (!active || !deps.answerer?.configured || typeof deps.answerer.help !== "function") return { stopped: "off" };
+  const knowledge = db.prepare("SELECT content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100").all(row.business_id).map((r) => r.content);
+  const clock = businessClock(db, business, deps), facts = [JSON.stringify(business.config || {}), ...knowledge].join("\n");
+  const budget = reserveAiSpend(db, row, deps.answerer.worstCaseMicros({ business, question: asked, knowledge, clock, work: { kind, before } }), deps);
+  if (!budget) return { stopped: "budget" };
+  if (!reserveGatewayCall(db, row.business_id, deps)) { budget.settle(0); return { stopped: "today" }; }
+  let cost = 0;
+  try { return await deps.answerer.help({ business, knowledge, clock, kind, asked, before, acceptable: (words) => check(words, facts), onCost: (micros) => { cost += micros; } }); } catch { cost = NaN; return { stopped: "off" }; } finally { budget.settle(cost); }
+}
+
+/**
+ * Give a question to the owner, and say exactly what happened to it. With `answer`, that part
+ * was already settled and comes first.
+ */
+async function handOff(db, row, business, { actor, question, customer = null, kind = "question", answer = "", source = "escalation", media = null }, deps, opts = {}) {
+  if (opts.answerOnly) return { ok: true, business_id: capField(row.business_id, 64), answer, source, escalated: true };
+  const neverSay = business.config?.never_say || [];
+  const { id, capped, notified: known } = openQuestion(db, { businessId: row.business_id, operatorId: actor.operatorId, question, customer, kind, media }, deps);
+  // Alerts are for live chats only, never for an operator's test question.
+  const notified = opts.alertEscalations && id
+    ? await alertOwner(db, business, { escalationId: id, askerIdentity: opts.askerIdentity }, deps)
+    : known;
+
+  // On a web page with no number or email, they only hear back if they stay.
+  const mayLeave = isVisitor(customer?.identity) && !customer.phone && !customer.email;
   const contactName = capField(business.escalation_contact?.name, 200);
   // Honest implication: claim notification only when the owner alert
   // actually delivered; otherwise the question is logged for review.
   // When the inbox is full nothing was logged, and the answer must
   // not claim it was.
-  const answer = applyNeverSay(escalationCapped
+  const line = customer ? (media
+    ? mediaReply(opts.language, media.kind, { sent: notified, answered: !!answer, mayLeave })
+    : passedOn(opts.language, kind, { sent: notified, answered: !!answer, hasPhone: !!customer.phone, mayLeave, bookingUrl: business.config?.booking_url })) : capped
     ? "I don't have that information yet, and the escalation inbox is full right now. Please try again later."
-    : escalationNotified
+    : notified
       ? "I don't have that information yet. I've sent your question to the team and they'll follow up."
       : contactName
         ? `I don't have that information yet. Your question has been logged as an escalation for ${contactName} to review.`
-        : "I don't have that information yet. Your question has been logged as an escalation for the team to review.", neverSay).slice(0, 4000);
+        : "I don't have that information yet. Your question has been logged as an escalation for the team to review.";
   return {
     ok: true,
     business_id: capField(row.business_id, 64),
-    answer,
-    source: "escalation",
+    answer: applyNeverSay([answer, line].filter(Boolean).join("\n\n"), neverSay).slice(0, 4000),
+    source,
     escalated: true,
-    escalation_id: capField(escalationId, 64),
-    ...(escalationCapped ? { escalation_capped: true } : {}),
-    escalation_notified: escalationNotified,
+    escalation_id: capField(id, 64),
+    ...(capped ? { escalation_capped: true } : {}),
+    escalation_notified: notified,
   };
 }
 
@@ -1353,6 +1373,11 @@ function moneyLive(deps) {
   return deps.moneyLive !== undefined
     ? !!deps.moneyLive
     : process.env.CONCORD_MONEY_LIVE === "1";
+}
+
+/** Is checkout open for a named service, whatever the global switch says? */
+function servicesLive(deps) {
+  return deps.servicesMoneyLive !== undefined ? !!deps.servicesMoneyLive : servicesMoneyLive();
 }
 
 // Per-business checkout serialization: checkout.link and status both
@@ -1722,7 +1747,9 @@ async function expireOpenCheckoutSessions(db, row, stripe, deps, { exceptSession
  * watch list so a late settlement still lands.
  * Once any session is paid, remaining open sessions are expired so
  * the business cannot be charged twice. Money off means the provider
- * is never contacted. Returns { paid, pending, mismatch, incomplete,
+ * is never contacted. With only services on, a link left over from a
+ * preconfigured plan is still read and closed: the client could pay it
+ * as well as the new one. Returns { paid, pending, mismatch, incomplete,
  * expireFailed, checked, totalOpen }.
  */
 async function refreshCheckoutSessions(db, row, deps) {
@@ -1732,7 +1759,7 @@ async function refreshCheckoutSessions(db, row, deps) {
     mismatch: false, incomplete: false, expireFailed: false,
     checked: 0, totalOpen: 0,
   };
-  if (!moneyLive(deps)) return result;
+  if (!moneyLive(deps) && !servicesLive(deps)) return result;
   let stripe;
   try { stripe = await resolveStripe(deps); } catch { return result; }
   if (!stripe?.checkout?.sessions?.retrieve) return result;
@@ -1849,10 +1876,11 @@ async function checkoutLink(db, actor, args, deps) {
 async function checkoutLinkLocked(db, actor, args, deps) {
   let row = ownBusiness(db, actor, args.business_id);
   if (!row) return fail("business_not_found");
-  if (!moneyLive(deps)) return fail("payments_not_enabled");
+  const namedService = args.service !== undefined;
+  if (!moneyLive(deps) && !(namedService && servicesLive(deps))) return fail("payments_not_enabled");
   // Either a named service at the operator's own price (minimum enforced
   // in buildServiceOrder), or a preconfigured plan. Never a mix.
-  const order = args.service === undefined ? null : buildServiceOrder(args, deps);
+  const order = namedService ? buildServiceOrder(args, deps) : null;
   if (order && !order.ok) return fail(order.error);
   if (order && (args.plan !== undefined || args.add_ons !== undefined || args.addons !== undefined)) {
     return fail("choose_service_or_plan");
@@ -2076,15 +2104,20 @@ function maybePrunePairings(db, deps = {}) {
   } catch { /* retention must not mask the tool result */ }
 }
 
+// Our bot's name, or null. There is no fallback: a guessed name sends a client's customers
+// to a stranger's bot.
 function telegramBotUsername() {
-  const botRaw = process.env.OPS_TELEGRAM_BOT_USERNAME || "concord_bot";
-  return /^[A-Za-z0-9_]{1,64}$/.test(botRaw) ? botRaw : "concord_bot";
+  const name = String(process.env.OPS_TELEGRAM_BOT_USERNAME || "").trim().replace(/^@/, "");
+  return /^[A-Za-z0-9_]{5,32}$/.test(name) ? name : null;
 }
 
+/** The link a client gives to customers, or null while the bot's name isn't set. */
 export function customerDeepLink(slug) {
+  const bot = telegramBotUsername();
+  if (!bot) return null;
   const raw = String(slug || "").slice(0, 80);
   const clean = /^[a-z0-9][a-z0-9-]*$/.test(raw) ? raw : encodeURIComponent(raw);
-  return `https://t.me/${telegramBotUsername()}?start=biz_${clean}`;
+  return `https://t.me/${bot}?start=biz_${clean}`;
 }
 
 function pairingIssue(db, actor, args, deps) {
@@ -2096,6 +2129,8 @@ function pairingIssue(db, actor, args, deps) {
   if (row.payment_status !== "paid" && !row.payment_override_by) {
     return fail("payment_not_confirmed");
   }
+  const bot = telegramBotUsername();
+  if (!bot) return fail("bot_name_not_set", { message: "Client links are off until the owner sets the bot's name on the server (OPS_TELEGRAM_BOT_USERNAME)." });
   const ts = nowSec(deps);
   // A fresh code invalidates any still-open earlier code.
   db.prepare(
@@ -2109,9 +2144,7 @@ function pairingIssue(db, actor, args, deps) {
     "INSERT INTO ops_pairings (id, business_id, operator_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run(randomId("pair_"), row.business_id, actor.operatorId, sha256(code.replace("-", "")), expires_at, ts);
   maybePrunePairings(db, deps);
-  // A malformed/oversized bot username from the environment must not
-  // inflate the deep link or QR payload past the result cap.
-  const deep_link = `https://t.me/${telegramBotUsername()}?start=pair_${code.replace("-", "")}`;
+  const deep_link = `https://t.me/${bot}?start=pair_${code.replace("-", "")}`;
   const customer_deep_link = customerDeepLink(row.slug);
   return {
     ok: true,
@@ -2120,6 +2153,7 @@ function pairingIssue(db, actor, args, deps) {
     deep_link,
     qr_data_url: qrSvgDataUrl(deep_link),
     customer_deep_link,
+    chat_page: chatPage(row.slug),
     expires_at,
   };
 }
@@ -2171,6 +2205,8 @@ async function statusLocked(db, actor, args, deps) {
     business_id: capField(row.business_id, 64),
     slug: capField(row.slug, 80),
     customer_deep_link: customerDeepLink(row.slug),
+    chat_page: chatPage(capField(row.slug, 80)),
+    website_line: publicBusiness(row).config.websites ? websiteLine(capField(row.slug, 80)) : null,
     payment_status: capField(row.payment_status, 32),
     payment_pending: row.payment_status === "payment_pending" || !!refreshed.pending,
     payment_override: !!row.payment_override_by,
@@ -2221,6 +2257,7 @@ const HANDLERS = {
   "concord.ops.knowledge.add": knowledgeAdd,
   "concord.ops.agent.test": agentTest,
   "concord.ops.checkout.link": checkoutLink,
+  "concord.ops.booking.configure": bookingConfigure,
   "concord.ops.pairing.issue": pairingIssue,
   "concord.ops.status": status,
 };
@@ -2742,6 +2779,43 @@ export function payloadContainsPairingCode(value) {
   return false;
 }
 
+const SPELLED_CODE_RE = /(?:^|[^A-Za-z0-9])pair_[A-Za-z0-9]{8}(?![A-Za-z0-9])/i;
+/** Text that spells a code out, "pair_ABCD2345", whether or not it still works. */
+export const spellsPairingCode = (text) => PAIRING_START_RE.test(String(text || "")) || SPELLED_CODE_RE.test(normalizePairingScanText(String(text || "")));
+
+/**
+ * True when anything in the payload hides a pairing code that still works.
+ * Many ordinary things look like a code: "Tuesday 5", "SUMMER25", a file id,
+ * a username. And a code of only letters, typed "jevt prqj", looks like words.
+ * Only the database knows a real one, so every stretch of text is looked up.
+ * The shape check above is used without a database, and on very long text.
+ */
+const LOOKUP_CHARS = 20000;
+export function payloadCarriesLiveCode(db, payload, deps = {}) {
+  if (!db) return payloadContainsPairingCode(payload);
+  ensureOpsSchema(db);
+  const live = new Set(db.prepare("SELECT code_hash FROM ops_pairings WHERE redeemed_at IS NULL AND expires_at > ?").all(nowSec(deps)).map((r) => r.code_hash));
+  if (!live.size) return false;
+  const isLive = (text) => {
+    const s = normalizePairingScanText(text).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    for (let i = 0; i + 8 <= s.length; i++) if (live.has(sha256(s.slice(i, i + 8)))) return true;
+    return false;
+  };
+  const seen = new WeakSet();
+  const stack = [payload];
+  for (let nodes = 0; stack.length; nodes++) {
+    if (nodes > 100000) return true; // too big to check fully: hold it back
+    const item = stack.pop();
+    if (typeof item === "string") {
+      if ((item.length <= LOOKUP_CHARS || containsPairingCodeText(item)) && [item, ...decodedPairingVariants(item)].some(isLive)) return true;
+    } else if (item && typeof item === "object" && !seen.has(item)) {
+      seen.add(item);
+      for (const [key, value] of Object.entries(item)) stack.push(key, value);
+    }
+  }
+  return false;
+}
+
 /**
  * The business most recently paired to an owner identity
  * (e.g. "telegram:<userId>"), or null. This is the routing binding
@@ -2819,10 +2893,15 @@ export function unpairPairedIdentity(db, redeemedBy, deps = {}) {
 /**
  * Answer one message from a paired owner identity through the
  * business agent (same honesty/never-say/escalation rules as
- * agent.test). Returns null when the identity is not paired, so the
- * caller falls through to its normal pipeline. Audited per message.
+ * agent.test), or carry out what they asked: answering a waiting
+ * customer, changing a price, closing for a day and so on
+ * (lib/ops-owner-inbox.js, lib/ops-owner-assistant.js). `replyTo` is the
+ * alert they replied to, `file` a file they sent and `tap` a button they
+ * pressed. The answer may come with `buttons`. Returns null
+ * when the identity is not paired, so the caller falls through to its
+ * normal pipeline. Audited per message.
  */
-export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {}) {
+export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {}, { replyTo = null, file = null, tap = null, edited = false } = {}) {
   const row = pairedBusinessForIdentity(db, redeemedBy);
   if (!row) return null;
   if (row.payment_status !== "paid" && !row.payment_override_by) {
@@ -2832,12 +2911,12 @@ export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {
       answer: "This business link isn't active right now. Please check the link and try again.",
     };
   }
-  const question = String(text || "").trim().slice(0, 1000);
-  if (!question) return null;
+  const question = String(text || "").trim().slice(0, 4000);
+  if (!question && !file && !tap) return null;
   const actor = { operatorId: row.operator_id, userId: String(redeemedBy).slice(0, 200) };
   // A pairing code embedded in a paired message is swallowed here too:
   // it must never reach the agent or be persisted as an escalation.
-  if (containsPairingCodeText(question)) {
+  if (spellsPairingCode(question) || payloadCarriesLiveCode(db, question, deps)) {
     const result = fail("pairing_code_swallowed", {
       business_id: row.business_id,
       answer: "Pairing codes are only accepted as a private /start command. This message was not processed.",
@@ -2855,9 +2934,21 @@ export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {
       { throttleKey: `paired-rate|${actor.userId}` });
     return { ...result, slug: row.slug, redeemed_by: actor.userId };
   }
-  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, { alertEscalations: true, askerIdentity: actor.userId });
+  const business = publicBusiness(row);
+  const reply = await ownerMessageReply(db, {
+    business, identity: actor.userId, text: question, replyTo, file, tap, edited,
+    write: (job) => writeWithAi(db, row, deps, job),
+    help: (job) => helpWithAi(db, row, business, deps, job),
+    addKnowledge: (words) => knowledgeAdd(db, actor, { business_id: row.business_id, text: words }, deps),
+  }, deps);
+  const { text: said, buttons } = typeof reply === "string" ? { text: reply } : reply || {};
+  const result = said ? { ok: true, business_id: row.business_id, answer: said, source: "owner_inbox", escalated: false }
+    : question ? await agentTest(db, actor, { business_id: row.business_id, question: blankSensitive(question).text.slice(0, 1000) }, deps, { alertEscalations: true, askerIdentity: actor.userId })
+      : { ok: true, business_id: row.business_id, answer: null };
+  // The owner is the team, so "I've passed it to the team" would tell them nothing.
+  if (!said && result.escalated) result.answer = "I don't know that one yet. If a customer asks, I'll pass it on to you. To teach me, send \"tell customers\" and then the answer. Send \"help\" to see what else I can do.";
   audit(db, actor, "concord.ops.pairing.message", row.business_id, result, deps);
-  return { ...result, slug: row.slug, redeemed_by: actor.userId };
+  return { ...result, ...(buttons ? { buttons } : {}), slug: row.slug, redeemed_by: actor.userId };
 }
 
 // ── Customer routing ─────────────────────────────────────────────────────
@@ -2877,8 +2968,15 @@ export function isCustomerStartText(text) {
   return CUSTOMER_START_RE.test(String(text || ""));
 }
 
-function customerBusinessActive(row) {
+export function customerBusinessActive(row) {
   return !!row && (row.payment_status === "paid" || !!row.payment_override_by);
+}
+
+/** The first thing a customer reads. */
+export function welcome(business) {
+  const greeting = business.config?.greeting
+    || `Hi, you're chatting with ${business.config?.branded_name || business.name}. Ask me anything about the business.`;
+  return applyNeverSay(greeting, business.config?.never_say || []).slice(0, 4000);
 }
 
 /**
@@ -2923,13 +3021,11 @@ export function handleCustomerStart(db, text, { customerId } = {}, deps = {}) {
        operator_id = excluded.operator_id, updated_at = excluded.updated_at`,
   ).run(identity, row.business_id, row.operator_id, ts, ts);
   const business = publicBusiness(row);
-  const greeting = business.config?.greeting
-    || `Hi, you're chatting with ${business.config?.branded_name || business.name}. Ask me anything about the business.`;
   const result = {
     ok: true,
     business_id: capField(row.business_id, 64),
     slug: capField(row.slug, 80),
-    answer: applyNeverSay(greeting, business.config?.never_say || []).slice(0, 4000),
+    answer: welcome(business),
   };
   audit(db, actor, "concord.ops.customer.start", row.business_id, result, deps);
   return result;
@@ -2948,48 +3044,144 @@ export function customerBusinessForIdentity(db, customerId) {
 
 /**
  * Answer one customer message through the routed business's agent.
- * Returns null when the identity has no customer route (or the
- * business is no longer active), so the caller falls through.
+ * Returns null when the identity has no customer route, so the caller
+ * falls through. `from` may carry their display name, and `media` a
+ * photo, recording, file, contact card or place they sent:
+ * { kind, message, from, album?, contact? }. One customer's messages
+ * are handled one at a time, in order.
  */
-export async function answerCustomerBusinessMessage(db, customerId, text, deps = {}) {
+export async function answerCustomerBusinessMessage(db, customerId, text, deps = {}, from = {}) {
   const row = customerBusinessForIdentity(db, customerId);
   if (!row) return null;
-  if (!pairedRateLimitOk(`customer:${String(customerId).slice(0, 200)}`, deps)) {
-    const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
-    const result = fail("rate_limited", {
-      business_id: row.business_id,
-      answer: "Too many messages right now — please wait a minute and try again.",
-    });
-    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
-      { throttleKey: `customer-rate|${actor.userId}` });
+  const identity = String(customerId).slice(0, 200);
+  return inOrder(`customer:${row.business_id}|${identity}`, () => answerCustomer(db, row, identity, text, deps, from));
+}
+
+/**
+ * Answer a message from a website's chat box. The page names the shop, so there is
+ * no route to look up. Same rules, memory and handoff as every other customer.
+ */
+export const answerVisitorMessage = (db, row, identity, text, deps = {}, from = {}) =>
+  inOrder(`customer:${row.business_id}|${identity}`, () => answerCustomer(db, row, identity, text, deps, from));
+
+/** An answer for the owner to send themselves, or null when the agent doesn't know. Nobody is told. */
+export async function draftAnswer(db, row, question, deps = {}) {
+  const result = await agentTest(db, { operatorId: row.operator_id, userId: null }, { business_id: row.business_id, question }, deps, { answerOnly: true });
+  return result?.ok && !result.escalated && result.answer ? result.answer : null;
+}
+
+async function answerCustomer(db, row, identity, rawText, deps, { name = null, media = null } = {}) {
+  const actor = { operatorId: row.operator_id, userId: identity };
+  const done = (result, throttleKey) => {
+    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps, throttleKey ? { throttleKey } : {});
     return { ...result, slug: row.slug };
-  }
+  };
+  const say = (answer, extra = {}) => ({ ok: true, business_id: row.business_id, answer, source: "assistant", escalated: false, ...extra });
+  const typed = String(rawText || "").trim().slice(0, 1000);
+  if (!typed && !media) return null;
   if (!customerBusinessActive(row)) {
-    const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
-    const result = fail("customer_entry_unavailable", {
+    return done(fail("customer_entry_unavailable", {
       business_id: row.business_id,
       answer: "This business link isn't active right now. Please check the link and try again.",
-    });
-    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
-      { throttleKey: `customer-inactive|${actor.userId}` });
-    return { ...result, slug: row.slug };
+    }), `customer-inactive|${identity}`);
   }
-  const question = String(text || "").trim().slice(0, 1000);
-  if (!question) return null;
-  const actor = { operatorId: row.operator_id, userId: String(customerId).slice(0, 200) };
-  if (containsPairingCodeText(question)) {
-    const result = fail("pairing_code_swallowed", {
+  if (spellsPairingCode(typed) || payloadCarriesLiveCode(db, typed, deps)) {
+    return done(fail("pairing_code_swallowed", {
       business_id: row.business_id,
       answer: "That code can't be used here. This message was not processed.",
-    });
-    audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps,
-      { throttleKey: `customer-code|${actor.userId}` });
-    return { ...result, slug: row.slug };
+    }), `customer-code|${identity}`);
   }
-  const result = await agentTest(db, actor, { business_id: row.business_id, question }, deps,
-    { alertEscalations: true, askerIdentity: actor.userId });
-  audit(db, actor, "concord.ops.customer.message", row.business_id, result, deps);
-  return { ...result, slug: row.slug };
+  const inTime = pairedRateLimitOk(`customer:${identity}`, deps);
+  const business = publicBusiness(row);
+  const known = findCustomer(db, row.business_id, identity);
+  if (wantsForgetting(typed)) {
+    const count = forgetCustomer(db, row.business_id, identity) ?? 0;
+    actor.userId = null; // nor does this request leave their name behind
+    return done(say(forgottenReceipt(languageOf(typed) || known?.language, business.name, count), { forgotten: true }));
+  }
+
+  // Private numbers are gone before anything is saved, sent to the AI or shown to the owner.
+  const { text: question, removed } = blankSensitive(typed);
+  let customer = known;
+  const today = known ? db.prepare("SELECT COUNT(*) AS n FROM ops_messages WHERE customer_id = ? AND created_at > ?").get(known.customer_id, nowSec(deps) - 86400).n : 0;
+  const history = known ? recentMessages(db, known, {}, deps) : [];
+  const roomToday = today < 600;
+  if (roomToday) {
+    customer = customerFor(db, row.business_id, identity, { name }, deps);
+    const card = media?.contact;
+    customer = noteContact(db, customer, {
+      ...findContact(question), language: languageOf(question),
+      ...(card?.own ? { phone: card.phone, name: customer.name || card.name } : {}),
+    });
+    const shared = card ? `${card.name || "Contact"}: ${card.phone}` : media ? `(sent a ${media.kind.replace("_", " ")})` : "";
+    saveMessage(db, customer, "customer", [shared, question].filter(Boolean).join(" "), { kind: media?.kind || "text" }, deps);
+  }
+  // Over the limit the words are still kept, so the next answer and the owner see them.
+  if (!inTime || !roomToday) {
+    return done(fail("rate_limited", {
+      business_id: row.business_id,
+      answer: "Too many messages right now — please wait a minute and try again.",
+    }), `customer-rate|${identity}`);
+  }
+
+  const language = customer.language || "en";
+  // What they say back to a follow-up is for the owner, who asked.
+  const followed = known?.followed_up_at > nowSec(deps) - 14 * 86400 && history.at(-1)?.role === "owner";
+  const opts = { alertEscalations: true, askerIdentity: identity, customer, history, language, forOwner: followed };
+  const onlyPrivate = removed.length > 0 && !question.replace(/\[[^\]]*removed\]/g, "").replace(/[^\p{L}]/gu, "");
+  let result;
+  if (/^\/(?:start|help)\b/i.test(question)) result = say(welcome(business));
+  else if (media) result = await answerFile(db, row, business, { actor, question, media, customer }, deps, opts);
+  else if (onlyPrivate) result = say("");
+  else if (wantsNoFollowUp(question) || (followed && /^\W*(?:no|nope|no,? thanks?|no,? thank you|not interested|no gracias|non merci)\W*$/i.test(question))) {
+    if (roomToday) db.prepare("UPDATE ops_customers SET no_follow_up = 1 WHERE customer_id = ?").run(customer.customer_id);
+    result = say(followUpsStopped(language, business.config?.branded_name || business.name));
+  } else if ((result = paperTurn(db, { business, customer, text: question, language }, deps))) result = say(result, { source: "papers" });
+  else if ((result = bookingTurn(db, { business, customer, text: question, language }, deps))) result = say(applyNeverSay(result, business.config?.never_say || []), { source: "booking" });
+  else if ((result = notTheirPrice(db, row, business, question))) result = say(result);
+  else result = await agentTest(db, actor, { business_id: row.business_id, question }, deps, opts);
+
+  if (removed.length) result = { ...result, answer: [result.answer, blankedNotice(language)].filter(Boolean).join("\n\n") };
+  if (result.answer) saveMessage(db, customer, "agent", result.answer, {}, deps);
+  return done(result);
+}
+
+/**
+ * "SUV is $210 now" from a customer. Only the owner sets prices, so say the saved one.
+ * Null unless it names a price we have and gives a different amount.
+ */
+function notTheirPrice(db, row, business, question) {
+  const claim = readPriceChange(question);
+  if (!claim) return null;
+  const facts = db.prepare("SELECT id, content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100").all(row.business_id);
+  const saved = findPrice(facts, claim).flat().find((p) => p.sentence !== p.next);
+  return saved ? applyNeverSay(`I can't change prices here. What I have is: ${saved.sentence}`, business.config?.never_say || []).slice(0, 1000) : null;
+}
+
+/** A photo, recording, file, contact card or place: the owner gets it, and words sent with it are answered. */
+async function answerFile(db, row, business, { actor, question, media, customer }, deps, opts) {
+  if (media.kind === "sticker") {
+    return { ok: true, business_id: row.business_id, answer: mediaReply(opts.language, "sticker"), source: "assistant", escalated: false };
+  }
+  const what = media.contact ? `(shared a contact: ${[media.contact.name, media.contact.phone].filter(Boolean).join(" ")})` : `(sent a ${media.kind.replace("_", " ")})`;
+  // Only a caption the agent can settle on its own is answered here. The file goes to the owner either way.
+  const words = question && kindOf(question) === "question" ? await agentTest(db, actor, { business_id: row.business_id, question }, deps, { ...opts, customer: null, answerOnly: true }) : null;
+  const result = await handOff(db, row, business, {
+    actor, question: question || what, customer, kind: "media", media: { from: media.from, message: media.message, kind: media.kind },
+    ...(words && !words.escalated && words.answer ? { answer: words.answer } : {}),
+  }, deps, opts);
+  // One reply for photos sent together.
+  const first = !media.album || firstOfAlbum(`${customer.customer_id}|${media.album}`);
+  return first || question ? result : { ...result, answer: null };
+}
+
+const _albums = new Map();
+/** True the first time an album is seen. */
+function firstOfAlbum(key) {
+  if (_albums.has(key)) return false;
+  _albums.set(key, true);
+  if (_albums.size > 1000) _albums.delete(_albums.keys().next().value);
+  return true;
 }
 
 // Minimal argument-shape validation mirroring the MCP input schemas.
@@ -2997,15 +3189,19 @@ export async function answerCustomerBusinessMessage(db, customerId, text, deps =
 // without this pre-check those rejections would leave no audit row;
 // the host audits a failure here and still lets the SDK answer.
 const OPS_ARG_SPECS = {
-  "concord.ops.business.create": { required: { name: "string", type: "string", owner_contact: "object", escalation_contact: "object" }, hours: ["string", "object"] },
+  "concord.ops.business.create": { required: { name: "string", type: "string", owner_contact: "object", escalation_contact: "object" }, hours: ["string", "object"], optional: { timezone: "string" } },
   "concord.ops.business.list": { optional: { limit: "int", offset: "int" } },
   "concord.ops.agent.configure": {
     required: { business_id: "string" },
-    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", never_say: "nullable-string-array" },
+    optional: { mode: "mode", branded_name: "nullable-string", greeting: "nullable-string", avatar_url: "nullable-string", tone: "nullable-string", timezone: "nullable-string", never_say: "nullable-string-array", websites: "nullable-string-array", booking_url: "nullable-string" },
   },
   "concord.ops.knowledge.add": {
     required: { business_id: "string" },
     optional: { text: "string", url: "string", file: "object" },
+  },
+  "concord.ops.booking.configure": {
+    required: { business_id: "string" },
+    optional: { mode: "booking-mode", services: "service-array", drop_services: "string-array", jobs_at_once: "int", gap_minutes: "int", notice_minutes: "int", days_ahead: "int", how_to_pay: "nullable-string", payment_due_days: "int", review_link: "nullable-string", follow_up: "booking-mode" },
   },
   "concord.ops.agent.test": { required: { business_id: "string", question: "string" } },
   "concord.ops.checkout.link": {
@@ -3023,6 +3219,8 @@ function argTypeOk(value, kind) {
     case "int": return Number.isInteger(value);
     case "boolean": return typeof value === "boolean";
     case "mode": return value === "shared" || value === "branded";
+    case "booking-mode": return ["off", "ask", "auto"].includes(value);
+    case "service-array": return Array.isArray(value) && value.every((v) => v && typeof v.name === "string" && Number.isInteger(v.minutes) && (v.price === undefined || typeof v.price === "string"));
     case "object": return !!value && typeof value === "object" && !Array.isArray(value);
     case "nullable-string": return value === null || typeof value === "string";
     case "string-array": return Array.isArray(value) && value.every((v) => typeof v === "string");

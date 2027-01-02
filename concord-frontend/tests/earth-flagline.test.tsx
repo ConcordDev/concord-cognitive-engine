@@ -145,6 +145,10 @@ describe('now, here', () => {
     render(<FlagLine />); type('Find a town, park or address', 'beacon'); fireEvent.click(screen.getByRole('button', { name: 'Find' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Beacon, New York' }));
     expect(s.map!.goTo).toEqual({ lat: 41.5, lon: -73.97 });
+    // The hit fills the New place form too, so it works without the 3D map.
+    expect(screen.getByLabelText('Place name')).toHaveValue('Beacon');
+    expect(screen.getByLabelText('Latitude')).toHaveValue('41.5');
+    expect(screen.getByLabelText('Longitude')).toHaveValue('-73.97');
     answers({}); type('Find a town, park or address', 'x'); fireEvent.click(screen.getByRole('button', { name: 'Find' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Place search did not answer');
   });
@@ -275,6 +279,16 @@ describe('the other rooms', () => {
 });
 
 describe('MapView without WebGL', () => {
+  it('deletes a place from the Places list after asking', async () => {
+    s.places = [creek];
+    render(<FlagLine />); room('Places');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(s.remove).not.toHaveBeenCalled();
+    expect(screen.getByText(/Delete TEST creek\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(s.remove).toHaveBeenCalledWith('p1'));
+    expect(await screen.findByText('Place deleted.')).toBeInTheDocument();
+  });
   it('lists the places instead of crashing', () => {
     render(<MapView markers={[{ lat: 41.65, lng: -73.91, label: 'TEST creek', popup: 'Air & water' }]} />);
     expect(screen.getByTestId('mapview-fallback')).toBeInTheDocument();

@@ -5,6 +5,7 @@
  * and one-click call sheet generation.
  */
 
+import { pagesInEighths } from './eighths';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, CalendarDays, FileText } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -114,7 +115,7 @@ export function FsSchedulePanel({ projectId, onChange }: { projectId: string; on
                     {d.location && <span className="text-[var(--fo-muted,#a1a1aa)] font-normal"> · {d.location}</span>}
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-[var(--fo-muted,#a1a1aa)]">{d.sceneCount} sc · {(d.pageEighths / 8).toFixed(1)} pg</span>
+                    <span className="text-[10px] text-[var(--fo-muted,#a1a1aa)]">{d.sceneCount} sc · {pagesInEighths(d.pageEighths)} pg</span>
                     <button type="button" onClick={() => genCallSheet(d.id)}
                       className="flex items-center gap-1 text-[10px] px-2 py-0.5 bg-[var(--fo-paper-2,#27272a)] hover:bg-[var(--fo-rule,#3f3f46)] text-[var(--fo-ink,#e4e4e7)] rounded">
                       <FileText className="w-3 h-3" /> Call sheet

@@ -3,7 +3,7 @@
 /**
  * The release desk. A finished film (an uploaded video from this production)
  * goes out free to everyone or priced in Concord Coin through the
- * marketplace, where 94% of each sale goes to the filmmaker. Non-buyers see a
+ * marketplace, where 96% of each sale goes to the filmmaker. Non-buyers see a
  * preview of up to 90 seconds; the stream itself enforces it. Festivals are
  * tracked below.
  */
@@ -89,7 +89,7 @@ export function ReleaseDesk({ projectId, onOpenCinema }: { projectId: string; on
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <section className="fo-sheet p-4" aria-label="Release a film">
           <h3 className="fo-slate text-[17px]">Release a film</h3>
-          <p className="mt-1 text-[13px] text-[var(--fo-muted)]">Free to everyone, or sold in CC: 94% of each sale goes to you. Buyers keep it even if you withdraw.</p>
+          <p className="mt-1 text-[13px] text-[var(--fo-muted)]">Free to everyone, or sold in CC: 96% of each sale goes to you. Buyers keep it even if you withdraw.</p>
           {msg && <p className={`mt-3 ${msg.kind === 'ok' ? 'fo-ok' : 'fo-error'}`} role={msg.kind === 'error' ? 'alert' : 'status'}>{msg.text}</p>}
           <div className="mt-3 grid gap-3 sm:grid-cols-[150px_minmax(0,1fr)]">
             <button type="button" className="fo-onesheet flex items-center justify-center text-[#bbb]" onClick={() => posterRef.current?.click()} aria-label={poster ? 'Change the poster' : 'Add a poster'} data-testid="fo-poster-pick">

@@ -11,9 +11,9 @@
 //  - A parameter change is a NEW version here, never an in-place edit of a
 //    version that has settled transactions.
 //  - Money stays OFF (money-gate.js); this registry prices, it does not
-//    enable. The deposit slot is never settled at.
+//    enable. Coin deposits settle at `deposit`, never at depositCandidate.
 
-export const POLICY_VERSION = "economy-policy-2026-12-31-v2";
+export const POLICY_VERSION = "economy-policy-2027-01-01-v3";
 
 const freeze = (o) => Object.freeze(o);
 
@@ -40,19 +40,20 @@ export const ALLOCATION_STAGES = freeze([
 export const ECONOMIC_POLICY = freeze({
   version: POLICY_VERSION,
 
-  // Marketplace: 6% flat total, same act = same charge on every rail.
-  marketplace: freeze({ rate: 0.06 }),
+  // Marketplace: 4% flat total, same act = same charge on every rail.
+  marketplace: freeze({ rate: 0.04 }),
 
-  // Cash-out of EARNED funds only: 1% capped $25, $5 minimum, 48h hold.
+  // Cash-out of EARNED funds only: 1% capped $25, 15-coin minimum,
+  // 14-day hold.
   cashOut: freeze({
     rate: 0.01,
     feeCap: 25,
-    minimum: 5,
-    holdHours: 48,
+    minimum: 15,
+    holdHours: 336, // 14 days
     earnedOnly: true,
   }),
 
-  // Royalty cascade on NET proceeds (after the 6% marketplace fee).
+  // Royalty cascade on NET proceeds (after the 4% marketplace fee).
   royalty: freeze({
     initialRate: 0.21,          // generation 0 = directly cited creator(s)
     halvingDivisor: 2,
@@ -78,13 +79,25 @@ export const ECONOMIC_POLICY = freeze({
   // Allocation applies ONLY to distributable fee profit (fee revenue −
   // processor costs − Concord-borne refunds/chargebacks − fraud-reserve
   // contribution), never to gross fees and never to creator funds.
+  // Before the staged split, two shares of that profit are set aside:
+  // the fraud reserve (on top of any one-off contribution already
+  // declared) and money held back for tax. The stages divide the rest.
   allocation: freeze({
     basis: "distributable_fee_profit_only",
+    setAside: freeze({ fraudReserve: 0.10, tax: 0.25 }),
     stages: ALLOCATION_STAGES,
   }),
 
-  // Deposit slot: no settlement path may price at it. fees.js carries the
-  // legacy token-purchase rate.
+  // Coin deposit: the buyer gets every coin they asked for. The card is
+  // charged enough on top to leave the coins' full value plus the service
+  // fee after standard card processing. Priced by depositChargeCents().
+  deposit: freeze({
+    processorRate: 0.029,
+    processorFixedCents: 30,
+    serviceFeeCents: 10,
+  }),
+
+  // An earlier deposit proposal. No settlement path may price at it.
   depositCandidate: freeze({
     status: "not_active",
     rate: 0.035,
@@ -179,6 +192,7 @@ export const PUBLIC_ECONOMIC_POLICY = freeze({
   version: POLICY_VERSION,
   marketplace: ECONOMIC_POLICY.marketplace,
   cashOut: ECONOMIC_POLICY.cashOut,
+  deposit: ECONOMIC_POLICY.deposit,
   royalty: freeze(Object.fromEntries([
     "initialRate", "halvingDivisor", "floorRate", "maxDepth", "poolCapRate",
     "sellerFloorRate", "microAccrualThreshold", "payoutFeeRate",
@@ -222,6 +236,19 @@ export function royaltyRateForGeneration(generation) {
   );
 }
 
+/**
+ * What the card is charged for a coin deposit, in integer cents:
+ * ceil((coins + service fee + fixed) / (1 - processor rate)). Worked in
+ * thousandths so no amount is ever a cent out from floating point.
+ */
+export function depositChargeCents(coinCents) {
+  const cents = Number(coinCents);
+  if (!Number.isInteger(cents) || cents <= 0) throw new Error(`invalid_amount:${coinCents}`);
+  const { processorRate, processorFixedCents, serviceFeeCents } = ECONOMIC_POLICY.deposit;
+  const keptPerThousand = 1000 - Math.round(processorRate * 1000);
+  return Math.ceil(((cents + serviceFeeCents + processorFixedCents) * 1000) / keptPerThousand);
+}
+
 /** Cash-out fee in integer cents: 1% of amount, capped at $25. */
 export function cashOutFeeCents(amountCents) {
   const cents = Math.round(Number(amountCents));
@@ -237,7 +264,7 @@ export function royaltyPayoutFeeCents(amountCents) {
   return Math.round(cents * ECONOMIC_POLICY.royalty.payoutFeeRate);
 }
 
-/** Marketplace fee in integer cents: 6% flat total. */
+/** Marketplace fee in integer cents: 4% flat total. */
 export function marketplaceFeeCents(grossCents) {
   const cents = Math.round(Number(grossCents));
   if (!Number.isFinite(cents) || cents < 0) throw new Error(`invalid_amount:${grossCents}`);

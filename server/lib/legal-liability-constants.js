@@ -18,7 +18,7 @@
 import { ECONOMIC_POLICY } from "../economy/policy-registry.js";
 
 // Marketplace fee figure presented in legal copy derives from the
-// policy registry (ruled 6% flat total, 2026-12-26) — never restated
+// policy registry (ruled 4% flat total, 2026-12-26) — never restated
 // as a literal here, so served disclaimers cannot drift from settlement.
 const MARKETPLACE_FEE_PCT = `${ECONOMIC_POLICY.marketplace.rate * 100}%`;
 

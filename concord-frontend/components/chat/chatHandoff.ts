@@ -141,7 +141,7 @@ export function handoffOutcome(
     const dtu = asRecord(payload.dtu);
     const id = String(dtu?.id || payload.id || '');
     if (!id) return { claimed: false, text: 'Not saved. No DTU id returned.' };
-    return { claimed: true, text: `Saved as DTU ${id}.` };
+    return { claimed: true, text: `Saved as a card ${id}.` };
   }
 
   if (kind === 'timeline-private' || kind === 'timeline-public') {

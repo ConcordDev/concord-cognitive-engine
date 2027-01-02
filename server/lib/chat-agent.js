@@ -36,6 +36,7 @@
 import { sanitizeAgentHistory, DONT_INVENT_LINE } from "./chat/agent-history-sanitize.js";
 import { airgapBrowserRefusal } from "./airgap.js";
 import { withAskGrant } from "./mcp-hermes-identity.js";
+import { accountRole } from "./key-power.js";
 import { brainChat, provenanceFrom } from "./byo-router.js";
 import { normalizeToolCall, normalizeCallParams } from "./chat/tool-call-normalize.js";
 import { cockpitFlag } from "./cockpit/flags.js";
@@ -1122,7 +1123,10 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         // this, so an uncapped object would blow the turn's token budget the
         // way every other tool's result is capped (run_lens_action/run_compute
         // slice to 4000).
-        const _results = Array.isArray(r.results) ? r.results : (Array.isArray(r.sources) ? r.sources : []);
+        let _news = false;
+        try { const ws = await import("../emergent/conscious-web-search.js"); _news = !!(ws.isNewsQuery?.(_userText) || ws.isNewsQuery?.(_q)); } catch { /* not news */ }
+        const _results = (Array.isArray(r.results) ? r.results : (Array.isArray(r.sources) ? r.sources : []))
+          .filter((x) => usableWebSource(x?.url || x?.link || x?.href, { news: _news }));
         const trimmed = {
           query: r.query || _q,
           answer: typeof r.summary === "string" ? r.summary.slice(0, 2000)
@@ -3094,9 +3098,9 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   let callerRole = "member";
   let _roleResolved = false;
   try {
-    const roleRow = db.prepare(`SELECT role FROM users WHERE id = ?`).get(userId);
-    if (roleRow?.role) { callerRole = String(roleRow.role); _roleResolved = true; }
-    else if (!roleRow) {
+    const known = accountRole(db, userId, "");
+    if (known) { callerRole = known; _roleResolved = true; }
+    else {
       try { console.warn(`[chat-agent] role lookup: no users row for ${userId} — treating as member`); } catch { /* noop */ }
     }
   } catch (e) {
@@ -3578,3 +3582,22 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
 export const CHAT_AGENT_CONSTANTS = Object.freeze({
   AGENT_MAX_TURNS, MAX_TOOL_RESULT_LEN,
 });
+
+
+/**
+ * A page worth citing. Store search-result pages (Amazon, eBay, Walmart,
+ * Google or Bing search) are lists, not sources, and news-feed links only
+ * belong on a news question.
+ */
+export function usableWebSource(url, { news = false } = {}) {
+  let u;
+  try { u = new URL(String(url || "")); } catch { return true; }
+  const host = u.hostname.replace(/^www\./, "").toLowerCase();
+  const path = u.pathname.toLowerCase();
+  if (/(^|\.)amazon\.[a-z.]+$/.test(host) && (path === "/s" || path.startsWith("/s/"))) return false;
+  if (/(^|\.)ebay\.[a-z.]+$/.test(host) && path.startsWith("/sch")) return false;
+  if (host === "walmart.com" && path.startsWith("/search")) return false;
+  if (/(^|\.)(google|bing)\.[a-z.]+$/.test(host) && path.startsWith("/search")) return false;
+  if (!news && (host === "news.google.com" || /\/(rss|feed)(\/|$)|\.rss$/.test(path))) return false;
+  return true;
+}

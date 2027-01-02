@@ -17,6 +17,9 @@ export function getCurrentPhase(tickCount) {
   return 'night';                          // 20:24–24:00
 }
 
+/** The same four parts of a working day, by the hour on the world clock. */
+export const jobPhaseAt = (hour) => (hour < 5 || hour >= 21 ? 'night' : hour < 9 ? 'morning' : hour < 17 ? 'day' : 'evening');
+
 // ── Job type definitions ───────────────────────────────────────────────────────
 
 export const JOB_TYPES = {

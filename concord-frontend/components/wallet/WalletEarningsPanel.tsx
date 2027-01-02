@@ -1,6 +1,6 @@
 'use client';
 
-/** Earnings — royalties & tips, pending (48h) vs available, per-entry
+/** Earnings — royalties & tips, pending (14 days) vs available, per-entry
  *  lines from the real ledger, fee table in one place. Honest empties. */
 
 import { useMemo } from 'react';
@@ -61,7 +61,7 @@ export function WalletEarningsPanel({ onNavigate }: WalletPanelProps) {
               {(summary?.eligibleCashOut ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
               <span className="ledger-brass ml-1 text-base">CC</span>
             </p>
-            <p className="mt-1 text-xs ledger-muted">Settled past the 48-hour hold, minus past cash-outs</p>
+            <p className="mt-1 text-xs ledger-muted">Settled past the 14-day hold, minus past cash-outs</p>
           </div>
           <div>
             <p className="text-sm ledger-secondary">Pending <span style={{ color: 'var(--ledger-hold)' }}>●</span></p>
@@ -69,7 +69,7 @@ export function WalletEarningsPanel({ onNavigate }: WalletPanelProps) {
               {(e?.pending ?? summary?.onHold ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
               <span className="ml-1 text-base">CC</span>
             </p>
-            <p className="mt-1 text-xs ledger-muted">{release || 'Nothing in the 48-hour hold'}</p>
+            <p className="mt-1 text-xs ledger-muted">{release || 'Nothing in the 14-day hold'}</p>
           </div>
         </div>
         <dl className="ledger-rule-top mt-6 pt-2">

@@ -49,8 +49,11 @@ const POPULATED = {
 };
 
 const done = (result: unknown) => Promise.resolve({ data: { ok: true, result } });
-function script(recent: () => Promise<unknown>) {
-  lensRun.mockImplementation((spec: any) => (spec?.action === 'recent' ? recent() : done({ ok: true })));
+// The outlook summary shows only over a drawn drum, so a populated forecast comes with its hourly trace.
+const TRACE = [{ hour: 0, temperature_c: 1.5, confidence: 0.6 }, { hour: 1, temperature_c: 1.8, confidence: 0.6 }];
+function script(recent: () => Promise<unknown>, breakdown: unknown[] = []) {
+  lensRun.mockImplementation((spec: any) => (spec?.action === 'recent' ? recent()
+    : spec?.action === 'hourly' ? done({ ok: true, breakdown }) : done({ ok: true })));
 }
 
 describe('forecast lens — four UX states (Outlook room)', () => {
@@ -66,24 +69,25 @@ describe('forecast lens — four UX states (Outlook room)', () => {
   });
 
   it('renders the populated forecast when recent returns a forecast', async () => {
-    script(() => done({ ok: true, worldId: 'concordia-hub', forecast: POPULATED }));
+    script(() => done({ ok: true, worldId: 'concordia-hub', forecast: POPULATED }), TRACE);
     render(<ForecastPage />);
     await waitFor(() => expect(screen.getAllByText(/storm/i).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole('button', { name: 'World outlook' }));
     expect(screen.getAllByText(/1\.5°C/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/rising/i).length).toBeGreaterThan(0);
+    await waitFor(() => expect(document.body.textContent).toMatch(/Ecology: rising/i));
   });
 
   it('shows the blank drum when recent returns forecast:null', async () => {
     script(() => done({ ok: true, worldId: 'concordia-hub', forecast: null }));
-    render(<ForecastPage />);
+    render(<ForecastPage />); fireEvent.click(await screen.findByRole('button', { name: 'World outlook' }));
     expect(await screen.findByText(/Blank drum/)).toBeTruthy();
   });
 
   it('shows a role=alert error with a Retry that re-fetches', async () => {
     let fail = true;
     script(() => (fail ? Promise.resolve({ data: { ok: false, error: 'no_db' } })
-      : done({ ok: true, worldId: 'concordia-hub', forecast: POPULATED })));
-    render(<ForecastPage />);
+      : done({ ok: true, worldId: 'concordia-hub', forecast: POPULATED })), TRACE);
+    render(<ForecastPage />); fireEvent.click(await screen.findByRole('button', { name: 'World outlook' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/could not be read just now/);
     expect(alert.textContent).not.toMatch(/no_db/);

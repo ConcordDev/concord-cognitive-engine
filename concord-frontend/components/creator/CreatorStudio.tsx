@@ -322,7 +322,7 @@ export default function CreatorStudio() {
                 <div className={`${panel} p-4`}>
                   <h3 className="font-extrabold">Audience</h3>
                   <p className="mt-1 text-sm">Outside platforms you entered/imported: <strong>{audience.outsideTotal}</strong></p>
-                  <p className="text-sm">Concord DTUs: {board?.concord?.dtuCount ?? 0} ({board?.concord?.publishedDtus ?? 0} published)</p>
+                  <p className="text-sm">Cards on Concord: {board?.concord?.dtuCount ?? 0} ({board?.concord?.publishedDtus ?? 0} published)</p>
                   <p className="mt-1 text-xs text-[color:var(--cs-mute)]">Nothing here is pulled live; halves stay apart, no blended total.</p>
                   <button type="button" className={`${btnLink} mt-2`} onClick={() => setRoom('audience')}>Manage sources</button>
                 </div>
@@ -947,7 +947,7 @@ export default function CreatorStudio() {
                 <p className="mt-1 text-sm text-[color:var(--cs-ink-2)]">{audience.note}</p>
                 <p className="mt-2 text-sm">
                   Outside total <strong>{audience.outsideTotal}</strong> (latest snapshot per platform) ·
-                  Concord DTUs {board?.concord?.dtuCount ?? 0} ({board?.concord?.publishedDtus ?? 0} published) — kept apart, no blended donut total.
+                  Cards on Concord {board?.concord?.dtuCount ?? 0} ({board?.concord?.publishedDtus ?? 0} published), counted on their own.
                 </p>
                 {audience.platforms.map((p: any) => (
                   <div key={p.id} className="mt-2 flex flex-wrap items-center gap-2 border-b border-[color:var(--cs-rule)] pb-2 text-sm">

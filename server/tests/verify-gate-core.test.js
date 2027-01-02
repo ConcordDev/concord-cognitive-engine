@@ -163,3 +163,20 @@ test("queue: a drain respects its time budget and yields (never one long synchro
   assert.ok(r.processed <= 3, `processed ${r.processed} within a 50 ms budget at 20 ms each`);
   assert.ok(r.remaining >= 7);
 });
+
+
+test("textbook fact: verifies a right boiling point and refutes a wrong one", async () => {
+  const [right] = extractClaims("Water boils at 100 C at sea level.");
+  assert.equal(right.kind, "numeric");
+  assert.equal((await checkClaim(right, {})).result, "verified");
+  const [wrong] = extractClaims("Water boils at 90 C at sea level.");
+  const r = await checkClaim(wrong, {});
+  assert.equal(r.result, "refuted");
+  assert.match(r.detail, /is 100, not 90/);
+  const [f] = extractClaims("Water boils at 212 °F at sea level.");
+  assert.equal((await checkClaim(f, {})).result, "verified");
+});
+test("textbook fact: leaves an unrelated figure unchecked without sources", async () => {
+  const [c] = extractClaims("The beam is 6 m long and carries 10 kN.");
+  assert.equal((await checkClaim(c, {})).result, "unchecked");
+});

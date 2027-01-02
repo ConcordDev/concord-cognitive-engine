@@ -243,6 +243,8 @@ export function _persistAuthoredNpcToWorld(db, npc, defaultWorldId) {
       spawnLoc, spawnLoc, stateJson, pos.x, pos.z,
       isImmortal, isConscious,
     );
+    // The mark that says "one of the cast": old age doesn't take them (aging-engine.js).
+    try { db.prepare("UPDATE world_npcs SET spawn_method = 'authored' WHERE id = ? AND spawn_method IS NOT 'authored'").run(npc.id); } catch { /* a minimal build without the column */ }
     return true;
   } catch (err) {
     try { logger.warn({ npcId: npc.id, err: err?.message }, "content_seeder_world_npc_write_failed"); }
@@ -915,6 +917,14 @@ export async function seedContent({ db = null } = {}) {
       logger.warn("content_seeder", "world_zones_seed_skipped", { err: err?.message });
     }
 
+    // One identity and one record of their life for each of the written cast (npc-records.js).
+    try {
+      const { enrolCast } = await import("./npc-records.js");
+      results.castEnrolled = enrolCast(db).enrolled || 0;
+    } catch (err) {
+      logger.warn("content_seeder", "cast_records_skipped", { err: err?.message });
+    }
+
     // NPC purpose — the cold-start guarantee: build a coherent settlement
     // (homes + the workplaces its residents' jobs need) and give every settled
     // NPC a matched workplace + home + realm citizenship (or an explorer's roam
@@ -926,6 +936,12 @@ export async function seedContent({ db = null } = {}) {
       if (PURPOSE_ENABLED()) {
         const worldIds = [...new Set([..._authoredNPCs.values()].map((n) => n.world_id).filter(Boolean))];
         if (!worldIds.includes("concordia-hub")) worldIds.push("concordia-hub");
+        // The city first, so homes go around it. A world used to get its city only if it had no buildings yet, and these
+        // homes came first, so most worlds never got one.
+        try {
+          const { seedWorldContent } = await import("./world-seeder.js");
+          for (const w of db.prepare("SELECT id, universe_type FROM worlds WHERE created_by IS NULL AND id IN (SELECT value FROM json_each(?))").all(JSON.stringify(worldIds))) seedWorldContent(db, w.id, w.universe_type || "standard");
+        } catch { /* a minimal build without the map tables */ }
         let assigned = 0;
         for (const wid of worldIds) {
           try { assigned += assignPurposesForWorld(db, wid).assigned || 0; } catch { /* per-world best-effort */ }

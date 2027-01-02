@@ -1,5 +1,6 @@
 'use client';
 
+import { tempOf, tempUnit, windOf } from './units';
 import { useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { useEffect, useState } from 'react';
 import { ECO_PLACE_EVENT, readEcoPlace } from './eco-place';
@@ -191,14 +192,14 @@ export function WeatherRadar({ lat, lng, locationLabel }: WeatherRadarProps) {
         <div className="flex-1 flex items-center gap-3">
           <CodeIcon className="w-14 h-14 text-cyan-300" />
           <div>
-            <div className="text-4xl font-bold text-white tabular-nums">{Math.round(data.current.temperature)}°C</div>
+            <div className="text-4xl font-bold text-white tabular-nums">{tempOf(data.current.temperature)}{tempUnit()}</div>
             <div className="text-sm text-gray-400">{code.label}</div>
-            <div className="text-xs text-gray-400">Feels like {Math.round(data.current.feelsLike)}°C</div>
+            <div className="text-xs text-gray-400">Feels like {tempOf(data.current.feelsLike)}{tempUnit()}</div>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 text-xs text-gray-300">
           <Pill icon={Droplets} label="Humidity" value={`${data.current.humidity}%`} />
-          <Pill icon={Wind} label="Wind" value={`${Math.round(data.current.windSpeed)} km/h`} />
+          <Pill icon={Wind} label="Wind" value={windOf(data.current.windSpeed)} />
           <Pill icon={CloudRain} label="Rain" value={`${data.current.precipitationMm.toFixed(1)} mm`} />
           <Pill icon={Thermometer} label="UV today" value={`${Math.round(data.daily[0]?.uvIndex || 0)}`} />
         </div>
@@ -214,8 +215,8 @@ export function WeatherRadar({ lat, lng, locationLabel }: WeatherRadarProps) {
               <div key={d.date} className="flex flex-col items-center gap-1 py-1.5 rounded hover:bg-white/[0.04]">
                 <span className="text-[10px] text-gray-400">{new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' })}</span>
                 <DIcon className="w-5 h-5 text-cyan-300" />
-                <span className="text-[10px] text-gray-300 tabular-nums">{Math.round(d.high)}°</span>
-                <span className="text-[10px] text-gray-400 tabular-nums">{Math.round(d.low)}°</span>
+                <span className="text-[10px] text-gray-300 tabular-nums">{tempOf(d.high)}°</span>
+                <span className="text-[10px] text-gray-400 tabular-nums">{tempOf(d.low)}°</span>
                 {d.precipitationProbability > 30 && (
                   <span className="text-[9px] text-blue-300">{d.precipitationProbability}%</span>
                 )}

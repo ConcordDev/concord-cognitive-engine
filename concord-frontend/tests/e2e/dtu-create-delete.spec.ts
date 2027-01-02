@@ -44,14 +44,14 @@ test.describe('Binder create and delete', () => {
     // still fail strict mode.
     const create = page.getByTestId('bd-new').filter({ visible: true });
     await expect(create).toBeVisible({ timeout: 60_000 });
-    const dialog = page.getByRole('dialog', { name: 'Create New DTU' });
+    const dialog = page.getByRole('dialog', { name: 'New card' });
     await expect(async () => {
       await create.click();
       await expect(dialog).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
     await dialog.getByPlaceholder('A descriptive title for this thought...').fill('Reload note');
     await dialog.getByPlaceholder('The thought content...').fill('created from the button');
-    await dialog.getByRole('button', { name: 'Create DTU' }).click();
+    await dialog.getByRole('button', { name: 'Save card' }).click();
     await expect(dialog).toHaveCount(0);
 
     const open = page.getByRole('button', { name: 'Open Reload note' });

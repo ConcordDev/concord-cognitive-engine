@@ -222,3 +222,23 @@ describe("kneeboard export/import + calendar", () => {
     assert.equal(created, 1, "second send created nothing");
   });
 });
+
+describe("briefing dates a METAR by when it was observed", () => {
+  it("passes obsTime through as observedTime, and refuses one far in the future", async () => {
+    const obs = Math.round(Date.now() / 1000) - 7 * 60;
+    const future = Math.round(Date.now() / 1000) + 3 * 3600;
+    globalThis.fetch = async (url) => ({
+      ok: true, status: 200,
+      json: async () => (String(url).includes("/metar") ? [
+        { icaoId: "KPOU", rawOb: "KPOU 010351Z 00000KT 10SM CLR M02/M06 A3012", reportTime: new Date(Math.ceil(Date.now() / 3600000) * 3600000).toISOString(), obsTime: obs, fltCat: "VFR" },
+        { icaoId: "KALB", rawOb: "KALB 010352Z 27005KT 10SM CLR M03/M08 A3010", obsTime: future, fltCat: "VFR" },
+      ] : []),
+      text: async () => "[]",
+    });
+    const r = await call("briefing-graphical", { actor: { userId: "av-obs" }, userId: "av-obs" }, { icaos: ["KPOU", "KALB"] });
+    assert.equal(r.ok, true, r.error);
+    const byId = Object.fromEntries(r.result.metars.map((m) => [m.icaoId, m]));
+    assert.equal(byId.KPOU.observedTime, obs);
+    assert.equal(byId.KALB.observedTime, null, "an observation hours ahead of the clock is not trusted");
+  });
+});

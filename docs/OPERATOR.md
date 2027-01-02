@@ -111,7 +111,7 @@ These are **not** environment overrides. They are gated by governance:
 
 - **Marketplace fees** (`server/economy/fees.js`: 1.46% coin fee + 4% marketplace fee, 5.46% combined at transaction; fee split 80/10/10. The server.js 70/20/10 seller split was retired by GB-1630, 2026-12-02; royalties run through the royalty cascade)
 - **Royalty cascade** (`MAX_ROYALTY_RATE 0.30`, `INITIAL_ROYALTY_RATE 0.21`, `ROYALTY_HALVING 2`, `ROYALTY_FLOOR 0.0005`, `MAX_CASCADE_DEPTH 50`)
-- **48-hour withdrawal hold** (`server/economy/withdrawals.js#WITHDRAWAL_HOLD_HOURS 48`)
+- **14-day withdrawal hold** (`server/economy/withdrawals.js#WITHDRAWAL_HOLD_HOURS 336`)
 
 If you're operating a federation peer, these must match across instances or royalty math diverges. **Do not change them without governance approval.**
 
@@ -122,7 +122,7 @@ If you're operating a federation peer, these must match across instances or roya
 If you run an instance and other people use it:
 
 - **Marketplace fee** (5%) accumulates in your treasury wallet, not Anthropic's, not Concord-Inc's. There is no Concord-Inc.
-- **Token purchase fee** (1.46%) on Stripe → Concord Coin: also yours.
+- **Coin deposits** are 1:1. The card pays processing plus a 10¢ service fee on top; the 10¢ stays in the reserve behind the coins.
 - Storage / compute costs are yours.
 - You set your own ToS, your own moderation, your own deplatforming policy.
 
@@ -240,11 +240,14 @@ over several hours.
 | 7 days | other embodied signals; affect events that moved nothing, and the system's own; NPC conversations (closed as soon as they expire); settled brain interactions |
 | 14 days | inference spans, the emergent activity feed, answered messages and finished tasks, quality approvals, the event timeline |
 | 30 days | billing telemetry (daily totals stay in `provider_billing_daily`), quality rejections, skill and affect events, macro calls; 90 days for macro calls that cost something |
+| 3 days | NPC day plans (`npc_schedules`) |
+| 30 days | the world's own small print: NPC trades and ambitions, settled ecology alerts, finished journeys, weather and animal births, predictions that never came true; the citizens' daily counters; Concord's checks of its own code. 60 days for what citizens noted down, 90 for faction moves and goddess messages. What people and NPCs did (`world_consequences`) is kept |
 | 30 days, then archived | `runtime_execution_ledger`, `dhtp_metrics`, `dhtp_field_outcomes`, `creature_affect_trace`, `combat_flows` |
 | The newest | 20,000 training rows per brain (`CONCORD_BRAIN_POSITIVE_ROWS_MAX`), 150,000 stored vectors per model (`CONCORD_EMBEDDING_CACHE_MAX`) |
 
 Most rows are written to `data/archive/<table>/<day>.jsonl.gz` before they go;
-embodied signals, NPC conversations, the timeline and billing telemetry are not.
+embodied signals, NPC conversations and day plans, the timeline, billing telemetry,
+daily counters and the code checks are not.
 Nothing deletes the archive: move or delete it when you like. What people made is
 never touched. `CONCORD_LOG_RETENTION=0` stops the cleanup; windows are set by the
 `envDays` names in `server/lib/log-retention.js`.

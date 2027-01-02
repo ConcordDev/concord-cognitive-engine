@@ -336,8 +336,18 @@ export function HrPeoplePanel({ onChange = () => {} }: { onChange?: () => void }
                     className="text-zinc-400 hover:text-zinc-200">Cancel</button>
                 </span>
               ) : (
-                <button type="button" onClick={() => setConfirmOffboard(true)}
-                  className="text-[11px] text-zinc-400 hover:text-rose-400">Offboard employee</button>
+                <span className="flex items-center gap-3">
+                  <button type="button" onClick={() => setConfirmOffboard(true)}
+                    className="text-[11px] text-zinc-400 hover:text-rose-400">Offboard employee</button>
+                  <StickyDeleteConfirm
+                    onConfirm={() => removeForever(selected)}
+                    armLabel="Delete, added by mistake"
+                    confirmLabel="Delete this record?"
+                    armAriaLabel={`Delete ${selected.name}'s record, added by mistake`}
+                    confirmAriaLabel="Confirm delete"
+                    className="text-[11px] text-zinc-400 hover:text-rose-400"
+                  />
+                </span>
               )}
             </div>
           )}

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Keep as DTU, then Draft in Thread.
+ * Save as a card, then Draft in Thread.
  *
  * One primary action. The draft stays disabled until dtu.get reads the new
  * private DTU back. No heading, no icon row, no second data layer.
@@ -21,10 +21,10 @@ import {
 
 export function KeepRecordActions({
   record,
-  saveLabel = 'Keep as DTU',
+  saveLabel = 'Save as a card',
 }: {
   record: KeptRecord | null;
-  /** Primary button. Saved and Paper item actions say "Save as DTU". */
+  /** Primary button. Saved and Paper item actions say "Save as a card". */
   saveLabel?: string;
 }) {
   const [dtuId, setDtuId] = useState('');
@@ -58,13 +58,13 @@ export function KeepRecordActions({
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. Nothing was published.`);
+    setNote('Saved as a private card in your Binder. Nothing was published.');
   }, [record]);
 
   const draft = useCallback(async () => {
     const call = recordThreadDraftCall(record, dtuId);
     if (!call) {
-      setNote('Keep this as a DTU first.');
+      setNote('Save this as a card first.');
       return;
     }
     setBusy('draft');
@@ -73,7 +73,7 @@ export function KeepRecordActions({
     const outcome = recordThreadDraftOutcome(r.data, dtuId);
     if (!outcome) {
       setBusy(null);
-      setNote(`Not drafted. ${r.data?.error || 'Thread did not keep a draft citing that DTU.'}`);
+      setNote(`Not drafted. ${r.data?.error || 'Thread did not keep a draft citing that card.'}`);
       return;
     }
     setDraftId(outcome.draftId);
@@ -105,7 +105,7 @@ export function KeepRecordActions({
       {note ? (
         <p role="status" className="basis-full text-[13px] text-zinc-200">{note}</p>
       ) : !dtuId ? (
-        <p className="basis-full text-[13px] text-zinc-300">Keep as DTU first. Draft in Thread stays off until that private DTU reads back.</p>
+        <p className="basis-full text-[13px] text-zinc-300">Save it as a card first. Then you can draft in Thread.</p>
       ) : null}
     </div>
   );

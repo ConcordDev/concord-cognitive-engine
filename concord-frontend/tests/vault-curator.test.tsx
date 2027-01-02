@@ -211,7 +211,7 @@ describe('declines stay private', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Admitted$/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Test Work/ }));
 
-    expect(await screen.findByText(/Accepted into TheVault because…/)).toBeInTheDocument();
+    expect(await screen.findByText(/Accepted into the Vault because…/)).toBeInTheDocument();
     expect(screen.queryByText(STALE_DECLINE)).not.toBeInTheDocument();
     expect(screen.queryByText(new RegExp(STALE_DECLINE.slice(0, 24), 'i'))).not.toBeInTheDocument();
   });
@@ -406,15 +406,15 @@ describe('honest states', () => {
     routeMacros({ queue: { ok: true, count: 0, submissions: [] }, curators: { ok: true, curators: [] } });
     render(<CuratorQueue />);
     expect(screen.getByTestId('vault-queue-loading')).toBeInTheDocument();
-    expect(await screen.findByTestId('vault-queue-empty')).toHaveTextContent(/TheVault opens empty/);
-    expect(screen.getByText(/TheVault has no curators yet\./)).toBeInTheDocument();
+    expect(await screen.findByTestId('vault-queue-empty')).toHaveTextContent(/The Vault opens empty/);
+    expect(screen.getByText(/The Vault has no curators yet\./)).toBeInTheDocument();
   });
 
   it('renders the closed-room surface for a non-curator, with the real reason', async () => {
     routeMacros({ queue: { ok: false, reason: 'not_a_curator' }, curators: { ok: true, curators: [] } });
     render(<CuratorQueue />);
     expect(await screen.findByText(/This room is closed\./)).toBeInTheDocument();
-    expect(screen.getByText(/You are not a curator of TheVault/)).toBeInTheDocument();
+    expect(screen.getByText(/You are not a curator of the Vault/)).toBeInTheDocument();
     expect(screen.queryByTestId('vault-queue-list')).not.toBeInTheDocument();
   });
 

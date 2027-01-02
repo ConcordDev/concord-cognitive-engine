@@ -83,7 +83,7 @@ describe('BillTracker', () => {
     render(
       <div>
         <BillTracker />
-        <button type="button">Save as DTU</button>
+        <button type="button">Save as a card</button>
       </div>
     );
 
@@ -93,7 +93,7 @@ describe('BillTracker', () => {
     expect(screen.getAllByText('committee').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('unknown').length).toBeGreaterThanOrEqual(1);
     // Sibling Save-as-DTU control remains reachable (F1: was behind error boundary)
-    expect(screen.getByRole('button', { name: /Save as DTU/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save as a card/i })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(lensRunMock).toHaveBeenCalledWith(

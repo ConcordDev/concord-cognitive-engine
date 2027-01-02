@@ -96,8 +96,8 @@ describe('agriculture Field Rows — four UX states', () => {
     render(<AgricultureLens />);
     expect((await screen.findAllByText(/North 40/)).length).toBeGreaterThan(0);
     expect(screen.getByText(/1 field · 40\.0 acres recorded/)).toBeInTheDocument();
-    expect(screen.getAllByText(/legacy field record/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/not summed into the map or acreage totals/)).toBeInTheDocument();
+    expect(screen.getAllByText(/older field record/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/aren.t on the map or in the acreage totals/)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Log a pass/ })).toHaveLength(1);
   });
 });

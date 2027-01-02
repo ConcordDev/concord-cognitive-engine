@@ -77,16 +77,16 @@ const bal = (u) => Math.round(balances.getBalance(db, u).balance * 100);
 const rows = () => db.prepare("SELECT * FROM economy_ledger WHERE ref_id NOT LIKE 'seed:%'").all();
 
 describe("2b-1 canonical engine", () => {
-  it("exists; quote = settlement for marketplace $100 (94/6, policy stamped)", () => {
+  it("exists; quote = settlement for marketplace $100 (96/4, policy stamped)", () => {
     assert.ok(engine?.settleTransaction && engine?.quoteTransaction, "transaction-engine exists");
     const spec = { type: "marketplace", payerId: "buyer", payeeId: "seller", amount: 100, refId: "sale:1" };
     const q = engine.quoteTransaction(spec);
-    assert.equal(q.feeCents, 600); assert.equal(q.sellerCents, 9400);
+    assert.equal(q.feeCents, 400); assert.equal(q.sellerCents, 9600);
     assert.equal(q.policyVersion, policy.POLICY_VERSION);
     const r = engine.settleTransaction(db, spec);
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(bal("buyer"), 90000); assert.equal(bal("seller"), 9400);
-    assert.equal(bal("__PLATFORM__"), 600);
+    assert.equal(bal("buyer"), 90000); assert.equal(bal("seller"), 9600);
+    assert.equal(bal("__PLATFORM__"), 400);
     // conservation: total across accounts unchanged from seed
     assert.equal(bal("buyer") + bal("seller") + bal("__PLATFORM__"), 100000);
     for (const row of rows()) {
@@ -97,7 +97,7 @@ describe("2b-1 canonical engine", () => {
     const n = rows().length;
     const replay = engine.settleTransaction(db, spec);
     assert.equal(replay.ok, true); assert.equal(replay.idempotent, true);
-    assert.equal(rows().length, n); assert.equal(bal("seller"), 9400);
+    assert.equal(rows().length, n); assert.equal(bal("seller"), 9600);
   });
 
   it("marketplace with royalties: pool from net, seller floor, emergent seller share named", () => {
@@ -105,11 +105,11 @@ describe("2b-1 canonical engine", () => {
       type: "marketplace", payerId: "buyer", payeeId: "ent_creator", amount: 100,
       emergent: true, royaltyRecipients: [{ recipientId: "aria", contentId: "p1", generation: 0 }],
     });
-    assert.equal(q.royaltyPoolCents, 1974);
-    assert.equal(q.sellerCents, 7426);
-    assert.equal(q.emergentSellerFloor.amountCents, 7426);
+    assert.equal(q.royaltyPoolCents, 2016);
+    assert.equal(q.sellerCents, 7584);
+    assert.equal(q.emergentSellerFloor.amountCents, 7584);
     // Only the amount and where it goes: a quote is customer-facing.
-    assert.deepEqual(q.emergentSellerFloor, { amountCents: 7426, destination: "seller_account" });
+    assert.deepEqual(q.emergentSellerFloor, { amountCents: 7584, destination: "seller_account" });
     assert.ok(policy.ECONOMIC_POLICY.emergentSellerFloor, "named policy slot in registry");
     const r = engine.settleTransaction(db, {
       type: "marketplace", payerId: "buyer", payeeId: "ent_creator", amount: 100,
@@ -117,9 +117,9 @@ describe("2b-1 canonical engine", () => {
       royaltyRecipients: [{ recipientId: "aria", contentId: "p1", generation: 0 }],
     });
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(bal("aria"), 1935);           // pool 1974, less 39 coin fee
-    assert.equal(bal("ent_creator"), 7426);    // current behaviour, pinned pending ruling
-    assert.equal(bal("__PLATFORM__"), 639);    // 6% plus the royalty fee
+    assert.equal(bal("aria"), 1976);           // pool 2016, less 40 coin fee
+    assert.equal(bal("ent_creator"), 7584);    // current behaviour, pinned pending ruling
+    assert.equal(bal("__PLATFORM__"), 440);    // 4% plus the royalty fee
   });
 
   it("every type settles conserved; p2p/unknown/self-sale/no-refId refused, zero rows", () => {
@@ -184,7 +184,7 @@ describe("2b-1 canonical engine", () => {
     assert.equal(wd.quote.feeCents, 20); // 1% of $20
   });
 
-  it("DTU auction: money-off refused (no legacy credits); money-on canonical escrow 94/6", () => {
+  it("DTU auction: money-off refused (no legacy credits); money-on canonical escrow 96/4", () => {
     db.prepare(`INSERT INTO auctions (id,seller_user_id,item_kind,item_id,start_cc,
       current_bid_cc,ends_at,leading_bidder_user_id,bid_count,status)
       VALUES ('a1','seller','dtu','item1',10,0,unixepoch()+3600,NULL,0,'active')`).run();
@@ -199,7 +199,7 @@ describe("2b-1 canonical engine", () => {
     assert.equal(bal("buyer"), 90000); assert.equal(bal("__ESCROW__"), 10000);
     const settled = auctions.settleAuction(db, "a1");
     assert.equal(settled.ok, true, JSON.stringify(settled));
-    assert.equal(bal("seller"), 9400); assert.equal(bal("__PLATFORM__"), 600);
+    assert.equal(bal("seller"), 9600); assert.equal(bal("__PLATFORM__"), 400);
     assert.equal(bal("__ESCROW__"), 0);
     assert.equal(db.prepare("SELECT concordia_credits c FROM users WHERE id='seller'").get().c, 0);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM reward_ledger").get().n, 0);
@@ -212,7 +212,7 @@ describe("2b-1 canonical engine", () => {
     assert.equal(bal("__ESCROW__"), 10000);
     const fill = auctions.fillBuyOrder(db, placed.buyOrderId, "seller", 1);
     assert.equal(fill.ok, true, JSON.stringify(fill));
-    assert.equal(bal("seller"), 9400); assert.equal(bal("__PLATFORM__"), 600);
+    assert.equal(bal("seller"), 9600); assert.equal(bal("__PLATFORM__"), 400);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM reward_ledger").get().n, 0);
     // inventory = gameplay sparks
     db.prepare("UPDATE users SET sparks=1000 WHERE id='buyer'").run();
@@ -224,21 +224,21 @@ describe("2b-1 canonical engine", () => {
     assert.equal(db.prepare("SELECT sparks s FROM users WHERE id='buyer'").get().s, 900);
     const settled = auctions.settleAuction(db, c.auctionId);
     assert.equal(settled.ok, true, JSON.stringify(settled));
-    assert.equal(db.prepare("SELECT sparks s FROM users WHERE id='seller'").get().s, 94);
+    assert.equal(db.prepare("SELECT sparks s FROM users WHERE id='seller'").get().s, 96);
     assert.equal(db.prepare("SELECT concordia_credits c FROM users WHERE id='seller'").get().c, 0);
     const ccRefused = auctions.createAuction(db, "seller",
       { itemKind: "inventory", itemId: "ore", startCc: 10, currency: "cc" });
     assert.equal(ccRefused.ok, false);
   });
 
-  it("resident earnings: no payer = no mint; with payer canonical 94/6 to owner", () => {
+  it("resident earnings: no payer = no mint; with payer canonical 96/4 to owner", () => {
     const noPayer = residents.recordResidentEarnings(db, "npc1", 100);
     assert.equal(noPayer.ok, false);
     assert.equal(rows().length, 0);
     const r = residents.recordResidentEarnings(db, "npc1", 100,
       { payerId: "buyer", ownerId: "npc-owner", refId: "resident:1" });
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(bal("npc-owner"), 9400); assert.equal(bal("__PLATFORM__"), 600);
+    assert.equal(bal("npc-owner"), 9600); assert.equal(bal("__PLATFORM__"), 400);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM reward_ledger").get().n, 0);
   });
 

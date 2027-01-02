@@ -77,9 +77,10 @@ const _AUTH_CRITICAL_PATH_RE = /^\/api\/auth\/(login|register|refresh|csrf-token
 
 // The public ConKay demo (routes/conkay-demo.js): materials, beam, sweep,
 // the vessel burst check, the chemistry equilibrium solve, and the results
-// page's precomputed design snapshots (designs, read from disk).
+// page's precomputed design snapshots (designs, read from disk), and the
+// ready-made shapes from scratch (sculpts).
 // Reserved lane, not an exemption: it still sheds at the PROTECTED bar.
-const _PUBLIC_DEMO_PATH_RE = /^\/api\/conkay\/demo\/(materials|beam|sweep|designs|vessel|chem)(\?|$|\/)/;
+const _PUBLIC_DEMO_PATH_RE = /^\/api\/conkay\/demo\/(materials|beam|sweep|designs|vessel|chem|sculpts)(\?|$|\/)/;
 
 // Public receipt keys + the unauthenticated verify POST. Same reserved lane
 // as the demo: anonymous, but not the first traffic to shed.

@@ -1188,6 +1188,7 @@ export default function registerDefenseActions(registerLensAction) {
   const pctOf = (num, den) => (den > 0 ? Math.round((num / den) * 100) : null);
   function pillarWords(pct) {
     if (pct === null) return "No records — not rated";
+    if (pct >= 95) return "Ready";
     if (pct >= 85) return "Mostly ready";
     if (pct >= 65) return "Ready with gaps";
     if (pct >= 40) return "Stretched";
@@ -1480,7 +1481,14 @@ export default function registerDefenseActions(registerLensAction) {
     };
     for (const p of Object.values(pillars)) p.words = pillarWords(p.pct);
     const rated = Object.entries(pillars).filter(([, p]) => p.pct !== null);
-    const overallPct = rated.length ? Math.round(rated.reduce((sum, [, p]) => sum + p.pct, 0) / rated.length) : null;
+    // One rated pillar is not an overall figure: it needs at least two of
+    // the four, and names itself partial until all four have records.
+    const PILLARS = Object.keys(pillars).length;
+    const overallPct = rated.length >= 2 ? Math.round(rated.reduce((sum, [, p]) => sum + p.pct, 0) / rated.length) : null;
+    const overallWords = rated.length === 0 ? "No records — readiness cannot be derived"
+      : overallPct === null ? `Partial: ${rated.length} of ${PILLARS} rated`
+      : rated.length < PILLARS ? `${pillarWords(overallPct)} (partial: ${rated.length} of ${PILLARS} rated)`
+      : pillarWords(overallPct);
     const sortedTraining = [...training].sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || a.title.localeCompare(b.title));
     const sortedOrders = [...orders].sort((a, b) => String(b.issuedAt || "").localeCompare(String(a.issuedAt || "")) || a.title.localeCompare(b.title));
     const sortedComms = [...comms].sort((a, b) => String(b.postedAt || "").localeCompare(String(a.postedAt || "")) || a.channel.localeCompare(b.channel));
@@ -1502,7 +1510,7 @@ export default function registerDefenseActions(registerLensAction) {
       },
       readiness: {
         overallPct,
-        overallWords: overallPct === null ? "No records — readiness cannot be derived" : pillarWords(overallPct),
+        overallWords, pillarCount: PILLARS,
         pillars, ratedPillars: rated.map(([k]) => k),
         unratedPillars: Object.entries(pillars).filter(([, p]) => p.pct === null).map(([k]) => k),
         meanAssetReadiness: roll.fleetReadiness,

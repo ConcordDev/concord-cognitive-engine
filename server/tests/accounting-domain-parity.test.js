@@ -33,7 +33,7 @@ before(() => {
 
 beforeEach(() => {
   // ctxA's user has connected Stripe: an invoice is paid into their own account.
-  globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ user_a: "acct_test_a" }) };
+  globalThis._concordSTATE = { dtus: new Map(), db: connectedPayeeDb({ user_a: "acct_test_a" }, { acct_test_a: "8931" }) };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => {
     throw new Error("network disabled");
@@ -388,11 +388,12 @@ describe("accounting.invoice-create-payment-link (real Stripe)", () => {
     const itemBody = calls[1].body;
     assert.match(itemBody, /customer=cus_test123/);
     // The invoice is paid into the user's own Stripe account; Stripe's
-    // 2.9% + 30¢ on $1,500 (4350¢ + 30¢) is recovered as the application fee.
+    // 2.9% + 30¢ on $1,500 (4350¢ + 30¢) and Concord's 2% (3000¢) are the
+    // application fee.
     const invoiceBody = calls.find((c) => c.url.endsWith("/invoices")).body;
     assert.match(invoiceBody, /transfer_data%5Bdestination%5D=acct_test_a/);
     assert.match(invoiceBody, /on_behalf_of=acct_test_a/);
-    assert.match(invoiceBody, /application_fee_amount=4380(&|$)/);
+    assert.match(invoiceBody, /application_fee_amount=7380(&|$)/);
     // Stripe IDs persisted on the local invoice
     const updated = call("invoice-list", ctxA, {}).result.invoices.find((i) => i.id === inv.result.invoice.id);
     assert.equal(updated.stripeInvoiceId, "in_test789");

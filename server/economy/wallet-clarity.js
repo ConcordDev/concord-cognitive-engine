@@ -132,38 +132,61 @@ export function coerceTransferRecipient(db, raw) {
 }
 
 /**
- * Test credit is allowed when the process is not production, or when the
- * account row itself is flagged (role `test`, or is_test_account = 1 when
- * that column exists). A production account with neither flag is refused.
- * The caller's JWT role is not consulted — the users row is the flag.
+ * Test credit is coin nobody paid for. On a developer's machine and in tests
+ * it goes through the ordinary purchase path. On any other server (a server
+ * that doesn't say what it is counts as live) only an account flagged as a
+ * test account gets it, and there it is kept in its own table,
+ * `test_credit_ledger`: it never writes to `economy_ledger`, never mints
+ * treasury coins and never counts toward a balance or a money total.
  */
 export function testCreditDecision({ nodeEnv, role, isTestAccount }) {
-  if (nodeEnv !== "production") return { ok: true };
-  if (role === "test" || isTestAccount === true) return { ok: true };
+  if (nodeEnv === "development" || nodeEnv === "test") return { ok: true, separate: false };
+  if (role === "test" || isTestAccount === true) return { ok: true, separate: true };
   return { ok: false, error: "test_credit_unavailable" };
 }
 
 export function loadAccountTestFlag(db, userId) {
-  const cols = userColumns(db);
-  if (!userId || !cols.has("id")) return { found: false, role: null, isTestAccount: false };
-  const fields = ["role"];
-  if (cols.has("is_test_account")) fields.push("is_test_account");
+  const none = { found: false, role: null, isTestAccount: false };
+  if (!userId) return none;
+  let cols;
+  try { cols = new Set(db.prepare("PRAGMA table_info(users)").all().map((c) => c.name)); } catch { return none; }
+  if (!cols.has("id")) return none;
   let row = null;
   try {
-    row = db.prepare(`SELECT ${fields.join(", ")} FROM users WHERE id = ?`).get(userId);
-  } catch {
-    return { found: false, role: null, isTestAccount: false };
-  }
-  if (!row) return { found: false, role: null, isTestAccount: false };
-  const flaggedCol = cols.has("is_test_account") && Number(row.is_test_account) === 1;
-  return { found: true, role: row.role || null, isTestAccount: flaggedCol };
+    row = cols.has("is_test_account")
+      ? db.prepare("SELECT role, is_test_account FROM users WHERE id = ?").get(userId)
+      : db.prepare("SELECT role FROM users WHERE id = ?").get(userId);
+  } catch { return none; }
+  if (!row) return none;
+  return { found: true, role: row.role || null, isTestAccount: Number(row.is_test_account) === 1 };
 }
 
-function testCreditGrantCount(db, userId) {
+export function ensureTestCreditLedger(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS test_credit_ledger (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    amount REAL NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`);
+  db.exec("CREATE INDEX IF NOT EXISTS idx_test_credit_ledger_user ON test_credit_ledger(user_id, created_at)");
+}
+
+/** A test account's test credit on a live server. Never part of any real balance. */
+export function testCreditBalance(db, userId) {
+  ensureTestCreditLedger(db);
+  const row = db.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM test_credit_ledger WHERE user_id = ?").get(userId);
+  return Number(row?.total || 0);
+}
+
+function testCreditGrantCount(db, userId, separate) {
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000)
     .toISOString()
     .replace("T", " ")
     .replace("Z", "");
+  if (separate) {
+    ensureTestCreditLedger(db);
+    return Number(db.prepare("SELECT COUNT(*) AS c FROM test_credit_ledger WHERE user_id = ? AND created_at >= ?").get(userId, cutoff)?.c || 0);
+  }
   const row = db.prepare(`
     SELECT COUNT(*) AS c FROM economy_ledger
     WHERE to_user_id = ?
@@ -183,16 +206,26 @@ function testCreditGrantCount(db, userId) {
 export function grantTestCredit(db, { userId, nodeEnv, requestId, ip }) {
   if (!userId) return { ok: false, status: 401, error: "unauthorized" };
   const flag = loadAccountTestFlag(db, userId);
-  const decision = testCreditDecision({
-    nodeEnv,
-    role: flag.role,
-    isTestAccount: flag.isTestAccount,
-  });
+  const decision = testCreditDecision({ nodeEnv, role: flag.role, isTestAccount: flag.isTestAccount });
   if (!decision.ok) {
     return { ok: false, status: 403, error: "test_credit_unavailable" };
   }
-  if (testCreditGrantCount(db, userId) >= TEST_CREDIT_DAILY_GRANTS) {
+  if (testCreditGrantCount(db, userId, decision.separate) >= TEST_CREDIT_DAILY_GRANTS) {
     return { ok: false, status: 429, error: "test_credit_cap" };
+  }
+  if (decision.separate) {
+    ensureTestCreditLedger(db);
+    const id = `test_credit:${userId}:${randomUUID()}`;
+    db.prepare("INSERT INTO test_credit_ledger (id, user_id, amount) VALUES (?, ?, ?)").run(id, userId, TEST_CREDIT_GROSS);
+    return {
+      ok: true,
+      status: 200,
+      gross: TEST_CREDIT_GROSS,
+      net: TEST_CREDIT_GROSS,
+      separate: true,
+      testBalance: testCreditBalance(db, userId),
+      treasuryMinted: false,
+    };
   }
 
   const result = executePurchase(db, {
@@ -226,16 +259,14 @@ export function grantTestCredit(db, { userId, nodeEnv, requestId, ip }) {
 export function testCreditAvailability(db, { userId, nodeEnv }) {
   if (!userId) return { ok: false, status: 401, error: "unauthorized", available: false };
   const flag = loadAccountTestFlag(db, userId);
-  const decision = testCreditDecision({
-    nodeEnv,
-    role: flag.role,
-    isTestAccount: flag.isTestAccount,
-  });
+  const decision = testCreditDecision({ nodeEnv, role: flag.role, isTestAccount: flag.isTestAccount });
   return {
     ok: true,
     status: 200,
     available: decision.ok === true,
     gross: decision.ok ? TEST_CREDIT_GROSS : null,
+    separate: decision.separate === true,
+    ...(decision.separate ? { testBalance: testCreditBalance(db, userId) } : {}),
   };
 }
 
@@ -380,7 +411,7 @@ export function attachWalletClarityRoutes(app, db, opts = {}) {
         nodeEnv: process.env.NODE_ENV,
       });
       if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error });
-      return res.json({ ok: true, available: result.available, gross: result.gross });
+      return res.json({ ok: true, available: result.available, gross: result.gross, separate: result.separate, ...(result.separate ? { testBalance: result.testBalance } : {}) });
     } catch (err) {
       log("error", "test_credit_status_failed", { error: err.message });
       return res.status(500).json({ ok: false, error: "test_credit_failed" });
@@ -403,8 +434,11 @@ export function attachWalletClarityRoutes(app, db, opts = {}) {
         txId: result.batchId,
         requestId: req.headers["x-request-id"] || null,
         ip: req.ip,
-        details: { net: result.net, source: "test_credit" },
+        details: { net: result.net, source: result.separate ? "test_credit_separate" : "test_credit" },
       });
+      if (result.separate) {
+        return res.json({ ok: true, gross: result.gross, net: result.net, separate: true, testBalance: result.testBalance, treasuryMinted: false });
+      }
       return res.json({
         ok: true,
         gross: result.gross,

@@ -8,7 +8,7 @@ import css from './box.module.css';
 export default function EventForm({ b, isNew, sample, busy, onSave }: { b: Board | null; isNew?: boolean; sample: boolean; busy: boolean; onSave: (input: Record<string, unknown>) => Promise<unknown> }) {
   const e = isNew ? null : b?.event, [kind, setKind] = useState<Kind>(e?.kind || 'party'), [asked, setAsked] = useState<{ input: Record<string, unknown>; places: Place[] } | null>(null), [finding, setFinding] = useState(false), [start, setStart] = useState(e?.start || '');
   const submit = async (ev: FormEvent<HTMLFormElement>) => {
-    ev.preventDefault(); const f = new FormData(ev.currentTarget), input: Record<string, unknown> = { kind, name: f.get('name'), day: f.get('day') || null, start: f.get('start') || null, end: f.get('end') || null, venue: f.get('venue'), address: f.get('address'), places: num(f.get('places')), host: f.get('host') };
+    ev.preventDefault(); const f = new FormData(ev.currentTarget), input: Record<string, unknown> = { kind, name: f.get('name'), day: f.get('day') || null, start: f.get('start') || null, end: f.get('end') || null, venue: f.get('venue'), address: f.get('address'), places: num(f.get('places')), host: f.get('host'), ...(e ? {} : { starter: f.get('starter') === 'on' }) };
     if (e) Object.assign(input, { replyBy: f.get('replyBy') || null, queueOn: f.get('queueOn') === 'on', shift: f.get('shift') === 'on' });
     const where = [input.venue, input.address].filter(Boolean).join(', '), same = e && (e.venue || '') === input.venue && (e.address || '') === input.address;
     if (sample || !input.address || (same && e.place)) { await onSave(input); return; }
@@ -28,6 +28,7 @@ export default function EventForm({ b, isNew, sample, busy, onSave }: { b: Board
       <Field label="Venue, or “our house”" wide><input name="venue" maxLength={200} defaultValue={e?.venue || ''} /></Field>
       <Field label="Address, for the map" wide><input name="address" maxLength={300} defaultValue={e?.address || ''} /></Field>
       <Field label="Who it’s from" wide><input name="host" maxLength={120} defaultValue={e?.host || ''} placeholder="The names guests know" /></Field>
+      {!e && <label className={css.tick} data-wide><input type="checkbox" name="starter" />Start with a typical plan for a {(b?.kinds?.[kind]?.name || 'event').toLowerCase()}: a run of show and a to-do list you can change</label>}
       {e && <><Field label="Reply by"><input name="replyBy" type="date" defaultValue={e.replyBy || ''} max={e.day || undefined} /></Field>
         <label className={css.tick} data-wide><input type="checkbox" name="queueOn" defaultChecked={e.queueOn} />Keep a waiting list when it’s full</label>
         {e.start && start && start !== e.start && b!.show.length > 0 && <label className={css.tick} data-wide><input type="checkbox" name="shift" defaultChecked />Move the whole run of show with the start</label>}</>}

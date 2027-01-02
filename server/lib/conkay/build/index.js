@@ -23,12 +23,12 @@ import { savedMaterialSpecs } from "./my-materials.js";
  * hang a build. Budget/limit fields pass through so the planner can tell a
  * terminal budget stop from a transient failure.
  */
-export async function defaultChat({ db, userId, timeoutMs = PLANNER_TIMEOUT_MS }) {
+export async function defaultChat({ db, userId, timeoutMs = PLANNER_TIMEOUT_MS, temperature = 0.2 }) {
   const { brainChat } = await import("../../byo-router.js");
   const boundMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : PLANNER_TIMEOUT_MS;
   return async (messages) => {
     try {
-      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 12000, timeoutMs: boundMs } });
+      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature, maxTokens: 12000, timeoutMs: boundMs } });
       return r?.ok
         ? { ok: true, text: r.text }
         : { ok: false, error: r?.error || "model unavailable", ...(r?.message ? { message: r.message } : {}), ...(r?.limitNotice ? { limitNotice: r.limitNotice } : {}), ...(r?.budgetReason ? { budgetReason: r.budgetReason } : {}) };

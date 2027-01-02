@@ -46,7 +46,7 @@ beforeEach(() => {
   h.replies['calendars-list'] = ok({ calendars: [FAMILY, WORK], sharedWithMe: [] });
   h.replies['events-list'] = ok({ events: [event()] });
 });
-const agenda = async () => { const r = render(<CalendarGridWorkbench />); await click('agenda'); return r; };
+const agenda = async () => { const r = render(<CalendarGridWorkbench />); await click('Agenda'); return r; };
 const openNew = async () => { fireEvent.click((await screen.findAllByRole('button', { name: /New/ }))[0]); return screen.findByRole('dialog', { name: 'Schedule Event' }); };
 
 describe('creating', () => {
@@ -213,11 +213,11 @@ describe('the margin', () => {
     onTestFinished(() => { vi.useRealTimers(); });
     h.replies['events-list'] = ok({ events: [event({ start: new Date(+start - 86_400_000).toISOString(), end: new Date(+start - 82_800_000).toISOString() })] });
     const { unmount } = render(<CalendarGridWorkbench />);
-    for (const v of ['month', 'week', 'day', 'agenda']) {
+    for (const v of ['Month', 'Week', 'Day', 'Agenda']) {
       await click(v);
       expect((await screen.findAllByText(/Soccer/)).length).toBeGreaterThan(0);
     }
-    for (const v of ['month', 'week', 'day']) { await click(v); for (const b of ['Next', 'Previous']) fireEvent.click(screen.getAllByRole('button', { name: b })[0]); }
+    for (const v of ['Month', 'Week', 'Day']) { await click(v); for (const b of ['Next', 'Previous']) fireEvent.click(screen.getAllByRole('button', { name: b })[0]); }
     await click('Today');
     unmount();
     h.replies['events-list'] = no('store offline');

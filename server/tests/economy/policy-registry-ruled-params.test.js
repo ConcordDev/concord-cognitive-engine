@@ -1,12 +1,12 @@
 /**
- * Phase 2a-1 pin — owner-ruled parameters (2026-12-26, doc 16 §3 + 15):
- * marketplace 6% flat total; cash-out 1% capped $25, $5 minimum, 48h hold,
- * earned-only; royalty payout fee 0; allocation staged on fee profit only
+ * Owner-ruled parameters (2027-01-01):
+ * marketplace 4% flat total; cash-out 1% capped $25, 15-coin minimum,
+ * 14-day hold, earned-only; royalty payout fee 2%; 10% fraud reserve and
+ * 25% tax set aside from fee profit, then the allocation staged on fee profit only
  * (50/25/25 -> 35/32.5/32.5 @6mo reserve -> 20/40/40 @12mo, revert <9mo);
  * deposit 3.5%+$0.30 is a CANDIDATE, never settled at; no P2P; routing
  * 5% org/agent, BYOK 0%, individuals never charged (policy slot, Phase 4).
- * Supersedes the old 2% cash-out / 15-coin minimum / 80-10-10 / 2% royalty
- * spec pinned by coin-fee-rates-spec.test.js (updated consciously).
+ * Supersedes the 2026-12-26 parameters (6%, 1%, $5, 48h).
  */
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +22,7 @@ let db;
 beforeEach(() => { db = new Database(":memory:"); mig002.up(db); });
 afterEach(() => { try { db?.close(); } catch { /* intentional */ } });
 
-function seedEarned(userId, net, hoursAgo = 72) {
+function seedEarned(userId, net, hoursAgo = 15 * 24) {
   const ts = new Date(Date.now() - hoursAgo * 3600 * 1000)
     .toISOString().replace("T", " ").replace("Z", "");
   db.prepare(`
@@ -33,9 +33,9 @@ function seedEarned(userId, net, hoursAgo = 72) {
 }
 
 describe("ruled fee parameters", () => {
-  it("$100 sale -> $94.00 proceeds -> cash-out $93.06", () => {
-    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 6, net: 94, rate: 0.06 });
-    assert.deepEqual(calculateFee("WITHDRAWAL", 94), { fee: 0.94, net: 93.06, rate: 0.01 });
+  it("$100 sale -> $96.00 proceeds -> cash-out $95.04", () => {
+    assert.deepEqual(calculateFee("MARKETPLACE_PURCHASE", 100), { fee: 4, net: 96, rate: 0.04 });
+    assert.deepEqual(calculateFee("WITHDRAWAL", 96), { fee: 0.96, net: 95.04, rate: 0.01 });
   });
 
   it("$10,000 cash-out fee is the $25 cap, not 1%", () => {
@@ -50,21 +50,21 @@ describe("ruled fee parameters", () => {
     assert.equal(FEES.EMERGENT_TRANSFER, 0);
   });
 
-  it("$4.99 withdrawal refused, $5 allowed (earned, aged past 48h)", () => {
-    assert.equal(minWithdrawCoins(), 5);
+  it("14.99 withdrawal refused, 15 allowed (earned, aged past 14 days)", () => {
+    assert.equal(minWithdrawCoins(), 15);
     seedEarned("creator", 100);
-    const small = requestWithdrawal(db, { userId: "creator", amount: 4.99 });
+    const small = requestWithdrawal(db, { userId: "creator", amount: 14.99 });
     assert.equal(small.ok, false);
     assert.equal(small.error, "below_minimum_withdrawal");
-    assert.equal(small.min, 5);
-    const ok = requestWithdrawal(db, { userId: "creator", amount: 5 });
+    assert.equal(small.min, 15);
+    const ok = requestWithdrawal(db, { userId: "creator", amount: 15 });
     assert.ok(ok.ok, JSON.stringify(ok));
-    assert.equal(ok.withdrawal.fee, 0.05);
-    assert.equal(ok.withdrawal.net, 4.95);
+    assert.equal(ok.withdrawal.fee, 0.15);
+    assert.equal(ok.withdrawal.net, 14.85);
   });
 
-  it("unaged earnings stay held (48h)", () => {
-    seedEarned("fresh", 100, 1);
+  it("earnings stay held until 14 days have passed", () => {
+    seedEarned("fresh", 100, 13 * 24);
     const r = requestWithdrawal(db, { userId: "fresh", amount: 50 });
     assert.equal(r.ok, false);
     assert.equal(r.error, "insufficient_earned_balance");
@@ -77,11 +77,11 @@ describe("versioned policy registry is the single source", () => {
     assert.ok(reg.POLICY_VERSION);
     const p = reg.ECONOMIC_POLICY;
     assert.equal(p.version, reg.POLICY_VERSION);
-    assert.equal(p.marketplace.rate, 0.06);
+    assert.equal(p.marketplace.rate, 0.04);
     assert.equal(p.cashOut.rate, 0.01);
     assert.equal(p.cashOut.feeCap, 25);
-    assert.equal(p.cashOut.minimum, 5);
-    assert.equal(p.cashOut.holdHours, 48);
+    assert.equal(p.cashOut.minimum, 15);
+    assert.equal(p.cashOut.holdHours, 14 * 24);
     assert.equal(p.cashOut.earnedOnly, true);
     assert.equal(p.royalty.initialRate, 0.21);
     assert.equal(p.royalty.floorRate, 0.0005);
@@ -120,7 +120,8 @@ describe("versioned policy registry is the single source", () => {
     const refused = distributeFee(db, { feeAmount: 100, sourceTxId: "gross" });
     assert.equal(refused.ok, false);
     assert.equal(getBalance(db, "__TREASURY__").balance, 0);
-    // Declared distributable profit at bootstrap stage: 50/25/25.
+    // Declared distributable profit at bootstrap stage: 10% fraud reserve and
+    // 25% tax come off first, then the remaining 65 splits 50/25/25.
     db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at)
       VALUES ('seed_platform','FEE',NULL,?,100,0,100,'complete','{}',datetime('now'))`).run(PLATFORM_ACCOUNT_ID);
     db.exec(`CREATE TABLE IF NOT EXISTS fee_distributions (
@@ -133,7 +134,8 @@ describe("versioned policy registry is the single source", () => {
     assert.ok(ok.ok, JSON.stringify(ok));
     assert.deepEqual(
       [ok.distribution.treasury, ok.distribution.operating, ok.distribution.payroll],
-      [50, 25, 25]);
+      [32.5, 16.25, 16.25]);
+    assert.deepEqual([ok.distribution.fraudReserve, ok.distribution.tax], [10, 25]);
     assert.ok(ok.policyVersion);
     const rows = db.prepare(
       "SELECT metadata_json FROM economy_ledger WHERE type='FEE' AND from_user_id=?",

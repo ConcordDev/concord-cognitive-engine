@@ -8,7 +8,7 @@
 // applies when one is credited; it is booked as its own FEE row.
 //
 // Spec:
-//  - Base = net proceeds after the 6% marketplace fee.
+//  - Base = net proceeds after the 4% marketplace fee.
 //  - Generation n rate = max(21% / 2^n, 0.05%) of net, n=0 is the
 //    directly cited creator(s), max depth 50.
 //  - Pool cap 30% of net, seller floor 70% of net, enforced together;
@@ -20,7 +20,7 @@
 //  - Emergent pool 100% to cited humans.
 //  - Micro-royalties accrue per creator, credit balance at >= $1,
 //    never expire. The payout fee is taken once, on the amount
-//    credited, so small shares are not lost to rounding. The $5 minimum is external
+//    credited, so small shares are not lost to rounding. The 15-coin minimum is external
 //    withdrawal only (withdrawals.js).
 //  - Integer cents, largest-remainder allocation, remainder to seller.
 //  - Refund/chargeback reverses accrued/unpaid first, then future

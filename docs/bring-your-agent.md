@@ -88,7 +88,7 @@ Generic `.mcp.json`:
 }
 ```
 
-The catalogue is 22 tools: 10 anonymous read/compute tools (recipes
+The catalogue is 23 tools: 10 anonymous read/compute tools (recipes
 included) work without a token and save nothing; the rest require a
 bearer token (`concord.event_timeline.recent`, `concord.dtu.create`,
 the solver tools, and the operator tools). A solver result too large

@@ -58,6 +58,20 @@ export function isTelegramWebhookRequest(method, path) {
   return method === "POST" && path === TELEGRAM_WEBHOOK_PATH;
 }
 
+// The chat box on a client's website: the five things a page can ask for.
+// Exact shapes only. routes/web-chat.js reads no cookie; the visitor's own secret is in the body.
+const WEB_CHAT_RE = /^\/api\/channels\/web\/[a-z0-9][a-z0-9-]{0,79}\/(?:hello|poll|say|contact|forget)$/;
+export function isWebChatRequest(method, path) {
+  return method === "POST" && WEB_CHAT_RE.test(path);
+}
+
+// Texts, calls, Meta's messages and forwarded mail for client shops. Exact shapes only.
+// routes/doors.js checks each provider's signature or key itself, and reads no cookie.
+const DOOR_RE = /^\/api\/channels\/doors\/(?:sms\/(?:text|call)|meta|mail\/[A-Za-z0-9_-]{24,100})$/;
+export function isDoorRequest(method, path) {
+  return (method === "POST" && DOOR_RE.test(path)) || (method === "GET" && path === "/api/channels/doors/meta");
+}
+
 // Operator provisioning keys are validated by the MCP host on every
 // request. Let only that credential shape reach the exact MCP endpoint;
 // the login and production write gates do not treat it as a session.
@@ -115,7 +129,7 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     if (csrfExempt.some(p => req.path.startsWith(p))) return next();
     // Telegram cannot send a CSRF token; the exact webhook route verifies
     // its configured secret header before handling an update.
-    if (isTelegramWebhookRequest(req.method, req.path)) return next();
+    if (isTelegramWebhookRequest(req.method, req.path) || isWebChatRequest(req.method, req.path) || isDoorRequest(req.method, req.path)) return next();
     // The anonymous proof-link reviewer comment: exactly this one POST route,
     // not the /api/public-share/ prefix. No session cookie exists to forge.
     if (req.method === "POST" && PUBLIC_PROOF_COMMENT_RE.test(req.path)) return next();

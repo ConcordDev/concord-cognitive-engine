@@ -45,6 +45,21 @@ function discoverWorlds(db) {
   return worlds;
 }
 
+const hasDays = (db) => { try { return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'npc_schedules'").get(); } catch { return false; } };
+
+const ANYONE = `
+  SELECT id, x, z, level FROM world_npcs
+  WHERE world_id = ? AND COALESCE(is_dead, 0) = 0 AND COALESCE(is_immortal, 0) = 0
+    AND archetype NOT LIKE 'creature:%' AND x IS NOT NULL AND z IS NOT NULL
+  LIMIT ?`;
+// Anyone with a day is where their day puts them; the simulator is the one that moves them.
+const WITHOUT_A_DAY = `
+  SELECT id, x, z, level FROM world_npcs
+  WHERE world_id = ? AND COALESCE(is_dead, 0) = 0 AND COALESCE(is_immortal, 0) = 0
+    AND archetype NOT LIKE 'creature:%' AND x IS NOT NULL AND z IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM npc_schedules s WHERE s.npc_id = world_npcs.id AND s.day_seed = 0)
+  LIMIT ?`;
+
 function migrateWorld(db, worldId) {
   const world = (() => {
     try { return db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(worldId); }
@@ -57,15 +72,7 @@ function migrateWorld(db, worldId) {
   try {
     // Migrable NPCs: alive, non-creature (creatures drift via the flock cycle),
     // not immortal anchors. Bounded per pass.
-    rows = db.prepare(`
-      SELECT id, x, z, level FROM world_npcs
-      WHERE world_id = ?
-        AND COALESCE(is_dead, 0) = 0
-        AND COALESCE(is_immortal, 0) = 0
-        AND archetype NOT LIKE 'creature:%'
-        AND x IS NOT NULL AND z IS NOT NULL
-      LIMIT ?
-    `).all(worldId, MAX_NPCS_PER_WORLD);
+    rows = db.prepare(hasDays(db) ? WITHOUT_A_DAY : ANYONE).all(worldId, MAX_NPCS_PER_WORLD);
   } catch {
     return { moved: 0 };
   }

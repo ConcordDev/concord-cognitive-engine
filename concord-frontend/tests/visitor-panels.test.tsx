@@ -60,7 +60,7 @@ describe('weather', () => {
       hourly: [], location: { ...at, label: 'New York' }, alerts: [{ event: 'Wind advisory', severity: 'minor', description: 'Gusts to 60 km/h' }],
     } } });
     render(<WeatherRadar {...at} />);
-    expect(await screen.findByText('12°C')).toBeInTheDocument();
+    expect(await screen.findByText('53°F')).toBeInTheDocument(); // 11.6 °C, shown in °F for US English
     expect(screen.getByText('Light rain')).toBeInTheDocument();
     expect(screen.getByText('New York')).toBeInTheDocument();
     expect(screen.getByText('Wind advisory')).toBeInTheDocument();

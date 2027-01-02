@@ -154,7 +154,7 @@ export function WhiteboardKeepMenu({ board, platform = 'x' }: Props) {
           disabled={busy !== null || (kept !== null && !keptChanged)}
           className="rounded-md bg-teal-500/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-teal-500 disabled:opacity-50"
         >
-          {busy === 'save' ? 'Saving…' : kept ? (keptChanged ? `Save board as DTU · v${kept.version + 1}` : 'Kept as DTU') : 'Save board as DTU'}
+          {busy === 'save' ? 'Saving…' : kept ? (keptChanged ? `Save board as a card · v${kept.version + 1}` : 'Kept as a card') : 'Save board as a card'}
         </button>
         <button
           type="button"

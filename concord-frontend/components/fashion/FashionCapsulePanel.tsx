@@ -133,7 +133,7 @@ export function FashionCapsulePanel() {
                     <ChevronRight className={cn('w-4 h-4 text-zinc-600 transition-transform', openCap === c.id && 'rotate-90')} />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-zinc-100">{c.name}</p>
-                      <p className="text-[10px] text-zinc-400 capitalize">{c.season} · {c.filled}/{c.targetSize} items</p>
+                      <p className="text-[10px] text-zinc-400 capitalize">{c.season} · {c.filled}/{c.targetSize} {c.targetSize === 1 ? 'item' : 'items'}</p>
                     </div>
                   </button>
                   <span className="text-[11px] text-fuchsia-300 mr-2">{c.pctFilled}%</span>

@@ -55,7 +55,7 @@ interface PageRow {
 }
 
 // Where the story walk's note went (P5): a tooltip, not a line at the top of the page.
-const TRAIL_NOTE = 'Narrative trail (the sibling tab) is a separate, authored story walk — pages written here do not appear there.';
+const TRAIL_NOTE = 'Narrative trail is a separate story walk. Pages written here do not appear there.';
 
 function csvCell(value: unknown): string {
   const s = value == null ? '' : String(value);
@@ -417,7 +417,7 @@ export default function CreativeWritingPage() {
     <LensShell lensId="creative-writing" asMain={false}>
       <div data-lens-theme="creative-writing" data-testid="galley-root" className={`gl relative min-h-full pb-12 ${galleyFontVars}`}>
         <header className="gl-top">
-          <h1 className="gl-title">Creative Writing</h1>
+          <h1 className="gl-title">Writing</h1>
           <span data-testid="creative-writing-trail-note" className="gl-tip" tabIndex={0} title={TRAIL_NOTE}>
             i<span className="gl-sr">{TRAIL_NOTE}</span>
           </span>

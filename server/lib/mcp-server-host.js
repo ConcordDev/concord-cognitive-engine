@@ -288,12 +288,13 @@ const EXPOSED_TOOLS = [
   // tools for provisioners. Dispatched in-process, not via runMacro.
   {
     name: "concord.ops.business.create",
-    description: "Create a business record owned by your operator account.",
+    description: "Create a business record owned by your operator account. Give hours by day, like {\"monday\": \"9am-5pm\"}, and timezone, like America/New_York, so the agent can say whether it is open right now.",
     domain: "ops", macro: "business.create", opsTool: true, requiresAuth: true,
     inputSchema: {
       name: z.string(), type: z.string(),
       owner_contact: z.object({ name: z.string().optional(), email: z.string().optional(), phone: z.string().optional() }), escalation_contact: z.object({ name: z.string().optional(), email: z.string().optional(), phone: z.string().optional() }),
       hours: z.union([z.string(), z.record(z.string(), z.string())]),
+      timezone: z.string().optional(),
     },
   },
   {
@@ -304,13 +305,34 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.agent.configure",
-    description: "Configure agent mode (shared or branded), greeting, avatar, tone, and never-say phrases. Unspecified fields keep their stored values; null clears an optional field.",
+    description: "Set the agent's mode, greeting, avatar, tone, timezone, never-say phrases, websites that may show the chat (returns the line to paste) and booking_url. Fields left out stay as they are; null clears.",
     domain: "ops", macro: "agent.configure", opsTool: true, requiresAuth: true,
     inputSchema: {
       business_id: z.string(), mode: z.enum(["shared", "branded"]).optional(),
       branded_name: z.string().nullable().optional(), greeting: z.string().nullable().optional(),
       avatar_url: z.string().nullable().optional(), tone: z.string().nullable().optional(),
+      timezone: z.string().nullable().optional().describe("Like America/New_York"),
       never_say: z.array(z.string()).nullable().optional(),
+      websites: z.array(z.string()).nullable().optional().describe("The client's own sites, like shine.example"),
+      booking_url: z.string().nullable().optional().describe("An https page where customers book"),
+    },
+  },
+  {
+    name: "concord.ops.booking.configure",
+    description: "Let the business's agent take bookings: services with minutes, mode ask (the owner approves each), auto or off, and how customers pay. Returns what's still missing. Left-out fields don't change.",
+    domain: "ops", macro: "booking.configure", opsTool: true, requiresAuth: true,
+    inputSchema: {
+      business_id: z.string(), mode: z.enum(["off", "ask", "auto"]).optional(),
+      services: z.array(z.object({ name: z.string(), minutes: z.number().int(), price: z.string().optional().describe("As customers see it, like $180") })).optional(),
+      drop_services: z.array(z.string()).optional().describe("Names to stop offering"),
+      jobs_at_once: z.number().int().optional().describe("Bays, chairs or crews working side by side"),
+      gap_minutes: z.number().int().optional().describe("Travel or clean-up time after each job"),
+      notice_minutes: z.number().int().optional().describe("The soonest someone can book, counted from now"),
+      days_ahead: z.number().int().optional(),
+      how_to_pay: z.string().nullable().optional().describe("Written on each bill, like: cash or Venmo @shine. Never a card or bank number"),
+      payment_due_days: z.number().int().optional().describe("Days until a bill is due, 0 to 90"),
+      review_link: z.string().nullable().optional().describe("An https page. Each customer is asked once, the day after a finished job"),
+      follow_up: z.enum(["off", "ask", "auto"]).optional().describe("Write to quiet leads after 1, 3 and 7 days: ask has the owner say yes to each round"),
     },
   },
   {
@@ -633,7 +655,7 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW, opsDeps, db, dbF
       // has already checked (how a person's agent account connects).
       if (!auth && !operatorShaped) {
         auth = validateMcpToken(req.headers.authorization)
-          || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, scopes: Array.isArray(req.apiKeyData?.scopes)
+          || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, role: req.user.role || "member", scopes: Array.isArray(req.apiKeyData?.scopes)
               ? req.apiKeyData.scopes.map((scope) => scope === "read" ? "concord:read" : scope === "write" ? "concord:write" : scope)
               : ["__invalid_scopes__"], is_agent: false, via: "api_key" } } : null);
       }

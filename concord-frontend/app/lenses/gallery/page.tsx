@@ -276,18 +276,6 @@ export default function GalleryPage() {
       <div data-lens-theme="gallery" className={`relative min-h-full bg-black px-4 pt-6 sm:px-8 ${composing ? 'pb-44' : 'pb-28'}`}>
         <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Gallery</h1>
 
-        {/* Substrate tier declaration (F1): the wall is a real, persistent,
-            per-account store (works survive reload and round trips to other
-            lenses) — not a static demo or simulated content. This lens was
-            the shell census's only no-banner instance; this is a lens-local
-            disclosure, the same disposition as every bannered sibling. */}
-        <div data-testid="gallery-tier" className="mb-5 flex items-center gap-2 rounded-2xl border border-teal-700/30 bg-teal-950/20 px-4 py-2.5 text-sm text-teal-100">
-          <span className="rounded-full border border-teal-600/50 bg-teal-500/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-teal-300">
-            Live
-          </span>
-          <p>Real account state: works you hang here are persisted and survive reload, not demo data.</p>
-        </div>
-
         <section
           aria-label="Wall"
           className="flex min-h-[22rem] flex-col justify-center rounded-2xl border border-white/10 bg-zinc-950 px-6 py-16"

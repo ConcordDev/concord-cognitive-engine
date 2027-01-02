@@ -116,10 +116,12 @@ describe("insurance.policy-add — optional clientId resolution", () => {
   });
 
   it("REGRESSION: omitting clientId leaves every pre-existing field byte-identical", () => {
+    // Ahead of today: a policy past its renewal date reads "expired", not "active".
+    const renewalDate = new Date(Date.now() + 335 * 86_400_000).toISOString().slice(0, 10);
     const r = call("policy-add", ctxA, {
       carrier: "State Farm", policyNumber: "HOME-1", kind: "home",
       annualPremium: 900, deductible: 1000, liabilityLimit: 300000,
-      effectiveDate: "2026-01-01", renewalDate: "2027-01-01",
+      effectiveDate: "2026-01-01", renewalDate,
     });
     assert.equal(r.ok, true);
     const p = r.result.policy;
@@ -130,7 +132,7 @@ describe("insurance.policy-add — optional clientId resolution", () => {
     assert.equal(p.deductible, 1000);
     assert.equal(p.liabilityLimit, 300000);
     assert.equal(p.effectiveDate, "2026-01-01");
-    assert.equal(p.renewalDate, "2027-01-01");
+    assert.equal(p.renewalDate, renewalDate);
     assert.equal(p.status, "active");
     assert.equal(p.documents, 0);
     assert.ok(p.id);

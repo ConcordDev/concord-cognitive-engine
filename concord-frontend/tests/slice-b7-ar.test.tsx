@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 
-// Slice B7 — FIX-ar-016: a Sketchfab "Save as DTU" lands on a library
+// Slice B7 — FIX-ar-016: a Sketchfab "Save as a card" lands on a library
 // row in the lens — the caller's saved DTUs are listed, openable, and
 // deletable — instead of vanishing after the save toast.
 

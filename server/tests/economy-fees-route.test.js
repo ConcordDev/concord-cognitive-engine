@@ -43,7 +43,7 @@ describe("GET /api/economy/fees", () => {
     const body = await res.json();
     assert.equal(body.ok, true);
     assert.deepEqual(body.fees, FEES);
-    assert.equal(body.fees.MARKETPLACE_PURCHASE, 0.06);
+    assert.equal(body.fees.MARKETPLACE_PURCHASE, 0.04);
     assert.equal(body.fees.TRANSFER, 0);
     assert.equal(body.fees.ROYALTY_PAYOUT, 0.02);
     assert.equal(body.fees.WITHDRAWAL, 0.01);
@@ -58,9 +58,9 @@ describe("GET /api/economy/fees", () => {
     assert.equal(body.policyVersion, POLICY_VERSION);
     assert.deepEqual(body.policy, JSON.parse(JSON.stringify(PUBLIC_ECONOMIC_POLICY)));
     // Signed-out visitors get customer-facing terms only.
-    assert.deepEqual(Object.keys(body.policy).sort(), ["cashOut", "marketplace", "royalty", "version"]);
+    assert.deepEqual(Object.keys(body.policy).sort(), ["cashOut", "deposit", "marketplace", "royalty", "version"]);
     assert.ok(Object.values(body.policy.royalty).every((v) => typeof v === "number"));
-    assert.equal(body.policy.cashOut.minimum, 5);
+    assert.equal(body.policy.cashOut.minimum, 15);
     assert.equal(body.policy.cashOut.feeCap, 25);
   });
 });

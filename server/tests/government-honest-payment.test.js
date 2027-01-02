@@ -165,6 +165,8 @@ describe("INC-61 government payments — fake card charges", () => {
     assert.equal(ok.ok, true);
     assert.match(body, /transfer_data%5Bdestination%5D=acct_test_1/);
     assert.match(body, /on_behalf_of=acct_test_1/);
+    // Only Stripe's own 2.9% + 30¢ on $80 (232¢ + 30¢). Concord takes nothing.
+    assert.match(body, /application_fee_amount=262(&|$)/);
 
     const acct3 = { actor: { userId: "acct3" }, userId: "acct3" };
     body = null;

@@ -126,7 +126,7 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
               <li>t_w = 8 mm and re-run</li>
               <li>cantilever, 50 kN, A36</li>
               <li>make it lighter</li>
-              <li>save model · keep as DTU</li>
+              <li>save model · keep as a card</li>
             </ul>
           </div>
         )}
@@ -145,7 +145,7 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
               <ul className="mb-1.5 flex flex-wrap gap-1">
                 {m.tools.map((t, i) => (
                   <li key={`${t.name}-${i}`} className={`ws-num rounded-sm px-1.5 py-0.5 text-[10px] ${t.ok ? 'bg-[color:var(--ws-arc-soft)] text-[color:var(--ws-arc)]' : 'bg-[color:var(--ws-red-soft)] text-[color:var(--ws-red)]'}`}>
-                    ran {t.name}{t.ok ? '' : ' (failed)'}
+                    used {t.name.replace(/[._-]+/g, ' ')}{t.ok ? '' : ' (failed)'}
                   </li>
                 ))}
               </ul>

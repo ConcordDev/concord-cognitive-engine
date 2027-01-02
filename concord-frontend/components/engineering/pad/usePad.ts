@@ -34,6 +34,8 @@ export function usePad() {
   const [found, setFound] = useState<{ sheet: string; r: Lightest } | null>(null);
   const [saveState, setSaveState] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'off'>('loading');
   const touched = useRef(false);
+  /** The saved sheet that opened on this pad, named once so its values never surprise anyone. */
+  const [opened, setOpened] = useState<{ name: string; count: number } | null>(null);
 
   const sheet = sheets.find((s) => s.id === active) ?? sheets[0];
   const f = sheet.f;
@@ -50,7 +52,10 @@ export function usePad() {
     void loadTables();
     ask<{ state: Saved | null }>('engineering', 'workspace-get', { key: KEY }).then((r) => {
       const kept = r?.state?.sheets?.filter((s) => s?.id && s.f).map((s) => ({ id: s.id, f: { ...BLANK, ...s.f } }));
-      if (kept?.length && !touched.current) { setSheets(kept); setActive(kept[0].id); setSystem(r.state?.system === 'us' ? 'us' : 'si'); }
+      if (kept?.length && !touched.current) {
+        setSheets(kept); setActive(kept[0].id); setSystem(r.state?.system === 'us' ? 'us' : 'si');
+        setOpened({ name: kept[0].f.name || 'Untitled sheet', count: kept.length });
+      }
       setSaveState('idle');
     }).catch(() => setSaveState('off'));
   }, [loadTables]);
@@ -109,7 +114,9 @@ export function usePad() {
     try { setFound({ sheet: sheet.id, r: await ask<Lightest>('engineering', 'padLightest', request) }); } catch (e) { fail(e); } finally { setBusy(null); }
   };
   return {
-    sheets, sheet, f, system, materials, shapes, busy, saveState, last, stale: !!last && last.key !== key,
+    sheets, sheet, f, system, materials, shapes, busy, saveState, opened, dismissOpened: () => setOpened(null),
+    /** Inputs wait until the saved pad has opened, so typing never mixes with it. */
+    loading: saveState === 'loading', last, stale: !!last && last.key !== key,
     problem: problem?.sheet === sheet.id ? problem : null, found: found?.sheet === sheet.id ? found.r : null,
     setActive, edit, changeSystem, add, remove, example, check, find, save, loadTables,
   };

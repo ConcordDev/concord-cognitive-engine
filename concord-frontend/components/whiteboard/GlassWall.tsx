@@ -5,8 +5,8 @@
  * Frosted-glass canvas, sketch lane converting to clean flow across a
  * dashed boundary, teal-green sole primary. Dots appear only when a
  * vote is recorded; one vote per person, winner is the unique tally
- * maximum and is circled from that one source. Explicit save only — no
- * autosave claim. Presence is real 30-second pings, aggregate only.
+ * maximum and is circled from that one source. Edits save on their own
+ * after a short pause. Presence is real 30-second pings, aggregate only.
  * Grouping is deterministic shared-word overlap, not AI. Existing
  * boards/shared boards/grants read through glass-* macros. The earlier
  * tools are in the Toolkit room (WhiteboardTools.tsx).
@@ -124,6 +124,7 @@ export default function GlassWall() {
   const strokeRef = useRef<Pt[] | null>(null);
   const [liveStroke, setLiveStroke] = useState<Pt[] | null>(null);
 
+  const [purgeId, setPurgeId] = useState('');
   const dirtyRef = useRef(false);
   const loadDetail = useCallback(async (id: string, preserveDraft = false) => {
     if (!id) { setDetail(null); return null; }
@@ -189,12 +190,32 @@ export default function GlassWall() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+  // Autosave: three quiet seconds after the last edit, the board saves
+  // itself. The draft on the glass stays as drawn; only the saved record
+  // is refreshed. A view-only board never saves.
+  const openBoard = useRef(selectedId);
+  openBoard.current = selectedId;
+  useEffect(() => {
+    if (!dirty || busy || !selectedId || detail?.board?.level === 'view' || !draftTitle.trim()) return undefined;
+    // A note still being written (empty text) waits; the server refuses blank notes.
+    if (draftEls.some((e: any) => (e.kind === 'sticky' || e.kind === 'shape') && !String(e.text || '').trim())) return undefined;
+    const id = selectedId, title = draftTitle, elements = draftEls;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          await run('glass-save', { id, title, elements });
+          if (openBoard.current === id) await loadDetail(id, true);
+        } catch (e: any) { setError(`Autosave did not go through. Press Save board to try again. ${String(e.message || e)}`); }
+      })();
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [dirty, busy, selectedId, detail?.board?.level, draftTitle, draftEls, loadDetail]);
   const selectedEl = draftEls.find((e) => e.id === selectedElId) || null;
   const viewOnly = detail?.board?.level === 'view';
   const tally = detail?.tally;
   const winnerId = tally?.winner?.elementId || '';
 
-  if (loading) return <div className="gw min-h-full p-6 text-sm" style={glass} role="status">Wiping the glass wall…</div>;
+  if (loading) return <div className="gw min-h-full p-6 text-sm" style={glass} role="status">Opening your boards…</div>;
   if (!board) return (
     <div className="gw min-h-full p-6 text-sm" style={glass}>
       <p role="alert">{error || 'The glass wall could not load.'}</p>
@@ -230,7 +251,7 @@ export default function GlassWall() {
     setDraftEls((els) => [...els, el]);
     setSelectedElId(el.id);
     setNewElText('');
-    setNotice('On the glass as an unsaved edit — Save board puts it on the server. No autosave is claimed.');
+    setNotice('On the board. It saves on its own in a few seconds.');
   };
   const saveBoard = () => act('glass-save', { id: selectedId, title: draftTitle, elements: draftEls }, selectedId);
   const download = async () => {
@@ -500,8 +521,8 @@ export default function GlassWall() {
                   </div>
                   <p className="mt-2 text-sm">
                     {dirty
-                      ? <span className="font-bold text-[color:var(--gw-warn)]">Unsaved edits on the glass — not stored yet. No autosave is claimed.</span>
-                      : <span className="text-[color:var(--gw-muted)]">Saved state matches the server record. Drag elements to move them, then Save board.</span>}
+                      ? <span className="font-bold text-[color:var(--gw-warn)]">Unsaved edits. They save on their own in a few seconds, or press Save board.</span>
+                      : <span className="text-[color:var(--gw-muted)]">All changes saved. Drag elements to move them.</span>}
                   </p>
 
                   <div className="mt-3 overflow-auto rounded-2xl border border-[color:var(--gw-glass-edge)] bg-[color:var(--gw-glass-soft)] shadow-inner" style={{ height: 640 * zoom + 24 }}>
@@ -541,7 +562,7 @@ export default function GlassWall() {
                         if (!pts || pts.length < 2) return;
                         const el = strokeElement(pts, inkColor, `ink_${Date.now().toString(36)}_${draftEls.length}`);
                         setDraftEls((els) => [...els, el]);
-                        setNotice('Pen stroke on the glass as an unsaved edit — Save board puts it on the server.');
+                        setNotice('Pen stroke on the board. It saves on its own in a few seconds.');
                       }}>
                       <div className="absolute bottom-0 top-0 border-l-2 border-dashed border-[color:var(--gw-boundary)]" style={{ left: 600 }} aria-hidden="true" />
                       <span className="absolute top-3 rounded-full border border-[color:var(--gw-rule)] bg-[color:var(--gw-glass-strong)] px-3 py-1 text-xs font-semibold text-[color:var(--gw-muted)]" style={{ left: 500 }}>Sketch → clean flow</span>
@@ -645,7 +666,7 @@ export default function GlassWall() {
                       <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
                         setDraftEls((els) => els.filter((e) => e.id !== selectedEl.id)); setSelectedElId('');
                       }}>Delete stroke</button>
-                      <span className="self-center text-xs text-[color:var(--gw-muted)]">Drag the stroke to move it. Edits join the board only when you Save board.</span>
+                      <span className="self-center text-xs text-[color:var(--gw-muted)]">Drag the stroke to move it. Edits save on their own.</span>
                     </div>
                   )}
                   {selectedEl && !selectedEl.legacy && selectedEl.kind !== 'ink' && (
@@ -691,14 +712,14 @@ export default function GlassWall() {
                         <button type="button" disabled={viewOnly} className={btnQuiet} onClick={() => {
                           setDraftEls((els) => els.filter((e) => e.id !== selectedEl.id)); setSelectedElId('');
                         }}>Delete element</button>
-                        <span className="self-center text-xs text-[color:var(--gw-muted)]">Edits join the board only when you Save board.</span>
+                        <span className="self-center text-xs text-[color:var(--gw-muted)]">Edits save on their own.</span>
                       </div>
                     </div>
                   )}
 
                   <div className={`${panel} mt-3 flex flex-wrap items-center gap-3 p-4`}>
                     <p className="min-w-[240px] flex-1 text-sm font-medium">
-                      → {dirty ? 'Next: save this board. Unsaved edits are only on this glass.'
+                      → {dirty ? 'Saving your edits. They save on their own a few seconds after you stop.'
                         : tally?.winner ? `Next: turn the winning idea into cards — "${tally.winner.text}" (${tally.winner.votes} of ${tally.totalVotes}).`
                         : tally?.totalVotes ? 'Next: break the tie in Workshop — no winner is claimed while votes are level.'
                         : 'Next: add stickies, save, then vote in Workshop. Dots appear only when a vote is recorded.'}
@@ -776,6 +797,15 @@ export default function GlassWall() {
                     <p key={b.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                       <strong>{b.title}</strong> <span className="text-xs text-[color:var(--gw-muted)]">{b.elementCount} elements · trashed {String(b.deletedAt || '').slice(0, 10)}</span>
                       <button type="button" disabled={busy} className={`${btnQuiet} ml-auto`} onClick={() => act('glass-restore', { id: b.id }, selectedId)}>Restore board</button>
+                      {purgeId === b.id ? (
+                        <>
+                          <span className="text-xs">Delete “{b.title}” for good? This cannot be undone.</span>
+                          <button type="button" disabled={busy} className={btnQuiet} onClick={() => { setPurgeId(''); void act('glass-purge', { id: b.id, confirmTitle: b.title }, selectedId); }}>Delete forever</button>
+                          <button type="button" className={btnQuiet} onClick={() => setPurgeId('')}>Keep it</button>
+                        </>
+                      ) : (
+                        <button type="button" disabled={busy} className={btnQuiet} aria-label={`Delete ${b.title} for good`} onClick={() => setPurgeId(b.id)}>Delete for good</button>
+                      )}
                     </p>
                   ))}
                 </div>
@@ -887,7 +917,7 @@ export default function GlassWall() {
                           if (cluster.summaryDraft.length > 500) { setError('That summary draft is over 500 characters — it was not truncated or placed. Shorten the board stickies first.'); return; }
                           const el = { id: `el_${Date.now().toString(36)}_summary`, kind: 'text', lane: 'clean', text: cluster.summaryDraft, x: 660, y: 420, w: 300, h: 140, color: 'white' };
                           setDraftEls((els) => [...els, el]); setSelectedElId(el.id); setRoom('canvas');
-                          setNotice('Summary draft placed on the glass as an unsaved edit — review it, then Save board. Nothing was saved yet.');
+                          setNotice('Summary draft placed on the board. It saves on its own in a few seconds.');
                         }}>Add summary draft to board</button>
                       </div>
                     )}

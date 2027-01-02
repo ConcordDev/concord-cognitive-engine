@@ -121,7 +121,7 @@ describe("canonical pool atomicity", () => {
       VALUES ('seed_platform','FEE',NULL,'__PLATFORM__',1000,0,1000,'complete','{}',datetime('now'))`).run();
     const funded = distributeFee(db, { distributableFeeProfit: 1000, reserveMonths: 0, sourceTxId: "tx_fund" });
     assert.ok(funded.ok);
-    assert.strictEqual(getTreasuryBalance(db), 500);
+    assert.strictEqual(getTreasuryBalance(db), 325);
 
     armRunFailureAtOccurrence(db, LEDGER_INSERT_RE, 1);
     const result = payChargeback(db, {
@@ -133,7 +133,7 @@ describe("canonical pool atomicity", () => {
 
     assert.strictEqual(result.ok, false);
     assert.strictEqual(result.error, "reserve_debit_failed");
-    assert.strictEqual(getTreasuryBalance(db), 500, "pool balance unchanged after the failed payout");
+    assert.strictEqual(getTreasuryBalance(db), 325, "pool balance unchanged after the failed payout");
     const payouts = db.prepare(
       "SELECT COUNT(*) AS c FROM economy_ledger WHERE type = 'CHARGEBACK'"
     ).get().c;

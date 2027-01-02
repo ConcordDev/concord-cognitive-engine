@@ -74,7 +74,7 @@ export function ForecastKeepMenu({ facts, platform = 'x' }: Props) {
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. No external weather service was contacted. Nothing was published.`);
+    setNote(`Saved as a private card in your Binder. No external weather service was contacted. Nothing was published.`);
   }, [facts]);
 
   // FIX-forecast-007: the saved-DTU receipt was plain text — no way to
@@ -131,7 +131,7 @@ export function ForecastKeepMenu({ facts, platform = 'x' }: Props) {
             disabled={busy !== null}
             className="rounded-md bg-teal-500/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-teal-500 disabled:opacity-50"
           >
-            {busy === 'save' ? 'Saving…' : 'Save forecast as DTU'}
+            {busy === 'save' ? 'Saving…' : 'Save forecast as a card'}
           </button>
           <button
             type="button"

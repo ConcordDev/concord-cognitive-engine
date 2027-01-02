@@ -44,7 +44,7 @@ const WorldOsSurface = dynamic(() => import('@/components/world/WorldOsSurface')
   ssr: false,
   loading: () => (
     <div className="flex h-full min-h-[50vh] items-center justify-center bg-black text-sm text-zinc-400">
-      Loading OS world surface…
+      Loading Concordia…
     </div>
   ),
 });
@@ -375,7 +375,7 @@ export default function WorldUnityShell() {
                 onClick={openAdvanced}
                 className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-xs uppercase tracking-wide text-cyan-200 hover:bg-cyan-500/20"
               >
-                Open OS world surface
+                Open the map
               </button>
             )}
           </div>

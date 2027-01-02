@@ -24,6 +24,7 @@ import { encodeFrame, decodeFrame, isBinaryFrame, encodeMove, decodeMove } from 
 //
 import { WebSocketServer } from "ws";
 import { makeSocketRateLimiter } from "./socket-rate-limit.js";
+import { allowedRole, withoutOwnerPowers } from "./key-power.js";
 import { composeTwoBDialogue } from "./concordia-two-b.js";
 import {
   handleGiftGive,
@@ -51,6 +52,7 @@ import { getVillageGossipFeed } from "./npc-relationships.js";
 import { getTombsForWorld } from "./npc-legacy.js";
 import { listActiveBosses } from "./world-bosses.js";
 import { snapshotCreatures, snapshotEcology } from "./concordia-creatures.js";
+import { breakTheDay } from "./npc-interruptions.js";
 import { notePlayerWorld } from "./world-loader.js";
 import { listResidentsForGateway } from "./world-npc-snapshot.js";
 import { dispatchConcordiaSystem, concordiaSystemCatalog, forgetConcordiaSystemUser } from "./concordia-integration-index.js";
@@ -441,7 +443,7 @@ function isBinaryMovePayload(p) {
         user = null;
       }
       if (!user) return { ok: false, reason: "user_not_found" };
-      return { ok: true, userId, username: user.username || null };
+      return { ok: true, userId, username: user.username || null, limitedKey: res.limitedKey === true };
     }
 
     return { ok: false, reason: "no_credentials" };
@@ -524,6 +526,7 @@ function isBinaryMovePayload(p) {
       }
       client.authenticated = true;
       client.userId = result.userId;
+      client.limitedKey = result.limitedKey === true;
       client.username = result.username;
       if (client._authTimer) { clearTimeout(client._authTimer); client._authTimer = null; }
       joinRoom(client, `user:${result.userId}`);
@@ -867,7 +870,7 @@ function isBinaryMovePayload(p) {
         let role = "user";
         try {
           const row = db?.prepare?.("SELECT role FROM users WHERE id = ?").get(client.userId);
-          if (row?.role) role = String(row.role);
+          if (row?.role) role = allowedRole(String(row.role));
         } catch { /* keep "user" */ }
         // Echoed so a client can await one specific reply (Unity LensRunAwait).
         const requestId = typeof data.requestId === "string" ? data.requestId.slice(0, 64) : undefined;
@@ -923,6 +926,8 @@ function isBinaryMovePayload(p) {
             text: typeof data.text === "string" ? data.text : "",
             requestId,
           });
+          // Talking holds them where they are, as it does on the web.
+          if (result?.ok) breakTheDay(db, { worldId: data.worldId, what: "talk", targetIds: [data.npcId], actorId: client.userId });
           send(client.ws, "dialogue:data", result && typeof result === "object"
             ? result
             : { ok: false, reason: "dialogue_failed", requestId });
@@ -1095,7 +1100,7 @@ function isBinaryMovePayload(p) {
     let msgChain = Promise.resolve();
     ws.on("message", (raw) => {
       msgChain = msgChain
-        .then(() => handleMessage(client, raw))
+        .then(() => (client.limitedKey ? withoutOwnerPowers(() => handleMessage(client, raw)) : handleMessage(client, raw)))
         .catch(() => { /* survive */ });
     });
 

@@ -77,7 +77,7 @@ export function ProjectStatusMenu({ facts, platform = 'x' }: Props) {
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. Nothing was published.`);
+    setNote(`Saved as a private card in your Binder. Nothing was published.`);
   }, [facts]);
 
   const draft = useCallback(async () => {
@@ -120,7 +120,7 @@ export function ProjectStatusMenu({ facts, platform = 'x' }: Props) {
             disabled={busy !== null}
             className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
           >
-            {busy === 'save' ? 'Saving…' : 'Save report as DTU'}
+            {busy === 'save' ? 'Saving…' : 'Save report as a card'}
           </button>
           <button
             type="button"

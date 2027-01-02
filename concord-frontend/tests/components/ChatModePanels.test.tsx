@@ -266,11 +266,11 @@ describe('MessageActions', () => {
     vi.clearAllMocks();
   });
 
-  it('renders Save as DTU button', () => {
+  it('renders Save as a card button', () => {
     render(
       <MessageActions messageContent="Some message content" onSendMessage={onSendMessage} />
     );
-    expect(screen.getByRole('button', { name: 'Save as DTU' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Save as a card' })).toBeDefined();
   });
 
   it('renders Explore deeper button', () => {
@@ -280,7 +280,7 @@ describe('MessageActions', () => {
     expect(screen.getByText('Explore deeper')).toBeDefined();
   });
 
-  it('clicking Save as DTU opens the real confirm modal (SaveAsDtuButton now saves directly, not via a chat message)', () => {
+  it('clicking Save as a card opens the real confirm modal (SaveAsDtuButton now saves directly, not via a chat message)', () => {
     // SaveAsDtuButton (components/dtu/SaveAsDtuButton.tsx) manages its own
     // save mutation — it never took/called an onSendMessage prop. Mounted
     // here with `confirm`, so a click opens its confirm modal (real submit
@@ -288,7 +288,7 @@ describe('MessageActions', () => {
     render(
       <MessageActions messageContent="Test message" onSendMessage={onSendMessage} />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a card' }));
     expect(screen.getByRole('button', { name: /save dtu/i })).toBeInTheDocument();
     expect(onSendMessage).not.toHaveBeenCalled();
   });
@@ -318,9 +318,9 @@ describe('ResponseActions', () => {
 
   it('renders assist mode actions', () => {
     // "Create DTU from this" was consolidated into the shared SaveAsDtuButton
-    // ("Save as DTU") — assist mode's own action list now has only "What's next?".
+    // ("Save as a card") — assist mode's own action list now has only "What's next?".
     render(<ResponseActions mode="assist" {...baseProps} />);
-    expect(screen.getByRole('button', { name: 'Save as DTU' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Save as a card' })).toBeDefined();
     expect(screen.getByText("What's next?")).toBeDefined();
   });
 
@@ -335,9 +335,9 @@ describe('ResponseActions', () => {
     expect(screen.getByText('Share this')).toBeDefined();
   });
 
-  it('renders default mode actions (Save as DTU)', () => {
+  it('renders default mode actions (Save as a card)', () => {
     render(<ResponseActions mode="welcome" {...baseProps} />);
-    expect(screen.getByRole('button', { name: 'Save as DTU' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Save as a card' })).toBeDefined();
   });
 
   it('clicking an action fires onSendMessage', () => {

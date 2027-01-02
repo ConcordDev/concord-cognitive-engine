@@ -89,7 +89,7 @@ export function OnThisDay() {
       </header>
       {savedDtuId && (
         <p className="text-[11px] text-zinc-400" role="status">
-          Saved as DTU {savedDtuId} — find it in your DTUs.
+          Saved as a card {savedDtuId} — find it in your DTUs.
         </p>
       )}
       <LookupNotice provider="wikipedia" data={data.data} />

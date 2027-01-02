@@ -73,7 +73,7 @@ export function PhysicsKeepMenu({ facts, platform = 'x' }: Props) {
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. Nothing was published.`);
+    setNote(`Saved as a private card in your Binder. Nothing was published.`);
   }, [facts]);
 
   const draft = useCallback(async () => {
@@ -112,7 +112,7 @@ export function PhysicsKeepMenu({ facts, platform = 'x' }: Props) {
             disabled={busy !== null}
             className="rounded-md bg-indigo-500/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
           >
-            {busy === 'save' ? 'Saving…' : 'Save scene as DTU'}
+            {busy === 'save' ? 'Saving…' : 'Save scene as a card'}
           </button>
           <button
             type="button"

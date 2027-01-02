@@ -422,9 +422,9 @@ export const CREATIVE_LEADERBOARD = Object.freeze({
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const CREATIVE_MARKETPLACE = Object.freeze({
-  // ONE 6% marketplace fee total (policy-registry).
+  // ONE 4% marketplace fee total (policy-registry).
   // The old 2% coin + 4% marketplace presentation is retired — same act,
-  // same charge, presented and settled as a single 6%.
+  // same charge, presented and settled as a single 4%.
   MARKETPLACE_FEE_RATE: ECONOMIC_POLICY.marketplace.rate,
   TOTAL_FEE_RATE: ECONOMIC_POLICY.marketplace.rate,
 

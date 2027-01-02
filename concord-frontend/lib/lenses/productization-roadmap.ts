@@ -1073,7 +1073,7 @@ export const PRODUCTIZATION_PHASES: ProductionPhase[] = [
       { name: 'recipe-validator',        description: 'Validates recipe spec for skill + resource requirements', trigger: 'on_demand' },
       { name: 'craft-engine',            description: 'Executes a recipe: deducts resources, mints output DTU, awards XP', trigger: 'on_demand' },
       { name: 'skill-progression',       description: 'Awards XP, recomputes mastery thresholds, unlocks cross-skill flags', trigger: 'automatic' },
-      { name: 'royalty-cascade',         description: 'Royalty cascade on derivative purchases (21% of net halving per generation, floor 0.0005; 6% marketplace fee)', trigger: 'automatic' },
+      { name: 'royalty-cascade',         description: 'Royalty cascade on derivative purchases (21% of net halving per generation, floor 0.0005; 4% marketplace fee)', trigger: 'automatic' },
     ],
     pipelines: [
       { name: 'author-validate-list',     steps: ['author-recipe', 'validate', 'mint-dtu', 'list-on-marketplace', 'announce'], engines: ['recipe-validator'] },
@@ -1110,13 +1110,13 @@ export const PRODUCTIZATION_PHASES: ProductionPhase[] = [
     engines: [
       { name: 'reputation-tracker',    description: 'Recomputes reputation/influence on each citation/download', trigger: 'automatic' },
       { name: 'cascade-walker',        description: 'Walks downstream lineage to compute per-generation royalty share', trigger: 'on_demand' },
-      { name: 'withdrawal-eligibility', description: 'Filters credits by 48h hold gate, returns eligible vs pending', trigger: 'on_demand' },
+      { name: 'withdrawal-eligibility', description: 'Filters credits by 14-day hold gate, returns eligible vs pending', trigger: 'on_demand' },
       { name: 'broadcast-publisher',    description: 'Publishes a creator broadcast that followers see across lenses', trigger: 'on_demand' },
     ],
     pipelines: [
       { name: 'profile-broadcast-feed',   steps: ['upsert-profile', 'mint-broadcast', 'emit-realtime', 'fan-out-to-followers'], engines: ['broadcast-publisher'] },
       { name: 'cascade-projection',       steps: ['load-top-cited', 'walk-lineage', 'project-shares', 'render-tree'], engines: ['cascade-walker'] },
-      { name: 'eligible-earnings-cycle',  steps: ['load-credits', 'apply-48h-gate', 'aggregate-eligible', 'request-withdrawal'], engines: ['withdrawal-eligibility'] },
+      { name: 'eligible-earnings-cycle',  steps: ['load-credits', 'apply-14-day-gate', 'aggregate-eligible', 'request-withdrawal'], engines: ['withdrawal-eligibility'] },
       { name: 'reputation-update',        steps: ['observe-event', 'recompute-score', 'emit-leaderboard-delta'], engines: ['reputation-tracker'] },
     ],
     acceptanceCriteria: [
@@ -2164,15 +2164,15 @@ export const PRODUCTIZATION_PHASES: ProductionPhase[] = [
     ],
     engines: [
       { name: 'mint-coin',         description: 'Mints CC with idempotent refId (event_reward / royalty / purchase)', trigger: 'on_demand' },
-      { name: 'withdraw-gate',     description: 'Filters credits by 48h hold gate', trigger: 'on_demand' },
+      { name: 'withdraw-gate',     description: 'Filters credits by 14-day hold gate', trigger: 'on_demand' },
       { name: 'royalty-stream',    description: 'Streams the per-tx royalty cascade for the wallet owner', trigger: 'automatic' },
     ],
     pipelines: [
       { name: 'mint-on-event',     steps: ['observe-event', 'idempotent-mint', 'update-balance', 'emit-realtime'], engines: ['mint-coin'] },
-      { name: 'withdraw-cycle',    steps: ['load-credits', 'apply-48h-gate', 'aggregate-eligible', 'request', 'fulfil'], engines: ['withdraw-gate'] },
+      { name: 'withdraw-cycle',    steps: ['load-credits', 'apply-14-day-gate', 'aggregate-eligible', 'request', 'fulfil'], engines: ['withdraw-gate'] },
       { name: 'royalty-receipts',  steps: ['observe-cascade', 'mint-share', 'attribute-to-ancestor', 'log'], engines: ['royalty-stream', 'mint-coin'] },
     ],
-    acceptanceCriteria: ['Balance + tier', 'Transaction history', 'Royalty stream display', '48h hold visibility', 'Idempotent mint'],
+    acceptanceCriteria: ['Balance + tier', 'Transaction history', 'Royalty stream display', '14-day hold visibility', 'Idempotent mint'],
     status: 'in_progress',
   },
 

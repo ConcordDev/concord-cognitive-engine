@@ -2,7 +2,9 @@
 //
 // Runtime tick-scheduling registry. Heartbeat modules register a frequency
 // and handler; the governor tick iterates registered modules and fires
-// the ones whose `tickCount % frequency === 0`.
+// the ones whose `tickCount % frequency === 0`. After `spreadHeartbeats()`
+// each job also has its own offset, so jobs with the same frequency take
+// turns instead of all landing on the same tick.
 //
 // This is orthogonal to module-registry.js (which is auto-generated metadata
 // describing the emergent module dependency graph). The runtime registry
@@ -49,6 +51,7 @@ import { isUnderPressure } from "../lib/event-loop-pressure.js";
 import { noteHeartbeatStart, noteHeartbeatEnd } from "../lib/presence-idle.js";
 import * as loopJobs from "../lib/loop-job-tracker.js";
 import { backgroundAiLevel, runAsBackground } from "../lib/background-ai.js";
+import { heartbeatGroupsOff, heartbeatJobHeld, heartbeatGroupOf } from "../lib/heartbeat-groups.js";
 // Phase G — per-world flavor lookup. Used by the dispatcher to skip
 // modules that loops.json has disabled for the current world (only
 // meaningful when ctx.worldId is set, i.e. inside a world shard).
@@ -76,6 +79,78 @@ try {
 /** @type {Map<string, RegistryEntry>} */
 const REGISTRY = new Map();
 
+// ── Job clocks ──────────────────────────────────────────────────────────────
+// Every job used to be due when `tickCount % frequency === 0`, so they all lined
+// up: 161 of 167 jobs landed on one tick, and about 130 on every hourly one, while
+// most ticks had almost nothing to do. Each job now gets its own offset, picked so
+// the busiest tick is as light as it can be. How often a job runs is unchanged.
+//
+// Off until spreadHeartbeats() is called (server.js, world-shard.js), so a caller
+// that only wants the plain rule still gets it.
+
+/** Every built-in frequency divides this, so one lap covers every combination. */
+const CLOCK_LAP = 14_400;
+/** Jobs that run once an hour or less stay out of the first five minutes after a start. */
+const QUIET_START_TICKS = 20;
+const SLOW_JOB_TICKS = 240;
+/** Rough cost of one run, so two heavy jobs are kept further apart than two light ones. */
+const COST_WEIGHT = { db: 1, llm: 3, cpu: 4 };
+
+/** @type {Map<string, number>} */
+const _phases = new Map();
+let _spread = false;
+let _clockLoad = null;
+
+function _placeJob(entry) {
+  const f = entry.frequency;
+  const w = COST_WEIGHT[entry.cost] || 1;
+  const lead = entry.sameTickAs ? REGISTRY.get(entry.sameTickAs) : null;
+  let best = -1, bestPeak = Infinity, bestSum = Infinity;
+  for (let p = 0; p < f; p++) {
+    // Runs on the same ticks as the job whose output it reads.
+    if (lead && f % lead.frequency === 0 && p % lead.frequency !== (_phases.get(lead.id) || 0)) continue;
+    if (f >= SLOW_JOB_TICKS && p < QUIET_START_TICKS) continue;
+    let peak = 0, sum = 0;
+    for (let t = p; t < CLOCK_LAP; t += f) {
+      const here = _clockLoad[t];
+      if (here > peak) peak = here;
+      // Neighbours count a little: a heavy tick can still be running when the next one starts.
+      sum += here * 2 + _clockLoad[(t + 1) % CLOCK_LAP] + _clockLoad[(t + CLOCK_LAP - 1) % CLOCK_LAP];
+      if (peak > bestPeak) break;
+    }
+    if (peak < bestPeak || (peak === bestPeak && sum < bestSum)) { best = p; bestPeak = peak; bestSum = sum; }
+  }
+  if (best < 0) best = 0;
+  _phases.set(entry.id, best);
+  for (let t = best; t < CLOCK_LAP; t += f) _clockLoad[t] += w;
+}
+
+/**
+ * Give every registered job its own place on the clock. Call once, after the jobs are registered.
+ * A job registered later is fitted in around the ones already placed.
+ */
+export function spreadHeartbeats() {
+  _spread = true;
+  _phases.clear();
+  _clockLoad = new Uint16Array(CLOCK_LAP);
+  const jobs = [...REGISTRY.values()]
+    // Frequent jobs have the fewest places to go, so they choose first. A job that follows another waits for it.
+    .sort((a, b) => a.frequency - b.frequency || Number(!!a.sameTickAs) - Number(!!b.sameTickAs) || (a.id < b.id ? -1 : 1));
+  for (const entry of jobs) _placeJob(entry);
+  return heartbeatClockSummary();
+}
+
+/** How evenly the jobs are spread: jobs due on the busiest tick, and on an average one. */
+export function heartbeatClockSummary() {
+  const perTick = new Uint16Array(CLOCK_LAP);
+  for (const e of REGISTRY.values()) {
+    for (let t = _phases.get(e.id) || 0; t < CLOCK_LAP; t += e.frequency) perTick[t]++;
+  }
+  let max = 0, total = 0;
+  for (const n of perTick) { if (n > max) max = n; total += n; }
+  return { spread: _spread, jobs: REGISTRY.size, busiestTick: max, averageTick: Math.round((total / CLOCK_LAP) * 10) / 10 };
+}
+
 function _moduleTimeoutMs() {
   // Read at call time so tests + admin overrides take effect without restart.
   const v = Number(process.env.CONCORD_HEARTBEAT_MODULE_TIMEOUT_MS);
@@ -99,11 +174,12 @@ export function setHeartbeatPool(pool) { _heartbeatPool = pool; }
  * @param {boolean} [opts.serial] - If true, runs after the parallel batch in registration order.
  * @param {boolean} [opts.worker] - If true, routes through the heartbeat worker pool.
  * @param {'global'|'world'} [opts.scope] - 'global' runs on parent only, 'world' (default) inside world shards.
+ * @param {string} [opts.sameTickAs] - Id of a job whose output this one reads in the same tick. Its frequency must divide this one's.
  * @param {boolean} [opts.lowPriority] - Track C: genuinely deferrable work (codebase scans, detector sweeps) — skips its due tick under event-loop pressure instead of running.
  */
 const VALID_COSTS = new Set(["db", "llm", "cpu"]);
 
-export function registerHeartbeat(id, { frequency, handler, neverDisable = false, serial = false, worker = false, scope = "world", lowPriority = false, cost = "db" }) {
+export function registerHeartbeat(id, { frequency, handler, neverDisable = false, serial = false, worker = false, scope = "world", lowPriority = false, cost = "db", sameTickAs = null }) {
   if (!id || typeof id !== "string") throw new Error("registerHeartbeat: id required");
   if (!Number.isInteger(frequency) || frequency < 1) {
     throw new Error(`registerHeartbeat(${id}): frequency must be a positive integer`);
@@ -115,7 +191,9 @@ export function registerHeartbeat(id, { frequency, handler, neverDisable = false
   if (!VALID_COSTS.has(cost)) {
     throw new Error(`registerHeartbeat(${id}): cost must be one of ${[...VALID_COSTS].join("|")}`);
   }
-  REGISTRY.set(id, { id, frequency, handler, neverDisable, serial, worker, scope, lowPriority, cost });
+  const known = REGISTRY.get(id);
+  REGISTRY.set(id, { id, frequency, handler, neverDisable, serial, worker, scope, lowPriority, cost, sameTickAs });
+  if (_spread && known?.frequency !== frequency) _placeJob(REGISTRY.get(id));
 }
 
 /**
@@ -151,6 +229,7 @@ export async function tickAllRegistered(ctx) {
   const disabled = new Set(ctx?.state?.settings?.disabledHeartbeats ?? []);
   const skipCosts = new Set(ctx?.skipCosts ?? []);
   const skipIds = new Set(ctx?.skipIds ?? []);
+  const groupsOff = heartbeatGroupsOff(ctx?.state?.settings);
 
   const due = [];
   const dueSerial = [];
@@ -162,8 +241,10 @@ export async function tickAllRegistered(ctx) {
     const effectiveFreq = (worldId && _getLoopFrequencyForWorld)
       ? (_getLoopFrequencyForWorld(worldId, entry.id) ?? entry.frequency)
       : entry.frequency;
-    if (tickCount % effectiveFreq !== 0) continue;
+    const phase = _spread ? (_phases.get(entry.id) || 0) % effectiveFreq : 0;
+    if ((tickCount - phase) % effectiveFreq !== 0) continue;
     if (!entry.neverDisable && disabled.has(entry.id)) continue;
+    if (heartbeatJobHeld(entry.id, groupsOff)) continue;
     if (filterScope !== "all" && entry.scope !== filterScope) continue;
     // Phase G — per-world enable flag.
     if (worldId && _isLoopEnabledForWorld && !_isLoopEnabledForWorld(worldId, entry.id)) continue;
@@ -186,18 +267,20 @@ export async function tickAllRegistered(ctx) {
       _skipStats.lastSkipped.push(entry.id);
       continue;
     }
-    (entry.serial ? dueSerial : due).push(entry);
+    (entry.serial ? dueSerial : due).push({ entry, phase });
   }
 
-  const moduleCtx = { state: ctx.state, db: ctx.db, tickCount, reason };
+  // A job is told the tick minus its own offset, so a job that also counts ticks
+  // itself ("every 100th") still sees multiples of its frequency.
+  const moduleCtx = (phase) => ({ state: ctx.state, db: ctx.db, tickCount: tickCount - phase, reason });
 
   // One at a time, always — never Promise.all. See doc comment above.
-  for (const entry of due) {
-    await _runOne(entry, moduleCtx);
+  for (const { entry, phase } of due) {
+    await _runOne(entry, moduleCtx(phase));
     await _yieldToEventLoop();
   }
-  for (const entry of dueSerial) {
-    await _runOne(entry, moduleCtx);
+  for (const { entry, phase } of dueSerial) {
+    await _runOne(entry, moduleCtx(phase));
     await _yieldToEventLoop();
   }
 
@@ -452,6 +535,8 @@ export function listHeartbeatModules() {
     scope: e.scope,
     lowPriority: !!e.lowPriority,
     cost: e.cost,
+    group: heartbeatGroupOf(e.id),
+    phase: _phases.get(e.id) || 0,
   }));
 }
 
@@ -550,7 +635,9 @@ const ESSENTIAL_LIVENESS_RETRY_MS = 60_000;
 
 export async function runEssentialLivenessIfDue({ state, db, now = Date.now() } = {}) {
   const ran = [];
+  const groupsOff = heartbeatGroupsOff(state?.settings);
   for (const m of ESSENTIAL_LIVENESS_MODULES) {
+    if (heartbeatJobHeld(m.id, groupsOff)) continue;
     const last = _essentialLastRun.get(m.id) ?? 0;
     if (now - last < m.cadenceMs) continue;
     const r = await runHeartbeatModuleNow(m.id, { state, db, reason: "essential-liveness" });
@@ -577,6 +664,9 @@ export function _resetEssentialLivenessForTest() { _essentialLastRun.clear(); }
 /** Test-only helper: clear the registry between tests. */
 export function _resetHeartbeatRegistry() {
   REGISTRY.clear();
+  _phases.clear();
+  _spread = false;
+  _clockLoad = null;
   _timingHistory.clear();
   _timingMeta.clear();
   _lastTickDispatch = null;

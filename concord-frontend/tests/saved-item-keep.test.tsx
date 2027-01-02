@@ -1,5 +1,5 @@
 /**
- * Saved item actions — Save as DTU, then Draft in Thread.
+ * Saved item actions — Save as a card, then Draft in Thread.
  * The DTU payload is the item the card already loaded.
  */
 
@@ -37,7 +37,7 @@ const item: SavedItem = {
   readAt: null,
 };
 
-const save = () => screen.getByRole('button', { name: 'Save as DTU' });
+const save = () => screen.getByRole('button', { name: 'Save as a card' });
 const draft = () => screen.getByRole('button', { name: 'Draft in Thread' });
 
 beforeEach(() => {
@@ -84,7 +84,7 @@ describe('saved item keep', () => {
     expect(record?.body).not.toMatch(/lorem|placeholder|Untitled/i);
 
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_saved_1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     const created = lensRunMock.mock.calls.find((c) => c[0] === 'dtu' && c[1] === 'create');
     expect(created?.[2]).toEqual(recordDtuCall(record)?.input);

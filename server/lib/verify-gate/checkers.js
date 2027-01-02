@@ -82,8 +82,31 @@ async function checkCitation(claim, deps) {
 
 // A quantity with a unit is verified only when it appears in the sources the candidate was built from
 // (or in the reference corpus); otherwise it is unchecked, not refuted: absence from sources is not falsity.
+// A few textbook physical facts, each with its standard value, so a plain statement of one can be
+// checked without sources. A matching sentence with the right figure is verified; a wrong figure is refuted.
+const TEMP = (text) => (/°\s?F\b|\bF\b|fahrenheit|degrees?\s*F\b/i.test(text) ? "F" : /\bK\b|kelvin/i.test(text) ? "K" : "C");
+const fromC = (c) => ({ C: c, F: c * 9 / 5 + 32, K: c + 273.15 });
+export const REFERENCE_FACTS = Object.freeze([
+  { name: "boiling point of water at sea level", test: /\bwater\b[^.]*\bboil/i, value: (t) => fromC(100)[TEMP(t)], needs: /sea level|1 atm|standard pressure|one atmosphere/i },
+  { name: "freezing point of water", test: /\bwater\b[^.]*\b(freez|melt)|\bice\b[^.]*\bmelt/i, value: (t) => fromC(0)[TEMP(t)] },
+  { name: "absolute zero", test: /absolute zero/i, value: (t) => fromC(-273.15)[TEMP(t)] },
+  { name: "speed of light in a vacuum", test: /speed of light/i, value: () => 299792458, unit: /m\/s/ },
+  { name: "standard gravity at Earth's surface", test: /\bgravit\w*|\bg\s*=|free[- ]fall/i, value: () => 9.80665, unit: /m\/s(²|\^2)/ },
+]);
+
+function checkReference(claim, nums) {
+  const fact = REFERENCE_FACTS.find((f) => f.test.test(claim.text) && (!f.needs || f.needs.test(claim.text)) && (!f.unit || f.unit.test(claim.text)));
+  if (!fact || nums.length !== 1) return null;
+  const want = fact.value(claim.text);
+  return rel(nums[0], want) <= 0.005
+    ? done(claim, "reference", "verified", `matches the standard value for the ${fact.name}`)
+    : done(claim, "reference", "refuted", `the standard value for the ${fact.name} is ${Number(want.toFixed(2))}, not ${nums[0]}`);
+}
+
 function checkNumeric(claim, deps) {
   const nums = [...claim.text.matchAll(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)].map((m) => Number(m[0]));
+  const ref = checkReference(claim, nums);
+  if (ref) return ref;
   const pool = deps.sourceNumbers;
   if (!pool || !pool.length) return done(claim, "numeric-trace", "unchecked", "no source numbers to trace against");
   const SCALES = [1, 1e3, 1e-3, 1e6, 1e-6, 1e9, 1e-9];

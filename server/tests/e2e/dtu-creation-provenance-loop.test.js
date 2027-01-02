@@ -224,8 +224,8 @@ describe("Create artifact → DTU E2E loop — Stage 3: a real (simulated) purch
     assert.equal(out.ok, true, `distributeRoyalties must succeed: ${JSON.stringify(out)}`);
     assert.equal(out.payouts.length, 1);
     assert.equal(out.payouts[0].recipientId, "e2e_author_aria");
-    // 300 less the 6% fee = 282 net; 282 * 0.21 = 59.22.
-    const expectedRoyalty = 59.22;
+    // 300 less the 4% fee = 288 net; 288 * 0.21 = 60.48.
+    const expectedRoyalty = 60.48;
     assert.equal(out.payouts[0].amount, expectedRoyalty);
 
     const after = {
@@ -235,8 +235,8 @@ describe("Create artifact → DTU E2E loop — Stage 3: a real (simulated) purch
 
     // Aria's real balance, computed the honest way (getBalance applies
     // CREDIT_ROW_PREDICATE internally) — went up by EXACTLY the royalty less
-    // the coin fee: 59.22 * 0.98 = 58.04.
-    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, 58.04);
+    // the coin fee: 60.48 * 0.98 = 59.27.
+    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, 59.27);
     // The royalty is debited from the seller (vex) per the constitutional
     // "seller keeps ≥70% of net" rule (economy/policy-registry.js) — distributeRoyalties'
     // ledger row carries from:sellerId — proving this loop's payout isn't a

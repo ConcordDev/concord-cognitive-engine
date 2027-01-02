@@ -96,7 +96,7 @@ function wire(saved: SavedDtu) {
   });
 }
 
-describe('Thread Composer Save as DTU', () => {
+describe('Thread Composer Save as a card', () => {
   beforeEach(() => { lensRun.mockReset(); });
 
   it('creates a private DTU whose body is the draft', async () => {
@@ -104,8 +104,8 @@ describe('Thread Composer Save as DTU', () => {
     wire(saved);
     render(<ThreadComposer />);
     fireEvent.click(await screen.findByText('Harbor'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Save as DTU' }));
-    expect(await screen.findByText('Saved as DTU dtu_harbor.')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as a card' }));
+    expect(await screen.findByText('Saved as a card dtu_harbor.')).toBeInTheDocument();
 
     expect(saved.id).toBe('dtu_harbor');
     expect(saved.input?.visibility).toBe('private');
@@ -137,7 +137,7 @@ describe('Thread Composer Save as DTU', () => {
     expect(await screen.findByText('A second private draft body.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Harbor'));
-    await screen.findByRole('button', { name: 'Save as DTU' });
+    await screen.findByRole('button', { name: 'Save as a card' });
     fireEvent.change(screen.getByDisplayValue(''), { target: { value: '2026-10-12T09:30' } });
     const queue = screen.getByRole('button', { name: /Queue/ });
     fireEvent.click(queue);

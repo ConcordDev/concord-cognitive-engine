@@ -26,7 +26,7 @@ const facts: PetsHealthFacts = {
   text: 'PET HEALTH RECORD — Mochi',
 };
 
-const save = () => screen.getByRole('button', { name: /Save record as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save record as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -56,7 +56,7 @@ describe('pets health record handoff', () => {
 
     render(<PetsKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_p1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Drafted in Thread as th_1, citing dtu_p1\. Not posted\./)).toBeTruthy());
@@ -111,7 +111,7 @@ describe('pets health record handoff', () => {
 
     render(<PetsKeepMenu facts={facts} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_p1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeDisabled());
     expect(screen.getByText(/Drafted in Thread as th_9/)).toBeTruthy();
   });

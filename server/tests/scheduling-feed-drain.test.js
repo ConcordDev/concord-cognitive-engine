@@ -124,6 +124,26 @@ describe("processScheduledSqlPosts — the live scheduled-post queue drains", ()
     assert.deepEqual(r2.failed, []);
   });
 
+  it("a row more than a day late is kept as missed, not published; one an hour late still goes out", () => {
+    const db = makeDb();
+    const STATE = { dtus: new Map() };
+    seedRow(db, { id: "sq-old", userId: "u-alice", content: "happy halloween", scheduledAt: new Date(Date.now() - 60 * 24 * 3600_000).toISOString() });
+    seedRow(db, { id: "sq-new", userId: "u-alice", content: "an hour late", scheduledAt: new Date(Date.now() - 3600_000).toISOString() });
+    const r = processScheduledSqlPosts(db, STATE);
+    assert.deepEqual([r.published, r.missed], [["sq-new"], ["sq-old"]]);
+    assert.equal(statusOf(db, "sq-old"), "missed");
+    assert.deepEqual([...STATE._social.posts.values()].map((p) => p.content), ["an hour late"]);
+    assert.deepEqual(processScheduledSqlPosts(db, STATE).missed, [], "marked once");
+  });
+
+  it("the in-memory queue keeps a very late post too", () => {
+    const STATE = { dtus: new Map() };
+    const { scheduledPostId } = schedulePost(STATE, { userId: "u-alice", postData: { content: "old news" }, scheduledAt: new Date(Date.now() - 48 * 3600_000).toISOString() });
+    assert.equal(processScheduledPosts(STATE).count, 0);
+    assert.equal(STATE._social.scheduledPosts.get(scheduledPostId).missed, true);
+    assert.equal(STATE._social.posts.size, 0);
+  });
+
   it("a second drain publishes nothing twice", () => {
     const db = makeDb();
     const STATE = { dtus: new Map() };

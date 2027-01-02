@@ -93,6 +93,7 @@ export const PER_WORLD_WRITE_TABLES = Object.freeze(new Set([
  * User-global tables (write-owned by the parent process).
  */
 export const USER_GLOBAL_WRITE_TABLES = Object.freeze(new Set([
+  "npc_interruptions", // written where a player acts; the simulator only reads it
   "users",
   "user_wallets",
   "user_active_effects",

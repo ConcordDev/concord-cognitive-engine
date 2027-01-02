@@ -40,7 +40,7 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 vi.mock('@/components/dtu/SaveAsDtuButton', () => ({
   SaveAsDtuButton: ({ title }: { title: string }) => (
-    <button type="button">{`Save as DTU: ${title}`}</button>
+    <button type="button">{`Save as a card: ${title}`}</button>
   ),
 }));
 

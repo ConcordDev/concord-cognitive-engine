@@ -29,6 +29,13 @@ describe("the lobby", () => {
     await refused("box-event-save", { name: "" }, /name/); await refused("box-event-save", { name: "X", day: "2027-02-30" }, /real date/); await refused("box-event-save", { name: "X", places: 0 }, /whole number/); await refused("box-event-save", { name: "X", end: "10:00" }, /when it starts/);
     await make(); await refused("box-event-save", { eventId: id, replyBy: plus(31) }, /after the event/); assert.equal((await board()).event.replyBy, null);
   });
+  it("a new event starts with an empty run of show unless a starter plan is asked for", async () => {
+    id = (await must("box-event-save", { name: "Quiet supper", kind: "party", day: DAY, start: "19:00", end: "22:00", venue: "Home" })).event.id;
+    const b = await board();
+    assert.equal(b.show.length, 0);
+    assert.equal(b.tasks.length, 0);
+  });
+
   it("starts a new event with a running order and jobs for its kind, and moves both sides of the start together", async () => {
     await make({ starter: true, kind: "wedding" }); const one = await board(); assert.ok(one.show.length > 3 && one.tasks.length > 2); assert.ok(one.show.some((x) => x.backstage));
     await must("box-event-save", { eventId: id, start: "20:00", shift: true }); const two = await board();

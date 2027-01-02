@@ -48,6 +48,7 @@ export function Atelier() {
   // the canvas re-fetches so the new layer shows (edit-back).
   const [genTick, setGenTick] = useState(0);
   const [drawer, setDrawer] = useState(false);
+  const [empty, setEmpty] = useState(false), [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sell, setSell] = useState<{ canvas: HTMLCanvasElement | null; artwork: { id: string; title: string } } | null>(null);
   const [colourIn, setColourIn] = useState<{ color: string; seq: number } | null>(null);
@@ -77,10 +78,8 @@ export function Atelier() {
       if (!live || !list) return;
       if (piece && list.some((p) => p.id === piece)) return;
       if (list.length) { go(list[0].id, false); return; }
-      const made = await lensRun<{ artwork: { id: string } }>('art', 'artwork-create', { title: 'First study', width: 1280, height: 800, background: '#faf7f1' });
-      if (!live) return;
-      const id = made.data?.result?.artwork?.id;
-      if (id) { await loadPieces(); go(id, false); } else setError(made.data?.error || 'A fresh canvas could not be made.');
+      // No pieces yet: offer a fresh canvas instead of saving an empty one unasked.
+      setEmpty(true);
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -129,7 +128,19 @@ export function Atelier() {
   return (
     <div className={cn('at min-h-[calc(100dvh-4.5rem)] px-3 pb-24 pt-3 sm:px-5 sm:pb-8', atelierFontVars)} data-testid="at-app" data-lens="art">
       {error && <UnlessVisitor because={error}><p className="at-error mb-3" role="alert">{error}</p></UnlessVisitor>}
-      {!piece && !error && (
+      {!piece && empty && (
+        <div className="at-easel flex min-h-[50vh] flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="text-lg font-semibold">No pieces yet.</p>
+          <button type="button" className="at-btn" disabled={starting} onClick={async () => {
+            setStarting(true);
+            const made = await lensRun<{ artwork: { id: string } }>('art', 'artwork-create', { title: 'Untitled study', width: 1280, height: 800, background: '#faf7f1' });
+            setStarting(false);
+            const id = made.data?.result?.artwork?.id;
+            if (id) { setEmpty(false); await loadPieces(); go(id); } else setError(made.data?.error || 'A fresh canvas could not be made.');
+          }}>Start a new piece</button>
+        </div>
+      )}
+      {!piece && !error && !empty && (
         <div className="grid gap-3 lg:grid-cols-[208px_minmax(0,1fr)_300px]" role="status" aria-label="Opening your studio">
           <div className="at-skeleton h-[60vh]" /><div className="at-easel min-h-[60vh]" /><div className="at-skeleton h-[60vh]" />
         </div>
@@ -155,9 +166,7 @@ export function Atelier() {
           onDeletedCurrent={async () => {
             const list = await loadPieces();
             if (list && list.length) { go(list[0].id); return; }
-            const made = await lensRun<{ artwork: { id: string } }>('art', 'artwork-create', { title: 'New study', width: 1280, height: 800, background: '#faf7f1' });
-            const id = made.data?.result?.artwork?.id;
-            if (id) { await loadPieces(); go(id); } else setError(made.data?.error || 'A fresh canvas could not be made.');
+            setPiece(null); setEmpty(true); setDrawer(false);
           }}
         />
       )}

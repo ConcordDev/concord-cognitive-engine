@@ -63,13 +63,13 @@ vi.mock('@/components/telecommunications/RFPlanner', () => ({
   RFPlanner: () => React.createElement('div', { 'data-testid': 'rf-planner' }),
   RF_PLANNER_TABS: [
     { key: 'sites', label: 'Sites' },
-    { key: 'propagation', label: 'RF Coverage' },
+    { key: 'propagation', label: 'Coverage' },
     { key: 'interference', label: 'Interference' },
-    { key: 'capacity', label: 'Capacity Plan' },
+    { key: 'capacity', label: 'Capacity' },
     { key: 'topology', label: 'Topology' },
     { key: 'spectrum', label: 'Spectrum' },
-    { key: 'outages', label: 'Outages / SLA' },
-    { key: 'drivetest', label: 'Drive Test' },
+    { key: 'outages', label: 'Outages' },
+    { key: 'drivetest', label: 'Drive tests' },
   ],
 }));
 vi.mock('@/components/telecommunications/TelecommunicationsActionPanel', () => ({

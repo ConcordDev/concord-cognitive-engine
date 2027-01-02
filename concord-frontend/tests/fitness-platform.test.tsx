@@ -73,6 +73,18 @@ describe('a first visit', () => {
     await show(); await press('Pounds'); await press('Miles'); await press('Step on');
     await screen.findByRole('region', { name: 'Next' }); expect((await board()).settings).toMatchObject({ unit: 'lb', dist: 'mi', set: true });
   });
+  it('starts on pounds and miles for US English, kilograms and kilometres otherwise', async () => {
+    const lang = vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
+    const us = await show();
+    expect(screen.getByRole('button', { name: 'Pounds' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Miles' })).toHaveAttribute('aria-pressed', 'true');
+    us.unmount();
+    lang.mockReturnValue('de-DE');
+    await show();
+    expect(screen.getByRole('button', { name: 'Kilograms' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Kilometres' })).toHaveAttribute('aria-pressed', 'true');
+    lang.mockRestore();
+  });
   it('says when it could not open, and tries again', async () => {
     await start(); h.offline = true; render(<ThePlatform />); expect(await screen.findByRole('alert')).toHaveTextContent('The gym would not open'); h.offline = false; await press('Try again'); await screen.findByRole('region', { name: 'Next' });
   });

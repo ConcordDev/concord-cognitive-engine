@@ -45,13 +45,13 @@ const history = [
   { id: 't1', type: 'usage', amount: -4, balance_after: 96, source: 'image_tool', created_at: now },
   { id: 't2', type: 'credit', amount: 25, balance_after: 100, description: 'Sale, print', created_at: now },
 ];
-const FEES = { TOKEN_PURCHASE: 0.0146, WITHDRAWAL: 0.01, MARKETPLACE_PURCHASE: 0.06, ROYALTY_PAYOUT: 0.02, musicDistribution: 0.06 };
+const FEES = { TOKEN_PURCHASE: 0, WITHDRAWAL: 0.01, MARKETPLACE_PURCHASE: 0.06, ROYALTY_PAYOUT: 0.02, musicDistribution: 0.06 };
 
 beforeEach(() => {
   Object.values(m).forEach((f) => { if (typeof f === 'function') f.mockReset(); });
   m.invoices = [];
   useUIStore.setState({ addToast: m.toast });
-  m.get.mockImplementation(() => data({ ok: true, purchasesOpen: false, fees: { tokenPurchase: 0.0146 } }));
+  m.get.mockImplementation(() => data({ ok: true, purchasesOpen: false, policy: { deposit: { processorRate: 0.029, processorFixedCents: 30, serviceFeeCents: 10 } } }));
   m.balance.mockImplementation(() => data({ ok: true, balance: 100 }));
   m.history.mockImplementation(() => data({ transactions: history }));
 });
@@ -71,15 +71,15 @@ describe('BillingWorkbench', () => {
     expect(await screen.findByText(/Purchases aren't open yet/)).toBeInTheDocument();
     expect(m.get).toHaveBeenCalledWith('/api/economic/config');
     expect(screen.getByText(/A 2% coin fee applies when a royalty is paid out/)).toBeInTheDocument();
-    expect(screen.getByText(/6% marketplace fee on sales — creators keep 94%/)).toBeInTheDocument();
+    expect(screen.getByText(/4% marketplace fee on sales — creators keep 96%/)).toBeInTheDocument();
   });
 
-  it('buys exactly the amount shown at 1 CC = $1', async () => {
-    m.get.mockImplementation(() => data({ ok: true, purchasesOpen: true, fees: { tokenPurchase: 0.0146 } }));
+  it('buys exactly the amount shown, with the card fee in the total', async () => {
+    m.get.mockImplementation(() => data({ ok: true, purchasesOpen: true, policy: { deposit: { processorRate: 0.029, processorFixedCents: 30, serviceFeeCents: 10 } } }));
     m.post.mockImplementation(() => data({ ok: false, error: 'daily_purchase_cap' }));
     workbench('subscriptions');
     fireEvent.click((await screen.findByText('$10')).closest('button')!);
-    fireEvent.click(screen.getByText('Buy 10 CC for $10'));
+    fireEvent.click(screen.getByText('Buy 10 CC for $10.72'));
     expect(await screen.findByText('daily purchase cap')).toBeInTheDocument();
     expect(m.post).toHaveBeenCalledWith('/api/economy/buy/checkout', { tokens: 10 });
   });
@@ -189,9 +189,9 @@ describe('StripeConnectPanel', () => {
     m.post.mockImplementationOnce(() => Promise.reject({ response: { data: { error: 'money_off' } } }));
     show(<StripeConnectPanel />);
     expect(await screen.findByText('5,000 CC')).toBeInTheDocument();
-    const input = screen.getByPlaceholderText('Min 5 CC');
-    fireEvent.change(input, { target: { value: '4' } });
-    expect(screen.getByText('Minimum withdrawal is 5 CC')).toBeInTheDocument();
+    const input = screen.getByPlaceholderText('Min 15 CC');
+    fireEvent.change(input, { target: { value: '14' } });
+    expect(screen.getByText('Minimum withdrawal is 15 CC')).toBeInTheDocument();
     fireEvent.change(input, { target: { value: '5001' } });
     expect(screen.getByText(/Insufficient balance/)).toBeInTheDocument();
     fireEvent.change(input, { target: { value: '100' } });

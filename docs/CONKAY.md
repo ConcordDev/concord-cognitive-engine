@@ -16,6 +16,13 @@
 > `docs/LENS_REDESIGN_PLAYBOOK.md`. The text below predates this and is kept as
 > design history.
 
+> **2027-01-01: From scratch.** Build > From scratch (`?view=sculpt`) makes new
+> solid shapes from words, with moving joints and print files. Engine:
+> `server/lib/conkay/sculpt/`; actions `conkay_design.sculpt.*`; guests see the
+> ready-made examples through `/api/conkay/demo/sculpts`. What is checked: each
+> piece closed and in one lump, walls, clashes at rest and through each joint's
+> travel, nothing floating, standing up, size and weight. Strength is not.
+
 > *"It's not just fiction anymore."* — almost every J.A.R.V.I.S./F.R.I.D.A.Y.
 > capability now maps to buildable-now technology, and **Concord already ships the
 > substrate.** ConKay ("Kay") is the shipped identity; JARVIS/FRIDAY are the research

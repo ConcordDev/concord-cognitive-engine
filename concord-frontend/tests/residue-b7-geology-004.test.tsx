@@ -21,7 +21,7 @@ describe('FIX-geology-004 — the provenance badge follows the feed state', () =
     postMock.mockResolvedValue({ data: { ok: false, reason: 'fetch_failed' } });
     render(<UsgsQuakePanel />);
     await waitFor(() => expect(screen.getByText('FEED UNAVAILABLE')).toBeTruthy());
-    expect(screen.queryByText('REAL data')).toBeNull();
+    expect(screen.queryByText('Live source')).toBeNull();
     expect(screen.getByText(/USGS unreachable/)).toBeTruthy();
   });
 
@@ -46,7 +46,7 @@ describe('FIX-geology-004 — the provenance badge follows the feed state', () =
     });
     render(<UsgsQuakePanel />);
     await waitFor(() => expect(screen.getByText('Testville')).toBeTruthy());
-    await waitFor(() => expect(screen.getByText('REAL data')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Live source')).toBeTruthy());
     expect(screen.queryByText('FEED UNAVAILABLE')).toBeNull();
   });
 });

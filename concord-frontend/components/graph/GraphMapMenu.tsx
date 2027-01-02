@@ -75,7 +75,7 @@ export function GraphMapMenu({ facts, platform = 'x' }: Props) {
     }
     setDtuId(id);
     setBusy(null);
-    setNote(`Saved as private DTU ${id}. Nothing was published.`);
+    setNote(`Saved as a private card in your Binder. Nothing was published.`);
   }, [facts]);
 
   const draft = useCallback(async () => {
@@ -118,7 +118,7 @@ export function GraphMapMenu({ facts, platform = 'x' }: Props) {
             disabled={busy !== null}
             className="rounded-lg bg-[var(--sk-gold,#7c3aed)] px-3 py-1.5 text-xs font-medium text-[#1a1405] hover:bg-[var(--sk-gold-2,#06b6d4)] disabled:opacity-50"
           >
-            {busy === 'save' ? 'Saving…' : 'Save map as DTU'}
+            {busy === 'save' ? 'Saving…' : 'Save map as a card'}
           </button>
           <button
             type="button"

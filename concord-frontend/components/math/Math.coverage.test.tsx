@@ -38,7 +38,7 @@ vi.mock('@/lib/public-lookup', () => ({
   carryLookupMeta: (_f: unknown, t: unknown) => t,
 }));
 vi.mock('@/components/common/LookupNotice', () => ({ LookupNotice: () => null }));
-vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as DTU</button>, default: () => <button>Save as DTU</button> }));
+vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => <button>Save as a card</button>, default: () => <button>Save as a card</button> }));
 vi.mock('@/components/dtu/ContentClassLicenseFields', () => ({ withContentLicense: (x: unknown) => x }));
 vi.mock('@/components/viz', () => ({ ChartKit: () => <div data-testid="chart" /> }));
 vi.mock('@/components/math/MathFormula', () => ({ MathFormula: ({ latex }: { latex: string }) => <span>{latex}</span> }));
@@ -110,7 +110,7 @@ describe('MathActionPanel numeric input', () => {
 });
 
 describe('SymbolicWorkbench panels', () => {
-  it.each(['Ask', 'Symbolic CAS', 'Step Solver', 'Plotter', 'Units', 'Number Theory', 'History'])('walks the %s panel', async (label) => {
+  it.each(['Ask', 'Algebra', 'Step by step', 'Plotter', 'Units', 'Number theory', 'History'])('walks the %s panel', async (label) => {
     render(<SymbolicWorkbench />);
     await settle();
     await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${label}$`) })[0]); });

@@ -343,14 +343,14 @@ describe('ResponseActions', () => {
 
   it('renders without crashing', () => {
     render(<ResponseActions {...defaultProps} />);
-    expect(screen.getByRole('button', { name: 'Save as DTU' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save as a card' })).toBeInTheDocument();
   });
 
   it('shows assist mode actions', () => {
     // "Create DTU from this" was consolidated into the shared SaveAsDtuButton
-    // ("Save as DTU") — assist mode's own action list now has only "What's next?".
+    // ("Save as a card") — assist mode's own action list now has only "What's next?".
     render(<ResponseActions {...defaultProps} mode="assist" />);
-    expect(screen.getByRole('button', { name: 'Save as DTU' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save as a card' })).toBeInTheDocument();
     expect(screen.getByText("What's next?")).toBeInTheDocument();
   });
 
@@ -365,7 +365,7 @@ describe('ResponseActions', () => {
     expect(screen.getByText('Share this')).toBeInTheDocument();
   });
 
-  it('Save as DTU opens the real confirm modal (SaveAsDtuButton saves directly, not via a chat message)', () => {
+  it('Save as a card opens the real confirm modal (SaveAsDtuButton saves directly, not via a chat message)', () => {
     // SaveAsDtuButton (components/dtu/SaveAsDtuButton.tsx) manages its own
     // save mutation — it never took/called an onSendMessage prop. Mounted
     // here with `confirm`, so a click opens its confirm modal (real submit
@@ -373,7 +373,7 @@ describe('ResponseActions', () => {
     const onSendMessage = vi.fn();
     render(<ResponseActions {...defaultProps} onSendMessage={onSendMessage} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a card' }));
     expect(screen.getByRole('button', { name: /save dtu/i })).toBeInTheDocument();
     expect(onSendMessage).not.toHaveBeenCalled();
   });
@@ -389,11 +389,11 @@ describe('MessageActions', () => {
         onSendMessage={vi.fn()}
       />
     );
-    expect(screen.getByRole('button', { name: 'Save as DTU' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save as a card' })).toBeInTheDocument();
     expect(screen.getByText('Explore deeper')).toBeInTheDocument();
   });
 
-  it('Save as DTU opens the real confirm modal (SaveAsDtuButton saves directly, not via a chat message)', () => {
+  it('Save as a card opens the real confirm modal (SaveAsDtuButton saves directly, not via a chat message)', () => {
     const onSendMessage = vi.fn();
     render(
       <MessageActions
@@ -402,7 +402,7 @@ describe('MessageActions', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a card' }));
     expect(screen.getByRole('button', { name: /save dtu/i })).toBeInTheDocument();
     expect(onSendMessage).not.toHaveBeenCalled();
   });

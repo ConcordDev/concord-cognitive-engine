@@ -22,7 +22,7 @@ const item: CreatorContent = {
   revenue: 0,
 };
 
-const save = () => screen.getByRole('button', { name: /Save content as DTU/i });
+const save = () => screen.getByRole('button', { name: /Save content as a card/i });
 const draft = () => screen.getByRole('button', { name: /Draft in Thread/i });
 
 beforeEach(() => {
@@ -52,7 +52,7 @@ describe('creator content handoff', () => {
 
     render(<CreatorKeepMenu item={item} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_c1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
 
     fireEvent.click(draft());
     await waitFor(() => expect(screen.getByText(/Drafted in Thread as th_1, citing dtu_c1\. Not posted\./)).toBeTruthy());
@@ -112,7 +112,7 @@ describe('creator content handoff', () => {
 
     render(<CreatorKeepMenu item={item} />);
     fireEvent.click(save());
-    await waitFor(() => expect(screen.getByText(/Saved as private DTU dtu_c1\./)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a private card in your Binder\./)).toBeTruthy());
     await waitFor(() => expect(screen.getByRole('button', { name: /Drafted/i })).toBeDisabled());
     expect(screen.getByText(/Drafted in Thread as th_9/)).toBeTruthy();
   });

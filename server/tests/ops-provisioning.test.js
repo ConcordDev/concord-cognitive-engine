@@ -28,6 +28,8 @@ import {
 import { mcpCallGuard, listExposedTools, evaluateMcpSessionRequest, mcpSessionIdentity } from "../lib/mcp-server-host.js";
 import { qrMatrix, qrSvgDataUrl } from "../lib/qr-svg.js";
 
+process.env.OPS_TELEGRAM_BOT_USERNAME = "concord_test_bot"; // no name, no client links
+
 let db;
 let alice;
 let bob;
@@ -87,7 +89,7 @@ describe("operator keys", () => {
       "concord.ops.business.create", "concord.ops.business.list",
       "concord.ops.agent.configure", "concord.ops.knowledge.add",
       "concord.ops.agent.test", "concord.ops.checkout.link",
-      "concord.ops.pairing.issue", "concord.ops.status",
+      "concord.ops.pairing.issue", "concord.ops.status", "concord.ops.booking.configure",
     ]) assert.ok(names.includes(name), `${name} exposed`);
   });
 });
@@ -102,6 +104,7 @@ describe("tenant isolation", () => {
       ["concord.ops.agent.test", { business_id: biz.business_id, question: "hours?" }],
       ["concord.ops.checkout.link", { business_id: biz.business_id, plan: "plan_a" }],
       ["concord.ops.pairing.issue", { business_id: biz.business_id }],
+      ["concord.ops.booking.configure", { business_id: biz.business_id, mode: "off" }],
     ]) {
       const result = await dispatchOpsTool(db, bob, tool, args);
       assert.equal(result.ok, false, tool);
@@ -1365,6 +1368,13 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
     const m590 = await import("../migrations/590_ops_provisioning.js");
     const m592 = await import("../migrations/592_ops_checkout_locks.js");
     const m593 = await import("../migrations/593_ops_customer_routes.js");
+    const m599 = await import("../migrations/599_ops_client_records.js");
+    const m600 = await import("../migrations/600_ops_web_chat.js");
+    const m601 = await import("../migrations/601_ops_owner_assistant.js");
+    const m607 = await import("../migrations/607_ops_bookings.js");
+    const m608 = await import("../migrations/608_ops_papers.js");
+    const m609 = await import("../migrations/609_ops_doors.js");
+    const m612 = await import("../migrations/612_ops_waitlist.js");
     const fresh = new Database(":memory:");
     const opsTables = () => fresh.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ops_%' ORDER BY name",
@@ -1372,8 +1382,15 @@ describe("cure2: P3 honesty + final source_url + migration down", () => {
     m590.up(fresh);
     assert.ok(opsTables().includes("ops_checkout_sessions"));
     assert.ok(opsTables().includes("ops_checkout_locks"));
-    // Downs run in reverse order: 593 owns customer routes, 592 the
-    // lock table, 590 the rest.
+    // Downs run in reverse order: 612 owns the waiting list, 609 the other doors, 608 quotes and bills, 607 bookings, 601 the owner's assistant, 600
+    // website photos, 599 customer records, 593 customer routes, 592 the lock table, 590 the rest.
+    m612.down(fresh);
+    m609.down(fresh);
+    m608.down(fresh);
+    m607.down(fresh);
+    m601.down(fresh);
+    m600.down(fresh);
+    m599.down(fresh);
     m593.down(fresh);
     m592.down(fresh);
     m590.down(fresh);
@@ -1591,6 +1608,11 @@ describe("cure3: nested SDK argument validation audit shapes", () => {
       ["concord.ops.checkout.link", { business_id: "b", plan: "p", add_ons: ["a", null] }],
       ["concord.ops.checkout.link", { business_id: "b", plan: "p", add_ons: "a" }],
       ["concord.ops.pairing.issue", {}],
+      ["concord.ops.booking.configure", { business_id: "b", mode: "on" }],
+      ["concord.ops.booking.configure", { business_id: "b", services: "detail" }],
+      ["concord.ops.booking.configure", { business_id: "b", services: [{ name: "Detail", minutes: "120" }] }],
+      ["concord.ops.booking.configure", { business_id: "b", services: [null] }],
+      ["concord.ops.booking.configure", { business_id: "b", jobs_at_once: 1.5 }],
       ["concord.ops.status", { business_id: 123 }],
       ["concord.ops.status", "not-an-object"],
       ["concord.ops.status", null],
@@ -1611,6 +1633,7 @@ describe("cure3: nested SDK argument validation audit shapes", () => {
       ["concord.ops.agent.test", { business_id: "b", question: "hours?" }],
       ["concord.ops.checkout.link", { business_id: "b", plan: "p", add_ons: [] }],
       ["concord.ops.pairing.issue", { business_id: "b" }],
+      ["concord.ops.booking.configure", { business_id: "b", mode: "auto", services: [{ name: "Detail", minutes: 120, price: "$180" }] }],
       ["concord.ops.status", { business_id: "b" }],
     ];
     for (const [tool, args] of good) {
@@ -2091,15 +2114,29 @@ describe("cure4: serialized bounds for every ops result", () => {
       { business_id: biz2.business_id, plan: "plan_a" },
       { moneyLive: true, ratePerMin: 1000, priceMap: { plan_a: "price_a" }, stripe });
     assert.ok(JSON.stringify(link).length < 16000, `checkout chars=${JSON.stringify(link).length}`);
-    // Hostile bot-username env cannot inflate pairing result.
+    // A hostile bot name can't inflate the result, and gets no link: there is no name to fall back to.
     setPaymentOverride(db, biz.business_id, { by: "owner_1", role: "owner" });
     const priorBot = process.env.OPS_TELEGRAM_BOT_USERNAME;
     process.env.OPS_TELEGRAM_BOT_USERNAME = huge;
     try {
       const pairing = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue",
         { business_id: biz.business_id }, deps);
-      assert.equal(pairing.ok, true, JSON.stringify(pairing).slice(0, 200));
+      assert.equal(pairing.error, "bot_name_not_set", JSON.stringify(pairing).slice(0, 200));
       assert.ok(JSON.stringify(pairing).length < 16000, `pairing chars=${JSON.stringify(pairing).length}`);
+      for (const missing of [undefined, "", "  ", "bad name", "abc"]) {
+        if (missing === undefined) delete process.env.OPS_TELEGRAM_BOT_USERNAME; else process.env.OPS_TELEGRAM_BOT_USERNAME = missing;
+        const before = db.prepare("SELECT COUNT(*) AS n FROM ops_pairings").get().n;
+        assert.equal((await dispatchOpsTool(db, alice, "concord.ops.pairing.issue", { business_id: biz.business_id }, deps)).error, "bot_name_not_set");
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ops_pairings").get().n, before, "no code is spent on a refused link");
+        const status = await dispatchOpsTool(db, alice, "concord.ops.status", { business_id: biz.business_id }, deps);
+        assert.equal(status.ok, true);
+        assert.equal(status.customer_deep_link, null);
+        assert.doesNotMatch(JSON.stringify(status), /t\.me/);
+      }
+      process.env.OPS_TELEGRAM_BOT_USERNAME = "@our_shop_bot";
+      const good = await dispatchOpsTool(db, alice, "concord.ops.pairing.issue", { business_id: biz.business_id }, deps);
+      assert.match(good.deep_link, /^https:\/\/t\.me\/our_shop_bot\?start=pair_/);
+      assert.match(good.customer_deep_link, /^https:\/\/t\.me\/our_shop_bot\?start=biz_/);
     } finally {
       if (priorBot === undefined) delete process.env.OPS_TELEGRAM_BOT_USERNAME;
       else process.env.OPS_TELEGRAM_BOT_USERNAME = priorBot;

@@ -60,7 +60,7 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
     }
     setRelease({ ...r.result.release, measureUse: release.measureUse });
     setJustOwned(true);
-    showToast('success', `${release.title} is yours. ${fmtCC(r.result.price)} paid; 94% goes to ${release.artist.name}'s creator pool.`);
+    showToast('success', `${release.title} is yours. ${fmtCC(r.result.price)} paid; 96% goes to ${release.artist.name}'s creator pool.`);
   };
 
   const save = async (mediaId: string, title: string) => {
@@ -159,7 +159,7 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
             }} />
             Share listening days and free or paid status for the Music pilot, without titles. Uncheck to erase your pilot history.
           </label>}
-          {confirming && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You pay {fmtCC(r.priceCC)} from your Concord Coin wallet: 94% to the artist&apos;s creator pool{r.remixOf.length ? ' (shared with the artists this remixes)' : ''}, 6% marketplace fee. You get full playback of every song.</p>}
+          {confirming && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You pay {fmtCC(r.priceCC)} from your Concord Coin wallet: 96% to the artist&apos;s creator pool{r.remixOf.length ? ' (shared with the artists this remixes)' : ''}, 4% marketplace fee. You get full playback of every song.</p>}
           {buyError && <p className="mt-2 text-sm text-[color:var(--ln-accent)]" role="alert" data-testid="ln-buy-error">{buyError}</p>}
           {gated && !mine && !r.offerVersion && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You hear {r.previewSec}-second previews until you buy.</p>}
         </div>
@@ -228,13 +228,19 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
           <section aria-labelledby="ln-details">
             <h2 id="ln-details" className="ln-eyebrow mb-2">Details</h2>
             <dl className="space-y-1 text-sm">
-              <div className="flex gap-3"><dt className="w-28 text-[color:var(--ln-muted)]">Released</dt><dd>{r.releaseDate}</dd></div>
+              <div className="flex gap-3"><dt className="w-28 text-[color:var(--ln-muted)]">Released</dt><dd>{showReleaseDate(r.releaseDate)}</dd></div>
               <div className="flex gap-3"><dt className="w-28 text-[color:var(--ln-muted)]">Streaming</dt><dd>{r.streaming === 'preview' && r.priceCC > 0 ? `Previews (${r.previewSec} s) until bought` : 'Full, free'}</dd></div>
-              {r.dtuId && <div className="flex gap-3"><dt className="w-28 text-[color:var(--ln-muted)]">Release DTU</dt><dd className="ln-mono truncate text-xs">{r.dtuId}</dd></div>}
             </dl>
           </section>
         </aside>
       </div>
     </article>
   );
+}
+
+/** "2026-12-30" reads as Dec 30, 2026, on the day it says (no time-zone shift). */
+export function showReleaseDate(day: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ''));
+  if (!m) return String(day || '');
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }

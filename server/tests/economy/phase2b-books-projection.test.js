@@ -69,9 +69,9 @@ describe("phase2b-3 books projection", () => {
     }
     const sale = entries.find((e) => e.kind === "sale");
     const byCode = Object.fromEntries(sale.lines.map((l) => [l.accountCode, l]));
-    assert.equal(byCode["1020"].debitCents, 7426); // Concord balance proceeds
-    assert.equal(byCode["6400"].debitCents, 600);  // marketplace fee expense
-    assert.equal(byCode["6410"].debitCents, 1974); // royalty expense
+    assert.equal(byCode["1020"].debitCents, 7584); // Concord balance proceeds
+    assert.equal(byCode["6400"].debitCents, 400);  // marketplace fee expense
+    assert.equal(byCode["6410"].debitCents, 2016); // royalty expense
     assert.equal(byCode["4000"].creditCents, 10000); // sales revenue gross
     const wd = entries.find((e) => e.kind === "withdrawal");
     const wdBy = Object.fromEntries(wd.lines.map((l) => [l.accountCode, l]));

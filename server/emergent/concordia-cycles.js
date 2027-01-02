@@ -23,6 +23,8 @@
 import logger from "../logger.js";
 import { npcNameFromRow } from "../lib/npc-name.js";
 
+import { concordiaDay, looksLikeABug } from "../lib/aging-engine.js";
+
 const SECONDS_PER_CONCORDIA_DAY = 86400;
 
 function safeRun(label, fn) {
@@ -40,7 +42,7 @@ function safeRun(label, fn) {
 function currentConcordiaDay(_db) {
   // world_seasons carries no per-day counter (season_idx/year_n/transitioned_at
   // only); the Concordia day is derived deterministically from epoch.
-  return Math.floor(Date.now() / 1000 / SECONDS_PER_CONCORDIA_DAY);
+  return concordiaDay();
 }
 
 export function currentSeasonId(db) {
@@ -67,6 +69,12 @@ export const runAgingCycle = safeRun("aging-cycle", async (state) => {
   const day = currentConcordiaDay(db);
   const r = advanceAging(db, day);
   if (!r.ok) return r;
+  const due = r.dueForDeath?.length || 0;
+  const living = db.prepare("SELECT COUNT(*) AS n FROM world_npcs WHERE COALESCE(is_dead, 0) = 0").get().n;
+  if (looksLikeABug(due, living)) {
+    logger.error?.("aging_stopped_too_many_due", { due, living, day });
+    return { day, considered: due, killed: 0, failed: 0, stopped: "too_many_at_once" };
+  }
 
   // Fire onNpcDeath for each due NPC. Hoist the dynamic import + per-NPC
   // statements out of the loop (was re-importing + re-preparing per death).

@@ -261,7 +261,7 @@ export default function VaultPage() {
   return (
     <LensShell lensId="vault" asMain={false}>
       <div data-lens-theme="vault" className={cn(vault.wall, 'min-h-full px-6 pb-24 pt-8 sm:px-10')}>
-        <h1 className={vault.title}>TheVault</h1>
+        <h1 className={vault.title}>Vault</h1>
 
         {phase === 'loading' && (
           <p data-testid="vault-loading" role="status" aria-busy="true" className={cn(vault.caption, 'mt-6')}>Opening the vault.</p>

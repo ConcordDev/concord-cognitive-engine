@@ -122,17 +122,17 @@ describe("forge-marketplace listing e2e — mint -> list (real macro) -> purchas
     assert.equal(purchase.ok, true, `purchase failed: ${purchase.error}`);
     assert.equal(purchase.price, 10);
 
-    // Ruled split: 94% net to the seller / 6% platform fee. This forge DTU
+    // Ruled split: 96% net to the seller / 4% platform fee. This forge DTU
     // carries no `lineage.parents` in the STATE.dtus shape (the SQL-shadow
     // hydrator only populates lineage from the "body_json" write shape,
     // which mintForgeAppAsDtu's "data" shape doesn't use — see
     // dtu-shadow-hydrate.js's header comment) — so the ancestor-royalty walk
-    // is correctly empty and the full 94% net goes to the seller,
+    // is correctly empty and the full 96% net goes to the seller,
     // same as the sibling marketplace-sql-shadow-hydration.test.js assertion
     // for this exact DTU shape.
     assert.equal(purchase.breakdown.royaltiesPaid.length, 0);
-    assert.equal(purchase.breakdown.platformFee, 0.6);    // 10 * 0.06
-    assert.equal(purchase.breakdown.sellerReceived, 9.4); // 10 * 0.94
+    assert.equal(purchase.breakdown.platformFee, 0.4);    // 10 * 0.04
+    assert.equal(purchase.breakdown.sellerReceived, 9.6); // 10 * 0.96
     assert.equal(purchase.breakdown.royaltyQuote.policyVersion, POLICY_VERSION);
     const saleRows = STATE.db.prepare(
       "SELECT metadata_json FROM economy_ledger WHERE ref_id = ?",
@@ -141,7 +141,7 @@ describe("forge-marketplace listing e2e — mint -> list (real macro) -> purchas
     for (const row of saleRows) {
       assert.equal(JSON.parse(row.metadata_json).policyVersion, POLICY_VERSION);
     }
-    assert.equal(bal(STATE, sellerId) - sellerBefore, 9.4, "seller wallet actually credited the 94% net");
+    assert.equal(bal(STATE, sellerId) - sellerBefore, 9.6, "seller wallet actually credited the 96% net");
     assert.equal(bal(STATE, buyer), 100 - 10, "buyer wallet actually debited the full price");
 
     // The purchased clone is a real, independent STATE.dtus entry carrying

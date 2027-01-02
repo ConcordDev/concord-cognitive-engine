@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { tradesAct } from '@/lib/trades/act';
-import { SampleKitchen } from './SampleKitchen';
 import css from './table.module.css';
 import type { Quote } from './work';
 
@@ -41,8 +40,8 @@ export function BlueprintSheet({ quote, pin, onPin }: { quote: Quote | null; pin
   const now = drawn && drawn.id === designed ? drawn : null, d = now?.drawing;
   const lines = quote?.lineItems ?? [];
   const spots = designed ? partSpots(lines, d) : lines.map((_, i) => SPOTS[i] ?? [12 + ((i * 37) % 76), 24 + ((i * 53) % 66)]);
-  const caption = !quote ? 'Sample drawing. Write a quote and each line gets a pin.'
-    : !designed ? 'Sample drawing, not this job’s plan. Quote a ConKay design to see the real one here.'
+  const caption = !quote ? 'No drawing yet. Write a quote and each line gets a pin here.'
+    : !designed ? 'No drawing for this job yet. Quote a ConKay design to see it here.'
       : now?.error ? now.error : !d ? 'Opening the drawing…'
         : `${d.changed ? 'The design has changed since the customer’s version. This is how it looks now.' : `Your ConKay design, ${quote.design!.name}.`}${d.partial ? ' Some fine lines are left out.' : ''}`;
   const w = d ? d.width + 2 * PAD : 600, h = d ? d.height + 2 * PAD : 430;
@@ -52,7 +51,7 @@ export function BlueprintSheet({ quote, pin, onPin }: { quote: Quote | null; pin
       <header><h2>{quote?.title ?? 'The drawing'}</h2><p role="status">{caption}</p></header>
       {!designed || d ? (
         <div className={css.plan} style={{ width: `min(calc(100% - 32px), ${Math.round((TALLEST * w) / h)}px)`, aspectRatio: `${w} / ${h}` }}>
-          {d ? <svg viewBox={`${-PAD} ${-PAD} ${w} ${h}`} role="img" aria-label={`Drawing of ${quote!.design!.name}`}><path className={css.lines} d={d.path} /></svg> : <SampleKitchen />}
+          {d ? <svg viewBox={`${-PAD} ${-PAD} ${w} ${h}`} role="img" aria-label={`Drawing of ${quote!.design!.name}`}><path className={css.lines} d={d.path} /></svg> : <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className={css.lines} />}
           {spots.map((at, i) => (at ? (
             <button key={i} type="button" className={css.pin} style={{ left: `${at[0]}%`, top: `${at[1]}%` }} aria-pressed={pin === i} aria-label={`Pin ${i + 1}: ${lines[i].desc}`} title={lines[i].desc} onClick={() => onPin(pin === i ? null : i)}>
               <span>{i + 1}</span>

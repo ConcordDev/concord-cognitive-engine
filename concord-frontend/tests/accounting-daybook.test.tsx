@@ -54,6 +54,17 @@ describe('Accounting Day Book', () => {
     press('Reports'); expect(move).toHaveBeenCalledWith('reports');
   });
 
+  it('offers only spending accounts for money out, never the cash it comes from or equity', async () => {
+    await open('entries');
+    const spent = screen.getByLabelText('What was it spent on?') as HTMLSelectElement;
+    const from = (screen.getByLabelText('Where did it come from?') as HTMLSelectElement).value;
+    const offered = [...spent.querySelectorAll('optgroup')].map((g) => g.getAttribute('label'));
+    expect(offered).not.toContain('Your stake');
+    expect(offered).toContain('Running costs');
+    if (from) expect([...spent.options].map((o) => o.value)).not.toContain(from);
+    expect([...spent.options].map((o) => o.value)).toContain('acct_6000');
+  });
+
   it('writes money out, undoes it with a reason, and keeps both', async () => {
     await open('entries');
     expect(screen.getByRole('button', { name: 'Post entry' })).toBeDisabled();

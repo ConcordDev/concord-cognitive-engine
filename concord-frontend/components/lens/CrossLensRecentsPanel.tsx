@@ -163,7 +163,7 @@ export function CrossLensRecentsPanel({ lensId, sinceDays = 7, limit = 8, hideWh
 
       {rows.length === 0 && !loading && (
         <div className={cn('px-3 py-3 text-xs text-center', error ? 'text-amber-300' : 'text-zinc-400 italic')}>
-          {error ? `Could not load recents: ${error}` : `No DTUs surfaced from elsewhere in the last ${sinceDays} day${sinceDays === 1 ? '' : 's'}.`}
+          {error ? `Could not load recents: ${error}` : `No cards from your other apps in the last ${sinceDays} day${sinceDays === 1 ? '' : 's'}.`}
         </div>
       )}
 

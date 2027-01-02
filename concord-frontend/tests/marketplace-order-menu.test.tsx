@@ -82,8 +82,8 @@ describe('marketplace pay and receipt controls', () => {
     });
     render(<MarketplaceOrderMenu order={paid} />);
     expect(screen.getByText(/Paid 20.00 CC. Ledger batch_1./)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save receipt as DTU' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as private DTU dtu_9. No card was charged.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save receipt as a card' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as a private card in your Binder. No card was charged.'));
     fireEvent.click(screen.getByRole('button', { name: 'Send this DTU to Finance' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sent DTU dtu_9 to Finance as receipt rcpt_9. Concord Coin was not moved again.'));
     const sendCall = lensRunMock.mock.calls.map((c) => c[0]).find((spec) => spec.domain === 'finance');
@@ -99,7 +99,7 @@ describe('marketplace pay and receipt controls', () => {
       return { data: { ok: false, result: null, error: 'DTU not found' } };
     });
     render(<MarketplaceOrderMenu order={paid} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save receipt as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save receipt as a card' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/could not be read back/));
     expect(screen.getByRole('status').textContent).not.toMatch(/^Saved/);
     expect(screen.queryByRole('button', { name: 'Send this DTU to Finance' })).toBeNull();

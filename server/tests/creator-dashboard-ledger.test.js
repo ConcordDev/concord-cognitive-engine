@@ -69,10 +69,10 @@ describe("creator-dashboard withdrawal eligibility (earned-only, double-sided le
     assert.equal(r.balance, 98.54); // NOT 197.08
   });
 
-  it("only EARNED CC (royalties / marketplace sales) is withdrawable, after 48h", () => {
-    earn(db, "roy-old", "u1", 100, 72);                          // earned, settled → eligible
+  it("only EARNED CC (royalties / marketplace sales) is withdrawable, after 14 days", () => {
+    earn(db, "roy-old", "u1", 100, 15 * 24);                          // earned, settled → eligible
     earn(db, "roy-new", "u1", 50, 1);                            // earned, fresh → held
-    credit(db, "buy", "u1", 500, 72, "TOKEN_PURCHASE");         // purchased → NEVER withdrawable
+    credit(db, "buy", "u1", 500, 15 * 24, "TOKEN_PURCHASE");         // purchased → NEVER withdrawable
     const r = computeWithdrawalEligibility(db, "u1");
     assert.equal(r.balance, 650);          // total holdings
     assert.equal(r.eligibleAmount, 100);   // only the settled earned royalty
@@ -80,15 +80,15 @@ describe("creator-dashboard withdrawal eligibility (earned-only, double-sided le
   });
 
   it("purchased-only CC has zero withdrawable eligibility", () => {
-    credit(db, "buy", "u1", 1000, 72, "TOKEN_PURCHASE");
+    credit(db, "buy", "u1", 1000, 15 * 24, "TOKEN_PURCHASE");
     const r = computeWithdrawalEligibility(db, "u1");
     assert.equal(r.balance, 1000);
     assert.equal(r.eligibleAmount, 0);
   });
 
   it("a ROYALTY_PAYOUT row without the system's role stamp is not withdrawable (fail closed)", () => {
-    earn(db, "fake", "u1", 100, 72, "ROYALTY_PAYOUT", false);   // settled, but not stamped as a royalty distribution
-    earn(db, "real", "u1", 40, 72, "ROYALTY_PAYOUT", true);
+    earn(db, "fake", "u1", 100, 15 * 24, "ROYALTY_PAYOUT", false);   // settled, but not stamped as a royalty distribution
+    earn(db, "real", "u1", 40, 15 * 24, "ROYALTY_PAYOUT", true);
     const r = computeWithdrawalEligibility(db, "u1");
     assert.equal(r.balance, 140);
     assert.equal(r.eligibleAmount, 40);

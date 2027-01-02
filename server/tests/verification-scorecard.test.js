@@ -265,7 +265,7 @@ describe("Test 1: Economy Invariant", () => {
     record(1, "Economy Invariant", "PASS", `Minted 10 CC. Treasury: $${treasury.total_usd} USD / ${treasury.total_coins} CC. Alice balance: ${balance} CC`);
   });
 
-  it("1b — Purchase DTU for 5 CC, seller net after ruled 6% fee, allocation on distributable profit only", () => {
+  it("1b — Purchase DTU for 5 CC, seller net after ruled 4% fee, allocation on distributable profit only", () => {
     // Seed seller
     seedUser("user_bob", 100);
 
@@ -281,12 +281,12 @@ describe("Test 1: Economy Invariant", () => {
     });
     assert.equal(result.ok, true, "marketplace purchase should succeed");
 
-    // Ruled fee: 6% flat total of 5 = 0.30 (policy registry).
+    // Ruled fee: 4% flat total of 5 = 0.20 (policy registry).
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 5);
     assert.equal(fee + net, 5, "fee + net must equal gross amount");
     assert.equal(FEES.MARKETPLACE_PURCHASE, ECONOMIC_POLICY.marketplace.rate);
-    assert.equal(ECONOMIC_POLICY.marketplace.rate, 0.06);
-    assert.equal(fee, 0.3);
+    assert.equal(ECONOMIC_POLICY.marketplace.rate, 0.04);
+    assert.equal(fee, 0.2);
 
     // Verify seller got net
     const sellerBal = getBalance(db, "user_bob");
@@ -294,19 +294,22 @@ describe("Test 1: Economy Invariant", () => {
 
     // Gross-fee allocation is refused (retired split); allocation
     // applies only to declared distributable fee profit, bounded by
-    // the platform balance, staged 50/25/25 at bootstrap.
+    // the platform balance: 10% fraud reserve and 25% tax first, then the
+    // rest staged 50/25/25 at bootstrap.
     assert.equal(distributeFee(db, { feeAmount: fee, sourceTxId: "mp_gross" }).ok, false);
     const distResult = distributeFee(db, {
       distributableFeeProfit: fee, reserveMonths: 0, sourceTxId: "mp_purchase_001",
     });
     assert.equal(distResult.ok, true, JSON.stringify(distResult));
     assert.equal(distResult.stage.id, "bootstrap");
-    assert.ok(Math.abs(distResult.distribution.treasury - fee * 0.50) < 0.01, "Treasury 50% at bootstrap");
-    const allocSum = distResult.distribution.treasury
+    assert.equal(distResult.distribution.fraudReserve, 0.02);
+    assert.equal(distResult.distribution.tax, 0.05);
+    assert.ok(Math.abs(distResult.distribution.treasury - 0.13 * 0.50) < 0.006, "Treasury gets 50% of what is left at bootstrap");
+    const allocSum = distResult.distribution.fraudReserve + distResult.distribution.tax + distResult.distribution.treasury
       + distResult.distribution.operating + distResult.distribution.payroll;
     assert.ok(Math.abs(allocSum - fee) < 0.001, "allocation reconciles to profit");
 
-    record(1, "Economy Invariant", "PASS", `5 CC purchase: fee=${fee} (6% flat total), seller net=${net}, split: treasury=${distResult.distribution.treasury}/operating=${distResult.distribution.operating}/payroll=${distResult.distribution.payroll}`);
+    record(1, "Economy Invariant", "PASS", `5 CC purchase: fee=${fee} (4% flat total), seller net=${net}, split: treasury=${distResult.distribution.treasury}/operating=${distResult.distribution.operating}/payroll=${distResult.distribution.payroll}`);
   });
 
   it("1c — Attempt overdraft withdrawal, verify rejection", () => {
@@ -322,19 +325,19 @@ describe("Test 1: Economy Invariant", () => {
     // Seed user with known amount
     seedUser("user_dave", 50);
     // Earned-only withdrawal policy: only marketplace-sale / royalty CC settled
-    // ≥48h is withdrawable. Seed a backdated earned seller-credit row so the
+    // ≥14 days is withdrawable. Seed a backdated earned seller-credit row so the
     // withdrawal qualifies (purchased TOKEN_PURCHASE CC is closed-loop).
     db.prepare(`
       INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, created_at)
-      VALUES ('txn_dave_earned', 'MARKETPLACE_PURCHASE', NULL, 'user_dave', 50, 0, 50, 'complete', datetime('now', '-72 hours'))
+      VALUES ('txn_dave_earned', 'MARKETPLACE_PURCHASE', NULL, 'user_dave', 50, 0, 50, 'complete', datetime('now', '-15 days'))
     `).run();
     // Back dave's coin in the treasury so the 15-coin burn below is covered
     // (seedUser writes ledger rows only; the treasury held 10 from test 1a).
     assert.equal(mintCoins(db, { amount: 50, userId: "user_dave", refId: "dave_backing" }).ok, true);
     const balBefore = getBalance(db, "user_dave").balance;
 
-    // Below the ruled $5 minimum the request is refused.
-    const tooSmall = requestWithdrawal(db, { userId: "user_dave", amount: 4 });
+    // Below the ruled 15-coin minimum the request is refused.
+    const tooSmall = requestWithdrawal(db, { userId: "user_dave", amount: 14 });
     assert.equal(tooSmall.ok, false);
     assert.equal(tooSmall.error, "below_minimum_withdrawal");
     const wdResult = requestWithdrawal(db, { userId: "user_dave", amount: 15 });

@@ -365,6 +365,8 @@ const PUBLIC_PREFIXES = [
   '/word/',
   '/docs-tool/',
   '/save/',
+  // The chat box for client websites (public/embed/chat.js), loaded by pages on other sites.
+  '/embed/',
   // Unity living world — scripts/export-unity-web.mjs writes the export to
   // public/unity-client/ (index.html nonce-injected by
   // app/unity-client/index.html/route.ts). Static render-pipeline asset
@@ -388,6 +390,9 @@ const PUBLIC_PREFIXES = [
   // Public booking page — a customer with no account books an open slot from a business's link
   // (`/api/services/booking/:token`, itself public).
   '/book/',
+  // One shop's chat, for somebody with no account (the route in app/ask). The shop's own
+  // on/off state is checked by `/api/channels/web/:slug/*`.
+  '/ask/',
   // E-signature signing page — a recipient with no Concord account opens
   // the `/sign/:token` link a sender emailed or shared, backed by the
   // public `/api/esign/:token` routes (server.js). Without this prefix the
@@ -536,6 +541,7 @@ const NON_PAGE_PREFIXES = [
   '/word/',
   '/docs-tool/',
   '/save/',
+  '/embed/',
   '/unity-client/',
 ];
 

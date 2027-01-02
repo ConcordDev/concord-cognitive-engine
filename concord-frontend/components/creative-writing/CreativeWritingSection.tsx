@@ -146,7 +146,7 @@ export function CreativeWritingSection({ openRequest }: { openRequest?: OpenScen
     <div className={`gl-studio-wrap ${galleyFontVars}`}>
       <header className="flex items-center gap-2 pb-2">
         <PenTool className="w-4 h-4" style={{ color: 'var(--gl-green)' }} aria-hidden="true" />
-        <h2 className="gl-heading" style={{ fontSize: '1.05rem' }}>Manuscript Studio</h2>
+        <h2 className="gl-heading" style={{ fontSize: '1.05rem' }}>Manuscript</h2>
       </header>
 
       {error && <UnlessVisitor because={error}><div className="mb-2 text-xs gl-card" role="alert" style={{ color: 'var(--gl-bad)' }}>{error}</div></UnlessVisitor>}

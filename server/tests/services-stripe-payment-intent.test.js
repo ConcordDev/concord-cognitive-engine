@@ -45,7 +45,7 @@ let priorStripeKey;
 before(() => { registerServicesActions(register); });
 beforeEach(() => {
   // "u" has connected Stripe: a booking payment settles in the business owner's account.
-  globalThis._concordSTATE = { db: connectedPayeeDb({ u: "acct_test_u" }) };
+  globalThis._concordSTATE = { db: connectedPayeeDb({ u: "acct_test_u" }, { acct_test_u: "7230" }) };
   globalThis._concordSaveStateDebounced = () => {};
   globalThis.fetch = async () => { throw new Error("network disabled"); };
   priorStripeKey = process.env.STRIPE_SECRET_KEY;
@@ -128,10 +128,10 @@ describe("services — bookingCreatePaymentIntent (honest gate)", () => {
     assert.match(calls[0].body, /metadata%5Bconcord_purpose%5D=services_booking/);
     assert.match(calls[0].body, new RegExp(`metadata%5Bconcord_payment_id%5D=${r.result.paymentId}`));
     // Settles in the business owner's Stripe account; Stripe's 2.9% + 30¢
-    // on $130 (377¢ + 30¢) is recovered as the application fee.
+    // on $130 (377¢ + 30¢) plus Concord's 2% (260¢) are the application fee.
     assert.match(calls[0].body, /on_behalf_of=acct_test_u/);
     assert.match(calls[0].body, /transfer_data%5Bdestination%5D=acct_test_u/);
-    assert.match(calls[0].body, /application_fee_amount=407(&|$)/);
+    assert.match(calls[0].body, /application_fee_amount=667(&|$)/);
 
     // The payment record is real and persisted, in an honest pre-charge state.
     const list = call("paymentList", ctxA, {});

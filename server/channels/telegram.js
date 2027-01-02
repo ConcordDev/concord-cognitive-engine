@@ -62,10 +62,10 @@ function telegramApiUrl(method) {
  * @param {object} body   - JSON-serializable request body
  * @returns {Promise<object>} Parsed API response
  */
-function telegramAPI(method, body) {
+function telegramAPI(method, body, { type = "application/json" } = {}) {
   if (isAirgapEnabled()) return Promise.reject(new AirgapOfflineError("telegram", "api.telegram.org"));
   return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
+    const payload = Buffer.isBuffer(body) ? body : JSON.stringify(body);
     let url;
     try {
       url = telegramApiUrl(method);
@@ -84,7 +84,7 @@ function telegramAPI(method, body) {
         : undefined,
       path: `${url.pathname}${url.search}`,
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": type,
         "Content-Length": Buffer.byteLength(payload),
       },
       timeout: 15_000,
@@ -170,6 +170,18 @@ export async function sendMessage(chatId, text, opts = {}) {
 }
 
 /**
+ * Stop a tapped button's spinner and take the buttons off its message, so it can't be pressed
+ * twice. Neither matters enough to hold up the answer, so failures are left alone.
+ */
+export async function settleButtons(callbackId, { chatId = null, messageId = null } = {}) {
+  if (isAirgapEnabled() || !botToken()) return;
+  await Promise.allSettled([
+    callbackId ? telegramAPI("answerCallbackQuery", { callback_query_id: callbackId }) : null,
+    chatId && messageId ? telegramAPI("editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }) : null,
+  ]);
+}
+
+/**
  * Send an alert-formatted message (bold header + body).
  *
  * @param {string|number} chatId
@@ -209,7 +221,66 @@ export async function sendInitiativeMessage(chatId, initiative) {
   return sendMessage(chatId, text, { replyMarkup });
 }
 
+/**
+ * Copy a message, with its photo or file, into another chat.
+ *
+ * @param {string|number} chatId     - Where the copy goes
+ * @param {string|number} fromChatId - Chat the original is in
+ * @param {number} messageId         - The original message
+ * @returns {Promise<object>} Telegram API response
+ */
+export async function copyMessage(chatId, fromChatId, messageId) {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
+  if (!botToken()) return { ok: false, error: "not_configured" };
+  try {
+    return await telegramAPI("copyMessage", { chat_id: chatId, from_chat_id: fromChatId, message_id: messageId });
+  } catch (err) {
+    logger.error("telegram", "copyMessage failed", { chatId, error: err.message });
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * Send a picture we hold into a chat.
+ *
+ * @param {string|number} chatId
+ * @param {{ bytes: Buffer, mime: string }} photo
+ * @returns {Promise<object>} Telegram API response
+ */
+export async function sendPhoto(chatId, { bytes, mime }) {
+  if (isAirgapEnabled()) return airgapOfflineResult("telegram");
+  if (!botToken()) return { ok: false, error: "not_configured" };
+  const line = `concord${crypto.randomBytes(12).toString("hex")}`;
+  const body = Buffer.concat([
+    Buffer.from(`--${line}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n${chatId}\r\n--${line}\r\nContent-Disposition: form-data; name="photo"; filename="photo.${mime.split("/")[1]}"\r\nContent-Type: ${mime}\r\n\r\n`),
+    bytes,
+    Buffer.from(`\r\n--${line}--\r\n`),
+  ]);
+  try {
+    return await telegramAPI("sendPhoto", body, { type: `multipart/form-data; boundary=${line}` });
+  } catch (err) {
+    logger.error("telegram", "sendPhoto failed", { chatId, error: err.message });
+    return { ok: false, error: err.message };
+  }
+}
+
 // ── Inbound ────────────────────────────────────────────────────────────────
+
+// Animations arrive as documents too, and places as locations, so order matters.
+const MEDIA_KINDS = ["photo", "voice", "audio", "video", "video_note", "animation", "document", "sticker", "contact", "venue", "location", "poll", "dice", "story"];
+
+/** What kind of file a message carries, or null. */
+function mediaOf(msg) {
+  const type = msg && MEDIA_KINDS.find((k) => msg[k]);
+  if (!type) return null;
+  const kind = { animation: "video", venue: "location", poll: "file", story: "file", document: "file", dice: "sticker" }[type] || type;
+  const card = msg.contact;
+  return {
+    kind,
+    ...(msg.media_group_id ? { album: String(msg.media_group_id) } : {}),
+    ...(card ? { contact: { phone: String(card.phone_number || "").slice(0, 40), name: [card.first_name, card.last_name].filter(Boolean).join(" ").slice(0, 80), own: !!card.user_id && card.user_id === msg.from?.id } } : {}),
+  };
+}
 
 /**
  * Handle an incoming Telegram webhook update.
@@ -237,7 +308,27 @@ export function handleIncoming(update) {
       firstName: msg.from.first_name || null,
       text: msg.text,
       messageId: msg.message_id,
+      replyTo: msg.reply_to_message?.message_id || null,
       isGroup: msg.chat.type !== "private",
+    };
+  }
+
+  // A photo, recording, file, contact card, place or sticker. Not `ok`, so only code that
+  // knows how to handle a file picks it up.
+  const media = mediaOf(update.message);
+  if (media && update.message.from) {
+    const msg = update.message;
+    return {
+      ok: false,
+      type: "media",
+      chatId: msg.chat.id,
+      userId: String(msg.from.id),
+      firstName: msg.from.first_name || null,
+      text: msg.caption || "",
+      messageId: msg.message_id,
+      replyTo: msg.reply_to_message?.message_id || null,
+      isGroup: msg.chat.type !== "private",
+      media,
     };
   }
 
@@ -251,6 +342,7 @@ export function handleIncoming(update) {
       userId: String(cb.from.id),
       username: cb.from.username || null,
       callbackData: cb.data,
+      callbackId: cb.id,
       messageId: cb.message?.message_id || null,
     };
   }
@@ -263,8 +355,10 @@ export function handleIncoming(update) {
       type: "edited_message",
       chatId: msg.chat.id,
       userId: String(msg.from.id),
+      firstName: msg.from.first_name || null,
       text: msg.text,
       messageId: msg.message_id,
+      isGroup: msg.chat.type !== "private",
     };
   }
 

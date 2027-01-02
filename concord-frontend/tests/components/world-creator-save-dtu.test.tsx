@@ -46,17 +46,17 @@ beforeEach(() => {
   });
 });
 
-describe('DraftEditor Save as DTU (FIX-world-creator-015)', () => {
-  it('the editor header offers Save as DTU for the draft', async () => {
+describe('DraftEditor Save as a card (FIX-world-creator-015)', () => {
+  it('the editor header offers Save as a card for the draft', async () => {
     render(<DraftEditor draftId="draft1" onClose={() => {}} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save as DTU' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save as a card' })).toBeTruthy());
   });
 
   it('saves the draft as a private DTU with the draft in the machine payload, then reads it back', async () => {
     render(<DraftEditor draftId="draft1" onClose={() => {}} />);
-    const btn = await screen.findByRole('button', { name: 'Save as DTU' });
+    const btn = await screen.findByRole('button', { name: 'Save as a card' });
     fireEvent.click(btn);
-    await waitFor(() => expect(screen.getByText(/Saved as DTU dtu_test1/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Saved as a card dtu_test1/)).toBeTruthy());
     const createCall = lensRunMock.mock.calls.find((c) => c[0] === 'dtu' && c[1] === 'create');
     expect(createCall).toBeTruthy();
     const params = createCall![2] as { title: string; source: string; meta: { visibility: string }; machine: { kind: string; draft: { id: string } } };
@@ -71,9 +71,9 @@ describe('DraftEditor Save as DTU (FIX-world-creator-015)', () => {
   it('a refused save lands in the alert and claims nothing', async () => {
     createResult = { data: { ok: false, error: 'record store refused' } };
     render(<DraftEditor draftId="draft1" onClose={() => {}} />);
-    const btn = await screen.findByRole('button', { name: 'Save as DTU' });
+    const btn = await screen.findByRole('button', { name: 'Save as a card' });
     fireEvent.click(btn);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('record store refused'));
-    expect(screen.queryByText(/Saved as DTU/)).toBeNull();
+    expect(screen.queryByText(/Saved as a card/)).toBeNull();
   });
 });

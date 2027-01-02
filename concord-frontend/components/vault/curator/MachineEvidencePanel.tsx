@@ -148,7 +148,7 @@ export function MachineEvidencePanel({ machineEvidence, id }: MachineEvidencePan
           the normal, truthful state and says exactly why.
         */
         <p data-testid="vault-machine-evidence-empty" className="font-sans text-sm leading-6 text-vault-gray">
-          No machine-assembled evidence is attached to this submission. Nothing in TheVault assembles
+          No machine-assembled evidence is attached to this submission. Nothing in the Vault assembles
           evidence on its own; the column stays empty unless a curator attaches material at the moment
           of admission.
         </p>

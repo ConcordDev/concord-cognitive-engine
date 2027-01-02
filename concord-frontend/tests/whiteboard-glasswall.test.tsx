@@ -17,7 +17,7 @@ const board = {
   boards: [boardView], trash: [], sharedBoards: [], sharedWithMe: [],
   templates: [{ id: 'retro', name: 'Sprint retrospective', elementCount: 3, labels: ['Start', 'Stop', 'Continue'] }],
   aggregate: { boards: 1, trash: 0, sharedBoards: 1, sharedWithMe: 1, elements: 3, stickies: 2, openComments: 1, votes: 1, sharedElements: 4, sharedVotes: 2, sharedWithMeElements: 5, sharedWithMeVotes: 1, basis: 'Headline counts are your live boards only; shared boards listed apart.' },
-  note: 'Dots appear only when a vote is recorded. Saving is explicit — no autosave is claimed in the Glass Wall; unsaved edits live only in this editor.',
+  note: 'Dots appear only when a vote is recorded. Edits save on their own a few seconds after you stop.',
 };
 const detail = {
   board: {
@@ -63,7 +63,7 @@ describe('Whiteboard Glass Wall', () => {
     fireEvent.pointerMove(glass, { clientX: 90, clientY: 60, pointerId: 1 });
     fireEvent.pointerUp(glass, { clientX: 90, clientY: 60, pointerId: 1 });
     expect(await screen.findByRole('button', { name: 'Pen stroke, teal ink' })).toBeInTheDocument();
-    expect(screen.getByText(/Unsaved edits on the glass/)).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved edits. They save on their own/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save board' }));
     await waitFor(() => expect(lensRunMock.mock.calls.some(([spec]: any[]) => spec?.action === 'glass-save')).toBe(true));
     const [save] = lensRunMock.mock.calls.find(([spec]: any[]) => spec?.action === 'glass-save');
@@ -95,7 +95,7 @@ describe('Whiteboard Glass Wall', () => {
       Promise.resolve({ data: { ok: true, result: spec?.action === 'glass-detail' ? detail : board2 } }));
     const confirmSpy = vi.spyOn(window, 'confirm');
     render(<GlassWall />);
-    await screen.findByText(/Saved state matches the server record/);
+    await screen.findByText(/All changes saved/);
     fireEvent.change(screen.getByLabelText('Board title'), { target: { value: 'Onboarding ideas, edited' } });
     fireEvent.change(screen.getByLabelText('Board'), { target: { value: 'board2' } });
     expect(screen.getByRole('alertdialog', { name: 'Unsaved edits' })).toHaveTextContent(/Switching boards would discard them/);
@@ -103,6 +103,30 @@ describe('Whiteboard Glass Wall', () => {
     expect(screen.getByLabelText('Board title')).toHaveValue('Onboarding ideas, edited');
     expect(confirmSpy).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
+  });
+
+  it('saves the board on its own after a pause in editing', async () => {
+    render(<GlassWall />);
+    await screen.findByText(/All changes saved/);
+    fireEvent.change(screen.getByLabelText('Board title'), { target: { value: 'Onboarding ideas, autosaved' } });
+    await waitFor(() => {
+      const save = lensRunMock.mock.calls.find(([spec]: any[]) => spec?.action === 'glass-save');
+      expect(save?.[0]?.input).toMatchObject({ id: 'board1', title: 'Onboarding ideas, autosaved' });
+    }, { timeout: 5000 });
+    expect(screen.getByLabelText('Board title')).toHaveValue('Onboarding ideas, autosaved');
+  });
+
+  it('a trashed board can be deleted for good after a second press', async () => {
+    const trashed = { ...boardView, id: 'board9', title: 'Old retro', deletedAt: '2026-12-30T10:00:00Z' };
+    const withTrash = { ...board, trash: [trashed] };
+    lensRunMock.mockImplementation((spec: any) => Promise.resolve({ data: { ok: true, result: spec?.action === 'glass-detail' ? detail : withTrash } }));
+    render(<GlassWall />);
+    await screen.findByText(/All changes saved/);
+    fireEvent.click(screen.getByRole('button', { name: /^Boards/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Old retro for good' }));
+    expect(lensRunMock.mock.calls.some(([spec]: any[]) => spec?.action === 'glass-purge')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete forever' }));
+    await waitFor(() => expect(lensRunMock.mock.calls.find(([spec]: any[]) => spec?.action === 'glass-purge')?.[0].input).toEqual({ id: 'board9', confirmTitle: 'Old retro' }));
   });
 
   it('a tap with the pen draws nothing', async () => {
@@ -137,10 +161,10 @@ describe('Whiteboard Glass Wall', () => {
     expect(screen.getByText(/Winner · 1/)).toBeInTheDocument();
     expect(screen.getByText(/1 voted of 1 who can open this board/)).toBeInTheDocument();
     expect(screen.getByText(/Bars sum to 1/)).toBeInTheDocument();
-    expect(screen.getByText(/Saved state matches the server record/)).toBeInTheDocument();
+    expect(screen.getByText(/All changes saved/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Words for the next element'), { target: { value: 'Checklist that builds itself' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sticky' }));
-    expect(await screen.findByText(/Unsaved edits on the glass/)).toBeInTheDocument();
+    expect(await screen.findByText(/Unsaved edits. They save on their own/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save board' })).not.toBeDisabled();
   });
 
@@ -170,7 +194,7 @@ describe('Whiteboard standing checks', () => {
     await screen.findByText(/1 boards · 3 elements/);
     fireEvent.change(screen.getByLabelText('Words for the next element'), { target: { value: 'Unsaved keeper' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sticky' }));
-    expect(await screen.findByText(/Unsaved edits on the glass/)).toBeInTheDocument();
+    expect(await screen.findByText(/Unsaved edits. They save on their own/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'Check this' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
     expect(await screen.findByText(/Comment recorded/)).toBeInTheDocument();

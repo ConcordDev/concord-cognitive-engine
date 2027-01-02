@@ -45,6 +45,7 @@ import { owner as paperTextOwner } from "../lib/research/ask.js";
 import { up as addResearchTables } from "../migrations/542_research_paper_text.js";
 import { up as addCouncilTables } from "../migrations/554_council_records.js";
 import { up as addMusicTables } from "../migrations/546_dtu_music_products.js";
+import { up as addShapeTable } from "../migrations/606_conkay_sculpts.js";
 
 function createDb() {
   const db = new Database(":memory:");
@@ -186,6 +187,7 @@ function createDb() {
   addResearchTables(db);
   addCouncilTables(db);
   addMusicTables(db);
+  addShapeTable(db);
   return db;
 }
 
@@ -243,6 +245,8 @@ function seedUserData(db, userId, { asSenderTo, asRecipientFrom } = {}) {
   db.prepare("INSERT INTO research_paper_read (user_id, reference_id, pages, read_at) VALUES (?, 'ref1', 1, datetime('now'))").run(userId);
   db.prepare("INSERT INTO research_paper_text (owner, reference_id, page, body) VALUES (?, 'ref1', 1, 'the words of a paper')").run(paperTextOwner(userId));
   db.prepare("INSERT INTO research_writer_keys (id, user_id, name, key_hash, created_at) VALUES (?,?, 'Word', ?, datetime('now'))").run(`${userId}_writer`, userId, `${userId}_hash`);
+
+  db.prepare("INSERT INTO conkay_sculpts (id, user_id, asked) VALUES (?, ?, 'a hook')").run(`${userId}_shape`, userId);
 
   // Bought one release, sold another, and took part in listening measurement.
   db.prepare("INSERT INTO dtu_music_receipts (copy_id,release_id,dtu_id,buyer,seller,price,version,manifest,paid_at) VALUES (?, 'rel1', 'd1', ?, 'an_artist', 5, 'v1', '{}', 1), (?, ?, 'd2', 'a_fan', ?, 5, 'v1', '{}', 1)")
@@ -310,6 +314,7 @@ describe("executeAccountDeletion — real seed/delete/assert-survivors functiona
     assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_read WHERE user_id = ?").get(TARGET).c, 0, "research_paper_read must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_text WHERE owner = ?").get(paperTextOwner(TARGET)).c, 0, "research_paper_text must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM research_writer_keys WHERE user_id = ?").get(TARGET).c, 0, "research_writer_keys must be gone");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM conkay_sculpts WHERE user_id = ?").get(TARGET).c, 0, "conkay_sculpts must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM user_consent WHERE user_id = ?").get(TARGET).c, 0, "user_consent must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM user_xp WHERE user_id = ?").get(TARGET).c, 0, "user_xp must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM quest_completions WHERE user_id = ?").get(TARGET).c, 0, "quest_completions must be gone");
@@ -384,6 +389,7 @@ describe("executeAccountDeletion — real seed/delete/assert-survivors functiona
     assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_read WHERE user_id = ?").get(CONTROL).c, 1, "research_paper_read must survive for the other person");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_text WHERE owner = ?").get(paperTextOwner(CONTROL)).c, 1, "research_paper_text must survive for the other person");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM research_writer_keys WHERE user_id = ?").get(CONTROL).c, 1, "research_writer_keys must survive for the other person");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM conkay_sculpts WHERE user_id = ?").get(CONTROL).c, 1, "conkay_sculpts must survive for the other person");
 
     // Hard-delete categories: control's rows must all still be present.
     assert.equal(db.prepare("SELECT COUNT(*) c FROM users WHERE id = ?").get(CONTROL).c, 1);
