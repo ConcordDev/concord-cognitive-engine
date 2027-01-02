@@ -10,10 +10,13 @@
 // lib/shared-fetch.js) ask the collector first. Anything but a clear answer from it (off, slow,
 // it can't reach the site either) means the request goes straight to the site, as it always did.
 
+import net from "node:net";
 import { isPrivateCaller, MIN_SHARED_TOKEN } from "./private-caller.js";
 import { isAirgapEnabled } from "./airgap.js";
+import { fetchWithPinnedIp } from "./ssrf-guard.js";
 
 const WAIT_MS = 12_000;
+const MAX_BYTES = 32 * 1024 * 1024;
 const REST_AFTER = 3;          // this many misses in a row ...
 const REST_MS = 60_000;        // ... and it isn't asked again for a minute
 /** An address that carries a key or a sign-in stays on this machine. */
@@ -21,7 +24,13 @@ const SECRET_IN_URL = /[?&;][^=&]*(key|token|secret|passw|auth|sig|appid|app_id|
 const PLAIN_HEADERS = new Set(["accept", "user-agent", "accept-language"]);
 
 let _misses = 0, _restUntil = 0;
-let _fetch = (...a) => globalThis.fetch(...a);
+/** Through the guard, pinned to the address collectorAddress() checked. It must be an IP, so nothing is looked up. */
+function fetchOurs(url, init) {
+  const parsed = new URL(url), ip = parsed.hostname.replace(/^\[|\]$/g, ""), family = net.isIP(ip);
+  if (!family || !isPrivateCaller(ip)) throw new Error("collector address must be a private IP");
+  return fetchWithPinnedIp({ ok: true, url, hostname: parsed.hostname, resolvedIp: ip, family, parsed }, { ...init, timeoutMs: WAIT_MS, maxBytes: MAX_BYTES });
+}
+let _fetch = fetchOurs;
 const _st = { answered: 0, missed: 0, lastError: null, lastAnsweredAt: null };
 
 export function collectorAddress(env = process.env) {
@@ -68,7 +77,8 @@ export async function askCollector(url, init = {}, { ttlMs, feed = false } = {})
     });
     if (res.status !== 200) throw new Error((await res.text().catch(() => "")).slice(0, 120) || `collector ${res.status}`);
     // The site's own answer, "not found" and "slow down" included: asking it again from here would be rude.
-    const status = Number(res.headers.get("x-page-status")) || 502;
+    const status = Number(res.headers.get("x-page-status"));
+    if (!status) throw new Error("that wasn't the collector"); // it says so on every page it hands over
     const body = new Uint8Array(await res.arrayBuffer());
     const ageMs = Math.max(0, Number(res.headers.get("x-page-age-ms")) || 0);
     const answerHeaders = { "content-type": res.headers.get("content-type") || "" };
@@ -111,6 +121,6 @@ export function collectorStatus() {
 
 export function _resetCollectorForTest({ fetchImpl } = {}) {
   _misses = 0; _restUntil = 0;
-  _fetch = fetchImpl || ((...a) => globalThis.fetch(...a));
+  _fetch = fetchImpl || fetchOurs;
   Object.assign(_st, { answered: 0, missed: 0, lastError: null, lastAnsweredAt: null });
 }
