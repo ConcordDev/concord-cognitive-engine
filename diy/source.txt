@@ -1,5 +1,5 @@
-run: https://github.com/ConcordDev/concord-cognitive-engine/actions/runs/53170078216
-commit: 6a22265af50435fc9b81da291c90f9a78134afe2
-branch: claude/podcast-feed-public-host
-pr: 3661
-finished: 2027-01-01T23:50:53Z
+run: https://github.com/ConcordDev/concord-cognitive-engine/actions/runs/53171470070
+commit: 5c119ee67a9afc1edcf9ff6242d48ca36d8027ce
+branch: claude/money-coin-deposits-one-to-one
+pr: 3682
+finished: 2027-01-01T23:59:00Z
