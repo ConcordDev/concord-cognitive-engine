@@ -4,7 +4,7 @@
 // (routes/heartbeat-worker.js) and the feed collector's (workers/feed-collector.js).
 
 import crypto from "node:crypto";
-import { isLoopbackAddress, normalizeIp } from "./trusted-client-ip.js";
+import { isLoopbackAddress, normalizeIp } from "./ip-address.js";
 
 /** Loopback, or the private mesh ranges (100.64.0.0/10 and fd7a:115c:a1e0::/48). */
 export function isPrivateCaller(ip) {
