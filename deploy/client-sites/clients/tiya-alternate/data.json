@@ -1,0 +1,25 @@
+{
+  "domain": "tiya.example",
+  "page_title": "Tiya Studio — alternate data sample",
+  "description": "The same reusable client-site shell with only the data configuration changed.",
+  "kicker": "A different launch message",
+  "headline": "The same shell, new story.",
+  "intro": "This second sample changes the business data only. Brand, media, catalog and agent configuration are byte-for-byte the same.",
+  "about_title": "One template, many clients.",
+  "about": [
+    "A client can hand over new text and booking data without asking an engineer to duplicate a site.",
+    "The common shell, security checks and deployment path stay under version control."
+  ],
+  "services": [
+    { "name": "Studio consultation", "price": "from $85" },
+    { "name": "Custom tableware", "price": "from $240" },
+    { "name": "Small-batch production", "price": "from $600" }
+  ],
+  "booking_url": "https://concord-os.org/book/DEMO_TIYA_TOKEN",
+  "contact": {
+    "phone": "+1 202 555 0147",
+    "email": "hello@tiya.example",
+    "address": "Demonstration studio address",
+    "hours": "Tuesday–Saturday, 10–5"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "shop_slug": "tiya-demo",
+  "embed_url": "https://concord-os.org/embed/chat.js",
+  "language": "en",
+  "side": "right",
+  "booking_url": "https://concord-os.org/book/DEMO_TIYA_TOKEN",
+  "web_booking_enabled": false,
+  "allowed_websites": ["tiya.example"],
+  "grounding_sources": ["services", "prices", "policies", "booking_rules"],
+  "stripe_connect_onboarding_path": "/api/stripe/connect/onboard"
+}

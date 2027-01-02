@@ -194,6 +194,8 @@ server/concord.db
 
 # Runtime logs directory (pm2/deploy script output)
 logs/
+deploy/client-sites/.build/
+deploy/client-sites/.test-output/
 
 # Real secrets extracted out of a tracked .env.* template during a deploy
 # session (see .env.runpod's history for why this pattern exists — a real

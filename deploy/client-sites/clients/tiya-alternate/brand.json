@@ -1,0 +1,14 @@
+{
+  "name": "Tiya Studio",
+  "colors": {
+    "accent": "#9f4f31",
+    "accent_dark": "#67301f",
+    "ink": "#201b18",
+    "paper": "#f7f0e8",
+    "soft": "#e7d9ca"
+  },
+  "fonts": {
+    "display": "Georgia, \"Times New Roman\", serif",
+    "body": "Arial, Helvetica, sans-serif"
+  }
+}

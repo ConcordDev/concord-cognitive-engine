@@ -1,0 +1,12 @@
+{
+  "hero": {
+    "src": "assets/tiya-hero.svg",
+    "alt": "Abstract tableware arrangement on a warm studio table"
+  },
+  "viewer": {
+    "enabled": true,
+    "src": "assets/tiya-object.svg",
+    "alt": "Abstract sculptural vessel",
+    "caption": "A demonstration object in the reusable 3D viewer slot"
+  }
+}

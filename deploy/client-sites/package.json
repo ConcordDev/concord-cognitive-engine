@@ -1,0 +1,9 @@
+{
+  "name": "concord-client-sites",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs --client tiya",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
