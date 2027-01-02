@@ -25,14 +25,55 @@ import LensHubPage from '@/app/(public)/hub/page';
 import { GuestProvider } from '@/lib/guest';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import { SPLASH_TRY_LENSES } from '@/components/splash/SplashHome';
+import { useUIStore } from '@/store/ui';
+
+HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+HTMLDialogElement.prototype.close ??= function () { this.open = false; };
 
 afterEach(() => {
   cleanup();
+  useUIStore.getState().setStartHereOpen(false);
   window.history.replaceState(null, '', '/hub');
   push.mockClear();
 });
 
 describe('calm hub', () => {
+  it('lets a new visitor pin a real app, undo the change or register for that destination', () => {
+    const initialPins = useUIStore.getState().pinnedApps;
+    render(<GuestProvider value><LensHubPage /></GuestProvider>);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
+    const start = within(screen.getByRole('dialog'));
+    expect(start.getByText('Step 1 of 3')).toBeVisible();
+    fireEvent.click(start.getByRole('button', { name: 'Plan my day' }));
+    expect(start.getByText('Step 2 of 3')).toBeVisible();
+    expect(start.getByText('Create an account')).toHaveAttribute('href', '/register?from=%2Flenses%2Fcalendar');
+    fireEvent.click(start.getByText('Pin Calendar to Home'));
+    expect(start.getByText('Step 3 of 3')).toBeVisible();
+    expect(start.getByRole('link', { name: 'Open Calendar' })).toHaveAttribute('href', '/lenses/calendar');
+    expect(useUIStore.getState().pinnedApps).toContain('calendar');
+    fireEvent.click(start.getByText('Undo pin'));
+    expect(useUIStore.getState().pinnedApps).toEqual(initialPins);
+    fireEvent.click(start.getByLabelText('Choose another app'));
+    fireEvent.click(start.getByText('Ask ConKay'));
+    expect(start.getByText('Already pinned')).toBeVisible();
+    expect(start.queryByText('Undo pin')).toBeNull();
+    expect(start.getByText('Open ConKay')).toHaveAttribute('href', '/lenses/conkay');
+  });
+
+  it('routes operators to Bookings and distinguishes disabled payments from record keeping', () => {
+    render(<GuestProvider value><LensHubPage /></GuestProvider>);
+    fireEvent.click(screen.getByText('Get started'));
+    const start = within(screen.getByRole('dialog'));
+    fireEvent.click(start.getByText('Book a service'));
+    expect(start.getByText('Open without pinning')).toHaveAttribute('href', '/lenses/projects?room=bookings');
+    fireEvent.click(start.getByLabelText('Choose another app'));
+    fireEvent.click(start.getByText('Manage money'));
+    expect(start.getByText(/Deposits and cash outs are not available/)).toBeVisible();
+    fireEvent.click(start.getByLabelText('Close getting started'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('lets a guest rotate the artwork and open the focused app without a private session', () => {
     render(<GuestProvider value><LensHubPage /></GuestProvider>);
     const orbit = within(screen.getByRole('region', { name: 'Workspaces' }));

@@ -1,0 +1,21 @@
+.sheet {
+  --cream: var(--os-brand, #ffe6be);
+  --radius: var(--os-sheet-radius, 24px);
+  color-scheme: dark; color: var(--os-ink, #f5f6fa); padding: 0; margin: auto;
+  width: min(560px, 100% - 32px); max-width: 100%; max-height: 90dvh;
+  background: var(--os-surface, #101620); border: 1px solid var(--os-edge, #ffffff24); border-radius: var(--radius);
+  box-shadow: var(--os-shadow, 0 24px 80px #0009); overscroll-behavior: contain;
+}
+.sheet::backdrop { background: #03060dc4; }
+.shortcuts { padding: 12px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.shortcuts header, .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.shortcuts header { border-bottom: 1px solid var(--os-edge, #ffffff24); padding-bottom: 12px; }
+.shortcuts h2 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; }
+.shortcuts button { display: grid; place-items: center; width: var(--tap-target); height: var(--tap-target); border-radius: 50%; background: #ffffff0d; flex: none; }
+.shortcuts h3 { color: var(--cream); font-size: var(--os-label, 14px); margin: 20px 0 6px; }
+.row { color: #d6dce6; font-size: 15px; padding-block: 6px; }
+.row span { min-width: 0; overflow-wrap: anywhere; }
+.row kbd { padding: 4px 8px; background: #ffffff0b; border: 1px solid #ffffff26; border-radius: 7px; font-size: 12px; flex: none; max-width: 48%; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .sheet { margin: auto auto 0; width: 100%; border-radius: var(--radius) var(--radius) 0 0; }
+}

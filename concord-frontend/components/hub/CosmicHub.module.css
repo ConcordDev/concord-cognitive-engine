@@ -83,6 +83,7 @@
 .actions a, .actions button, .ask button { border-radius: 99px; padding: 12px 24px; font-weight: 600; }
 .actions a { border: 1px solid #ffffff42; }
 .actions button, .ask button { background: var(--cream); color: #1c140e; }
+.actions .setup { background: #0e131ecc; color: var(--cream); border: 1px solid #ffffff42; min-height: var(--tap-target); }
 .dock { padding: 8px 14px; max-width: 86%; overflow-x: auto; justify-content: flex-start; scrollbar-width: thin; }
 .dock a, .dock button { flex: none; display: flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; border-radius: 14px; }
 .dock button:last-child { padding: 0 12px; border-left: 1px solid #ffffff30; border-radius: 0; }

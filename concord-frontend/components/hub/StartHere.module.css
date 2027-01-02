@@ -1,0 +1,25 @@
+.body {
+  background: radial-gradient(ellipse at 50% -20%, color-mix(in srgb, var(--p, #ab8057) 22%, transparent), transparent 66%);
+  display: flex; flex-direction: column; align-items: center; padding: 14px 24px 20px;
+}
+.bar, .choices button, .body :is(a,button) { display: flex; align-items: center; gap: 10px; }
+.body :is(a,button) { min-height: var(--tap-target); border-radius: 14px; font-size: 15px; }
+.body :is(a,button):focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+.body svg:not(span svg) { width: 18px; height: 18px; flex: none; }
+.bar { width: 100%; color: var(--cream); font-size: 13px; }
+.bar button { justify-content: center; width: var(--tap-target); }
+.bar button:last-child { margin-left: auto; background: #ffffff0d; border-radius: 50%; }
+.body h2 { font-size: clamp(24px, 4vw, 32px); line-height: 1.18; letter-spacing: -.035em; margin: 14px 0 24px; text-align: center; outline: none; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin-bottom: 12px; }
+.choices button { text-align: left; padding: 14px 10px; border: 1px solid #ffffff20; background: #ffffff06; }
+.choices button > svg { margin-left: auto; color: #b8c1ce; }
+.choices button:hover, .bar button:hover { background: #ffffff14; }
+.body p { margin: 22px 0; color: #cdd5e0; text-align: center; max-width: 38ch; line-height: 1.55; }
+.primary { background: var(--cream); color: #23170e; font-weight: 600; padding: 12px 20px; justify-content: center; margin-bottom: 8px; }
+.secondary { color: var(--cream); padding-inline: 14px; }
+.secondary:hover { text-decoration: underline; }
+@media (max-width: 560px) {
+  .body { padding: 12px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .choices { grid-template-columns: 1fr; }
+  .choices button { padding-block: 8px; }
+}
