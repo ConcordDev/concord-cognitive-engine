@@ -139,6 +139,7 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     if (req.method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
     if (req.method === "POST" && DEBUG_INGEST_RE.test(req.path)) return next();
     if (isLocalDeviceRequest(req.method, req.path)) return next();
+    if (isClientLinkRequest(req.method, req.path)) return next();
     // POST /api/receipts/verify checks an Ed25519 signature and writes nothing.
     // Exact path, not a prefix, so no other route under /api/receipts/ is opened.
     // The /verify page and third-party verifiers POST JSON with no CSRF header

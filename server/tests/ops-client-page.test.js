@@ -8,11 +8,12 @@ import Database from "better-sqlite3";
 import { createOperatorKey, dispatchOpsTool, identifyOperatorKey, _resetOpsRateLimits } from "../lib/ops-provisioning.js";
 import { setPaper, writeToClient } from "../lib/ops-client-page.js";
 import { down, up } from "../migrations/613_ops_client_page.js";
-import { isClientLinkRequest, isClientPageWrite } from "../middleware/csrf.js";
+import { createCsrfMiddleware, isClientLinkRequest, isClientPageWrite } from "../middleware/csrf.js";
 import createClientPageRouter from "../routes/client-page.js";
 
 describe("a client's private page", () => {
   let db, server, base, alice, bob, shop;
+  const csrfDisabled = process.env.CONCORD_DISABLE_CSRF;
   const actor = (id) => identifyOperatorKey(db, `Bearer ${createOperatorKey(db, { operatorId: id, label: id }).key}`);
   const tool = (args, who = alice) => dispatchOpsTool(db, who, "concord.ops.client.page", { business_id: shop, ...args });
   const call = async (path, body) => {
@@ -23,13 +24,25 @@ describe("a client's private page", () => {
   const BLANKS = { client: "Maple Bakery", price: "$250" };
 
   before(async () => {
+    delete process.env.CONCORD_DISABLE_CSRF;
     const app = express();
     app.use(express.json());
+    const { csrfMiddleware } = createCsrfMiddleware({
+      nodeEnv: "production",
+      authMode: "jwt",
+      auditLog() {},
+      jwtSecret: "client-page-integration-test-secret",
+    });
+    app.use(csrfMiddleware);
     app.use("/api/client-page", createClientPageRouter({ getDb: () => db, limit: (_q, _s, next) => next() }));
     await new Promise((done) => { server = app.listen(0, "127.0.0.1", done); });
     base = `http://127.0.0.1:${server.address().port}`;
   });
-  after(() => server.close());
+  after(() => {
+    server.close();
+    if (csrfDisabled === undefined) delete process.env.CONCORD_DISABLE_CSRF;
+    else process.env.CONCORD_DISABLE_CSRF = csrfDisabled;
+  });
   beforeEach(async () => {
     db = new Database(":memory:"); up(db); _resetOpsRateLimits();
     alice = actor("alice"); bob = actor("bob");
