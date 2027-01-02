@@ -34,6 +34,7 @@ import { ownerMessageReply } from "./ops-owner-inbox.js";
 import { bookingTurn } from "./ops-booking-talk.js";
 import { paperTurn } from "./ops-papers-talk.js";
 import { configureBooking } from "./ops-booking-setup.js";
+import { clientPageTool } from "./ops-client-page.js";
 import { blankedNotice, followUpsStopped, forgottenReceipt, mediaReply, passedOn, wantsForgetting, wantsNoFollowUp } from "./ops-agent-wording.js";
 import { servicesMoneyLive } from "../economy/services-money.js";
 
@@ -49,6 +50,7 @@ export const OPS_TOOL_NAMES = Object.freeze([
   "concord.ops.checkout.link",
   "concord.ops.booking.configure",
   "concord.ops.pairing.issue",
+  "concord.ops.client.page",
   "concord.ops.status",
 ]);
 
@@ -2250,6 +2252,11 @@ async function statusLocked(db, actor, args, deps) {
   return result;
 }
 
+function clientPage(db, actor, args, deps) {
+  const row = ownBusiness(db, actor, args.business_id);
+  return row ? clientPageTool(db, row, args, deps) : fail("business_not_found");
+}
+
 const HANDLERS = {
   "concord.ops.business.create": businessCreate,
   "concord.ops.business.list": businessList,
@@ -2259,6 +2266,7 @@ const HANDLERS = {
   "concord.ops.checkout.link": checkoutLink,
   "concord.ops.booking.configure": bookingConfigure,
   "concord.ops.pairing.issue": pairingIssue,
+  "concord.ops.client.page": clientPage,
   "concord.ops.status": status,
 };
 
@@ -3209,6 +3217,10 @@ const OPS_ARG_SPECS = {
     optional: { plan: "string", add_ons: "string-array", service: "string", setup_amount_usd: "number", hosting: "boolean" },
   },
   "concord.ops.pairing.issue": { required: { business_id: "string" } },
+  "concord.ops.client.page": {
+    required: { business_id: "string", do: "client-page-step" },
+    optional: { blanks: "string-record", message: "string", call_id: "string", when: "string", place: "string" },
+  },
   "concord.ops.status": { required: { business_id: "string" } },
 };
 
@@ -3221,6 +3233,8 @@ function argTypeOk(value, kind) {
     case "mode": return value === "shared" || value === "branded";
     case "booking-mode": return ["off", "ask", "auto"].includes(value);
     case "service-array": return Array.isArray(value) && value.every((v) => v && typeof v.name === "string" && Number.isInteger(v.minutes) && (v.price === undefined || typeof v.price === "string"));
+    case "client-page-step": return ["link", "agreement", "welcome", "read", "reply", "call"].includes(value);
+    case "string-record": return !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every((v) => typeof v === "string");
     case "object": return !!value && typeof value === "object" && !Array.isArray(value);
     case "nullable-string": return value === null || typeof value === "string";
     case "string-array": return Array.isArray(value) && value.every((v) => typeof v === "string");

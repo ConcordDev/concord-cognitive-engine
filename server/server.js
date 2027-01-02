@@ -2150,7 +2150,7 @@ import {
 import { serverError, configureHttpErrorLogger, httpStatusLogLevel, opensRepairSignal } from "./lib/http-errors.js";
 import { init as initGRC, formatAndValidate as grcFormatAndValidate, getGRCSystemPrompt } from "./grc/index.js";
 import configureMiddleware from "./middleware/index.js";
-import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest, isTelegramWebhookRequest, isWebChatRequest, isDoorRequest, isOperatorMcpRequest } from "./middleware/csrf.js";
+import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest, isClientPageWrite, isTelegramWebhookRequest, isWebChatRequest, isDoorRequest, isOperatorMcpRequest } from "./middleware/csrf.js";
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
@@ -9558,6 +9558,8 @@ function productionWriteAuthMiddleware(req, res, next) {
   // Exact routes with handler-verified credentials (webhook secret /
   // operator key revalidated by the MCP host), never prefix exemptions.
   if (isTelegramWebhookRequest(method, req.path) || isWebChatRequest(method, req.path) || isDoorRequest(method, req.path) || isOperatorMcpRequest(req)) return next();
+  // A client's own page: exact routes, its token checked in the handler, write.client-page limit.
+  if (isClientPageWrite(method, req.path)) return next();
   // Proof-link reviewer comments: one exact POST route, token-scoped and
   // rate-limited (write.proof-comment). Deliberately not a prefix entry above,
   // so no other write under /api/public-share/ is ever opened by it.
@@ -57635,6 +57637,7 @@ try {
 
 // ===== Learning (Proof-by-Citation + STSVK Assessment + Credentials) =====
 import createLearningRouter from "./routes/learning.js";
+import createClientPageRouter from "./routes/client-page.js";
 try {
   // Expose DTU store + brains on globalThis so the learning router's
   // lazy singletons can find them without plumbing through explicit deps.
@@ -65319,6 +65322,10 @@ app.post("/api/consulting/portal/:token/respond", perEndpointRateLimit("write.co
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
+
+// A client's private page: the agreement to sign, messages and calls. Same shape as the two
+// links around it: the token resolves to one business, and the router can reach nothing else.
+app.use("/api/client-page", createClientPageRouter({ getDb: () => db, limit: perEndpointRateLimit("write.client-page") }));
 
 // Public booking page — a customer with no account opens the link a business shared, sees that one
 // business's open slots, and books one. Same shape as the consulting portal: the token is the only
