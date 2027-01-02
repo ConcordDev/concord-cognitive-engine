@@ -16,6 +16,7 @@
 // is generic JSON — no stack, no paths, no HTML.
 
 import express from "express";
+import rateLimit from "express-rate-limit";
 import {
   sharedComputersEnabled, pairComplete, machineAuth,
   machineClaim, machineComplete, machineHeartbeat,
@@ -53,12 +54,19 @@ export function createSharedComputersRouter({ getDb } = {}) {
     req.sharedMachine = machine;
     return next();
   };
+  // A paired computer polls; 120 calls a minute per machine is far above a
+  // healthy poll and stops a runaway or stolen key from hammering the server.
+  const perMachine = rateLimit({
+    windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req) => `shared-machine:${req.sharedMachine.id}`,
+    message: { ok: false, error: "too_many_requests" },
+  });
 
-  router.post("/heartbeat", authed, (req, res) =>
+  router.post("/heartbeat", authed, perMachine, (req, res) =>
     res.json(machineHeartbeat(db(req), req.sharedMachine)));
-  router.post("/claim", authed, (req, res) =>
+  router.post("/claim", authed, perMachine, (req, res) =>
     res.json(machineClaim(db(req), req.sharedMachine)));
-  router.post("/complete", authed, (req, res) => {
+  router.post("/complete", authed, perMachine, (req, res) => {
     const r = machineComplete(db(req), req.sharedMachine, {
       jobId: req.body?.jobId, result: req.body?.result });
     return res.status(r.ok ? 200 : 400).json(r);
