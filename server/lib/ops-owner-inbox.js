@@ -8,6 +8,7 @@ import { ownerMessage } from "./ops-agent-wording.js";
 import { nameOf, waitingQuestions } from "./ops-escalations.js";
 import { ownerBooking } from "./ops-booking-talk.js";
 import { ownerPapers } from "./ops-papers-talk.js";
+import { ownerWork } from "./ops-owner-work.js";
 import { bookingSetup } from "./ops-booking-setup.js";
 import { asksSomething, ownerAnswered, ownerRequest, ownerTapped } from "./ops-owner-assistant.js";
 
@@ -30,7 +31,12 @@ Bookings
 "service: Full detail, 2 hours, $180", then "take bookings"
 "bookings" to see them, "yes B12" or "no B12"
 "move B12 to Friday at 3", "cancel B12", "on my way to B12"
-"booking settings"
+"booking settings", "waiting list"
+
+Work I can do for you
+"write an Instagram post about our Friday special"
+"what should I charge: 3 hours at $65, parts $140 plus 20%"
+Then "shorter", "friendlier" or "in Spanish"
 
 Getting paid
 "quote Ana: full detail $180, clay bar $60"
@@ -99,12 +105,12 @@ function waitingNamed(db, businessId, name) {
  * or null when it is an ordinary message that the agent should answer the way it would answer a
  * customer.
  * @param {{ business: object, identity: string, text: string, replyTo?: any, file?: object, tap?: string, edited?: boolean,
- *   addKnowledge: (text: string) => Promise<object>, write?: (job: object) => Promise<string | null> }} message
+ *   addKnowledge: (text: string) => Promise<object>, write?: (job: object) => Promise<string | null>, help?: (job: object) => Promise<object> }} message
  */
-export async function ownerMessageReply(db, { business, identity, text, replyTo = null, file = null, tap = null, edited = false, addKnowledge, write }, deps) {
+export async function ownerMessageReply(db, { business, identity, text, replyTo = null, file = null, tap = null, edited = false, addKnowledge, write, help }, deps) {
   const id = business.business_id;
   const said = String(text || "").trim();
-  const from = { db, business, identity, addKnowledge, write };
+  const from = { db, business, identity, addKnowledge, write, help };
   if (!file) {
     const heard = { text: said, tap, replyTo, asking: asksSomething(from, deps), toCustomer: !!replyTo && byAlert(db, id, replyTo).length > 0 };
     const settled = ownerPapers(db, business, heard, deps) || ownerBooking(db, business, heard, deps);
@@ -141,7 +147,7 @@ export async function ownerMessageReply(db, { business, identity, text, replyTo 
   if (people.length === 1) return sendToCustomer(db, people[0], business, { text: named[2].trim(), file }, deps);
   if (people.length > 1) return `More than one question is waiting under that name. Use the number, like "${people[0].ref}: ${named[2].trim().slice(0, 60)}". Send "waiting" to see them.`;
   if (file) return "Which customer is that for? Reply to their alert with the file, or put their number first in the caption.";
-  const asked = said ? await ownerRequest(from, said, deps, { edited }) : null;
+  const asked = said ? await ownerRequest(from, said, deps, { edited, work: ownerWork }) : null;
   if (asked) return asked;
   // A statement while someone waits is probably an answer. Ask, rather than send it to the wrong person.
   const question = /\?\s*$/.test(said) || /^(?:who|what|when|where|why|how|do|does|did|can|could|is|are|will|would|should|have|has)\b/i.test(said);

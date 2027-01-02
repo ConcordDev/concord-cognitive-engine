@@ -1300,6 +1300,19 @@ async function writeWithAi(db, row, deps, job) {
   try { return await deps.answerer.write({ ...job, onCost: (micros) => { cost += micros; } }); } catch { cost = NaN; return null; } finally { budget.settle(cost); }
 }
 
+/** A small job for the owner (ops-owner-work.js), from the same monthly budget as answers. */
+async function helpWithAi(db, row, business, deps, { kind, asked, before, check }) {
+  const active = row.payment_status === "paid" || !!row.payment_override_by;
+  if (!active || !deps.answerer?.configured || typeof deps.answerer.help !== "function") return { stopped: "off" };
+  const knowledge = db.prepare("SELECT content FROM ops_knowledge WHERE business_id = ? ORDER BY created_at LIMIT 100").all(row.business_id).map((r) => r.content);
+  const clock = businessClock(db, business, deps), facts = [JSON.stringify(business.config || {}), ...knowledge].join("\n");
+  const budget = reserveAiSpend(db, row, deps.answerer.worstCaseMicros({ business, question: asked, knowledge, clock, work: { kind, before } }), deps);
+  if (!budget) return { stopped: "budget" };
+  if (!reserveGatewayCall(db, row.business_id, deps)) { budget.settle(0); return { stopped: "today" }; }
+  let cost = 0;
+  try { return await deps.answerer.help({ business, knowledge, clock, kind, asked, before, acceptable: (words) => check(words, facts), onCost: (micros) => { cost += micros; } }); } catch { cost = NaN; return { stopped: "off" }; } finally { budget.settle(cost); }
+}
+
 /**
  * Give a question to the owner, and say exactly what happened to it. With `answer`, that part
  * was already settled and comes first.
@@ -2914,6 +2927,7 @@ export async function answerPairedBusinessMessage(db, redeemedBy, text, deps = {
   const reply = await ownerMessageReply(db, {
     business, identity: actor.userId, text: question, replyTo, file, tap, edited,
     write: (job) => writeWithAi(db, row, deps, job),
+    help: (job) => helpWithAi(db, row, business, deps, job),
     addKnowledge: (words) => knowledgeAdd(db, actor, { business_id: row.business_id, text: words }, deps),
   }, deps);
   const { text: said, buttons } = typeof reply === "string" ? { text: reply } : reply || {};

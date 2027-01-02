@@ -75,7 +75,7 @@ function pastTurns(history) {
   return turns;
 }
 
-function buildMessages({ business, question, knowledge, history = [], clock = null, tools = false }) {
+function buildMessages({ business, question, knowledge, history = [], clock = null, tools = false, work = null }) {
   const past = pastTurns(history);
   const profile = [
     `Business: ${business?.name || "the business"} (${business?.type || "business"})`,
@@ -110,8 +110,9 @@ function buildMessages({ business, question, knowledge, history = [], clock = nu
     if (text) pieces.push(text);
     remaining -= text.length;
   }
-  const system = TASK_PROMPTS.opsBusinessAgent({ profile, knowledge: pieces.join("\n\n"), tools, conversation: past.length > 0 });
-  const asked = String(question || "").slice(0, 1000);
+  const system = work ? TASK_PROMPTS.opsOwnerWork({ ...work, profile, knowledge: pieces.join("\n\n"), tools })
+    : TASK_PROMPTS.opsBusinessAgent({ profile, knowledge: pieces.join("\n\n"), tools, conversation: past.length > 0 });
+  const asked = String(question || "").slice(0, work ? 4000 : 1000);
   // Two messages in a row from the customer go as one turn.
   const earlier = past.at(-1)?.role === "user" ? `${past.pop().content}\n` : "";
   return [
@@ -220,8 +221,9 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
       // A grounded "I don't know" is terminal: do not spend a second
       // call asking the fallback to guess from the same knowledge.
       if (/^ESCALATE\b/i.test(answer)) return { escalate: true };
-      const wrong = use ? unsupportedNumbers(answer, known) : [];
-      const blocked = !wrong.length && use && acceptable && !acceptable(answer);
+      const strict = use || input.work; // the owner's own jobs are checked with or without calculators
+      const wrong = strict ? unsupportedNumbers(answer, known) : [];
+      const blocked = !wrong.length && strict && acceptable && !acceptable(answer);
       if (!wrong.length && !blocked) return { answer, handoff };
       const check = wrong.length ? "numbers" : "wording";
       if (sentBack.has(check)) return null;
@@ -230,7 +232,8 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
         role: "user",
         content: wrong.length
           ? `Automatic check: ${wrong.slice(0, 5).join(", ")} is not in the business facts, the customer's message, or a tool result. Work it out with a tool from supplied numbers, or reply with exactly: ESCALATE`
-          : `Automatic check: this wording can't be sent${blockedSentence(answer, acceptable)}. Answer the customer again in short plain sentences that state facts ("The price is ..."). Don't offer to do anything, and don't word anything as already done, booked, applied or approved. Don't mention this check.`,
+          : input.work ? `Automatic check: this has a phone number, email or link nobody gave${blockedSentence(answer, acceptable)}. Write it again without it.`
+            : `Automatic check: this wording can't be sent${blockedSentence(answer, acceptable)}. Answer the customer again in short plain sentences that state facts ("The price is ..."). Don't offer to do anything, and don't word anything as already done, booked, applied or approved. Don't mention this check.`,
       });
     }
     return null;
@@ -247,6 +250,16 @@ export function createOpsAgentAnswerer({ env = process.env, chat = providerChat,
     return null;
   };
   answerer.configured = slots.length > 0;
+
+  /** One small job for the owner. { answer } when one passed the checks, {} when none did. */
+  answerer.help = async ({ business, knowledge, clock, kind, asked, before, acceptable, onCost }) => {
+    const deadline = now() + MAX_ANSWER_MS;
+    for (const slot of slots) {
+      const out = await attempt(slot, { business, question: asked, knowledge, clock, acceptable, work: { kind, before } }, onCost, deadline);
+      if (out) return out.answer && !out.handoff ? { answer: out.answer } : {};
+    }
+    return {};
+  };
 
   const asMessages = ({ system, text }) => [{ role: "system", content: system }, { role: "user", content: String(text || "").slice(0, 2000) }];
   /**
