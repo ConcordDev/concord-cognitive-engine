@@ -1,6 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
+import SyncIndicator from '@/components/pwa/SyncIndicator';
+
+const sync = vi.hoisted(() => ({ online: false, pending: 0 }));
+vi.mock('@/hooks/useOfflineFirst', () => ({ useSyncStatus: () => sync }));
 
 describe('OfflineBanner', () => {
   beforeEach(() => {
@@ -29,6 +33,17 @@ describe('OfflineBanner', () => {
     Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true });
     render(<OfflineBanner />);
     expect(screen.getByText(/you are offline/i)).toBeInTheDocument();
+  });
+
+  it('only adds a separate sync notice when there is work in the queue', () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const { rerender } = render(<><OfflineBanner /><SyncIndicator /></>);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.queryByText('Offline')).toBeNull();
+    sync.pending = 2;
+    rerender(<><OfflineBanner /><SyncIndicator /></>);
+    expect(screen.getByText('2 items queued (offline)')).toBeInTheDocument();
+    sync.pending = 0;
   });
 
   it('hides the banner again once back online', () => {

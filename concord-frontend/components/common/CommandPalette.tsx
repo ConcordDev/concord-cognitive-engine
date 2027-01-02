@@ -764,7 +764,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search apps, actions and your work"
-                  className="min-w-0 flex-1 bg-transparent text-white text-base sm:text-sm placeholder:text-gray-400 outline-none"
+                  className="min-w-0 min-h-11 rounded-md flex-1 bg-transparent text-white text-base sm:text-sm placeholder:text-gray-400 outline-none"
                   aria-label="Search apps, actions and your work"
                   aria-activedescendant={selectedItemId}
                   role="combobox"
@@ -942,7 +942,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
               </div>
 
               {/* Footer hints */}
-              <div className="flex items-center gap-4 px-4 py-2 border-t border-lattice-border text-[11px] text-gray-400">
+              <div className="hidden sm:flex items-center gap-4 px-4 py-2 border-t border-lattice-border text-[11px] text-gray-400">
                 <span className="inline-flex items-center gap-1">
                   <ArrowUp className="w-3 h-3" />
                   <ArrowDown className="w-3 h-3" />

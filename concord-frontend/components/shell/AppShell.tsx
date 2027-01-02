@@ -18,7 +18,7 @@ import { Topbar } from './Topbar';
 import { useUIStore } from '@/store/ui';
 import { Toasts } from '@/components/common/Toasts';
 import { OperatorErrorBanner } from '@/components/common/OperatorErrorBanner';
-import { SystemStatus } from '@/components/common/SystemStatus';
+import { SystemStatus, SYSTEM_STATUS_OPEN_EVENT } from '@/components/common/SystemStatus';
 import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { InstallPrompt } from '@/components/pwa/InstallPrompt';
 import { PWA_SERVICE_WORKER_SCOPE, PWA_SERVICE_WORKER_URL } from '@/lib/pwa/registration';
@@ -182,6 +182,7 @@ export function AppShell({ children }: AppShellProps) {
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const fullPageMode = useUIStore((s) => s.fullPageMode);
   const collapsed = useUIStore((s) => s.sidebarCollapsed);
+  const setSidebarOpen = useUIStore((s) => s.setSidebarOpen);
   const [railTools, setRailTools] = useState<HTMLDivElement | null>(null);
   const [drawerTools, setDrawerTools] = useState<HTMLDivElement | null>(null);
   // The PWA install banner publishes its measured viewport footprint while
@@ -315,6 +316,13 @@ export function AppShell({ children }: AppShellProps) {
   }, []);
 
   useEffect(() => {
+    if (!drawerTools) return;
+    const closeDrawer = () => setSidebarOpen(false);
+    window.addEventListener(SYSTEM_STATUS_OPEN_EVENT, closeDrawer);
+    return () => window.removeEventListener(SYSTEM_STATUS_OPEN_EVENT, closeDrawer);
+  }, [drawerTools, setSidebarOpen]);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Mod+K is NOT handled here — CommandPalette.tsx owns that binding
       // (its own document-level listener toggles the same store value).
@@ -409,7 +417,10 @@ export function AppShell({ children }: AppShellProps) {
                   <ThemeToggle />
                 </div>
                 <button
-                  onClick={() => setSessionSidebarOpen(!sessionSidebarOpen)}
+                  onClick={() => {
+                    if (drawerTools) setSidebarOpen(false);
+                    setSessionSidebarOpen(!sessionSidebarOpen);
+                  }}
                   className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
                   title={activeSessionTitle ? `Sessions — ${activeSessionTitle} (Ctrl+Shift+S)` : 'Sessions (Ctrl+Shift+S)'}
                   aria-label="Open sessions"
@@ -420,8 +431,13 @@ export function AppShell({ children }: AppShellProps) {
             }
           />}
         </div>
-        {mounted && <OfflineBanner />}
-        {mounted && <ConnectionStatus />}
+        {mounted && (
+          <div className="relative flex shrink-0 items-center justify-center bg-[#211c18] text-amber-100 lg:ml-16">
+            <OfflineBanner />
+            <ConnectionStatus />
+            {!worldHudHidden && <SystemStatus />}
+          </div>
+        )}
         {/* CB-1594: the guest banner duplicated the Topbar's Log in / Sign up
             and was clipped by the sidebar; the Topbar carries them alone. */}
         {mounted && <OperatorErrorBanner />}
@@ -445,12 +461,11 @@ export function AppShell({ children }: AppShellProps) {
       <>
       <CommandPalette />
       <Toasts />
-      {!worldHudHidden && <SystemStatus />}
       <SystemGuidePanel />
       <FirstWinWizard />
       <HelpButton />
       {/* CK1 — ambient ConKay widget, top-right (the one corner not already
-          claimed by SystemStatus/FirstWinWizard/CookieConsent bottom-left or
+          claimed by FirstWinWizard/CookieConsent bottom-left or
           HelpButton/SyncIndicator/InstallPrompt/ConKayOverlay's own summon
           button bottom-right — see ConKayWidgetLayer.tsx's position note). */}
       {!guest && <ConKayWidgetLayer />}

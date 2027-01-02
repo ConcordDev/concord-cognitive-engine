@@ -192,6 +192,9 @@ export function CalmHub({ onExplore }: { onExplore: () => void }) {
           <button onClick={onExplore} data-testid="calm-hub-explore">Explore everything <ArrowUpRight size={18} /></button>
         </div>
         <AppShelves />
+        <button type="button" className={styles.help} onClick={() => window.dispatchEvent(new Event('concord:open-help'))}>
+          Help &amp; feedback
+        </button>
       </section>
       {guest ? <section className={styles.start}>{start}</section> : <HomeDesk start={start} />}
     </div>

@@ -38,7 +38,7 @@ export function HelpButton() {
   // drawer (Sidebar → concord:open-help).
   const pathname = usePathname();
   const aboveComposer = isFullHeightLens(pathname);
-  const inLens = isLensPath(pathname);
+  const useInlineHelp = isLensPath(pathname) || pathname === "/hub";
   // While the PWA install banner is showing, sit above its measured
   // footprint (oc-social-3afix): at phone width the launcher's old
   // bottom offset landed exactly on the banner's X close button, so
@@ -164,7 +164,7 @@ export function HelpButton() {
         onClick={() => { setOpen((v) => !v); setMode("menu"); setSent(false); }}
         aria-label="Help and feedback"
         style={{ zIndex: Z_INDEX.HELP, ...(aboveBanner ? { bottom: `${installBannerFootprint + 16}px` } : {}) }}
-        className={`fixed ${inLens ? "max-md:hidden " : ""}${aboveComposer ? "md:bottom-36" : "bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-5"} right-4 md:right-5 w-11 h-11 rounded-full bg-lattice-surface border border-lattice-border text-neon-cyan shadow-lg hover:shadow-neon-cyan/25 hover:border-neon-cyan/50 transition-all flex items-center justify-center lg:hidden`}
+        className={`fixed ${useInlineHelp ? "max-md:hidden " : ""}${aboveComposer ? "md:bottom-36" : "bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-5"} right-4 md:right-5 w-11 h-11 rounded-full bg-lattice-surface border border-lattice-border text-neon-cyan shadow-lg hover:shadow-neon-cyan/25 hover:border-neon-cyan/50 transition-all flex items-center justify-center lg:hidden`}
         title="Help & feedback"
       >
         {open ? <X className="w-5 h-5" /> : <HelpCircle className="w-5 h-5" />}

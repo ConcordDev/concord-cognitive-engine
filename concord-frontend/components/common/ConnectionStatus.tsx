@@ -115,11 +115,11 @@ export function ConnectionStatus() {
     ? `Server busy. Retrying in ${busy.retryAfterS}s…`
     : online && stale
       ? 'Showing cached data. Reconnecting...'
-      : 'Connection lost. Working offline with cached data.';
+      : 'Connection lost. Changes may not save.';
 
   return (
     <div
-      className="pointer-events-none shrink-0 lg:ml-16 border-y border-amber-300/20 bg-[#2b2118] text-amber-100 text-center text-sm py-1 px-2"
+      className="pointer-events-none peer notice peer-[.offline]:hidden text-center text-xs sm:text-sm py-2 px-3"
       role="status"
     >
       {message}

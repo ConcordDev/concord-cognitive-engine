@@ -54,7 +54,7 @@ dialog .tools .popover { inset: 68px 8px auto; width: auto; max-height: 65dvh; z
 .tools:empty { display: none; }
 @media (max-width: 767px) {
   .bar .notifications { display: none; }
-  .bar .control, .bar .login, .bar .signup { min-width: var(--tap-target); min-height: var(--tap-target); }
+  .bar .control, .bar .login, .bar .signup, .bar .appTitle { min-width: var(--tap-target); min-height: var(--tap-target); }
   .bar .popover { position: fixed; inset: auto 0 0; width: 100%; max-height: 84dvh; border-radius: 20px 20px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (min-width: 1024px) {
@@ -181,8 +181,8 @@ dialog .tools .popover { inset: 68px 8px auto; width: auto; max-height: 65dvh; z
 }
 
 .workspace button {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--tap-target);
+  height: var(--tap-target);
 }
 
 /* The widgets normally sit in a horizontal strip. Let their details expand

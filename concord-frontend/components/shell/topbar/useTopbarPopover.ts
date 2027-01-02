@@ -23,7 +23,10 @@ export function useTopbarPopover() {
       }
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) dismiss();
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        dismiss();
+      }
     };
     document.addEventListener('mousedown', outside);
     document.addEventListener('focusin', outside);
@@ -37,6 +40,7 @@ export function useTopbarPopover() {
 
   return {
     open,
+    setOpen,
     dismiss,
     triggerProps: {
       ref: trigger,

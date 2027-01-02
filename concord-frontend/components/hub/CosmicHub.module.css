@@ -91,6 +91,7 @@
 .root .retry { color: #ffd8bb; margin: -8px 0 16px; font-size: 14px; text-decoration: underline; }
 .start, .shelves, .resume { max-width: 1200px; margin: auto; padding: 20px 26px; }
 .start { padding-block: 48px 80px; }
+.help { display: block; margin: 12px auto 0; min-height: var(--tap-target); color: var(--cream); font-size: 14px; }
 .resume h2 { font-size: 20px; margin-bottom: 12px; }
 .resume .heading button { max-width: 100%; overflow-wrap: anywhere; }
 .resume > div:last-child { display: flex; gap: 12px; overflow-x: auto; padding: 4px; scrollbar-width: thin; }

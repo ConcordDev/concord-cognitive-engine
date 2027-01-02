@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * SystemStatus — Always-visible system status indicator.
+ * SystemStatus — reports failures alongside the shell's connection notice.
  *
  * Shows:
  * - Backend reachable status
@@ -10,12 +10,12 @@
  * - "No silent failures" guarantee
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import { useUIStore } from '@/store/ui';
 import { cn } from '@/lib/utils';
-import { useCookieConsentVisible } from '@/lib/first-run';
+import { useTopbarPopover } from '@/components/shell/topbar/useTopbarPopover';
 import { Z_INDEX } from '@/lib/ui/z-index';
 import { useClientConfig } from '@/hooks/useClientConfig';
 import { Wifi, WifiOff, Shield, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
@@ -38,23 +38,13 @@ function SystemStatus() {
   const requestErrors = useUIStore((s) => s.requestErrors);
   const clearRequestErrors = useUIStore((s) => s.clearRequestErrors);
   const authPosture = useUIStore((s) => s.authPosture);
-  const collapsed = useUIStore((s) => s.sidebarCollapsed);
-  const [expanded, setExpanded] = useState(false);
+  const { open: expanded, setOpen, dismiss, triggerProps, panelProps } = useTopbarPopover();
   // The Topbar health indicator opens this panel (SYSTEM_STATUS_OPEN_EVENT).
   useEffect(() => {
-    const open = () => setExpanded(true);
+    const open = () => setOpen(true);
     window.addEventListener(SYSTEM_STATUS_OPEN_EVENT, open);
     return () => window.removeEventListener(SYSTEM_STATUS_OPEN_EVENT, open);
-  }, []);
-
-  // The CookieConsent notice shares this bottom-left corner while a first-time
-  // visitor hasn't answered it yet. It outranks this "always-visible" status
-  // pill (it's a blocking first-run gate; this is passive chrome), so — rather
-  // than let it silently paint over us at the same z-index-less coordinates —
-  // step up out of its way for as long as it's showing. `bottom-36` clears the
-  // ~140px-tall consent card with margin; `bottom-4` is the normal resting spot.
-  const cookieBannerVisible = useCookieConsentVisible();
-  const bottomOffsetClass = cookieBannerVisible ? 'bottom-36' : 'bottom-4';
+  }, [setOpen]);
 
   // Shell-diet: this mounts on every page for every user, so the cadence is
   // server-tunable without a rebuild via /api/config/client (see
@@ -105,7 +95,7 @@ function SystemStatus() {
   const hasErrors = criticalCount > 0;
 
   // Nothing to report: render nothing. Healthy status already lives in the
-  // Topbar's health indicator; this corner only speaks up when the backend is
+  // health indicator; this row only speaks up when the backend is
   // unreachable or a critical request failed. While /api/status is still
   // loading, stay silent (neutral) — do not flash Unreachable.
   const showUnreachable = statusSettled && isBackendDown;
@@ -113,56 +103,49 @@ function SystemStatus() {
   if (!statusSettled && !hasErrors && !expanded) return null;
 
   return (
-    <div
-      style={{ zIndex: Z_INDEX.STATUS }}
-      className={cn(
-        'fixed left-4 rounded-lg border shadow-lg text-sm max-w-sm transition-[bottom] duration-300',
-        collapsed ? 'lg:left-20' : 'lg:left-64',
-        bottomOffsetClass,
-        showUnreachable ? 'bg-red-950/90 border-red-500/40' : 'bg-lattice-surface border-lattice-border'
-      )}
-    >
+    <div className="shrink-0 text-sm peer-[.notice]:[&_.status-label]:sr-only">
       {/* Header */}
       <button
-        onClick={() => setExpanded(!expanded)}
-        aria-expanded={expanded}
-        className="flex items-center gap-2 w-full min-h-11 px-3 py-2"
+        {...triggerProps}
+        title="Connection details"
+        className="flex items-center gap-2 min-h-11 px-3 rounded-xl hover:bg-white/10"
       >
-        {showUnreachable ? (
-          <WifiOff className="w-4 h-4 text-red-400" />
+        {!isHealthy ? (
+          <WifiOff className="w-4 h-4" />
         ) : (
           <Wifi className="w-4 h-4 text-neon-green" />
         )}
-        <span className={cn('font-medium', !expanded && 'max-sm:sr-only', showUnreachable ? 'text-red-300' : 'text-white')}>
+        <span className="status-label font-medium">
           {showUnreachable ? 'Backend Unreachable' : !statusSettled ? 'Checking backend…' : 'System Status'}
         </span>
         {hasErrors && (
           <span
-            className="ml-auto px-1.5 py-0.5 bg-red-500/20 text-red-400 rounded-full text-xs"
+            className="px-1.5 py-0.5 bg-white/10 rounded-full text-xs tabular-nums"
             title={`${criticalCount} failed requests recorded (server errors, timeouts, network failures) — expand for the list`}
           >
             {criticalCount}
           </span>
         )}
         {expanded ? (
-          <ChevronDown className="w-4 h-4 ml-auto text-gray-400" />
+          <ChevronUp className="w-4 h-4" />
         ) : (
-          <ChevronUp className="w-4 h-4 ml-auto text-gray-400" />
+          <ChevronDown className="w-4 h-4" />
         )}
       </button>
 
       {/* Expanded content */}
       {expanded && (
-        <div className="px-3 pb-3 space-y-2 border-t border-lattice-border/50 pt-2">
+        <div {...panelProps} role="region" aria-label="Connection details" style={{ zIndex: Z_INDEX.STATUS }}
+          className="absolute top-full inset-x-0 mx-auto max-w-sm max-h-[calc(100dvh-12rem)] overflow-y-auto overscroll-contain rounded-b-2xl border border-white/15 bg-[#101620] text-white shadow-xl p-4 space-y-2">
           {/* Backend status */}
           <div className="flex items-center justify-between text-xs">
             <span className="text-gray-400">Backend:</span>
-            <span className={showUnreachable ? 'text-red-400' : 'text-neon-green'}>
+            <span className={cn('text-right break-words', isHealthy ? 'text-neon-green' : 'text-amber-100')}>
               {showUnreachable
                 ? ((backendError as Error)?.message || 'Unreachable')
                 : !statusSettled
                   ? 'Checking…'
-                  : 'Connected'}
+                  : isHealthy ? 'Connected' : 'Unavailable'}
             </span>
           </div>
 
@@ -196,7 +179,7 @@ function SystemStatus() {
                     e.stopPropagation();
                     clearRequestErrors();
                   }}
-                  className="text-xs text-gray-400 hover:text-white"
+                  className="min-h-11 min-w-11 text-xs text-gray-300 hover:text-white"
                 >
                   Clear
                 </button>
@@ -231,8 +214,8 @@ function SystemStatus() {
 
           {/* Close */}
           <button
-            onClick={() => setExpanded(false)}
-            className="w-full text-center text-xs text-gray-400 hover:text-gray-300 pt-1"
+            onClick={dismiss}
+            className="w-full min-h-11 text-center text-sm text-gray-300 hover:text-white"
           >
             Collapse
           </button>
