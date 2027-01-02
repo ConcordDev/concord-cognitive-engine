@@ -281,6 +281,7 @@ const PUBLIC_PATHS = new Set([
   '/verify',
   // Public proof page: static verified claims with code basis, no auth.
   '/proof',
+  '/download',
   '/.well-known/concord-receipt-keys.json',
   '/.well-known/oauth-protected-resource', // MCP OAuth discovery (RFC 9728): public JSON, never a login redirect
   '/.well-known/oauth-authorization-server', // MCP OAuth discovery (RFC 8414): public JSON, never a login redirect

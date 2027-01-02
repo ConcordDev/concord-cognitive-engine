@@ -8,6 +8,48 @@
   "display": "standalone",
   "background_color": "#0a0a0f",
   "theme_color": "#00d4ff",
+  "shortcuts": [
+    {
+      "name": "ConKay",
+      "short_name": "ConKay",
+      "description": "Describe, design, and check engineering work",
+      "url": "/lenses/conkay"
+    },
+    {
+      "name": "Marketplace",
+      "short_name": "Market",
+      "description": "Browse and sell Concord work",
+      "url": "/lenses/marketplace"
+    },
+    {
+      "name": "Services",
+      "short_name": "Services",
+      "description": "Manage Concord services",
+      "url": "/lenses/services"
+    },
+    {
+      "name": "Wallet",
+      "short_name": "Wallet",
+      "description": "Open the Concord wallet",
+      "url": "/lenses/wallet"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/pwa/download-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Concord install page on a phone"
+    },
+    {
+      "src": "/pwa/download-desktop.png",
+      "sizes": "1440x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Concord install page on a desktop"
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192x192.png",

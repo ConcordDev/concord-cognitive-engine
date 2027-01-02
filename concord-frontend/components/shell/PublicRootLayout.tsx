@@ -25,10 +25,6 @@ export const metadata: Metadata = siteMetadata;
 export default function PublicRootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={rootFontClasses}>
-      <head>
-        <meta name="apple-itunes-app" content="app-id=concordapp, app-argument=https://concord-os.org" />
-        <link rel="alternate" href="android-app://org.concord.app" />
-      </head>
       <body className="min-h-screen bg-lattice-void">
         <AnonBrowseProvider value={false}>
           <PublicGuestProvider>

@@ -33,7 +33,7 @@ export function showsLegalFooter(pathname: string | null | undefined): boolean {
 
 /** The PWA install banner shows outside the lenses only. */
 export function showsInstallBanner(pathname: string | null | undefined): boolean {
-  return !isLensPath(pathname);
+  return !isLensPath(pathname) && pathname !== '/download';
 }
 
 /**

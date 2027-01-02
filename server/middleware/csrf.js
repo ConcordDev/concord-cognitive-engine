@@ -27,6 +27,10 @@ export const INGEST_WEBHOOK_RE = /^\/api\/ingest\/webhook\/[a-f0-9]{32}$/;
 // and there is no browser session to forge — same shape as the
 // Stripe webhook exemption in csrfExempt below.
 export const DEBUG_INGEST_RE = /^\/api\/debug\/ingest\/[^/]+\/envelope\/?$/;
+export const PWA_PAIR_CLAIM_PATH = "/api/pwa/pair/claim";
+export function isPwaPairClaimRequest(method, path) {
+  return method === "POST" && path === PWA_PAIR_CLAIM_PATH;
+}
 
 // Concord Local calls from the person's own computer. It has no session: claim
 // carries a one-time pairing code, and the rest carry a device token that each
@@ -138,6 +142,7 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     if (req.method === "POST" && PUBLIC_EVENT_RE.test(req.path)) return next();
     if (req.method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
     if (req.method === "POST" && DEBUG_INGEST_RE.test(req.path)) return next();
+    if (isPwaPairClaimRequest(req.method, req.path)) return next();
     if (isLocalDeviceRequest(req.method, req.path)) return next();
     // POST /api/receipts/verify checks an Ed25519 signature and writes nothing.
     // Exact path, not a prefix, so no other route under /api/receipts/ is opened.

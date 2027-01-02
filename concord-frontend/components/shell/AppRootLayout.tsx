@@ -73,6 +73,7 @@ const sourceSerif = Source_Serif_4({
  */
 
 export const siteMetadata: Metadata = {
+  applicationName: 'Concord',
   title: {
     default: 'Concord — Everything you need. Bring your agent.',
     template: '%s | Concord OS',
@@ -92,6 +93,17 @@ export const siteMetadata: Metadata = {
   authors: [{ name: 'Concord OS' }],
   creator: 'Concord OS',
   manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    title: 'Concord',
+    statusBarStyle: 'black-translucent',
+  },
+  formatDetection: {
+    telephone: false,
+  },
+  other: {
+    'mobile-web-app-capable': 'yes',
+  },
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -155,6 +167,9 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   interactiveWidget: 'resizes-content',
+  themeColor: '#00d4ff',
+  colorScheme: 'dark',
+  viewportFit: 'cover',
 };
 
 export const rootFontClasses = `dark ${dmSans.variable} ${jetbrainsMono.variable} ${sourceSerif.variable}`;
@@ -183,15 +198,6 @@ export default async function AppRootLayout({ children }: { children: React.Reac
       lang="en"
       className={rootFontClasses}
     >
-      <head>
-        {/* iOS Smart App Banner — surfaces the native app on /dtu/, /quest/,
-            /event/, /listing/ pages and deep-links into the matching screen. */}
-        <meta name="apple-itunes-app" content="app-id=concordapp, app-argument=https://concord-os.org" />
-        {/* Android Chrome equivalent: rel=alternate hints to the OS that a
-            native app exists. The actual deep link is owned by the asset
-            statements file at /.well-known/assetlinks.json. */}
-        <link rel="alternate" href="android-app://org.concord.app" />
-      </head>
       <body className="min-h-screen bg-lattice-void">
         <AnonBrowseProvider value={anonBrowse}>
           <GuestProvider value={guest}>

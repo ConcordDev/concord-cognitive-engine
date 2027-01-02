@@ -2150,7 +2150,7 @@ import {
 import { serverError, configureHttpErrorLogger, httpStatusLogLevel, opensRepairSignal } from "./lib/http-errors.js";
 import { init as initGRC, formatAndValidate as grcFormatAndValidate, getGRCSystemPrompt } from "./grc/index.js";
 import configureMiddleware from "./middleware/index.js";
-import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest, isClientPageWrite, isTelegramWebhookRequest, isWebChatRequest, isDoorRequest, isOperatorMcpRequest } from "./middleware/csrf.js";
+import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, PUBLIC_EVENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest, isClientPageWrite, isTelegramWebhookRequest, isWebChatRequest, isDoorRequest, isOperatorMcpRequest, isPwaPairClaimRequest } from "./middleware/csrf.js";
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
@@ -2378,8 +2378,10 @@ const infrastructureConfig = _require("./config/infrastructure.cjs");
 
 // ---- Route modules (ESM) ----
 import registerSystemRoutes from "./routes/system.js";
+import { pwaDownloadQrSvg } from "./lib/pwa-download.js";
 import { createPodJobsRouter, podJobsEnabled } from "./routes/pod-jobs.js";
 import { createSharedComputersRouter } from "./routes/shared-computers.js";
+import { createPwaPairingRouter } from "./routes/pwa-pairing.js";
 import { podJobs } from "./lib/pod-jobs.js";
 import { wasmExecEnabled, wasmExecSelfTest, CODE_EXEC_ROLES } from "./lib/wasm-code-exec.js";
 import createAuthRouter from "./routes/auth.js";
@@ -8774,6 +8776,7 @@ function authMiddleware(req, res, next) {
     }
     return next();
   }
+  if (isPwaPairClaimRequest(req.method, req.path)) return next();
 
   // Exact credential-bearing routes whose handlers verify their own
   // credential: Telegram's webhook secret, and operator keys validated
@@ -9554,6 +9557,7 @@ function productionWriteAuthMiddleware(req, res, next) {
   const method = req.method.toUpperCase();
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
   if (WRITE_AUTH_PUBLIC_PATHS.some(p => req.path.startsWith(p))) return next();
+  if (isPwaPairClaimRequest(method, req.path)) return next();
   if (method === "POST" && req.path === "/api/waitlist") return next();
   // Exact routes with handler-verified credentials (webhook secret /
   // operator key revalidated by the MCP host), never prefix exemptions.
@@ -41631,6 +41635,17 @@ mountDxOAuth(app, {
 // Pair-start/devices are user-auth; claim/heartbeat/result are
 // code/device-token scoped (see WRITE_AUTH_PUBLIC_PATHS note above).
 mountConcordLocal(app, { requireAuth });
+app.use("/api/pwa/pair", createPwaPairingRouter({
+  AuthDB,
+  requireAuth,
+  createToken,
+  createRefreshToken,
+  setAuthCookie,
+  setRefreshCookie,
+  jwt,
+  refreshFamilies: _REFRESH_FAMILIES,
+  auditLog,
+}));
 
 // Backup endpoints extracted to routes/system.js
 
@@ -62754,6 +62769,11 @@ register("sync", "force", (ctx, input) => {
 
 app.get("/manifest.json", asyncHandler(async (req, res) => { const out = await runMacro("pwa", "manifest", {}, makeCtx(req)); res.json(out.manifest); }));
 app.get("/api/pwa/sw-config", asyncHandler(async (req, res) => res.json(await runMacro("pwa", "serviceWorkerConfig", {}, makeCtx(req)))));
+app.get("/api/pwa/download-qr.svg", (_req, res) => {
+  res.type("image/svg+xml");
+  res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+  res.send(pwaDownloadQrSvg());
+});
 app.post("/api/voice/ingest", asyncHandler(async (req, res) => res.json(await runMacro("voice", "ingest", req.body, makeCtx(req)))));
 app.get("/api/mobile/shortcuts", asyncHandler(async (req, res) => res.json(await runMacro("mobile", "shortcuts", {}, makeCtx(req)))));
 app.get("/api/mobile/dtu/:id", asyncHandler(async (req, res) => res.json(await runMacro("mobile", "touchOptimized", { dtuId: req.params.id }, makeCtx(req)))));
