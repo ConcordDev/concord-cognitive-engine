@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useAccessibilitySettings } from '@/hooks/useAccessibilitySettings';
 import styles from './CosmicHub.module.css';
 
 const CLOSED = '/orrery/sports.webp';
@@ -9,11 +10,6 @@ const OPENING = '/orrery/sports-opening.mp4';
 const LOOP = '/orrery/sports-loop.mp4';
 /** The ball reaches the centre before it starts to open. */
 const ARRIVE_MS = 500;
-
-const calm = () =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
-  document.documentElement.dataset.reducedMotion === 'true' ||
-  (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
 
 const VERTEX = 'attribute vec2 p; varying vec2 v; void main() { v = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }';
 // Every frame holds the picture in its top half and what is see-through in its bottom half.
@@ -60,7 +56,9 @@ function painter(canvas: HTMLCanvasElement) {
 async function film(path: string, signal: AbortSignal, made: string[]) {
   const reply = await fetch(path, { signal });
   if (!reply.ok) throw new Error(`${path}: ${reply.status}`);
-  const url = URL.createObjectURL(await reply.blob());
+  const blob = await reply.blob();
+  signal.throwIfAborted();
+  const url = URL.createObjectURL(blob);
   made.push(url);
   const video = document.createElement('video');
   Object.assign(video, { muted: true, playsInline: true, preload: 'auto', src: url });
@@ -77,56 +75,119 @@ export function SportsBall({ centred }: { centred: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const paint = useRef<ReturnType<typeof painter>>(null);
   const [shown, setShown] = useState<'closed' | 'moving' | 'open'>('closed');
+  const { effectiveReducedMotion } = useAccessibilitySettings();
 
   useEffect(() => {
     if (!centred) return;
+    const element = canvas.current!;
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const device = navigator as Navigator & { connection?: EventTarget & { saveData?: boolean }; deviceMemory?: number };
+    const still = () => effectiveReducedMotion || motion?.matches || document.documentElement.dataset.reducedMotion === 'true'
+      || device.connection?.saveData || (device.deviceMemory ?? Infinity) <= 2;
     const stop = new AbortController();
     const made: string[] = [];
     let videos: HTMLVideoElement[] = [];
     let frame = 0;
+    let videoFrame: number | undefined;
+    let playback = 0;
+    let visible = true;
+    let arrived = false;
+    let started = false;
+    let current: HTMLVideoElement | undefined;
+    let last = -1;
+    let failed = false;
+    let moving = false;
     const show = (what: 'moving' | 'open') => { if (!stop.signal.aborted) setShown(what); };
-    const open = async () => {
-      if (calm()) return show('open');
+    const cancelDraw = () => {
+      cancelAnimationFrame(frame);
+      if (videoFrame !== undefined) current?.cancelVideoFrameCallback(videoFrame);
+      videoFrame = undefined;
+    };
+    const pause = () => {
+      playback++;
+      cancelDraw();
+      current?.pause();
+      moving = false;
+    };
+    const fallback = () => {
+      failed = true;
+      pause();
+      show('open');
+    };
+    const active = () => visible && !document.hidden && !failed && !stop.signal.aborted && !still();
+    const draw = () => {
+      if (!current || stop.signal.aborted) return;
+      if (current.readyState >= 2 && current.currentTime !== last) {
+        last = current.currentTime;
+        paint.current!(current);
+        if (!moving) show('moving');
+        moving = true;
+      }
+      if (current.requestVideoFrameCallback) videoFrame = current.requestVideoFrameCallback(draw);
+      else frame = requestAnimationFrame(draw);
+    };
+    const play = async () => {
+      if (!current || !active()) return;
+      const video = current;
+      const attempt = ++playback;
       try {
-        paint.current ??= painter(canvas.current!);
-        if (!paint.current) return show('open');
+        await video.play();
+        if (attempt !== playback || !active()) return;
+        cancelDraw();
+        draw();
+      } catch {
+        if (attempt === playback && active()) fallback();
+      }
+    };
+    const open = async () => {
+      started = true;
+      try {
+        paint.current ??= painter(element);
+        if (!paint.current) return fallback();
         const [opening, loop] = videos = await Promise.all([OPENING, LOOP].map((path) => film(path, stop.signal, made)));
         if (stop.signal.aborted) return;
         loop.loop = true;
-        let current = opening, last = -1, moving = false;
-        opening.onended = () => { loop.play().then(() => { current = loop; }, () => show('open')); };
-        opening.onerror = loop.onerror = () => show('open');
-        const draw = () => {
-          if (stop.signal.aborted) return;
-          if (current.readyState >= 2 && current.currentTime !== last) {
-            last = current.currentTime;
-            paint.current!(current);
-            if (!moving) show('moving');
-            moving = true;
-          }
-          frame = requestAnimationFrame(draw);
-        };
-        await opening.play();
-        draw();
+        current = opening;
+        opening.onended = () => { cancelDraw(); current = loop; last = -1; void play(); };
+        opening.onerror = loop.onerror = fallback;
+        await play();
       } catch {
-        show('open');
+        fallback();
       }
     };
-    const timer = setTimeout(open, ARRIVE_MS);
+    const sync = () => {
+      if (!arrived) return;
+      if (!active()) { pause(); show('open'); }
+      else if (!started) void open();
+      else void play();
+    };
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    observer?.observe(element);
+    document.addEventListener('visibilitychange', sync);
+    motion?.addEventListener?.('change', sync);
+    device.connection?.addEventListener?.('change', sync);
+    const timer = setTimeout(() => { arrived = true; sync(); }, ARRIVE_MS);
     return () => {
       stop.abort();
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+      motion?.removeEventListener?.('change', sync);
+      device.connection?.removeEventListener?.('change', sync);
       clearTimeout(timer);
-      cancelAnimationFrame(frame);
+      cancelDraw();
       videos.forEach((video) => { video.onended = video.onerror = null; video.pause(); video.removeAttribute('src'); });
       made.forEach((url) => URL.revokeObjectURL(url));
       setShown('closed');
     };
-  }, [centred]);
+  }, [centred, effectiveReducedMotion]);
 
   return (
     <span className={`${styles.sculpture} ${styles.ball}`} data-shown={shown}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img alt="" draggable={false} src={shown === 'open' ? OPEN : CLOSED} />
+      <img alt="" draggable={false} loading={centred ? 'eager' : 'lazy'} src={shown === 'open' ? OPEN : CLOSED} />
       <canvas ref={canvas} />
     </span>
   );

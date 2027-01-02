@@ -22,7 +22,10 @@
   align-items: center;
   padding: 0 0 30px;
   background: linear-gradient(#080b1159, transparent 30%, #080b1129 52%, #06080fd9 82%, #080b11),
-    url(/orrery/horizon.webp) center / 100% 100% no-repeat;
+    var(--horizon, url(/orrery/horizon.webp)) center / 100% 100% no-repeat;
+}
+@media (max-width: 767px) {
+  .orbit { --horizon: url(/orrery/horizon-compact.webp); }
 }
 .stage {
   position: relative; width: 100%; flex: 1; min-height: 330px; overflow: hidden;
@@ -55,6 +58,7 @@
   -webkit-box-reflect: below -5% linear-gradient(transparent 68%, #ffffff5e);
 }
 .sculpture.ball { filter: none; }
+.sculpture > img { width: 100%; height: 100%; object-fit: contain; }
 .ball > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .3s; }
 .ball canvas, .ball[data-shown=moving] img { opacity: 0; }
 .ball[data-shown=moving] canvas { opacity: 1; }
@@ -131,10 +135,17 @@
   .orbit[data-consent=true] { padding-bottom: 225px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .object { transition: transform .55s cubic-bezier(.22,.82,.23,1); }
-  .sculpture { animation: drift 8s ease-in-out infinite alternate; }
-  .object[data-position='1'] .sculpture { animation-delay: -4s; }
-  .object .emblem[data-app-icon] { animation: turn 9s ease-in-out infinite alternate; }
-  @keyframes turn { to { transform: perspective(900px) translateY(-3%) rotateX(4deg) rotateY(-8deg); } }
-  @keyframes drift { to { transform: translateY(-2%) rotate(-1deg); } }
+  .object, .sculpture { transition: transform .48s cubic-bezier(.22,.82,.23,1); }
+  .object[data-position='-1'] .sculpture { transform: perspective(1000px) rotateY(18deg) translateZ(-64px); }
+  .object[data-position='1'] .sculpture { transform: perspective(1000px) rotateY(-18deg) translateZ(-64px); }
+  .object[data-position='0']:focus-visible .sculpture { transform: perspective(1000px) translateZ(28px); }
+  @supports (animation-timeline: view()) {
+    .orbit { view-timeline-name: --scene; }
+    .stage::before, .stage::after {
+      animation: recede linear both; animation-timeline: --scene; animation-range: exit 0% exit 100%;
+    }
+    .stage::after { --offset: 48px; }
+    @keyframes recede { to { transform: translateY(var(--offset, 24px)); } }
+  }
 }
+:global(html.a11y-reduce-motion) .stage::before, :global(html.a11y-reduce-motion) .stage::after { animation: none; }

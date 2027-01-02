@@ -79,6 +79,8 @@ function Orrery({ sessions = [], refresh, error }: {
             shift(dx < 0 ? 1 : -1);
           }
         }}>
+        <link rel="preload" as="image" href="/orrery/horizon-compact.webp" media="(max-width: 767px)" fetchPriority="high" />
+        <link rel="preload" as="image" href="/orrery/horizon.webp" media="(width > 767px)" fetchPriority="high" />
         {[-1, 0, 1].map((step) => {
           const { app, key, session } = relative(step);
           return (
@@ -90,8 +92,11 @@ function Orrery({ sessions = [], refresh, error }: {
                 else open();
               }}>
               {app.id === 'sports' ? <SportsBall centred={step === 0} /> : SCULPTURES.includes(app.id) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className={styles.sculpture} alt="" draggable={false} src={`/orrery/${app.id}.webp`} />
+                <picture className={styles.sculpture}>
+                  {app.id === 'conkay' && <source media="(max-width: 767px)" srcSet="/orrery/conkay-compact.webp" />}
+                  <img alt="" draggable={false} src={`/orrery/${app.id}.webp`}
+                    loading={step ? 'lazy' : 'eager'} fetchPriority={step ? 'low' : 'high'} />
+                </picture>
               ) : <LensIdentityMark lens={app} size={220} className={styles.emblem} />}
               <span>{session?.title || appName(app)}</span>
             </button>
