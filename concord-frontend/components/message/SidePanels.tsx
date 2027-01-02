@@ -5,7 +5,7 @@ import { Bell, Calendar, Bookmark, Inbox, Loader2, XCircle, Sparkles } from 'luc
 import { lensRun } from '@/lib/api/client';
 
 interface Mention { messageId: string; channelId: string; senderId: string; body: string; ts: string }
-interface Scheduled { id: string; number: string; channelId: string; body: string; sendAt: string }
+interface Scheduled { id: string; number: string; channelId: string; body: string; sendAt: string; missed?: boolean }
 interface Snoozed { messageId: string; until: string }
 
 export function ActivityFeed() {
@@ -42,6 +42,7 @@ export function ActivityFeed() {
 
 export function ScheduledList({ onChanged }: { onChanged?: () => void }) {
   const [list, setList] = useState<Scheduled[]>([]);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => { refresh(); }, []);
   async function refresh() {
@@ -57,6 +58,14 @@ export function ScheduledList({ onChanged }: { onChanged?: () => void }) {
     try { await lensRun({ domain: 'message', action: 'schedule-cancel', input: { id } }); await refresh(); onChanged?.(); }
     catch (e) { console.error('[Sched] cancel', e); }
   }
+  async function sendNow(id: string) {
+    setSendError(null);
+    try {
+      const r = await lensRun({ domain: 'message', action: 'schedule-flush-due', input: { id } });
+      if (!r.data?.result?.sentCount) { setSendError('That message could not be sent. It is still here.'); return; }
+      await refresh(); onChanged?.();
+    } catch (e) { console.error('[Sched] send now', e); setSendError('That message could not be sent. It is still here.'); }
+  }
   return (
     <div className="bg-[#0d1117] border border-violet-500/15 rounded-lg overflow-hidden">
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
@@ -64,16 +73,18 @@ export function ScheduledList({ onChanged }: { onChanged?: () => void }) {
         <span className="text-sm font-semibold text-gray-200">Scheduled sends</span>
         <span className="text-[10px] text-gray-400">{list.length}</span>
       </header>
+      {sendError && <p role="alert" className="px-4 py-2 text-xs text-rose-300">{sendError}</p>}
       <div className="max-h-[32rem] overflow-y-auto">
         {loading ? <Loading /> : list.length === 0 ? <Empty icon={Calendar} label="No scheduled sends." /> : (
           <ul className="divide-y divide-white/5">
             {list.map(s => (
               <li key={s.id} className="px-4 py-2 hover:bg-white/[0.02] flex items-start gap-3">
                 <div className="flex-1 min-w-0">
-                  <div className="text-[10px] text-amber-300 font-mono">→ {new Date(s.sendAt).toLocaleString()}</div>
+                  <div className="text-[10px] text-amber-300 font-mono">{s.missed ? 'Not sent. It was due ' : '→ '}{new Date(s.sendAt).toLocaleString()}</div>
                   <div className="text-xs text-white whitespace-pre-wrap mt-0.5">{s.body}</div>
                 </div>
-                <button aria-label="Close" onClick={() => cancel(s.id)} className="p-1 rounded hover:bg-rose-500/20 text-rose-300"><XCircle className="w-3.5 h-3.5" /></button>
+                {s.missed && <button onClick={() => sendNow(s.id)} className="min-h-9 px-3 rounded-lg bg-violet-500/20 text-violet-200 text-xs font-semibold hover:bg-violet-500/30">Send now</button>}
+                <button aria-label={s.missed ? 'Delete' : 'Cancel this send'} onClick={() => cancel(s.id)} className="p-1 rounded hover:bg-rose-500/20 text-rose-300"><XCircle className="w-3.5 h-3.5" /></button>
               </li>
             ))}
           </ul>

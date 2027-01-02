@@ -10,36 +10,16 @@
 // or the private network. With no token set, there is no door.
 
 import express from "express";
-import crypto from "node:crypto";
-import { isLoopbackAddress, normalizeIp } from "../lib/trusted-client-ip.js";
+import { isPrivateCaller, callerIsPrivate, tokenMatches, MIN_SHARED_TOKEN as MIN_TOKEN } from "../lib/private-caller.js";
 import { takeLease, holdsLease, openBatch, closeBatch, dropBatch, heartbeatIsRemote } from "../lib/heartbeat-lease.js";
 
-const MIN_TOKEN = 24;
+export { isPrivateCaller, callerIsPrivate };
+
 const MAX_OPS = 8;
 const MAX_CLUSTERS = 8;
 const MAX_IDS = 500;
 
 const str = (v, max = 200) => (typeof v === "string" && v.length > 0 && v.length <= max ? v : null);
-
-/** Loopback, or the private mesh ranges (100.64.0.0/10 and fd7a:115c:a1e0::/48). */
-export function isPrivateCaller(ip) {
-  const s = normalizeIp(ip);
-  if (isLoopbackAddress(s) || s.startsWith("fd7a:115c:a1e0:")) return true;
-  const [a, b] = s.split(".").map(Number);
-  return a === 100 && b >= 64 && b <= 127;
-}
-
-/** Every hop must be private: the public site reaches this server through a local proxy too. */
-export function callerIsPrivate(req) {
-  const h = req.headers;
-  const hops = [h["x-forwarded-for"], h["cf-connecting-ip"], h["x-real-ip"]].flatMap((v) => String(v || "").split(",")).map((v) => v.trim()).filter(Boolean);
-  return !h.forwarded && [req.socket?.remoteAddress, ...hops].every((ip) => isPrivateCaller(ip));
-}
-
-function tokenMatches(given, want) {
-  const hash = (v) => crypto.createHash("sha256").update(String(v)).digest();
-  return crypto.timingSafeEqual(hash(given), hash(want));
-}
 
 function requireWorkerToken(req, res, next) {
   const want = process.env.CONCORD_HEARTBEAT_WORKER_TOKEN || "";

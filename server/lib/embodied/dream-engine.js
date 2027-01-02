@@ -294,6 +294,9 @@ export async function tryComposeForUser(db, userId, opts = {}) {
   if (fragments.length < (opts.minFragments ?? MIN_FRAGMENTS)) {
     return { ok: false, reason: 'too_few_fragments', count: fragments.length };
   }
+  // Saving records is not something lived. Dreams made from that alone all read
+  // "Something formed in you ... 25 thoughts solidified": 255 copies of one line on the live site.
+  if (fragments.every((f) => f.kind === 'dtu_created')) return { ok: false, reason: 'nothing_lived', count: fragments.length };
   if (last && last.signature === signature) {
     return { ok: false, reason: 'duplicate_signature' };
   }

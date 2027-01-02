@@ -32,11 +32,14 @@ export async function runRealmControlCycle({ db } = {}) {
       try {
         const prior = _ctl.get(realm.id) || {};
         const { newTax, integral, prevError } = recommendTax(realm, prior);
-        _ctl.set(realm.id, { integral, prevError });
         const newLegitimacy = Math.round(legitimacyResponse(realm.legitimacy, newTax));
         update.run(newLegitimacy, newTax, realm.id);
         adjusted++;
-        try { emit("realm:governance-adjusted", { realmId: realm.id, legitimacy: newLegitimacy, taxRate: newTax }); } catch { /* noop */ }
+        // The controller never quite stops moving. Only a change worth noticing is announced.
+        const told = prior.told;
+        const news = !told || Math.abs(newLegitimacy - told.legitimacy) >= 5 || Math.abs(newTax - told.tax) >= 0.03;
+        _ctl.set(realm.id, { integral, prevError, told: news ? { legitimacy: newLegitimacy, tax: newTax } : told });
+        if (news) try { emit("realm:governance-adjusted", { realmId: realm.id, legitimacy: newLegitimacy, taxRate: newTax }); } catch { /* noop */ }
       } catch { /* per-realm isolation */ }
     }
     return { ok: true, adjusted };

@@ -2016,20 +2016,27 @@ export class NPCSimulator {
     try { return !!_prep(this._db, "SELECT 1 FROM world_visits WHERE world_id = ? AND departed_at IS NULL AND arrived_at > ? LIMIT 1").get(this.worldId, Math.floor(Date.now() / 1000) - 86_400); } catch { return true; }
   }
 
-  start() {
-    if (this._timer) return;
+  /** @param {number} [delayMs] wait before the first round, so many worlds don't tick together */
+  start(delayMs = 0) {
+    if (this._timer || this._startTimer) return;
     // Someone has just arrived: put everyone where their day has got to, unless that was seen to a moment ago.
     this._offArrival = onArrival(this.worldId, () => {
       this._arrivalAt = Date.now();
       if (Date.now() - (this._lastWorldTickAt || 0) > this._tickRate) this.tick().catch((err) => logger?.debug?.("npc-simulator", "wake_failed", { err: err?.message }));
     });
-    this._timer = setInterval(() => {
-      if (!this._due()) return;
-      this.tick().catch(err => logger?.debug?.('[npc-simulator] background op failed', { err: err?.message }));
-    }, this._tickRate);
+    const run = () => {
+      this._startTimer = null;
+      this._timer = setInterval(() => {
+        if (!this._due()) return;
+        this.tick().catch(err => logger?.debug?.('[npc-simulator] background op failed', { err: err?.message }));
+      }, this._tickRate);
+    };
+    if (delayMs > 0) this._startTimer = setTimeout(run, delayMs);
+    else run();
   }
 
   stop() {
+    if (this._startTimer) { clearTimeout(this._startTimer); this._startTimer = null; }
     if (this._timer) {
       clearInterval(this._timer);
       this._timer = null;

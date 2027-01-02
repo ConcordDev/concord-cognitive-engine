@@ -6,6 +6,10 @@
 //   230 Concordia-as-World Organism
 //   233 Symbiosis / Cross-domain Coupling
 //
+// Not registered as background jobs since 2026-12-31: each one ran the whole world step again (so the
+// world moved at several times its speed) and wrote notebook cells and health rows nothing reads. The
+// functions stay for scripts/smoke-philosophy-live.mjs.
+//
 // Does NOT invent a new architecture layer — composes existing:
 //   heartbeat-registry, world-kernel organs, browser-organ capabilities,
 //   mission-runtime fleet cadence, affect-bridge, universal-dtu-bridge,

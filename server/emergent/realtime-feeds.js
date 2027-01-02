@@ -1,6 +1,6 @@
 // @env-config-ok: feed source URLs — registry data
 import logger from '../logger.js';
-import { hostTier } from '../lib/news-outlet-policy.js';
+import { hostTier, plainText, feedLink } from '../lib/news-outlet-policy.js';
 import { summaryForItem, queueItemForSummary } from '../lib/news-summarizer.js';
 import { registerSource, hasSource, get as fcGet, peek as fcPeek, stats as fcStats } from '../lib/feed-cache.js';
 import { getForecast as getWeatherForecast } from '../lib/weather-feed-sources.js';
@@ -334,7 +334,7 @@ async function buildNews() {
         const items = text.match(/<item>[\s\S]*?<\/item>/g) || [];
         for (const item of items.slice(0, 5)) {
           const title = item.match(/<title><!\[CDATA\[(.*?)\]\]>|<title>(.*?)<\/title>/)?.[1] || item.match(/<title>(.*?)<\/title>/)?.[1] || "";
-          const link = item.match(/<link>(.*?)<\/link>/)?.[1] || "";
+          const link = feedLink(item.match(/<link>(.*?)<\/link>/)?.[1]);
           const pubDate = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1] || "";
           // Image extraction — RSS feeds carry the article image in one of
           // four shapes. Try them in order of specificity. Without this the
@@ -352,26 +352,9 @@ async function buildNews() {
             item.match(/<description><!\[CDATA\[([\s\S]*?)\]\]><\/description>/)?.[1] ||
             item.match(/<description>([\s\S]*?)<\/description>/)?.[1] ||
             "";
-          // Strip HTML safely. Use a fixed-point loop because a single
-          // pass against /<[^>]+>/ leaves shrapnel like
-          // "<scri<script>pt>" → "<scrpt>". Iterate until no further
-          // tags are removed, then escape any stray < / > so the field
-          // is byte-safe even if a future surface ever renders it as
-          // HTML. (CodeQL js/incomplete-multi-character-sanitization.)
-          let stripped = description;
-          for (let pass = 0; pass < 5; pass += 1) {
-            const next = stripped.replace(/<[^>]*>/g, "");
-            if (next === stripped) break;
-            stripped = next;
-          }
-          const strippedSummary = stripped
-            .replace(/[<>]/g, "")
-            .replace(/&nbsp;/g, " ")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 320);
+          const strippedSummary = plainText(description).slice(0, 320);
           if (title) {
-            const cleanTitle = title.replace(/<!\[CDATA\[|\]\]>/g, "");
+            const cleanTitle = plainText(title);
             const full = hostTier(feed.url) === "full";
             articles.push({
               source: feed.name,
@@ -379,7 +362,7 @@ async function buildNews() {
               link,
               pubDate,
               // summary-only outlets: no outlet image/description, only Concord's own summary (or "")
-              imageUrl: full ? imageUrl : null,
+              imageUrl: full ? feedLink(imageUrl) || null : null,
               summary: policySummary(feed, cleanTitle, link, strippedSummary),
               contentPolicy: full ? "full" : "summary-only",
             });
@@ -517,8 +500,8 @@ async function buildHealth() {
   // RSS fallback (kept for a test double or a WHO RSS comeback).
   const items = text.match(/<item>[\s\S]*?<\/item>/g) || [];
   const alerts = items.slice(0, 5).map(item => {
-    const title = item.match(/<title>(.*?)<\/title>/)?.[1] || "";
-    const link = item.match(/<link>(.*?)<\/link>/)?.[1] || "";
+    const title = plainText(item.match(/<title>(.*?)<\/title>/)?.[1]);
+    const link = feedLink(item.match(/<link>(.*?)<\/link>/)?.[1]);
     const pubDate = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1] || "";
     return { title, link, pubDate };
   }).filter(a => a.title);
@@ -562,24 +545,24 @@ async function buildRssDomain({ domain, feeds, opts }) {
     if (hostTier(feed.url) === "excluded") continue; // never fetched
     try {
       const text = await sharedText(feed.url, cacheMs);
-      const items = text.match(/<item>[\s\S]*?<\/item>/g)
-                || text.match(/<entry>[\s\S]*?<\/entry>/g)
+      const items = text.match(/<item\b[^>]*>[\s\S]*?<\/item>/g)
+                || text.match(/<entry\b[^>]*>[\s\S]*?<\/entry>/g)
                 || [];
       for (const item of items.slice(0, maxPerFeed)) {
-        const title = (
+        const title = plainText(
           item.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>/)?.[1]
           || item.match(/<title>([\s\S]*?)<\/title>/)?.[1]
           || ""
-        ).replace(/\s+/g, " ").trim();
-        const link = (
+        );
+        const link = feedLink(
           item.match(/<link[^>]*href=["']([^"']+)["']/)?.[1]
           || item.match(/<link>([\s\S]*?)<\/link>/)?.[1]
-          || ""
-        ).trim();
+        );
         const pubDate = (
           item.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1]
           || item.match(/<published>([\s\S]*?)<\/published>/)?.[1]
           || item.match(/<updated>([\s\S]*?)<\/updated>/)?.[1]
+          || item.match(/<dc:date>([\s\S]*?)<\/dc:date>/)?.[1]
           || ""
         ).trim();
         const description =
@@ -587,15 +570,7 @@ async function buildRssDomain({ domain, feeds, opts }) {
           || item.match(/<description>([\s\S]*?)<\/description>/)?.[1]
           || item.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)?.[1]
           || "";
-        // Fixed-point HTML strip (same shape as buildNews — preserves
-        // the CodeQL js/incomplete-multi-character-sanitization guard).
-        let stripped = description;
-        for (let pass = 0; pass < 5; pass += 1) {
-          const next = stripped.replace(/<[^>]*>/g, "");
-          if (next === stripped) break;
-          stripped = next;
-        }
-        const strippedSummary = stripped.replace(/[<>]/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 320);
+        const strippedSummary = plainText(description).slice(0, 320);
         const summary = policySummary(feed, title, link, strippedSummary);
         if (title) articles.push({ source: feed.name, title, link, pubDate, summary, contentPolicy: hostTier(feed.url) === "full" ? "full" : "summary-only" });
         if (articles.length >= maxTotal) break;
@@ -617,53 +592,52 @@ async function _tickRssDomain(domain, feeds, eventName, bridgeType, realtimeEmit
 }
 
 // All 11 previously-dead-listener domains. Sources are free + legal,
-// no API key required. Each domain has 1–3 fallback feeds so a single
-// broken source doesn't black out the lens.
+// no API key required. A source that fails is skipped, so the others
+// still show. Every address was read for real on 2026-12-31.
 const _DOMAIN_FEEDS = {
   legal: [
     { name: "CourtListener", url: "https://www.courtlistener.com/feed/court/scotus/" },
-    { name: "Federal Register Legal", url: "https://www.federalregister.gov/documents/search.rss?conditions%5Btype%5D%5B%5D=RULE" },
+    { name: "Federal Register Rules", url: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Btype%5D%5B%5D=RULE" },
   ],
   government: [
-    { name: "Federal Register", url: "https://www.federalregister.gov/documents/current.rss" },
-    { name: "House Clerk", url: "https://clerk.house.gov/floor/floor-summary.aspx?format=rss" },
+    { name: "Federal Register", url: "https://www.federalregister.gov/api/v1/documents.rss" },
+    { name: "GAO Reports", url: "https://www.gao.gov/rss/reports.xml" },
   ],
   realestate: [
-    { name: "HUD Press", url: "https://www.hud.gov/sites/dfiles/Main/feeds/HUDpressReleases.xml" },
+    { name: "HUD Notices", url: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=housing-and-urban-development-department" },
     { name: "Realtor.com Research", url: "https://www.realtor.com/research/feed/" },
   ],
   aviation: [
-    { name: "NTSB", url: "https://www.ntsb.gov/news/Pages/_layouts/15/listfeed.aspx?List=%7B12345678-1234-1234-1234-123456789012%7D" },
-    { name: "Aviation Safety Network", url: "https://aviation-safety.net/database/dblist.xml" },
-    { name: "FAA News", url: "https://www.faa.gov/newsroom/rss/all.rss" },
+    { name: "FAA Rules and Notices", url: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=federal-aviation-administration" },
+    { name: "NASA Aeronautics", url: "https://www.nasa.gov/aeronautics/feed/" },
   ],
   insurance: [
-    { name: "Treasury FIO", url: "https://home.treasury.gov/rss/press-releases" },
-    { name: "NAIC News", url: "https://content.naic.org/rss-feed.xml" },
+    { name: "Insurance Journal", url: "https://www.insurancejournal.com/rss/news/national/" },
+    { name: "Federal Register Insurance", url: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Btopics%5D%5B%5D=insurance" },
   ],
   manufacturing: [
     { name: "BLS PPI", url: "https://www.bls.gov/feed/ppi.rss" },
     { name: "Federal Reserve G.17", url: "https://www.federalreserve.gov/feeds/g17.xml" },
   ],
   logistics: [
-    { name: "BTS", url: "https://www.bts.gov/rss/news" },
-    { name: "DOT Press", url: "https://www.transportation.gov/briefing-room.xml" },
+    { name: "CBP Trade", url: "https://www.cbp.gov/rss/trade" },
+    { name: "FMCSA Rules and Notices", url: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=federal-motor-carrier-safety-administration" },
   ],
   retail: [
     { name: "BLS CPI", url: "https://www.bls.gov/feed/cpi.rss" },
-    { name: "Census Retail Trade", url: "https://www.census.gov/retail/rss.xml" },
+    { name: "Census Economic Indicators", url: "https://www.census.gov/economic-indicators/indicator.xml" },
   ],
   fitness: [
-    { name: "CDC Physical Activity", url: "https://tools.cdc.gov/podcasts/feed.asp?feedid=183" },
-    { name: "CDC MMWR", url: "https://www.cdc.gov/mmwr/rss/rss.html" },
+    { name: "ScienceDaily Fitness", url: "https://www.sciencedaily.com/rss/health_medicine/fitness.xml" },
+    { name: "CDC Newsroom", url: "https://tools.cdc.gov/podcasts/feed.asp?feedid=183" },
   ],
   agriculture: [
-    { name: "USDA AMS News", url: "https://www.ams.usda.gov/rss-feeds/ams-news.xml" },
-    { name: "USDA Press", url: "https://www.usda.gov/rss/latest-releases.xml" },
+    { name: "USDA Agricultural Research", url: "https://www.ars.usda.gov/news-events/rss/" },
+    { name: "ScienceDaily Agriculture", url: "https://www.sciencedaily.com/rss/plants_animals/agriculture_and_food.xml" },
   ],
   education: [
-    { name: "ED Press", url: "https://www.ed.gov/rss/press-releases.xml" },
-    { name: "NCES News", url: "https://nces.ed.gov/whatsnew/rss/whatsnew.xml" },
+    { name: "Education Department Notices", url: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=education-department" },
+    { name: "NASA Learning", url: "https://www.nasa.gov/learning-resources/feed/" },
   ],
 };
 

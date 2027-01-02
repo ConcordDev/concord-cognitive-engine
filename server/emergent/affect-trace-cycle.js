@@ -21,11 +21,26 @@ const AROUSAL_TRACE = 0.6;   // arousal at/above this is worth remembering
 const CREATURE_PLASTICITY = 0.4; // creatures keep moderate lifelong plasticity
 const DRIVE_TRACE = 0.7;     // a dominant drive this strong is worth remembering
 const MAX_PER_WORLD = 8;     // peak-end cap per world per pass (no flood)
+const SAME_MOOD_MS = 60 * 60_000; // the same mood in the same animal is recorded once an hour, not every pass
+const MAX_REMEMBERED = 5000; // animals whose last recorded mood is held in memory
 const MINT_TOP_K = 2;        // how many of the strongest get an affect_memory DTU
 
 function enabled() {
   return process.env.CONCORD_AFFECT_TRACE !== "0";
 }
+
+const _lastMood = new Map(); // creatureId -> { mood, at }
+
+/** Has this animal's mood changed since it was last recorded, or was that an hour ago? */
+function isNewMood(creatureId, mood, now = Date.now()) {
+  const last = _lastMood.get(creatureId);
+  if (last && last.mood === mood && now - last.at < SAME_MOOD_MS) return false;
+  _lastMood.delete(creatureId);
+  _lastMood.set(creatureId, { mood, at: now });
+  if (_lastMood.size > MAX_REMEMBERED) _lastMood.delete(_lastMood.keys().next().value);
+  return true;
+}
+export function _resetMoodsForTest() { _lastMood.clear(); }
 
 // Is this creature's current felt state worth committing to memory?
 function salienceOf(m) {
@@ -89,6 +104,7 @@ export function runAffectTraceCycle({ db, state } = {}) {
           // temperament (a frightened deer becomes warier over its life). The same
           // peaks that become memory also edit personality. Bounded + guarded.
           if (drive) driftCreatureTemperament(db, c.creatureId, drive, c.sal);
+          if (!isNewMood(c.creatureId, `${drive}|${m._released || ""}`)) return;
           try {
             insert.run(
               `aff_${crypto.randomBytes(6).toString("hex")}`,

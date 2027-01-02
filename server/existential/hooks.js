@@ -610,12 +610,16 @@ function _persistEntities(db, engine, snapshot, entityIds, acc) {
     for (const entityId of ids) {
       const channels = snapshot[entityId];
       if (!channels || typeof channels !== "object") continue;
+      let changed = false;
       for (const channel of Object.keys(channels)) {
         const value = Number(channels[channel]);
         if (!Number.isFinite(value)) continue;
         try {
           const prevValue = st.prev.get(entityId, channel)?.value;
+          // Already saved: with 3,000 entities, rewriting every channel was 29,000 rows every 15 minutes.
+          if (prevValue === value) continue;
           st.upsert.run(entityId, channel, value);
+          changed = true;
           acc.persisted++;
           if (prevValue !== undefined && Math.abs(value - prevValue) >= 0.05) {
             const id = `ql_${Date.now()}_${(_qualiaLogSeq = (_qualiaLogSeq + 1) % 1e9)}_${Math.floor(Math.random() * 1e6)}`;
@@ -627,7 +631,8 @@ function _persistEntities(db, engine, snapshot, entityIds, acc) {
       // B — trajectory: append an in-memory snapshot per persisted entity so the
       // per-entity history window (HISTORY_MAX) actually accumulates a "past".
       // snapshotQualia() was previously never called by anything.
-      try { engine.snapshotQualia?.(entityId); } catch { /* non-fatal */ }
+      // Only when something moved: 50 copies of the same moment are not a past.
+      if (changed) { try { engine.snapshotQualia?.(entityId); } catch { /* non-fatal */ } }
     }
   });
   tx(entityIds);
@@ -656,7 +661,7 @@ export function persistQualiaState(db, { chunk = QUALIA_PERSIST_CHUNK } = {}) {
     }
     const ids = Object.keys(snapshot);
     for (let i = 0; i < ids.length; i += chunk) _persistEntities(db, engine, snapshot, ids.slice(i, i + chunk), acc);
-    _recordPersist(acc.persisted > 0 ? "ok" : "empty", acc.persisted, acc.logged);
+    _recordPersist(acc.persisted > 0 ? "ok" : ids.length ? "unchanged" : "empty", acc.persisted, acc.logged);
     return { ok: true, persisted: acc.persisted, logged: acc.logged };
   } catch (e) {
     _recordPersist("exception", acc.persisted, acc.logged);
@@ -684,7 +689,7 @@ export async function persistQualiaStateAsync(db, { chunk = QUALIA_PERSIST_CHUNK
       _persistEntities(db, engine, snapshot, ids.slice(i, i + chunk), acc);
       if (i + chunk < ids.length) await new Promise((r) => { setImmediate(r); });
     }
-    _recordPersist(acc.persisted > 0 ? "ok" : "empty", acc.persisted, acc.logged);
+    _recordPersist(acc.persisted > 0 ? "ok" : ids.length ? "unchanged" : "empty", acc.persisted, acc.logged);
     return { ok: true, persisted: acc.persisted, logged: acc.logged };
   } catch (e) {
     _recordPersist("exception", acc.persisted, acc.logged);

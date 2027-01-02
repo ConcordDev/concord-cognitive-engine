@@ -12,6 +12,7 @@ import { runMigrations } from "../migrate.js";
 import { pruneLog, runLogRetention, startLogRetention, capPositiveInteractions, capEmbeddings, RETAINED_LOGS } from "../lib/log-retention.js";
 import { aggregateBilledTelemetry } from "../lib/runtime/provider-billing.js";
 import { compactDatabase } from "../scripts/compact-db.mjs";
+import { recordIdleOutcome } from "../lib/idle-budget.js";
 
 const DAY = 86_400_000;
 const NOW = Date.now();
@@ -36,6 +37,7 @@ function fresh() {
   fs.copyFileSync(template, file);
   const db = new Database(file);
   db.pragma("foreign_keys = OFF");
+  db.pragma("ignore_check_constraints = ON"); // put() fills required text with "x"
   return { db, file, archiveRoot: path.join(dir, "archive") };
 }
 
@@ -67,10 +69,27 @@ const WINDOWS = {
   dhtp_field_outcomes: ["created_at", 30, "s"],
   creature_affect_trace: ["occurred_at", 30, "s"],
   combat_flows: ["ts", 30, "s"],
+  npc_schedules: ["generated_at", 3, "s"],
+  npc_ambition_log: ["logged_at", 30, "s"],
+  economy_flows: ["occurred_at", 30, "s"],
+  ecology_imbalance_log: ["resolved_at", 30, "s"],
+  npc_travel_intents: ["created_at", 30, "s"],
+  faction_strategy_log: ["occurred_at", 90, "s"],
+  goddess_dispatches: ["composed_at", 90, "s"],
+  world_consequences: ["created_at", 30, "ms"],
+  forward_predictions: ["expires_at", 30, "s"],
+  emergent_observations: ["created_at", 60, "ms"],
+  health_check_log: ["checked_at", 30, "s"],
+  runtime_workspace_snapshots: ["created_at", 30, "s"],
+  pce_bench_runs: ["created_at", 30, "s"],
+  pce_metrics: ["created_at", 30, "s"],
+  pce_transform_log: ["created_at", 30, "s"],
 };
 // Rows no shorter window applies to.
-const ORDINARY = { emergent_communications: { status: "responded" }, emergent_quality_history: { decision: "reject" }, affect_events_log: { magnitude: 0.4 } };
-const NOT_ARCHIVED = ["event_timeline_log", "embodied_signal_log", "provider_billing_telemetry"];
+const ORDINARY = { emergent_communications: { status: "responded" }, emergent_quality_history: { decision: "reject" }, affect_events_log: { magnitude: 0.4 },
+  ecology_imbalance_log: { get signature() { return `s_${n++}`; } }, npc_schedules: { get npc_id() { return `npc_${n++}`; } }, npc_travel_intents: { status: "arrived" }, world_consequences: { actor_kind: "system", target_kind: "creature", importance: 0.4 } };
+const NOT_ARCHIVED = ["event_timeline_log", "embodied_signal_log", "provider_billing_telemetry", "npc_schedules", "health_check_log",
+  "runtime_workspace_snapshots", "pce_bench_runs", "pce_metrics", "pce_transform_log"];
 
 test("every log keeps its own window on the real schema, and the archived ones land on disk first", async () => {
   const { db, archiveRoot } = fresh();
@@ -87,6 +106,49 @@ test("every log keeps its own window on the real schema, and the archived ones l
     const file = path.join(archiveRoot, table, `${new Date(kind === "ms" ? ago(days + 2) : sec(days + 2) * 1000).toISOString().slice(0, 10)}.jsonl.gz`);
     assert.equal(fs.existsSync(file), !NOT_ARCHIVED.includes(table), `${table} archive`);
     if (!NOT_ARCHIVED.includes(table)) assert.equal(zlib.gunzipSync(fs.readFileSync(file)).toString().trim().split("\n").length, 3, table);
+  }
+});
+
+test("what people and NPCs did, and anything still open, stays however old it is", async () => {
+  const { db, archiveRoot } = fresh();
+  const old = { created_at: ago(400) };
+  put(db, "world_consequences", { ...old, actor_kind: "player", target_kind: "npc", importance: 0.2 });
+  put(db, "world_consequences", { ...old, actor_kind: "npc", target_kind: "npc", importance: 0.2 });
+  put(db, "world_consequences", { ...old, actor_kind: "system", target_kind: "npc", importance: 0.2 });
+  put(db, "world_consequences", { ...old, actor_kind: "world", importance: 0.9 });
+  put(db, "npc_travel_intents", { status: "pending", created_at: sec(400) });
+  put(db, "ecology_imbalance_log", { created_at: sec(400), resolved_at: null });
+  put(db, "forward_predictions", { expires_at: sec(400), realised_at: sec(401) });
+  const r = await runLogRetention(db, { archiveRoot });
+  assert.deepEqual([r.errors, r.removed], [{}, {}]);
+});
+
+test("the citizens' daily counters go a whole day at a time, once the table exists", async () => {
+  const { db, archiveRoot } = fresh();
+  assert.deepEqual((await runLogRetention(db, { archiveRoot })).errors, {});
+  recordIdleOutcome(db, "em_new", "deterministic");
+  const today = db.prepare("SELECT day FROM emergent_idle_daily").get().day;
+  const day = (days) => new Date(ago(days)).toISOString().slice(0, 10);
+  for (const d of [day(40), day(39), day(20)]) for (let i = 0; i < 25; i++) put(db, "emergent_idle_daily", { emergent_id: `em_${i}`, day: d });
+  await runLogRetention(db, { archiveRoot, batchSize: 10 });
+  assert.deepEqual(db.prepare("SELECT DISTINCT day FROM emergent_idle_daily ORDER BY day").all().map((x) => x.day), [day(20), today]);
+  assert.equal(count(db, "emergent_idle_daily", `day = '${day(20)}'`), 25);
+});
+
+test("no clean-up reads a whole table to find a row it already has", async () => {
+  // Deleting the daily counters by `day`, which has no index of its own, held the server for 12 s.
+  const { db, archiveRoot } = fresh();
+  recordIdleOutcome(db, "em_new", "deterministic"); // makes its table
+  const deletes = new Set();
+  const spy = new Proxy(db, { get(t, k) {
+    if (k === "prepare") return (sql) => { if (/^\s*DELETE/i.test(sql)) deletes.add(sql); return t.prepare(sql); };
+    return typeof t[k] === "function" ? t[k].bind(t) : t[k];
+  } });
+  for (const spec of RETAINED_LOGS) assert.equal((await pruneLog(spy, spec, { archiveRoot })).ok, true, spec.table);
+  assert.equal(new Set([...deletes].map((q) => q.match(/FROM (\w+)/)[1])).size, new Set(RETAINED_LOGS.map((s) => s.table)).size);
+  for (const sql of deletes) {
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all("x").map((r) => r.detail).join("; ");
+    assert.doesNotMatch(plan, /\bSCAN\b/, `${sql} -> ${plan}`);
   }
 });
 

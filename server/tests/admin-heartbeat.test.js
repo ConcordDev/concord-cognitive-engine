@@ -2,6 +2,7 @@
 
 import { describe, it, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
+import { HEARTBEAT_GROUP_NAMES } from "../lib/heartbeat-groups.js";
 import http from "node:http";
 import express from "express";
 import fs from "node:fs";
@@ -113,6 +114,42 @@ describe("/api/admin/heartbeat", () => {
     assert.equal((await call("POST", "owner", { enabled: false })).status, 200);
     assert.equal(STATE.settings.heartbeatEnabled, false);
     assert.equal((await call("POST", "founder", { enabled: true })).status, 200);
+  });
+
+  it("groups come back one at a time, and the choice is saved with the switch", async () => {
+    const on = (b) => Object.entries(b.groups).filter(([, g]) => g.on).map(([k]) => k);
+    let r = await call("POST", "admin", { enabled: true, groups: ["feeds"] });
+    assert.equal(r.status, 200);
+    assert.deepEqual(on(r.body), ["feeds"]);
+    r = await call("POST", "admin", { enabled: true, groups: ["feeds", "people"] });
+    assert.deepEqual(on(r.body), ["feeds", "people"]);
+    assert.deepEqual(on((await call("GET", "admin")).body), ["feeds", "people"]);
+    assert.ok(persistableSettings(STATE).heartbeatGroupsOff.includes("money"));
+    r = await call("POST", "admin", { enabled: true, groups: "all" });
+    assert.deepEqual(on(r.body), HEARTBEAT_GROUP_NAMES.filter((g) => g !== "parked"));
+    assert.equal(saves, 3);
+    r = await call("POST", "admin", { enabled: true, groups: ["feeds", "world-people"] });
+    assert.deepEqual(on(r.body), ["feeds", "world-people"]);
+    r = await call("POST", "admin", { enabled: true, groups: ["world"] });
+    assert.deepEqual(on(r.body), HEARTBEAT_GROUP_NAMES.filter((g) => g.startsWith("world-")), "the old name means all of Concordia");
+  });
+
+  it("switching on after a pause without naming groups holds back the money jobs and the parked ones", async () => {
+    const r = await call("POST", "admin", { enabled: true });
+    assert.deepEqual(Object.entries(r.body.groups).filter(([, g]) => !g.on).map(([k]) => k), ["money", "parked"]);
+    await call("POST", "admin", { enabled: true, groups: "all" });
+    await call("POST", "admin", { enabled: false });
+    const again = await call("POST", "admin", { enabled: true });
+    assert.equal(again.body.groups.money.on, true, "an earlier choice is kept");
+  });
+
+  it("an unknown group -> 400, nothing changes", async () => {
+    for (const groups of [["feeds", "nope"], "feeds", 5, null, [1]]) {
+      assert.equal((await call("POST", "admin", { enabled: true, groups })).status, 400, JSON.stringify(groups));
+    }
+    assert.equal(STATE.settings.heartbeatEnabled, false);
+    assert.equal(STATE.settings.heartbeatGroupsOff, undefined);
+    assert.equal(saves, 0);
   });
 
   it("non-boolean enabled -> 400, nothing changes", async () => {

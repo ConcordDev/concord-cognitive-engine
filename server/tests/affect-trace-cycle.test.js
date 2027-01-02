@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { up as migTrace } from "../migrations/326_affect_trace_temperament.js";
-import { runAffectTraceCycle } from "../emergent/affect-trace-cycle.js";
+import { runAffectTraceCycle, _resetMoodsForTest } from "../emergent/affect-trace-cycle.js";
 
 function setupDb() {
   const db = new Database(":memory:");
@@ -19,6 +19,20 @@ function stateWith(motions) {
 }
 
 test("A6 — affect-trace flush cycle", async (t) => {
+  t.beforeEach(() => _resetMoodsForTest());
+
+  await t.test("the same mood is recorded once, a new one straight away", () => {
+    const db = setupDb();
+    const deer = { _species: "deer", _affect: { v: -0.7, a: 0.85 }, _drives: { FEAR: 0.9, CARE: 0.8 }, _dominantDrive: "FEAR", x: 1, z: 1 };
+    const state = stateWith({ deer1: deer });
+    const rows = () => db.prepare("SELECT COUNT(*) c FROM creature_affect_trace").get().c;
+    for (let i = 0; i < 30; i++) runAffectTraceCycle({ db, state });
+    assert.equal(rows(), 1);
+    deer._dominantDrive = "CARE";
+    runAffectTraceCycle({ db, state });
+    assert.equal(rows(), 2);
+  });
+
   await t.test("flushes salience-crossing creatures into creature_affect_trace without minting affect_memory DTUs", () => {
     const db = setupDb();
     const state = stateWith({
