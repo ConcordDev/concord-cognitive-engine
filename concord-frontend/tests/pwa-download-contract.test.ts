@@ -15,7 +15,8 @@ describe('public PWA download contract', () => {
 
   it('uses the existing return-to validator and signed-in local pairing API', () => {
     expect(read('app/download/page.tsx')).toContain('validateReturnTo(rawNext)');
-    expect(read('components/download/PairingPanel.tsx')).toContain('/api/local/pair/start');
+    expect(read('components/download/PairingPanel.tsx')).toContain('/api/pwa/pair/start');
+    expect(read('components/download/PairClaimPanel.tsx')).toContain('/api/pwa/pair/claim');
     expect(read('components/download/DownloadPage.tsx')).toContain('beforeinstallprompt');
   });
 
@@ -30,7 +31,7 @@ describe('public PWA download contract', () => {
     const manifest = JSON.parse(read('app/manifest.json'));
     expect(manifest.id).toBe('/');
     expect(manifest.shortcuts.map((entry: { url: string }) => entry.url)).toEqual(
-      expect.arrayContaining(['/hub', '/lenses/chat', '/download']),
+      ['/lenses/conkay', '/lenses/marketplace', '/lenses/services', '/lenses/wallet'],
     );
     expect(manifest.screenshots).toEqual(
       expect.arrayContaining([

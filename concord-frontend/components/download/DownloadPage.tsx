@@ -25,9 +25,18 @@ const PairingPanel = dynamic(() => import('./PairingPanel'), {
     <p className="mt-3 text-sm text-zinc-400">Loading secure pairing…</p>
   ),
 });
+const PairClaimPanel = dynamic(() => import('./PairClaimPanel'), {
+  ssr: false,
+  loading: () => (
+    <p className="mb-5 rounded-2xl border border-cyan-500/20 p-4 text-sm text-zinc-400">
+      Loading secure sign-in…
+    </p>
+  ),
+});
 
 type Props = {
   nextPath: string;
+  pairCode?: string;
 };
 
 const instructions: Partial<Record<InstallPlatform, { title: string; steps: string[]; note: string }>> = {
@@ -61,7 +70,7 @@ const instructions: Partial<Record<InstallPlatform, { title: string; steps: stri
   },
 };
 
-export default function DownloadPage({ nextPath }: Props) {
+export default function DownloadPage({ nextPath, pairCode = '' }: Props) {
   const [platform, setPlatform] = useState<InstallPlatform>('other');
   const [installed, setInstalled] = useState(false);
   const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
@@ -144,6 +153,12 @@ export default function DownloadPage({ nextPath }: Props) {
             window, offline notices, and the same account everywhere.
           </p>
         </header>
+
+        {pairCode && (
+          <div className="mt-8">
+            <PairClaimPanel initialCode={pairCode} nextPath={nextPath} />
+          </div>
+        )}
 
         <div className="mt-10 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
           <section className="rounded-3xl border border-white/10 bg-white/[0.035] p-5 sm:p-7">
@@ -246,10 +261,10 @@ export default function DownloadPage({ nextPath }: Props) {
           <div className="flex items-start gap-3">
             <Share className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-semibold text-white">Pair another computer</h2>
+              <h2 className="text-lg font-semibold text-white">Carry your sign-in to your phone</h2>
               <p className="mt-1 text-sm leading-6 text-zinc-400">
-                Signed-in Concord Local users can create a short-lived pairing code without
-                exposing an account password.
+                Create a one-use QR and browser code from this signed-in session.
+                Your phone receives normal Concord cookies; no account password is shared.
               </p>
               {signedIn === true && !showPairing && (
                 <button
@@ -257,16 +272,18 @@ export default function DownloadPage({ nextPath }: Props) {
                   onClick={() => setShowPairing(true)}
                   className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-cyan-400/30 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-cyan-400/10"
                 >
-                  Get pairing code
+                  Bring sign-in to my phone
                 </button>
               )}
-              {signedIn === true && showPairing && <div className="mt-4"><PairingPanel /></div>}
+              {signedIn === true && showPairing && (
+                <div className="mt-4"><PairingPanel nextPath={nextPath} /></div>
+              )}
               {signedIn === false && (
                 <Link
                   href={`/login?from=${encodeURIComponent(downloadReturnPath)}`}
                   className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-cyan-200 underline underline-offset-4"
                 >
-                  Sign in to create a code <ArrowRight className="h-4 w-4" />
+                  Sign in to create a phone code <ArrowRight className="h-4 w-4" />
                 </Link>
               )}
             </div>

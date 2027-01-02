@@ -30,10 +30,15 @@ test('WebKit 390: public download page renders the iOS install flow', async ({
   });
   const page = await context.newPage();
   await signedOut(page);
-  await page.goto('/download?from=qr&next=%2Flenses%2Fchat%3Fthread%3Dmobile');
+  await page.goto(
+    '/download?pair=ABCD-EFGH-JK23&next=%2Flenses%2Fchat%3Fthread%3Dmobile',
+  );
   await expect(page.getByTestId('download-page')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Install Concord');
   await expect(page.getByText('Choose Add to Home Screen.')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Sign-in code' })).toHaveValue(
+    'ABCD-EFGH-JK23',
+  );
   await page.screenshot({
     path: testInfo.outputPath('download-webkit-390.png'),
     fullPage: false,
@@ -48,7 +53,7 @@ test('Chromium: captures 390 and 1440 install-page screenshots', async ({
   test.skip(browserName !== 'chromium', 'Chromium responsive captures');
   await signedOut(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/download?from=qr&next=%2Fhub');
+  await page.goto('/download?pair=ABCD-EFGH-JK23&next=%2Fhub');
   await expect(page.getByTestId('download-page')).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('download-chromium-390.png'),

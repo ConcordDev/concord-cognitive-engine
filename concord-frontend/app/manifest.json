@@ -10,22 +10,28 @@
   "theme_color": "#00d4ff",
   "shortcuts": [
     {
-      "name": "Open Concord",
-      "short_name": "Open",
-      "description": "Open Concord",
-      "url": "/hub"
+      "name": "ConKay",
+      "short_name": "ConKay",
+      "description": "Describe, design, and check engineering work",
+      "url": "/lenses/conkay"
     },
     {
-      "name": "Open Chat",
-      "short_name": "Chat",
-      "description": "Open the Concord chat app",
-      "url": "/lenses/chat"
+      "name": "Marketplace",
+      "short_name": "Market",
+      "description": "Browse and sell Concord work",
+      "url": "/lenses/marketplace"
     },
     {
-      "name": "Install Concord",
-      "short_name": "Install",
-      "description": "Open device installation instructions",
-      "url": "/download"
+      "name": "Services",
+      "short_name": "Services",
+      "description": "Manage Concord services",
+      "url": "/lenses/services"
+    },
+    {
+      "name": "Wallet",
+      "short_name": "Wallet",
+      "description": "Open the Concord wallet",
+      "url": "/lenses/wallet"
     }
   ],
   "screenshots": [
