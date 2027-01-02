@@ -139,6 +139,11 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     if (req.method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
     if (req.method === "POST" && DEBUG_INGEST_RE.test(req.path)) return next();
     if (isLocalDeviceRequest(req.method, req.path)) return next();
+    // A client's private page: exactly its four POST actions, never the /api/client-page/ prefix.
+    // The secret in the link is the credential: each action looks it up (lib/ops-client-page.js)
+    // and answers 404 if it is wrong. Nothing there reads a cookie or a session, so another site
+    // has no sign-in to borrow. To forge a request it would already need the secret link.
+    if (isClientPageWrite(req.method, req.path)) return next();
     // POST /api/receipts/verify checks an Ed25519 signature and writes nothing.
     // Exact path, not a prefix, so no other route under /api/receipts/ is opened.
     // The /verify page and third-party verifiers POST JSON with no CSRF header
