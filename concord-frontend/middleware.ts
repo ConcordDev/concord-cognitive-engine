@@ -393,6 +393,8 @@ const PUBLIC_PREFIXES = [
   // A client's own page — their agreement, messages and calls, for somebody with no account
   // (`/api/client-page/:token`, itself public).
   '/client/',
+  // Where Stripe sends a client after paying, or not paying, for a service. They have no account.
+  '/payment/',
   // One shop's chat, for somebody with no account (the route in app/ask). The shop's own
   // on/off state is checked by `/api/channels/web/:slug/*`.
   '/ask/',

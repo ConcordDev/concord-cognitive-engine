@@ -2010,8 +2010,8 @@ async function checkoutLinkLocked(db, actor, args, deps) {
       mode: order ? order.mode : process.env.OPS_CHECKOUT_MODE || "subscription",
       line_items: lineItems,
       expires_at: nowSec(deps) + ttlMinutes * 60,
-      success_url: process.env.OPS_CHECKOUT_SUCCESS_URL || `${base}/checkout/success`,
-      cancel_url: process.env.OPS_CHECKOUT_CANCEL_URL || `${base}/checkout/cancel`,
+      success_url: process.env.OPS_CHECKOUT_SUCCESS_URL || `${base}/payment/done`,
+      cancel_url: process.env.OPS_CHECKOUT_CANCEL_URL || `${base}/payment/stopped`,
       client_reference_id: row.business_id,
       metadata,
       // Monthly invoices carry the subscription's metadata, not the
