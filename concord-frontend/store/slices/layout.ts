@@ -16,6 +16,7 @@ export interface LayoutSlice {
   mutedApps: string[];
   setDesk: (desk: Partial<Pick<LayoutSlice, 'pinnedApps' | 'homeOrder' | 'homeHidden' | 'mutedApps'>>) => void;
   sidebarCollapsed: boolean;
+  startHereOpen: boolean;
   commandPaletteOpen: boolean;
   theme: 'dark' | 'light';
   fullPageMode: boolean;
@@ -29,6 +30,7 @@ export interface LayoutSlice {
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean, view?: LayoutSlice['sidebarView']) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  setStartHereOpen: (open: boolean) => void;
   toggleCommandPalette: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setTheme: (theme: 'dark' | 'light') => void;
@@ -52,6 +54,7 @@ export const createLayoutSlice: StateCreator<LayoutSlice, [], [], LayoutSlice> =
   setDesk: (desk) => set(desk),
   // Thin icon rail by default (lens north stars); users can still expand it.
   sidebarCollapsed: true,
+  startHereOpen: false,
   commandPaletteOpen: false,
   theme: 'dark',
   fullPageMode: false,
@@ -60,6 +63,7 @@ export const createLayoutSlice: StateCreator<LayoutSlice, [], [], LayoutSlice> =
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen, sidebarView: 'apps' })),
   setSidebarOpen: (open, view = 'apps') => set({ sidebarOpen: open, sidebarView: view }),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+  setStartHereOpen: (open) => set({ startHereOpen: open }),
   toggleCommandPalette: () => set((state) => ({ commandPaletteOpen: !state.commandPaletteOpen })),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setTheme: (theme) => set({ theme }),

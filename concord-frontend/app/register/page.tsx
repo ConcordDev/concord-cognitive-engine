@@ -25,6 +25,9 @@ function RegisterForm() {
   const searchParams = useSearchParams();
   const hydrated = useHydrated();
   const [ageError, setAgeError] = useState('');
+  const [usernameError, setUsernameError] = useState(false);
+  const [emailError, setEmailError] = useState(false);
+  const [passwordError, setPasswordError] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
@@ -129,9 +132,14 @@ function RegisterForm() {
             minLength={3}
             maxLength={50}
             aria-describedby="username-hint"
+            aria-invalid={usernameError}
+            onBlur={(e) => setUsernameError(!e.currentTarget.validity.valid)}
+            onChange={(e) => { if (usernameError) setUsernameError(!e.currentTarget.validity.valid); }}
             placeholder="Choose a username"
           />
-          <p id="username-hint" className={styles.hint}>3–50 letters, numbers, underscores or hyphens.</p>
+          <p id="username-hint" role={usernameError ? 'alert' : undefined} className={styles.hint}>
+            {usernameError ? 'Use 3–50 letters, numbers, underscores or hyphens.' : '3–50 letters, numbers, underscores or hyphens.'}
+          </p>
         </div>
 
         <div>
@@ -142,13 +150,19 @@ function RegisterForm() {
             name="email"
             required
             autoComplete="email"
+            aria-invalid={emailError}
+            aria-describedby={emailError ? 'email-error' : undefined}
+            onBlur={(e) => setEmailError(!e.currentTarget.validity.valid)}
+            onChange={(e) => { if (emailError) setEmailError(!e.currentTarget.validity.valid); }}
             placeholder="you@example.com"
           />
+          {emailError && <p role="alert" id="email-error">Enter an email address with a name and a domain.</p>}
         </div>
 
         <BirthDateField
           name="dateOfBirth"
           onChange={() => setAgeError('')}
+          onBlur={(e) => setAgeError(birthDateError(e.currentTarget.value))}
           hint="Only used to confirm you’re 18 or older."
           error={ageError}
         />
@@ -156,8 +170,13 @@ function RegisterForm() {
           name="password"
           minLength={12}
           autoComplete="new-password"
+          aria-invalid={passwordError}
+          aria-describedby={passwordError ? 'password-error' : undefined}
+          onBlur={(e) => setPasswordError(e.currentTarget.value.length < e.currentTarget.minLength)}
+          onChange={(e) => { if (passwordError) setPasswordError(e.currentTarget.value.length < e.currentTarget.minLength); }}
           placeholder="At least 12 characters"
         />
+        {passwordError && <p role="alert" id="password-error">Use at least 12 characters for your password.</p>}
 
         <label className={styles.terms}>
           <input

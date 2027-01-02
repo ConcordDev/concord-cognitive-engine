@@ -16,7 +16,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HelpCircle, X, Send, BookOpen, Bug, Mail, Lightbulb } from "lucide-react";
+import { HelpCircle, X, Send, BookOpen, Bug, Mail, Lightbulb, Keyboard } from "lucide-react";
+import { ShellShortcutHelp, useKeyboardOptional } from "@/lib/keyboard";
 import { OPEN_GUIDE_EVENT } from "@/components/guidance/guide-events";
 import { useUIStore } from "@/store/ui";
 import { reportClientError } from "@/hooks/useBugContext";
@@ -37,6 +38,7 @@ export function HelpButton() {
   // as an empty strip above the bottom nav. Help is one tap away in the Apps
   // drawer (Sidebar → concord:open-help).
   const pathname = usePathname();
+  const keyboard = useKeyboardOptional();
   const aboveComposer = isFullHeightLens(pathname);
   const inLens = isLensPath(pathname);
   // While the PWA install banner is showing, sit above its measured
@@ -152,6 +154,7 @@ export function HelpButton() {
 
   return (
     <>
+      {keyboard && <ShellShortcutHelp />}
       {/* Floating launcher — bottom-right, above the mobile nav.
           Below md the global bottom bar (h-14 + safe-area inset) is fixed
           too, so offset by its height instead of a hard-coded bottom-20 that
@@ -179,15 +182,17 @@ export function HelpButton() {
           tabIndex={-1}
           onKeyDown={onDialogKeyDown}
           style={{ zIndex: Z_INDEX.HELP, ...(aboveBanner ? { bottom: `${installBannerFootprint + 64}px` } : {}) }}
-          className="fixed right-4 md:right-5 md:bottom-20 w-[320px] max-w-[calc(100vw-2rem)] rounded-xl bg-lattice-surface border border-lattice-border shadow-2xl p-4 text-sm bottom-[calc(7rem+env(safe-area-inset-bottom,0px))]"
+          className="fixed right-4 md:right-5 md:bottom-20 w-[320px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem-env(safe-area-inset-bottom,0px))] overflow-y-auto rounded-xl bg-lattice-surface border border-lattice-border shadow-2xl p-4 text-sm bottom-[calc(7rem+env(safe-area-inset-bottom,0px))]"
         >
           {mode === "menu" && (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-white font-semibold mb-1">Need a hand?</h2>
-                <button type="button" data-overlay-close="" aria-label="Close" onClick={() => setOpen(false)} className="text-xs text-gray-400 hover:text-white">Close</button>
+                <button type="button" data-overlay-close="" aria-label="Close" onClick={() => setOpen(false)} className="min-h-11 min-w-11 text-sm text-gray-300 hover:text-white">Close</button>
               </div>
-              <Link href="/hub" onClick={() => setOpen(false)} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors">
+              <Link href={pathname === "/hub" ? "/hub" : "/hub?view=start"} onClick={() => setOpen(false)}
+                onNavigate={() => { if (pathname === "/hub") useUIStore.getState().setStartHereOpen(true); }}
+                className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors">
                 <BookOpen className="w-4 h-4 text-neon-blue shrink-0" />
                 <span>Getting started — replay the intro</span>
               </Link>
@@ -195,6 +200,11 @@ export function HelpButton() {
                 <Lightbulb className="w-4 h-4 text-neon-blue shrink-0" />
                 <span>Open the guide — what to try next</span>
               </button>
+              {keyboard && <button type="button" onClick={() => { setOpen(false); keyboard.setShowHelp(true); }}
+                className="w-full min-h-11 flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white text-left">
+                <Keyboard className="w-4 h-4 text-neon-blue shrink-0" aria-hidden />
+                Keyboard shortcuts
+              </button>}
               <button onClick={() => { setMode("report"); setKind("bug_report"); }} className="w-full flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors text-left">
                 <Bug className="w-4 h-4 text-red-400 shrink-0" />
                 <span>Report a bug or problem</span>

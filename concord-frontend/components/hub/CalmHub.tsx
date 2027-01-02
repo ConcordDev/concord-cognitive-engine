@@ -35,6 +35,7 @@ function Orrery({ sessions = [], refresh, error }: {
   const pinned = resolveApps(pins, apps);
   const [selection, setSelection] = useState<string>();
   const [detail, setDetail] = useState<string>();
+  const setStartHereOpen = useUIStore((s) => s.setStartHereOpen);
   const drag = useRef<number | null>(null);
   const swiped = useRef(false);
   const router = useRouter();
@@ -110,6 +111,7 @@ function Orrery({ sessions = [], refresh, error }: {
       <div className={styles.actions}>
         <button onClick={open}>{current.session ? 'Open session' : `Open ${appName(current.app)}`} <ArrowUpRight size={18} /></button>
         {current.session && <Link href={current.app.path}>Open {appName(current.app)}</Link>}
+        {!current.session && <button className={styles.setup} aria-haspopup="dialog" onClick={() => setStartHereOpen(true)}>Get started</button>}
       </div>
       {error && <button className={styles.retry} onClick={refresh}>Couldn’t load all sessions. Retry</button>}
       <div className={styles.dock} aria-label="Pinned apps" role="group">

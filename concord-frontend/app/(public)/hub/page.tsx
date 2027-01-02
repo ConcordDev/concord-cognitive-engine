@@ -15,6 +15,8 @@ import {
 import { SessionRail } from '@/components/lens/SessionRail';
 import { useRouter } from 'next/navigation';
 import { CalmHub } from '@/components/hub/CalmHub';
+import { StartHere } from '@/components/hub/StartHere';
+import { useUIStore } from '@/store/ui';
 import { useGuest } from '@/lib/guest';
 import { CosmicShell } from '@/components/hub/CosmicShell';
 import { LensIdentityCard } from '@/components/hub/LensIdentityCard';
@@ -25,6 +27,16 @@ const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-
 
 export default function LensHubPage() {
   const router = useRouter();
+  const starting = useUIStore((s) => s.startHereOpen);
+  const setStarting = useUIStore((s) => s.setStartHereOpen);
+  // A link from an app crosses Next root layouts and loses the in-memory store.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('view') !== 'start') return;
+    url.searchParams.delete('view');
+    window.history.replaceState(window.history.state, '', url);
+    setStarting(true);
+  }, [setStarting]);
   // /hub is a static public shell: reading the query with
   // useSearchParams would bail this page out of prerendering, so the
   // explore view is read from the URL after mount instead. The
@@ -47,6 +59,7 @@ export default function LensHubPage() {
   const setExplore = setExploreOverride;
   return (
     <CosmicShell>
+      {starting && <StartHere onClose={() => setStarting(false)} />}
       {explore ? (
         <AppExplorer onExit={() => setExplore(false)} />
       ) : (

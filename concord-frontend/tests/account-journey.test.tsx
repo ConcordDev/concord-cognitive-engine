@@ -38,6 +38,25 @@ afterEach(() => {
 });
 
 describe('account entry', () => {
+  it('explains invalid fields before submission and clears the hints on correction', () => {
+    render(<RegisterPage />);
+    for (const [label, invalid, valid] of [
+      ['Username', 'two words', 'two-words'],
+      ['Email', 'missing-domain', 'hello@example.org'],
+      ['Date of birth', '2022-06-14', '1990-06-14'],
+      ['Password', 'short', 'long enough for signup'],
+    ]) {
+      const field = screen.getByLabelText(label);
+      fill(label, invalid);
+      fireEvent.blur(field);
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(field.getAttribute('aria-describedby')).toContain(screen.getByRole('alert').id);
+      fill(label, valid);
+      expect(screen.queryByRole('alert')).toBeNull();
+    }
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('keeps the guest destination when changing forms, then names the app without dropping query or hash', async () => {
     const { rerender } = render(<LoginPage />);
     expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', `/register?from=${encoded}`);

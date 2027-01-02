@@ -101,26 +101,41 @@ export function useDeskSync(signedIn: boolean) {
     let applying = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsaved = readUnsaved();
+    // The initial desk read can arrive even after a local change has saved.
+    const touched = new Set(unsaved);
+    let saving = false;
+    let queued = false;
     const remember = () => safeSetItem(window.localStorage, UNSAVED, JSON.stringify([...unsaved]));
 
     const save = async () => {
       timer = undefined;
+      if (!unsaved.size) return;
+      if (saving) { queued = true; return; }
+      saving = true;
       const state = useUIStore.getState();
       const sending = [...unsaved];
-      unsaved.clear();
       const { data } = await lensRun('hub', 'desk-save', Object.fromEntries(sending.map((key) => [key, state[FIELDS[key]]])));
-      if (!data.ok) sending.forEach((key) => unsaved.add(key));
-      remember();
-      if (!data.ok && live) {
+      saving = false;
+      if (!live) return;
+      if (data.ok) {
+        const current = useUIStore.getState();
+        for (const key of sending) {
+          if (current[FIELDS[key]] === state[FIELDS[key]]) unsaved.delete(key);
+        }
+        remember();
+      } else {
         state.addToast({ type: 'warning', message: 'That change is on this device, but not saved to your account yet.' });
       }
+      if (queued) { queued = false; void save(); }
     };
     const soon = () => { clearTimeout(timer); timer = setTimeout(save, SAVE_AFTER_MS); };
+    const retry = () => { if (unsaved.size) soon(); };
+    window.addEventListener('online', retry);
 
     const stop = useUIStore.subscribe((now, before) => {
       const changed = applying ? [] : KEYS.filter((key) => now[FIELDS[key]] !== before[FIELDS[key]]);
       if (!changed.length) return;
-      changed.forEach((key) => unsaved.add(key));
+      changed.forEach((key) => { unsaved.add(key); touched.add(key); });
       remember();
       soon();
     });
@@ -129,8 +144,7 @@ export function useDeskSync(signedIn: boolean) {
     void lensRun<{ desk: Partial<Record<DeskKey, string[]>> | null }>('hub', 'desk-get', {}).then(({ data }) => {
       const desk = data.ok ? data.result?.desk : null;
       if (!live || !desk) return;
-      // A change made here and still on its way is newer than what was saved.
-      const loaded = KEYS.filter((key) => !unsaved.has(key) && Array.isArray(desk[key]));
+      const loaded = KEYS.filter((key) => !touched.has(key) && Array.isArray(desk[key]));
       applying = true;
       useUIStore.getState().setDesk(Object.fromEntries(loaded.map((key) => [FIELDS[key], desk[key]])));
       applying = false;
@@ -138,6 +152,7 @@ export function useDeskSync(signedIn: boolean) {
     return () => {
       live = false;
       stop();
+      window.removeEventListener('online', retry);
       if (timer) {
         clearTimeout(timer);
         void save();

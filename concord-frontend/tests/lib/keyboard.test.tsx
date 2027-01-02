@@ -14,6 +14,7 @@ import {
   SHORTCUT_CATEGORIES,
   DEFAULT_SHORTCUTS,
   KeyboardProvider,
+  ShellShortcutHelp,
   useKeyboard,
   useShortcut,
   useGlobalShortcuts,
@@ -469,6 +470,21 @@ describe('keyboard module', () => {
   });
 
   describe('KeyboardShortcutsModal', () => {
+    it('shows only active keys in the shell and leaves app-specific help in charge', () => {
+      let ctx: ReturnType<typeof useKeyboard> | null = null;
+      renderWithProvider(<><ShellShortcutHelp /><KeyboardConsumer onContext={(c) => { ctx = c; }} /></>);
+      act(() => {
+        ctx!.registerShortcut({ id: 'lens:forge:help', keys: '?', description: 'Forge help', category: 'view', action: vi.fn() });
+        ctx!.registerShortcut({ id: 'lens:forge:save', keys: 'mod+s', description: 'Save draft', category: 'editing', enabled: false, action: vi.fn() });
+        ctx!.setShowHelp(true);
+      });
+      expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toHaveTextContent('Forge help');
+      expect(screen.getByText('Open command palette')).toBeVisible();
+      expect(screen.queryByText('Show keyboard shortcuts')).toBeNull();
+      expect(screen.queryByText('Toggle theme')).toBeNull();
+      expect(screen.queryByText('Save draft')).toBeNull();
+    });
+
     it('renders category headings from SHORTCUT_CATEGORIES', () => {
       let ctx: ReturnType<typeof useKeyboard> | null = null;
       renderWithProvider(

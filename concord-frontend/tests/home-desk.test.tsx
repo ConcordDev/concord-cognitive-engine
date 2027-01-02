@@ -195,6 +195,38 @@ describe('the desk follows the account', () => {
     expect(calls('desk-save')).toEqual([{ pins: ['conkay', 'art', 'food'] }]);
   });
 
+  it('keeps a new pin if the initial account response arrives after a save', async () => {
+    const load = Promise.withResolvers<{ data: Reply }>();
+    lensRun.mockReturnValueOnce(load.promise);
+    renderHook(() => useDeskSync(true));
+    act(() => useUIStore.getState().toggleAppPin('calendar'));
+    await settle();
+    load.resolve({ data: { ok: true, result: { desk: { pins: ['music'], hidden: ['recent'] } } } });
+    await settle();
+    expect(useUIStore.getState()).toMatchObject({ pinnedApps: ['conkay', 'calendar'], homeHidden: ['recent'] });
+  });
+
+  it('serializes a pin and its undo, then retries a failed write on reconnect', async () => {
+    renderHook(() => useDeskSync(true));
+    await settle();
+    const first = Promise.withResolvers<{ data: Reply }>();
+    lensRun.mockReturnValueOnce(first.promise);
+    act(() => useUIStore.getState().toggleAppPin('calendar'));
+    await settle();
+    act(() => useUIStore.getState().toggleAppPin('calendar'));
+    await settle();
+    expect(calls('desk-save')).toEqual([{ pins: ['conkay', 'calendar'] }]);
+    replies['desk-save'] = () => ({ ok: false });
+    first.resolve({ data: { ok: true } });
+    await settle();
+    expect(calls('desk-save').at(-1)).toEqual({ pins: ['conkay'] });
+    delete replies['desk-save'];
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(calls('desk-save')).toHaveLength(3);
+    expect(localStorage.getItem('concord:desk-unsaved')).toBe('[]');
+  });
+
   it('a change that never reached the account is sent next time, not overwritten', async () => {
     replies['desk-save'] = () => ({ ok: false });
     replies['desk-get'] = () => ({ ok: true, result: { desk: { pins: ['music'], order: ['recent'] } } });

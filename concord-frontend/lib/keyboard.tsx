@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useCallback, createContext, useContext, useState, ReactNode } from 'react';
+import { useEffect, useCallback, createContext, useContext, useRef, useState, ReactNode } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 
 import { shouldIgnoreLensHotkey } from '@/lib/a11y/editable-target';
+import guide from '@/components/help/GuideSheet.module.css';
 
 // Shortcut definition
 export interface Shortcut {
@@ -257,23 +258,52 @@ export function useGlobalShortcuts(handlers: Record<string, () => void>) {
   });
 }
 
+/** The palette and sessions already own their keys. Only bind help here. */
+export function ShellShortcutHelp() {
+  const { shortcuts, setShowHelp } = useKeyboard();
+  const appOwnsHelp = shortcuts.some((s) => s.id.startsWith('lens:') && s.enabled !== false
+    && ['?', 'shift+/', 'shift+slash'].includes(s.keys));
+  const open = useCallback(() => {
+    if (!document.querySelector('dialog[open], [aria-modal="true"]')) setShowHelp(true);
+  }, [setShowHelp]);
+  useShortcut('shell:help', 'shift+slash', open, {
+    category: 'system', description: 'Show keyboard shortcuts', enabled: !appOwnsHelp,
+  });
+  return null;
+}
+
 // Keyboard shortcuts help modal
 function KeyboardShortcutsModal({ onClose }: { onClose: () => void }) {
   const { shortcuts: allShortcuts } = useKeyboard();
-  // FIX-crafting-007: palette-only commands carry no hotkey (keys
-  // omitted). This modal lists keyboard shortcuts, so keyless commands
-  // are not shown here — formatKey below requires a key string.
-  const shortcuts = allShortcuts.filter((s) => s.keys);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current!;
+    if (el.showModal) el.showModal();
+    else el.open = true;
+    return () => el.close?.();
+  }, []);
+  const inShell = allShortcuts.some((s) => s.id === 'shell:help');
+  const shortcuts: Omit<Shortcut, 'action'>[] = allShortcuts.filter((s) => s.keys && s.enabled !== false);
+  if (inShell) {
+    shortcuts.unshift(
+      { id: 'command-palette', keys: 'mod+k', description: 'Open command palette', category: 'navigation' },
+      { id: 'quick-capture', keys: 'mod+shift+n', description: 'Quick capture', category: 'navigation' },
+      { id: 'sessions', keys: 'mod+shift+s', description: 'Toggle sessions', category: 'navigation' },
+      { id: 'close-help', keys: 'escape', description: 'Close shortcuts', category: 'system' },
+    );
+  }
 
   // Group by category
   const grouped = shortcuts.reduce((acc, shortcut) => {
     if (!acc[shortcut.category]) acc[shortcut.category] = [];
     acc[shortcut.category].push(shortcut);
     return acc;
-  }, {} as Record<string, Shortcut[]>);
+  }, {} as Record<string, Omit<Shortcut, 'action'>[]>);
 
   // Format key display
   const formatKey = (keys: string) => {
+    if (keys === ' ') return 'Space';
+    if (keys === 'shift+slash') return '?';
     return keys
       .replace('mod', navigator.platform.includes('Mac') ? '⌘' : 'Ctrl')
       .replace('shift', '⇧')
@@ -281,50 +311,37 @@ function KeyboardShortcutsModal({ onClose }: { onClose: () => void }) {
       .replace('enter', '↵')
       .replace('backspace', '⌫')
       .replace('escape', 'Esc')
-      .replace('+', ' + ')
+      .replaceAll('+', ' + ')
       .toUpperCase();
   };
 
-  useHotkeys('escape', onClose);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-lattice-bg border border-lattice-border rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b border-lattice-border">
-          <h2 className="text-lg font-semibold text-white">Keyboard Shortcuts</h2>
-          <button
-            onClick={onClose}
-            className="p-1 rounded hover:bg-lattice-surface text-gray-400 hover:text-white"
-          >
+    <dialog ref={dialog} aria-labelledby="keyboard-help-title" onCancel={onClose}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className={guide.sheet}>
+      <div className={guide.shortcuts}>
+        <header>
+          <h2 id="keyboard-help-title">Keyboard Shortcuts</h2>
+          <button onClick={onClose}>
             <span className="sr-only">Close</span>
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-        </div>
-
-        <div className="p-4 overflow-y-auto max-h-[calc(80vh-60px)]">
-          {Object.entries(SHORTCUT_CATEGORIES).map(([key, label]) => (
-            <div key={key} className="mb-6 last:mb-0">
-              <h3 className="text-sm font-medium text-neon-cyan mb-3">{label}</h3>
-              <div className="space-y-2">
-                {(grouped[key] || DEFAULT_SHORTCUTS.filter(s => s.category === key)).map((shortcut) => (
-                  <div
-                    key={shortcut.id}
-                    className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-lattice-surface/50"
-                  >
-                    <span className="text-gray-300">{shortcut.description}</span>
-                    <kbd className="px-2 py-1 text-xs font-mono bg-lattice-surface border border-lattice-border rounded text-gray-400">
-                      {formatKey(shortcut.keys)}
-                    </kbd>
-                  </div>
-                ))}
+        </header>
+        {Object.entries(SHORTCUT_CATEGORIES).map(([key, label]) => (!inShell || grouped[key]) && (
+          <section key={key}>
+            <h3>{label}</h3>
+            {(grouped[key] || DEFAULT_SHORTCUTS.filter(s => s.category === key)).map((shortcut) => (
+              <div key={shortcut.id} className={guide.row}>
+                <span>{shortcut.description}</span>
+                <kbd>{formatKey(shortcut.keys)}</kbd>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </section>
+        ))}
       </div>
-    </div>
+    </dialog>
   );
 }
 
