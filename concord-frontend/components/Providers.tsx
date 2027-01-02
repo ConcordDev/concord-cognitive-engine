@@ -126,7 +126,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // The welcome, Home and account screens already carry the brand. Don't
   // cover the first control with a second wordmark after an auth redirect.
   const [splashVisible, setSplashVisible] = useState(() =>
-    !['/', '/hub', '/auth', '/login', '/login/2fa', '/register', '/forgot-password', '/reset-password',
+    !['/', '/hub', '/auth', '/download', '/login', '/login/2fa', '/register', '/forgot-password', '/reset-password',
       '/onboarding/confirm-age', '/onboarding/brain-mode'].includes(pathname) && !SHARED_LINK.test(pathname)
   );
 

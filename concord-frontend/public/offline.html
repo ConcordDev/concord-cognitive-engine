@@ -76,6 +76,13 @@
         color: var(--accent);
         margin: 20px 0 8px;
       }
+      #queued-actions-empty {
+        color: var(--muted);
+      }
+      time {
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
       ul {
         margin: 0;
         padding-left: 1.1rem;
@@ -121,7 +128,11 @@
           load again when you're back online.
         </li>
       </ul>
-      <button type="button" onclick="location.reload()">Try again</button>
+      <h2>Queued non-money actions</h2>
+      <p id="queued-actions-empty">Checking actions saved on this device…</p>
+      <ul id="queued-actions" hidden></ul>
+      <button id="retry" type="button">Try again</button>
     </main>
+    <script src="/offline.js" defer></script>
   </body>
 </html>

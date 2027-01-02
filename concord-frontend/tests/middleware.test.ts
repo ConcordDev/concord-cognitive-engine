@@ -30,9 +30,10 @@ vi.mock('next/server', () => ({
 }));
 
 function makeRequest(pathname: string, cookies: Record<string, string> = {}, headers: Record<string, string> = {}) {
+  const parsed = new URL(pathname, 'http://localhost:3000');
   return {
-    nextUrl: { pathname },
-    url: `http://localhost:3000${pathname}`,
+    nextUrl: { pathname: parsed.pathname, search: parsed.search },
+    url: parsed.toString(),
     headers: new Headers(headers),
     cookies: {
       has: (name: string) => name in cookies,
@@ -111,6 +112,12 @@ describe('Auth Middleware', () => {
     it('allows /forgot-password without auth', () => {
       middleware(makeRequest('/forgot-password'));
       expect(mockNext).toHaveBeenCalled();
+    });
+
+    it('allows /download without auth or dropping its install query', () => {
+      middleware(makeRequest('/download?from=qr&next=%2Fhub'));
+      expect(mockNext).toHaveBeenCalled();
+      expect(mockRedirect).not.toHaveBeenCalled();
     });
   });
 

@@ -8,6 +8,42 @@
   "display": "standalone",
   "background_color": "#0a0a0f",
   "theme_color": "#00d4ff",
+  "shortcuts": [
+    {
+      "name": "Open Concord",
+      "short_name": "Open",
+      "description": "Open Concord",
+      "url": "/hub"
+    },
+    {
+      "name": "Open Chat",
+      "short_name": "Chat",
+      "description": "Open the Concord chat app",
+      "url": "/lenses/chat"
+    },
+    {
+      "name": "Install Concord",
+      "short_name": "Install",
+      "description": "Open device installation instructions",
+      "url": "/download"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/pwa/download-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Concord install page on a phone"
+    },
+    {
+      "src": "/pwa/download-desktop.png",
+      "sizes": "1440x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Concord install page on a desktop"
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192x192.png",

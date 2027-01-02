@@ -30,16 +30,18 @@ function req(url: string, extra: Record<string, string> = {}) {
 
 describe('service worker routing policy', () => {
   it('versions the shell cache and precaches only the static shell', () => {
-    expect(policy.CACHE_NAME).toBe('concord-shell-v2');
+    expect(policy.CACHE_NAME).toBe('concord-shell-v3');
     expect(policy.OFFLINE_URL).toBe('/offline.html');
     expect(policy.PRECACHE_URLS).toContain('/offline.html');
+    expect(policy.PRECACHE_URLS).toContain('/offline.js');
     expect(policy.PRECACHE_URLS.every((url) => !url.startsWith('/api/'))).toBe(true);
     expect(policy.PRECACHE_URLS).not.toContain('/');
   });
 
   it('retires previous Concord caches and leaves other names', () => {
     expect(policy.isRetiredCache('concord-shell-v1')).toBe(true);
-    expect(policy.isRetiredCache('concord-shell-v2')).toBe(false);
+    expect(policy.isRetiredCache('concord-shell-v2')).toBe(true);
+    expect(policy.isRetiredCache('concord-shell-v3')).toBe(false);
     expect(policy.isRetiredCache('unity-cache')).toBe(false);
   });
 

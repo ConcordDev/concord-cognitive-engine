@@ -102,7 +102,7 @@ describe("tier2 pairing", () => {
     const start = startPairing({ userId: "u1" });
     assert.match(start.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     assert.ok(Date.parse(start.expiresAt) > Date.now());
-    assert.ok(Date.parse(start.expiresAt) <= Date.now() + 10 * 60 * 1000 + 1000);
+    assert.ok(Date.parse(start.expiresAt) <= Date.now() + 5 * 60 * 1000 + 1000);
 
     const claim = claimPairing({
       code: start.code.toLowerCase(), deviceName: "Mac", platform: "darwin", publicKeyB64: keys.publicKeyB64,
@@ -141,7 +141,7 @@ describe("tier2 pairing", () => {
     const t0 = Date.now();
     const start = startPairing({ userId: "u1", now: t0 });
     const claim = claimPairing({
-      code: start.code, publicKeyB64: keys.publicKeyB64, now: t0 + 10 * 60 * 1000 + 1,
+      code: start.code, publicKeyB64: keys.publicKeyB64, now: t0 + 5 * 60 * 1000 + 1,
     });
     assert.equal(claim.ok, false);
     assert.equal(claim.code, "pairing_expired");

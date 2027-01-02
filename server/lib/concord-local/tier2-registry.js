@@ -66,7 +66,8 @@ import { approvalPublicKeyB64, approvalPublicKeys } from "./approval-token.js";
 import { ingestWatchEvents } from "./watch.js";
 
 export const TIER2_RECEIPT_SCHEMA = "concord-local-tier2-receipt/1";
-export const PAIR_TTL_MS = 10 * 60 * 1000;
+export const PAIR_TTL_MS = 5 * 60 * 1000;
+export const PAIR_START_LIMIT = 5;
 export const ONLINE_WINDOW_MS = 60 * 1000;
 export const ROOT_CHALLENGE_TOOL = "local.challenge";
 export const ROOT_CHALLENGE_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -86,6 +87,8 @@ const APPROVAL_KEYS = ["approval", "approvedBy", "approval_token", "approvalToke
 
 /** codeHash → { userId, expiresAt } (ephemeral, never persisted) */
 const pairingCodes = new Map();
+/** Recent code generations, so an authenticated caller cannot flood live-code churn. */
+let pairingStarts = [];
 /** deviceId → device record (serializable; token stored hashed only) */
 const devices = new Map();
 /** callId → { callId, deviceId, userId, tool, input, context, queuedAt, state, resolve } */
@@ -300,6 +303,12 @@ export function startPairing({ userId, now } = {}) {
     return fail(403, "pairing_disabled_by_policy", "Institution policy disables Concord Local pairing on this instance. Ask your admin.");
   }
   const t = nowMs(now);
+  pairingStarts = pairingStarts.filter((entry) => t - entry.at < 60_000);
+  const fromUser = pairingStarts.filter((entry) => entry.userId === String(userId)).length;
+  if (fromUser >= PAIR_START_LIMIT) {
+    return fail(429, "pairing_rate_limited", "Too many pairing codes were created. Wait a minute and try again.");
+  }
+  pairingStarts.push({ userId: String(userId), at: t });
   for (const [h, rec] of pairingCodes) if (rec.expiresAt <= t) pairingCodes.delete(h);
   // One live code per user: minting a new code invalidates earlier ones,
   // so code flooding cannot widen the brute-force surface.
@@ -1237,6 +1246,7 @@ export function executorForDeviceGrant(userId, deviceId, workspaceId, opts = {})
 /** Test seam: drop all registry state (never called in production paths). */
 export function _resetTier2RegistryForTests() {
   pairingCodes.clear();
+  pairingStarts = [];
   devices.clear();
   for (const call of calls.values()) {
     call.resolve({ ok: false, tool: call.tool, code: "device_revoked", error: "registry reset" });

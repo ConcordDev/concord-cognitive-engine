@@ -11,10 +11,11 @@
  *   static      — cache-first, and only store a response that canStore() allows
  */
 (function (root) {
-  var CACHE_NAME = 'concord-shell-v2';
+  var CACHE_NAME = 'concord-shell-v3';
   var OFFLINE_URL = '/offline.html';
   var PRECACHE_URLS = [
     '/offline.html',
+    '/offline.js',
     '/favicon.ico',
     '/manifest.json',
     '/icons/icon-192x192.png',
@@ -44,6 +45,7 @@
       pathname === '/favicon.svg' ||
       pathname === '/apple-touch-icon.png' ||
       pathname === '/offline.html' ||
+      pathname === '/offline.js' ||
       pathname === '/manifest.json'
     ) {
       return true;

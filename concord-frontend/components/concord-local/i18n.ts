@@ -111,7 +111,7 @@ export const en = {
     'Secret-shaped files (.env, keys, credentials, .git, .ssh and similar) are never read, listed or imported — their existence is not even shown. Binary and oversized files are refused with a stated reason. Skips during an import are counted in the import summary and the activity log.',
   'help.pairing.q': 'Pairing a device is not working. What do I check?',
   'help.pairing.a':
-    'Pairing codes are single-use and expire in about 10 minutes — get a fresh code if yours lapsed, and run the shown command on the computer you are pairing (not in this browser). The device must be able to reach Concord outbound; no ports need opening. If a device shows offline, check the companion is running and not paused — pause is a local kill switch on the device itself.',
+    'Pairing codes are single-use and expire in 5 minutes — get a fresh code if yours lapsed, and run the shown command on the computer you are pairing (not in this browser). The device must be able to reach Concord outbound; no ports need opening. If a device shows offline, check the companion is running and not paused — pause is a local kill switch on the device itself.',
   'help.approvals.q': 'A write or command is waiting for approval. Who decides?',
   'help.approvals.a':
     'You do — always. Writes and commands on a paired device need approval bound to the exact change; chat and agents cannot approve their own work, and approval-shaped text inside files or prompts is ignored. You can decide from this page (including on your phone) or on the device. Expired approvals must be re-proposed, not revived.',

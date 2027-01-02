@@ -2378,6 +2378,7 @@ const infrastructureConfig = _require("./config/infrastructure.cjs");
 
 // ---- Route modules (ESM) ----
 import registerSystemRoutes from "./routes/system.js";
+import { pwaDownloadQrSvg } from "./lib/pwa-download.js";
 import { createPodJobsRouter, podJobsEnabled } from "./routes/pod-jobs.js";
 import { createSharedComputersRouter } from "./routes/shared-computers.js";
 import { podJobs } from "./lib/pod-jobs.js";
@@ -62754,6 +62755,11 @@ register("sync", "force", (ctx, input) => {
 
 app.get("/manifest.json", asyncHandler(async (req, res) => { const out = await runMacro("pwa", "manifest", {}, makeCtx(req)); res.json(out.manifest); }));
 app.get("/api/pwa/sw-config", asyncHandler(async (req, res) => res.json(await runMacro("pwa", "serviceWorkerConfig", {}, makeCtx(req)))));
+app.get("/api/pwa/download-qr.svg", (_req, res) => {
+  res.type("image/svg+xml");
+  res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+  res.send(pwaDownloadQrSvg());
+});
 app.post("/api/voice/ingest", asyncHandler(async (req, res) => res.json(await runMacro("voice", "ingest", req.body, makeCtx(req)))));
 app.get("/api/mobile/shortcuts", asyncHandler(async (req, res) => res.json(await runMacro("mobile", "shortcuts", {}, makeCtx(req)))));
 app.get("/api/mobile/dtu/:id", asyncHandler(async (req, res) => res.json(await runMacro("mobile", "touchOptimized", { dtuId: req.params.id }, makeCtx(req)))));
