@@ -14,9 +14,9 @@
     "output.ok === false || typeof output.error === 'string'"
   ],
   "fuzz_cases": [
-    { "input": {}, "expect": { "ok": false, "error": "missing_receipt_id" } },
-    { "input": { "receiptId": "rcpt_x" }, "expect": { "ok": false, "error": "missing_recipient" } },
-    { "input": { "receiptId": "rcpt_x", "toUserId": "other_user" }, "expect": { "ok": false, "error": "not_found" } }
+    { "input": {}, "expect": { "ok": false, "error": "staking_retired" } },
+    { "input": { "receiptId": "rcpt_x" }, "expect": { "ok": false, "error": "staking_retired" } },
+    { "input": { "receiptId": "rcpt_x", "toUserId": "other_user" }, "expect": { "ok": false, "error": "staking_retired" } }
   ],
-  "_note": "transfer_receipt is a user-scoped WRITE moving a liquid-staking receipt to another user. Internal owner actor → {} hits real validation (missing_receipt_id), never no_actor. Missing recipient and self-transfer are rejected; an unknown receipt returns not_found for the fresh assassin user."
+  "_note": "Staking is retired: no new stakes, no yield and no receipt transfers, whatever is asked. The rest of this note describes the earlier behaviour. transfer_receipt is a user-scoped WRITE moving a liquid-staking receipt to another user. Internal owner actor → {} hits real validation (missing_receipt_id), never no_actor. Missing recipient and self-transfer are rejected; an unknown receipt returns not_found for the fresh assassin user."
 }

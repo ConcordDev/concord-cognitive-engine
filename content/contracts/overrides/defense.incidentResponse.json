@@ -22,8 +22,8 @@
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "type": "perimeter breach", "severity": "high", "location": "Sector 7G", "reporter": "sentry-04" } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "type": "active intrusion", "severity": "critical" } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "type": "anomaly", "severity": "weird" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": {} } }, "expect": { "ok": false, "error": "incident type required" } },
+    { "input": { "artifact": { "data": { "type": "anomaly", "severity": "weird" } } }, "expect": { "ok": false, "error": "severity must be one of: low, medium, high, critical — no default is assumed" } }
   ],
-  "_note": "Pure compute, reads artifact.data. Maps severity (critical/high/medium/low) → a fixed response protocol (responseTime, escalationLevel, immediateActions[]); an unknown severity falls back to the medium protocol so the card never reads undefined. incidentType defaults to 'unspecified'. String-only — no arithmetic, so no NaN/Infinity surface. Result card renders incidentType/severity/responseTime/escalationLevel/immediateActions EXACTLY."
+  "_note": "Missing or malformed input is refused by name; no default is invented. The rest of this note describes the earlier behaviour. Pure compute, reads artifact.data. Maps severity (critical/high/medium/low) → a fixed response protocol (responseTime, escalationLevel, immediateActions[]); an unknown severity falls back to the medium protocol so the card never reads undefined. incidentType defaults to 'unspecified'. String-only — no arithmetic, so no NaN/Infinity surface. Result card renders incidentType/severity/responseTime/escalationLevel/immediateActions EXACTLY."
 }

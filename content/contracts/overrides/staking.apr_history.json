@@ -22,6 +22,8 @@
     "typeof output.ok === 'boolean'",
     "output.ok === false || (Array.isArray(output.result.series) && output.result.points === output.result.series.length)",
     "output.ok === false || (typeof output.result.currentAprPct === 'number' && Number.isFinite(output.result.currentAprPct) && output.result.currentAprPct >= 0)",
+    "output.ok === false || output.result.retired === true",
+    "output.ok === false || output.result.currentAprPct === 0",
     "output.ok === true || typeof output.error === 'string'"
   ],
   "fuzz_cases": [
@@ -47,10 +49,9 @@
         "poolId": "nope"
       },
       "expect": {
-        "ok": false,
-        "error": "unknown_pool"
+        "ok": true
       }
     }
   ],
-  "_note": "apr_history is a PURE READ — samples today's APR into an in-memory per-pool series (globalThis._concordSTATE.stakingAprHistory) and returns it, so a fresh caller still sees >=1 real point. unknown pool returns ok:false unknown_pool. months is internally clamped, no poisoned value escapes to the series."
+  "_note": "Staking is retired: no new stakes, no yield and no receipt transfers, whatever is asked. The rest of this note describes the earlier behaviour. apr_history is a PURE READ — samples today's APR into an in-memory per-pool series (globalThis._concordSTATE.stakingAprHistory) and returns it, so a fresh caller still sees >=1 real point. unknown pool returns ok:false unknown_pool. months is internally clamped, no poisoned value escapes to the series."
 }
