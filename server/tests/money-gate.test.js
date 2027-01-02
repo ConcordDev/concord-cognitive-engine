@@ -19,6 +19,7 @@ import { ALLOCATION_STAGES, POLICY_VERSION } from "../economy/policy-registry.js
 
 let db;
 let savedEnv;
+let savedMarketplace;
 
 function setupDb() {
   db = new Database(":memory:");
@@ -84,12 +85,16 @@ const purchaseCount = () => db.prepare("SELECT COUNT(*) AS c FROM purchases").ge
 describe("money-gate", () => {
   beforeEach(() => {
     savedEnv = process.env.CONCORD_MONEY_LIVE;
+    savedMarketplace = process.env.CONCORD_MARKETPLACE_LIVE;
     delete process.env.CONCORD_MONEY_LIVE; // default: money OFF
+    delete process.env.CONCORD_MARKETPLACE_LIVE;
     setupDb();
   });
   afterEach(() => {
     if (savedEnv === undefined) delete process.env.CONCORD_MONEY_LIVE;
     else process.env.CONCORD_MONEY_LIVE = savedEnv;
+    if (savedMarketplace === undefined) delete process.env.CONCORD_MARKETPLACE_LIVE;
+    else process.env.CONCORD_MARKETPLACE_LIVE = savedMarketplace;
     db?.close();
   });
 
@@ -108,8 +113,12 @@ describe("money-gate", () => {
     const refused = assertPaidPurchaseAllowed(10);
     assert.equal(refused.ok, false);
     assert.equal(refused.error, "money_off");
-    assert.equal(assertPaidPurchaseAllowed(10, { CONCORD_MONEY_LIVE: "1" }).ok, true);
-    assert.equal(assertPaidPurchaseAllowed(0, { CONCORD_MONEY_LIVE: "1" }).ok, true);
+    assert.equal(assertPaidPurchaseAllowed(10, {
+      CONCORD_MONEY_LIVE: "1", CONCORD_MARKETPLACE_LIVE: "1",
+    }).ok, true);
+    assert.equal(assertPaidPurchaseAllowed(0, {
+      CONCORD_MONEY_LIVE: "1", CONCORD_MARKETPLACE_LIVE: "1",
+    }).ok, true);
   });
 
   it("paid executeMarketplacePurchase refused while off — no ledger rows", () => {
@@ -152,6 +161,7 @@ describe("money-gate", () => {
 
   it("paid purchase settles when CONCORD_MONEY_LIVE=1 (settlement math unchanged)", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     const r = executeMarketplacePurchase(db, {
       buyerId: "buyer-1", sellerId: "seller-1", amount: 100, listingId: "lst_x",
     });

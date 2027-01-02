@@ -18,7 +18,7 @@ import { placeRiskHold } from "../../economy/recon-worker.js";
 import { registerEconomyRoutes } from "../../economy/routes.js";
 
 const ADMIN = { id: "admin1", role: "admin" };
-let db, prevMoney, prevKey;
+let db, prevMoney, prevDeposits, prevKey;
 function row(id, type, from, to, amount, net, ref, meta = {}, created = "datetime('now')") {
   db.prepare(`INSERT INTO economy_ledger
     (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
@@ -35,14 +35,18 @@ function freshDb() {
 }
 beforeEach(() => {
   prevMoney = process.env.CONCORD_MONEY_LIVE;
+  prevDeposits = process.env.CONCORD_DEPOSITS_LIVE;
   prevKey = process.env.CONCORD_ENVELOPE_ENCRYPTION_KEY;
   delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_DEPOSITS_LIVE;
   db = freshDb();
 });
 afterEach(() => {
   db.close();
   if (prevMoney === undefined) delete process.env.CONCORD_MONEY_LIVE;
   else process.env.CONCORD_MONEY_LIVE = prevMoney;
+  if (prevDeposits === undefined) delete process.env.CONCORD_DEPOSITS_LIVE;
+  else process.env.CONCORD_DEPOSITS_LIVE = prevDeposits;
   if (prevKey === undefined) delete process.env.CONCORD_ENVELOPE_ENCRYPTION_KEY;
   else process.env.CONCORD_ENVELOPE_ENCRYPTION_KEY = prevKey;
 });
@@ -79,6 +83,7 @@ describe("phase3 audit1 D6/D8 wiring", () => {
     assert.equal(off.error, "money_off");
     // Money on (test only): risk hold refuses before any Stripe session.
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_DEPOSITS_LIVE = "1";
     const held = await createCheckoutSession(db, { userId: "buyer", tokens: 100 });
     assert.equal(held.ok, false);
     assert.equal(held.error, "risk_hold");

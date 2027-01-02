@@ -38,6 +38,7 @@ function seed(userId, dollars) {
 }
 beforeEach(() => {
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
   db = new Database(":memory:");
   mig002.up(db); mig567.up(db); // 567 admits BOUNTY_*/REFUND + ref_id
   db.exec(`
@@ -71,7 +72,11 @@ beforeEach(() => {
   `);
   seed("buyer", 1000);
 });
-afterEach(() => { try { db?.close(); } catch { /* intentional */ } delete process.env.CONCORD_MONEY_LIVE; });
+afterEach(() => {
+  try { db?.close(); } catch { /* intentional */ }
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+});
 
 const bal = (u) => Math.round(balances.getBalance(db, u).balance * 100);
 const rows = () => db.prepare("SELECT * FROM economy_ledger WHERE ref_id NOT LIKE 'seed:%'").all();

@@ -9,7 +9,7 @@ import { generateTxId } from "./ledger.js";
 import { settleTransaction } from "./transaction-engine.js";
 import { burnCoins } from "./coin-service.js";
 import { isStripeSecretConfigured } from "../lib/stripe.js";
-import { moneyLive } from "./money-gate.js";
+import { cashoutLive } from "./money-gate.js";
 import { ECONOMIC_POLICY, POLICY_VERSION } from "./policy-registry.js";
 import { evaluateWithdrawalControl, riskHoldFor } from "./recon-worker.js";
 
@@ -253,6 +253,12 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
   if (!wd) return { ok: false, error: "withdrawal_not_found" };
   if (wd.status !== "approved") return { ok: false, error: "withdrawal_not_approved", currentStatus: wd.status };
 
+  // Manual processing debits and burns, so it is gated by the same
+  // dedicated cash-out stage as the Connect path.
+  if (!cashoutLive()) {
+    return { ok: false, error: "money_off", detail: "Payouts are not live yet." };
+  }
+
   // D6: a risk hold placed after approval stops processing.
   const hold = riskHoldFor(db, wd.user_id);
   if (hold) return { ok: false, error: "risk_hold", holdId: hold.id, reason: hold.reason };
@@ -264,12 +270,6 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
   if (!isStripeSecretConfigured()) {
     return { ok: false, error: "payouts_not_configured", detail: "No payout rail is configured, so no money can be sent." };
   }
-  // Founder money switch: manual processing debits and burns, so it is
-  // gated exactly like the Connect path while money is off.
-  if (!moneyLive()) {
-    return { ok: false, error: "money_off", detail: "Payouts are not live yet." };
-  }
-
   // Re-check balance at processing time
   const balCheck = validateBalance(db, wd.user_id, wd.amount);
   if (!balCheck.ok) return { ok: false, error: "insufficient_balance_at_processing", balance: balCheck.balance };

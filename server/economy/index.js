@@ -22,7 +22,10 @@ export { getBalance, getBalancePreferSidecar, hasSufficientBalance, getSystemBal
 export { calculateFee, FEES, PLATFORM_ACCOUNT_ID } from "./fees.js";
 export { ECONOMIC_POLICY, PUBLIC_ECONOMIC_POLICY, POLICY_VERSION, allocationStageForReserveMonths } from "./policy-registry.js";
 export { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
-export { moneyLive, assertPaidPurchaseAllowed, FEE_RAIL_BRIEF } from "./money-gate.js";
+export {
+  moneyLive, depositsLive, marketplaceLive, cashoutLive,
+  assertPaidPurchaseAllowed, FEE_RAIL_BRIEF,
+} from "./money-gate.js";
 export { recordTransaction, recordTransactionBatch, getTransactions, generateTxId, checkRefIdProcessed } from "./ledger.js";
 export { requestWithdrawal, processWithdrawal } from "./withdrawals.js";
 export { adminOnly, authRequired, requireAdmin, requireUser } from "./guards.js";

@@ -44,7 +44,10 @@ after(async () => {
   delete process.env.DATA_DIR;
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 });
-afterEach(() => { delete process.env.CONCORD_MONEY_LIVE; });
+afterEach(() => {
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+});
 
 async function buy(id, { user = BUYER, body = {} } = {}) {
   const headers = { "content-type": "application/json" };
@@ -81,6 +84,7 @@ describe("durable entitlement no-payment path (slice 3)", () => {
 
   it("paid, money ON, funded: settles at 4% then grants; retry does not double-charge", async () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     const buyerBefore = getBalance(db, BUYER).balance;
     const sellerBefore = getBalance(db, SELLER).balance;
     const r = await buy("paid-1", { body: { user_id: BUYER } });

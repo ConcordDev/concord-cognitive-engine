@@ -1374,7 +1374,8 @@ async function resolveStripe(deps) {
 function moneyLive(deps) {
   return deps.moneyLive !== undefined
     ? !!deps.moneyLive
-    : process.env.CONCORD_MONEY_LIVE === "1";
+    : process.env.CONCORD_MONEY_LIVE === "1"
+      && process.env.CONCORD_MARKETPLACE_LIVE === "1";
 }
 
 /** Is checkout open for a named service, whatever the global switch says? */

@@ -23,6 +23,8 @@ import { recordTransactionBatch, generateTxId } from "../../economy/ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 
 process.env.CONCORD_MONEY_LIVE = "1"; // money-on reconciliation math
+process.env.CONCORD_DEPOSITS_LIVE = "1";
+process.env.CONCORD_CASHOUT_LIVE = "1";
 
 let db;
 beforeEach(async () => {

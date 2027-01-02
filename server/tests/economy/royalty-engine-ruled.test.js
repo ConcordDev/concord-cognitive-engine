@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_MARKETPLACE_LIVE = "1";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let engine, cascade, balances, mig002, mig008, mig032;

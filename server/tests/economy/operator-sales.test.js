@@ -20,7 +20,11 @@ const CONFIG = {
   hosting: { name: "Test hosting", cents: 1100 }, operator_share_bps: 3000,
   hold_days: { setup: 0, hosting: 0 }, // the hold has its own tests below
 };
-const ENV = ["OPS_SALES_JSON", "OPS_PRICE_IDS_JSON", "CONCORD_MONEY_LIVE", "CONCORD_SERVICES_MONEY_LIVE", "STRIPE_WEBHOOK_SECRET", "STRIPE_SECRET_KEY"];
+const ENV = [
+  "OPS_SALES_JSON", "OPS_PRICE_IDS_JSON", "CONCORD_MONEY_LIVE",
+  "CONCORD_MARKETPLACE_LIVE", "CONCORD_SERVICES_MONEY_LIVE",
+  "STRIPE_WEBHOOK_SECRET", "STRIPE_SECRET_KEY",
+];
 const before = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 after(() => {
   _setStripeClientForTest(null);
@@ -123,6 +127,7 @@ async function soldFor(usd) {
 
 beforeEach(async () => {
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
   delete process.env.CONCORD_SERVICES_MONEY_LIVE;
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_test0123456789";
   process.env.OPS_SALES_JSON = JSON.stringify(CONFIG);

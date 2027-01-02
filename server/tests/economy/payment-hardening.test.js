@@ -206,7 +206,9 @@ describe("double payout", () => {
                 VALUES ('sa_1', 'creator', 'acct_creator', 1)`).run();
 
     const prevLive = process.env.CONCORD_MONEY_LIVE;
+    const prevCashout = process.env.CONCORD_CASHOUT_LIVE;
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_CASHOUT_LIVE = "1";
     let a, b;
     try {
       [a, b] = await Promise.all([
@@ -216,6 +218,8 @@ describe("double payout", () => {
     } finally {
       if (prevLive === undefined) delete process.env.CONCORD_MONEY_LIVE;
       else process.env.CONCORD_MONEY_LIVE = prevLive;
+      if (prevCashout === undefined) delete process.env.CONCORD_CASHOUT_LIVE;
+      else process.env.CONCORD_CASHOUT_LIVE = prevCashout;
     }
     assert.equal([a, b].filter((r) => r.ok).length, 1, JSON.stringify([a, b]));
     assert.equal(transferCalls, 1, "exactly one Stripe transfer");

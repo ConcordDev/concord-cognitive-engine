@@ -20,7 +20,7 @@ import {
 } from "../lib/stripe.js";
 import { clawBackTokenPurchase, restoreDisputedPurchase, findTokenPurchase } from "./purchase-clawback.js";
 import { earnedCoversWithdrawal } from "./withdrawals.js";
-import { moneyLive } from "./money-gate.js";
+import { cashoutLive, marketplaceLive } from "./money-gate.js";
 import { servicesMoneyLive } from "./services-money.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { evaluateDepositControl, riskHoldFor } from "./recon-worker.js";
@@ -157,7 +157,7 @@ async function settleOperatorShares(db, stripeClient, userId) {
 
 /** Send operators the shares whose hold has ended. Run hourly; does nothing while money is off for services too. */
 export async function settleDueOperatorSales(db) {
-  if (!moneyLive() && !servicesMoneyLive()) return { ok: true, skipped: "money_off" };
+  if (!marketplaceLive() && !servicesMoneyLive()) return { ok: true, skipped: "money_off" };
   const stripeClient = await getStripe();
   return stripeClient ? settleWaitingSales(db, stripeClient) : { ok: true, skipped: "stripe_not_configured" };
 }
@@ -1187,13 +1187,13 @@ export function getConnectStatus(db, userId) {
 
 export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip }) {
   if (isAirgapEnabled()) return airgapOfflineResult("stripe");
-  const stripeClient = await getStripe();
-  if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
-  // Founder money switch: no Connect payout while money is off, however
-  // Stripe is configured. The withdrawal stays approved, coin untouched.
-  if (!moneyLive()) {
+  // Cash-out stage: no Connect payout while its dedicated stage is off.
+  // The withdrawal stays approved, coin untouched, and Stripe is untouched.
+  if (!cashoutLive()) {
     return { ok: false, error: "money_off", message: "Payouts are not live yet." };
   }
+  const stripeClient = await getStripe();
+  if (!stripeClient) return { ok: false, error: "stripe_not_configured" };
 
   // Get withdrawal record
   const wd = db.prepare("SELECT * FROM economy_withdrawals WHERE id = ?").get(withdrawalId);

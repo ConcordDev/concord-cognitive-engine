@@ -50,6 +50,8 @@ const { mintCoins } = await import("../../economy/coin-service.js");
 // Settlement subject: mint/purchase must move here — money ON for this
 // file only (economy/money-gate.js; default OFF, Phase 1 slice 5).
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
+process.env.CONCORD_MARKETPLACE_LIVE = "1";
 
 function withdrawRoutes() {
   const router = app._router || app.router;
@@ -86,11 +88,14 @@ function earn(userId, amount, daysAgo) {
 function withPayoutRail(fn) {
   const saved = process.env.STRIPE_SECRET_KEY;
   const savedMoney = process.env.CONCORD_MONEY_LIVE;
+  const savedCashout = process.env.CONCORD_CASHOUT_LIVE;
   process.env.STRIPE_SECRET_KEY = "sk_test_payoutRailConfigured123";
   process.env.CONCORD_MONEY_LIVE = "1"; // processing is money-gated; opt in
+  process.env.CONCORD_CASHOUT_LIVE = "1";
   try { return fn(); } finally {
     if (saved === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = saved;
     if (savedMoney === undefined) delete process.env.CONCORD_MONEY_LIVE; else process.env.CONCORD_MONEY_LIVE = savedMoney;
+    if (savedCashout === undefined) delete process.env.CONCORD_CASHOUT_LIVE; else process.env.CONCORD_CASHOUT_LIVE = savedCashout;
   }
 }
 

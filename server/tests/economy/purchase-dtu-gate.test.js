@@ -27,7 +27,11 @@ beforeEach(() => {
   `);
   recordTransaction(db, { type: "TOKEN_PURCHASE", from: null, to: "buyer", amount: 500, fee: 0, net: 500, metadata: { source: "test_seed" } });
 });
-afterEach(() => { delete process.env.CONCORD_MONEY_LIVE; db.close(); });
+afterEach(() => {
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+  db.close();
+});
 
 describe("purchaseDTU gate + 4% (slice 4)", () => {
   it("money OFF: refused money_off, no ledger/ownership rows", () => {
@@ -40,6 +44,7 @@ describe("purchaseDTU gate + 4% (slice 4)", () => {
 
   it("money ON: settles at ruled 4% — seller nets 96 of 100, fee 4", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     const r = purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 100 });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.purchase.fee, 4);

@@ -1,16 +1,18 @@
 // economy/money-gate.js
-// Money-off hard gate — the single config source for whether paid
-// purchases may settle.
+// Money-off hard gate — the single config source for which money stages
+// may accept or settle new value.
 //
 // Every settle path calls this, so a paid purchase cannot settle while
 // money is off, whatever the buyer's balance.
 //
-// THE SWITCH: CONCORD_MONEY_LIVE
-//   - Default OFF. Unset, empty, "0", "true", "yes" — all OFF.
-//   - The ONLY value that turns money on is the exact string "1":
-//         CONCORD_MONEY_LIVE=1
-//   - Do not set it in production without the owner's approval.
-//   - Tests whose subject is settlement math may set it in test setup.
+// THE SWITCHES:
+//   - CONCORD_MONEY_LIVE is the global kill switch.
+//   - CONCORD_DEPOSITS_LIVE authorizes new coin deposits.
+//   - CONCORD_MARKETPLACE_LIVE authorizes marketplace/payment-rail movement.
+//   - CONCORD_CASHOUT_LIVE authorizes withdrawal processing.
+//   - Every switch defaults OFF. Only the exact string "1" enables it.
+//   - A stage is live only when the global switch AND that stage switch
+//     are both exactly "1". Do not set them in production without approval.
 //
 // Price-0 (free) listings are ALWAYS allowed, money on or off: they move
 // no ledger value (clone + license scopes only) and are the safe launch
@@ -32,6 +34,21 @@ import { ECONOMIC_POLICY, POLICY_VERSION } from "./policy-registry.js";
  */
 export function moneyLive(env = process.env) {
   return env?.CONCORD_MONEY_LIVE === "1";
+}
+
+/** May new external value enter as Concord Coin? */
+export function depositsLive(env = process.env) {
+  return moneyLive(env) && env?.CONCORD_DEPOSITS_LIVE === "1";
+}
+
+/** May paid marketplace/payment-rail settlement occur? */
+export function marketplaceLive(env = process.env) {
+  return moneyLive(env) && env?.CONCORD_MARKETPLACE_LIVE === "1";
+}
+
+/** May approved withdrawals be processed into fiat? */
+export function cashoutLive(env = process.env) {
+  return moneyLive(env) && env?.CONCORD_CASHOUT_LIVE === "1";
 }
 
 /** A storable price: numeric, finite, >= 0 (Audit 1 D1). */
@@ -56,7 +73,7 @@ export function isValidPrice(amount) {
  *          | { ok: false, error: string, amount: *, message: string }}
  */
 export function assertPaidPurchaseAllowed(amount, env = process.env) {
-  const live = moneyLive(env);
+  const live = marketplaceLive(env);
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
     return {
       ok: false,
@@ -92,9 +109,18 @@ export const MONEY_CARVEOUT_KINDS = Object.freeze([
   "refund", "clawback", "reversal", "earned_withdrawal", "paid_checkout_settlement",
 ]);
 
+const DEPOSIT_MOVEMENT_KINDS = new Set(["coin_purchase", "admin_mint", "deposit"]);
+const CASHOUT_MOVEMENT_KINDS = new Set(["withdrawal", "burn", "cashout"]);
+
 export function assertMoneyMovementAllowed(kind, env = process.env) {
   if (MONEY_CARVEOUT_KINDS.includes(kind)) return { ok: true, moneyLive: moneyLive(env), carveout: true };
-  if (!moneyLive(env)) {
+  // Every non-carveout movement must belong to a staged rail. Unknown
+  // kinds therefore fail with the marketplace stage rather than opening
+  // merely because the global kill switch was lifted.
+  let live = marketplaceLive(env);
+  if (DEPOSIT_MOVEMENT_KINDS.has(kind)) live = depositsLive(env);
+  else if (CASHOUT_MOVEMENT_KINDS.has(kind)) live = cashoutLive(env);
+  if (!live) {
     return {
       ok: false, error: "money_off", kind,
       message: "Money movement is not live yet. " +
@@ -112,6 +138,11 @@ export const FEE_RAIL_BRIEF = Object.freeze({
   status: "active",
   policyVersion: POLICY_VERSION,
   moneyLiveSwitch: "CONCORD_MONEY_LIVE=1 (exact string; default off)",
+  stageSwitches: Object.freeze({
+    deposits: "CONCORD_DEPOSITS_LIVE=1",
+    marketplace: "CONCORD_MARKETPLACE_LIVE=1",
+    cashout: "CONCORD_CASHOUT_LIVE=1",
+  }),
   marketplaceRate: ECONOMIC_POLICY.marketplace.rate,
   cashOut: ECONOMIC_POLICY.cashOut,
   royalty: ECONOMIC_POLICY.royalty,

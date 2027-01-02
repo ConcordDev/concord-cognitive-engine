@@ -33,6 +33,8 @@ beforeEach(() => {
   // These tests are about paying, so real money is switched on. The switch
   // defaults to off (economy/money-gate.js); the last test pins that.
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_DEPOSITS_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
   globalThis._concordSTATE = { dtus: new Map() };
   globalThis._concordSaveStateDebounced = () => {};
 });

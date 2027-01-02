@@ -26,6 +26,9 @@ import { getBalance } from "../../economy/balances.js";
 let db;
 beforeEach(() => {
   delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_DEPOSITS_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+  delete process.env.CONCORD_CASHOUT_LIVE;
   db = new Database(":memory:");
   db.exec(`
     CREATE TABLE economy_ledger (id TEXT PRIMARY KEY, type TEXT NOT NULL, from_user_id TEXT, to_user_id TEXT,
@@ -52,7 +55,13 @@ beforeEach(() => {
   recordTransaction(db, { type: "TOKEN_PURCHASE", from: null, to: "alice", amount: 500, fee: 0, net: 500, metadata: { source: "test_seed" } });
   recordTransaction(db, { type: "TOKEN_PURCHASE", from: null, to: "__ESCROW__", amount: 500, fee: 0, net: 500, metadata: { source: "test_seed" } });
 });
-afterEach(() => { delete process.env.CONCORD_MONEY_LIVE; db.close(); });
+afterEach(() => {
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_DEPOSITS_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+  delete process.env.CONCORD_CASHOUT_LIVE;
+  db.close();
+});
 const rows = () => db.prepare("SELECT COUNT(*) c FROM economy_ledger").get().c;
 
 describe("money-off gate all paths (slice 5)", () => {
@@ -117,6 +126,7 @@ describe("money-off gate all paths (slice 5)", () => {
       assert.equal(executeTransfer(db, { from: "alice", to: "bob", amount: 1, type: "TRANSFER", internalKind: "tip", metadata: { subtype: "TIP" } }).error, "money_off", v);
     }
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     assert.equal(executeTransfer(db, { from: "alice", to: "bob", amount: 1, type: "TRANSFER", internalKind: "tip", metadata: { subtype: "TIP" } }).ok, true);
   });
 
