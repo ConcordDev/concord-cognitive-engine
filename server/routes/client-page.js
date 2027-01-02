@@ -21,9 +21,13 @@ export default function createClientPageRouter({ getDb, limit }) {
     return res.status(out.status).json(out.body);
   });
   router.get("/:token", run((db, req) => viewClientPage(db, req.params.token), false));
+  // AUTH: token (the private link; each call looks up its hash and reaches one business only)
   router.post("/:token/opened", limit, run((db, req) => noteOpened(db, req.params.token)));
+  // AUTH: token (the private link; each call looks up its hash and reaches one business only)
   router.post("/:token/sign", limit, run((db, req) => signClientAgreement(db, req.params.token, req.body || {}, { ip: req.ip, agent: req.get("user-agent") })));
+  // AUTH: token (the private link; each call looks up its hash and reaches one business only)
   router.post("/:token/message", limit, run((db, req) => writeFromClient(db, req.params.token, req.body || {})));
+  // AUTH: token (the private link; each call looks up its hash and reaches one business only)
   router.post("/:token/call", limit, run((db, req) => askForCall(db, req.params.token, req.body || {})));
   return router;
 }

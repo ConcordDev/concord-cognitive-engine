@@ -44,6 +44,7 @@ export function createSharedComputersRouter({ getDb } = {}) {
     return next();
   });
 
+  // AUTH: pairing-code (one-time code, checked in pairComplete)
   router.post("/pair", (req, res) => {
     const r = pairComplete(db(req), {
       code: req.body?.code,
@@ -68,10 +69,13 @@ export function createSharedComputersRouter({ getDb } = {}) {
     message: { ok: false, error: "too_many_requests" },
   });
 
+  // AUTH: machine-key (the authed middleware checks the computer's own key)
   router.post("/heartbeat", authed, perMachine, (req, res) =>
     res.json(machineHeartbeat(db(req), req.sharedMachine)));
+  // AUTH: machine-key (the authed middleware checks the computer's own key)
   router.post("/claim", authed, perMachine, (req, res) =>
     res.json(machineClaim(db(req), req.sharedMachine)));
+  // AUTH: machine-key (the authed middleware checks the computer's own key)
   router.post("/complete", authed, perMachine, (req, res) => {
     const r = machineComplete(db(req), req.sharedMachine, {
       jobId: req.body?.jobId, result: req.body?.result });

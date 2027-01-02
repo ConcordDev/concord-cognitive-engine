@@ -16,7 +16,7 @@ import { buildCalcReceipt, CALC_RECEIPT_SCHEMA, receiptBaseUrl } from "../lib/re
 import { issueStoredReceipt } from "../lib/receipts/store.js";
 import createReceiptRouter from "../routes/receipts.js";
 import createConkayDemoRouter from "../routes/conkay-demo.js";
-import { isTelegramWebhookRequest, isOperatorMcpRequest } from "../middleware/csrf.js";
+import { isDoorRequest, isTelegramWebhookRequest, isOperatorMcpRequest } from "../middleware/csrf.js";
 import { verifyReceiptOffline } from "../../scripts/verify-receipt.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -159,7 +159,7 @@ describe("public receipt access", () => {
     ].join("\n");
     const guard = vm.runInNewContext(code, {
       _HEALTH_PROBE_RE: /^\/health/, _AP_PUBLIC_RE: /^\/never$/, INGEST_WEBHOOK_RE: /^\/never$/, DEBUG_INGEST_RE: /^\/never$/,
-      isTelegramWebhookRequest, isOperatorMcpRequest,
+      isTelegramWebhookRequest, isDoorRequest, isOperatorMcpRequest,
     });
     const run = (method, p, ua, user) => {
       let status = 200, nexted = false;

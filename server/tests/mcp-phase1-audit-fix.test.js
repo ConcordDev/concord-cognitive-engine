@@ -97,15 +97,15 @@ describe("D1 search visibility", () => {
 });
 
 describe("D2 identity stripping", () => {
-  it("catalogue is 23 tools; timeline/dtu.create/solver/ops require auth, 10 anonymous", () => {
+  it("catalogue is 24 tools; timeline/dtu.create/solver/ops require auth, 10 anonymous", () => {
     const tools = listExposedTools();
-    assert.equal(tools.length, 23);
+    assert.equal(tools.length, 24);
     const byName = new Map(tools.map((t) => [t.name, t]));
     for (const n of ["concord.event_timeline.recent", "concord.dtu.create",
       "concord.solver.list", "concord.solver.solve"]) {
       assert.equal(byName.get(n).requiresAuth, true, n);
     }
-    assert.equal(tools.filter((t) => t.name.startsWith("concord.ops.")).length, 9);
+    assert.equal(tools.filter((t) => t.name.startsWith("concord.ops.")).length, 10);
     assert.ok(tools.filter((t) => t.name.startsWith("concord.ops."))
       .every((t) => t.requiresAuth));
     assert.equal(tools.filter((t) => !t.requiresAuth).length, 10);
@@ -241,9 +241,9 @@ describe("D5 low-severity honesty", () => {
     billMacroCall(db, { userId: "userA", apiKeyId: null, domain: "recipes", name: "run", durationMs: 1, status: "ok", refId: null });
     assert.equal(count(), 1);
   });
-  it("docs state the 23-tool catalogue with timeline auth-gated", () => {
+  it("docs state the 24-tool catalogue with timeline auth-gated", () => {
     const doc = fs.readFileSync(path.join(here, "../../docs/MCP_SERVER.md"), "utf8");
-    assert.ok(/23 tools/.test(doc), "count stated");
+    assert.ok(/24 tools/.test(doc), "count stated");
     assert.ok(/concord\.event_timeline\.recent[^\n]*\*\*yes\*\*/.test(doc), "timeline auth in table");
   });
 });

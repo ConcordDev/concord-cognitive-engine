@@ -148,15 +148,9 @@ export function testCreditDecision({ nodeEnv, role, isTestAccount }) {
 export function loadAccountTestFlag(db, userId) {
   const none = { found: false, role: null, isTestAccount: false };
   if (!userId) return none;
-  let cols;
-  try { cols = new Set(db.prepare("PRAGMA table_info(users)").all().map((c) => c.name)); } catch { return none; }
-  if (!cols.has("id")) return none;
   let row = null;
-  try {
-    row = cols.has("is_test_account")
-      ? db.prepare("SELECT role, is_test_account FROM users WHERE id = ?").get(userId)
-      : db.prepare("SELECT role FROM users WHERE id = ?").get(userId);
-  } catch { return none; }
+  // Every column, because no migration adds is_test_account: a database without it reads as "not a test account".
+  try { row = db.prepare("SELECT * FROM users WHERE id = ?").get(userId); } catch { return none; }
   if (!row) return none;
   return { found: true, role: row.role || null, isTestAccount: Number(row.is_test_account) === 1 };
 }

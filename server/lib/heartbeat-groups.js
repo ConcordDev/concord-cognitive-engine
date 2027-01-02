@@ -41,11 +41,11 @@ export const HEARTBEAT_GROUPS = {
     cognitive-fingerprint-cycle literary-resonance-cycle literary-license-audit-cycle verify-gate-cycle
     brain-daily-refresh brain-outcome-resolver affect-tick qualia-persist agent-marathon-cycle agent-drift-watch
     fedmesh-sync-cycle corpus-ingest-cycle dtu-quality-backfill solver-research-cycle use-lens-cycle
-    art-cycle music-cycle` },
+    art-cycle music-cycle understanding-evolve` },
   money: { label: "Anything that moves coins or sparks", jobs: `
     wallet-schedule-sweep real-estate-rent-collection auction-settler mail-expiry-sweep maintenance-rollover-cycle
     pay-cycle career-cycle ration-floor-cycle land-claims-cycle civic-bond-cycle usb-lease-cycle mercy-fund
-    npc-marketplace-cycle cross-world-economy-cycle` },
+    npc-marketplace-cycle cross-world-economy-cycle daily-money-check` },
   // dtu-bridge-pump copies every DTU into two more tables, ready for a second database that isn't there yet.
   parked: { label: "Not useful yet", jobs: `
     dtu-bridge-pump` },
