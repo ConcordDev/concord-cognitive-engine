@@ -37,44 +37,37 @@ export interface BottomSheetProps {
 
 const DISMISS_THRESHOLD_PX = 80;
 
-export function BottomSheet({
-  open, onClose, title, initialPercent = 60, maxPercent = 90,
+export function BottomSheet(props: BottomSheetProps) {
+  return props.open ? <OpenSheet key={props.initialPercent} {...props} /> : null;
+}
+
+function OpenSheet({
+  onClose, title, initialPercent = 60, maxPercent = 90,
   snaps = [40, 60, 90], children, className,
 }: BottomSheetProps) {
   const [translateY, setTranslateY] = useState(0);
   const [activeSnap, setActiveSnap] = useState(initialPercent);
   const startYRef = useRef<number | null>(null);
-  const draggingRef = useRef(false);
-  const sheetRef = useRef<HTMLDivElement | null>(null);
 
   // ESC to dismiss.
   useEffect(() => {
-    if (!open) return;
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
-
-  useEffect(() => {
-    if (open) {
-      setTranslateY(0);
-      setActiveSnap(initialPercent);
-    }
-  }, [open, initialPercent]);
+  }, [onClose]);
 
   const onTouchStart = (e: React.TouchEvent) => {
     startYRef.current = e.touches[0].clientY;
-    draggingRef.current = true;
   };
 
   const onTouchMove = (e: React.TouchEvent) => {
-    if (!draggingRef.current || startYRef.current === null) return;
+    if (startYRef.current === null) return;
     const dy = e.touches[0].clientY - startYRef.current;
     setTranslateY(Math.max(0, dy));
   };
 
   const onTouchEnd = () => {
-    draggingRef.current = false;
+    startYRef.current = null;
     if (translateY >= DISMISS_THRESHOLD_PX) {
       onClose();
     } else {
@@ -82,12 +75,11 @@ export function BottomSheet({
     }
   };
 
-  if (!open) return null;
-
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col justify-end"
       aria-modal="true"
+      aria-label={title}
       role="dialog"
     >
       <button
@@ -97,17 +89,18 @@ export function BottomSheet({
         aria-label="Close"
       />
       <div
-        ref={sheetRef}
         className={cn(
-          'relative bg-zinc-950 border-t border-zinc-800 rounded-t-2xl shadow-2xl',
-          'flex flex-col overflow-hidden transition-transform duration-200',
+          'os-overlay relative border-t flex flex-col overflow-hidden',
           className,
         )}
         style={{
-          height: `${activeSnap}vh`,
-          maxHeight: `${maxPercent}vh`,
+          height: `${activeSnap}dvh`,
+          maxHeight: `${maxPercent}dvh`,
+          borderBottomLeftRadius: 0,
+          borderBottomRightRadius: 0,
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
           transform: `translateY(${translateY}px)`,
-          transition: draggingRef.current ? 'none' : 'transform 200ms ease-out',
+          transition: translateY ? 'none' : 'transform var(--os-reveal) var(--os-settle)',
         }}
       >
         {/* Drag handle */}
@@ -116,6 +109,7 @@ export function BottomSheet({
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
+          onTouchCancel={() => { startYRef.current = null; setTranslateY(0); }}
         >
           <div className="w-12 h-1.5 rounded-full bg-zinc-700" />
         </div>
@@ -123,7 +117,7 @@ export function BottomSheet({
         {/* Header */}
         {(title || true) && (
           <header className="flex items-center justify-between px-4 py-2 border-b border-zinc-800/60">
-            <h3 className="text-sm font-medium text-zinc-100">{title}</h3>
+            <h3 className="min-w-0 truncate text-sm font-medium text-zinc-100">{title}</h3>
             <div className="flex items-center gap-1">
               {snaps.map(s => (
                 <button
@@ -131,7 +125,7 @@ export function BottomSheet({
                   type="button"
                   onClick={() => setActiveSnap(s)}
                   className={cn(
-                    'text-[10px] font-mono px-1.5 py-0.5 rounded',
+                    'h-11 min-w-11 text-xs font-mono px-1.5 rounded',
                     activeSnap === s ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-300',
                   )}
                   aria-label={`Snap to ${s}%`}
@@ -142,7 +136,7 @@ export function BottomSheet({
               <button
                 type="button"
                 onClick={onClose}
-                className="ml-1 text-zinc-400 hover:text-zinc-200 p-1"
+                className="grid h-11 w-11 place-items-center text-zinc-400 hover:text-zinc-200"
                 aria-label="Close sheet"
               >
                 <X className="w-4 h-4" />

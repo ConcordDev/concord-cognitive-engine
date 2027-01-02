@@ -27,10 +27,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      'inline-flex items-center justify-center font-medium transition-all rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-lattice-void disabled:opacity-50 disabled:cursor-not-allowed';
+      'inline-flex min-h-[var(--tap-target)] items-center justify-center font-medium transition-colors rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--os-brand)] disabled:opacity-50 disabled:cursor-not-allowed';
 
     const variantStyles = {
-      primary: 'bg-neon-blue text-white hover:bg-neon-blue/90 focus:ring-neon-blue',
+      primary: 'os-primary bg-neon-blue text-lattice-void',
       secondary: 'bg-lattice-elevated text-white hover:bg-lattice-surface focus:ring-neon-cyan',
       ghost: 'bg-transparent text-gray-300 hover:bg-lattice-elevated hover:text-white focus:ring-gray-500',
       danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500',
@@ -47,6 +47,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         disabled={disabled || isLoading}
+        aria-busy={isLoading || undefined}
         className={`${baseStyles} ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
         {...props}
       >

@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 
 interface SkeletonProps {
@@ -18,7 +18,7 @@ export function Skeleton({
   height,
   lines = 1
 }: SkeletonProps) {
-  const baseClass = 'bg-lattice-border/50 animate-pulse';
+  const baseClass = ds.skeleton;
 
   const variantClasses = {
     text: 'h-4 rounded',
@@ -28,7 +28,7 @@ export function Skeleton({
   };
 
   const style = {
-    width: width ?? (variant === 'text' ? '100%' : undefined),
+    width,
     height: height ?? (variant === 'circular' ? width : undefined)
   };
 
@@ -42,7 +42,7 @@ export function Skeleton({
             className={cn(baseClass, variantClasses[variant])}
             style={{
               ...style,
-              width: i === lines - 1 ? '60%' : '100%'
+              width: i === lines - 1 ? '60%' : width ?? '100%'
             }}
           />
         ))}
@@ -65,7 +65,7 @@ export function Skeleton({
 // Card skeleton
 export function SkeletonCard({ className }: { className?: string }) {
   return (
-    <div className={cn('p-4 rounded-lg bg-lattice-surface border border-lattice-border', className)}>
+    <div className={cn(ds.panel, 'rounded-lg', className)}>
       <div className="flex items-center gap-3 mb-4">
         <Skeleton variant="circular" width={40} height={40} />
         <div className="flex-1">
@@ -122,37 +122,8 @@ export function SkeletonList({ count = 5, className }: { count?: number; classNa
 // Graph skeleton
 export function SkeletonGraph({ className }: { className?: string }) {
   return (
-    <div className={cn('relative w-full h-64 rounded-lg bg-lattice-surface border border-lattice-border overflow-hidden', className)}>
-      <div className="absolute inset-0 flex items-center justify-center">
-        <motion.div
-          className="w-32 h-32 rounded-full border-2 border-neon-cyan/30"
-          animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.6, 0.3] }}
-          transition={{ duration: 2, repeat: Infinity }}
-        />
-        <motion.div
-          className="absolute w-24 h-24 rounded-full border-2 border-neon-purple/30"
-          animate={{ scale: [1.2, 1, 1.2], opacity: [0.3, 0.6, 0.3] }}
-          transition={{ duration: 2, repeat: Infinity, delay: 0.5 }}
-        />
-        <motion.div
-          className="absolute w-16 h-16 rounded-full border-2 border-neon-pink/30"
-          animate={{ scale: [1, 1.3, 1], opacity: [0.3, 0.6, 0.3] }}
-          transition={{ duration: 2, repeat: Infinity, delay: 1 }}
-        />
-      </div>
-      {/* Placeholder skeleton nodes */}
-      {[...Array(6)].map((_, i) => (
-        <motion.div
-          key={i}
-          className="absolute w-4 h-4 rounded-full bg-lattice-border"
-          style={{
-            left: `${20 + (i % 3) * 30}%`,
-            top: `${20 + Math.floor(i / 3) * 40}%`
-          }}
-          animate={{ opacity: [0.3, 0.7, 0.3] }}
-          transition={{ duration: 1.5, repeat: Infinity, delay: i * 0.2 }}
-        />
-      ))}
+    <div role="status" aria-busy="true" className={cn(ds.panel, 'grid h-64 w-full place-items-center', className)}>
+      <span className="text-sm text-[var(--os-muted)]">Loading graph…</span>
     </div>
   );
 }

@@ -10,6 +10,12 @@ import {
 } from '@/components/common/Skeleton';
 
 describe('Skeleton', () => {
+  it('leaves the final layout in charge of utility-sized lines', () => {
+    const { container } = render(<Skeleton className="w-1/3" />);
+    expect(container.firstElementChild).toHaveClass('w-1/3');
+    expect(container.querySelector('div')!.style.width).toBe('');
+  });
+
   it('renders with default text variant', () => {
     render(<Skeleton />);
 

@@ -6,7 +6,7 @@
   /* Limit the combined highlight and grain to the 10% wash used by the AA check. */
   --veil: color-mix(in srgb, var(--material) 70%, transparent);
   background-image: linear-gradient(var(--veil), var(--veil)), var(--light), var(--grain);
-  transition: background-color .3s ease;
+  transition: background-color var(--os-reveal) var(--os-settle);
 }
 .frame[data-grain=wood] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.32' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.4 0 0 0 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); }
 .frame[data-grain=metal] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.004 0.9' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.2 0 0 0 -0.09'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); --light: linear-gradient(#ffffff24, #ffffff08 56px, transparent 57px), linear-gradient(100deg, transparent 18%, #ffffff12 27%, transparent 38%, transparent 62%, #ffffff0d 70%, transparent 80%); }
