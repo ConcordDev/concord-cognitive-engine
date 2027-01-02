@@ -29,6 +29,14 @@ export default function LensHubPage() {
   const router = useRouter();
   const starting = useUIStore((s) => s.startHereOpen);
   const setStarting = useUIStore((s) => s.setStartHereOpen);
+  // A link from an app crosses Next root layouts and loses the in-memory store.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('view') !== 'start') return;
+    url.searchParams.delete('view');
+    window.history.replaceState(window.history.state, '', url);
+    setStarting(true);
+  }, [setStarting]);
   // /hub is a static public shell: reading the query with
   // useSearchParams would bail this page out of prerendering, so the
   // explore view is read from the URL after mount instead. The

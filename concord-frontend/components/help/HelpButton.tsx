@@ -190,7 +190,8 @@ export function HelpButton() {
                 <h2 className="text-white font-semibold mb-1">Need a hand?</h2>
                 <button type="button" data-overlay-close="" aria-label="Close" onClick={() => setOpen(false)} className="min-h-11 min-w-11 text-sm text-gray-300 hover:text-white">Close</button>
               </div>
-              <Link href="/hub" onClick={() => setOpen(false)} onNavigate={() => useUIStore.getState().setStartHereOpen(true)}
+              <Link href={pathname === "/hub" ? "/hub" : "/hub?view=start"} onClick={() => setOpen(false)}
+                onNavigate={() => { if (pathname === "/hub") useUIStore.getState().setStartHereOpen(true); }}
                 className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors">
                 <BookOpen className="w-4 h-4 text-neon-blue shrink-0" />
                 <span>Getting started — replay the intro</span>

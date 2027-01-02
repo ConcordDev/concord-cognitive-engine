@@ -38,6 +38,16 @@ afterEach(() => {
 });
 
 describe('calm hub', () => {
+  it('consumes a replay request from a different root without reopening on refresh', () => {
+    window.history.replaceState(null, '', '/hub?view=start&ref=help');
+    const first = render(<GuestProvider value><LensHubPage /></GuestProvider>);
+    fireEvent.click(screen.getByLabelText('Close getting started'));
+    expect(window.location.search).toBe('?ref=help');
+    first.unmount();
+    render(<GuestProvider value><LensHubPage /></GuestProvider>);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('lets a new visitor pin a real app, undo the change or register for that destination', () => {
     const initialPins = useUIStore.getState().pinnedApps;
     render(<GuestProvider value><LensHubPage /></GuestProvider>);
