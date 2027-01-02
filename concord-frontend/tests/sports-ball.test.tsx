@@ -81,6 +81,53 @@ describe('the ball', () => {
     expect(asked).toEqual([]);
   });
 
+  it('waits off screen, pauses when scrolled away and resumes the same film without fetching again', async ({ onTestFinished }) => {
+    let visible: (value: boolean) => void;
+    const disconnect = vi.fn();
+    const observer = window.IntersectionObserver;
+    onTestFinished(() => { window.IntersectionObserver = observer; });
+    Object.defineProperty(window, 'IntersectionObserver', { value: class {
+      constructor(report: (entries: { isIntersecting: boolean }[]) => void) {
+        visible = (isIntersecting) => report([{ isIntersecting }]);
+      }
+      observe() { visible(false); }
+      disconnect = disconnect;
+    } });
+    const { container, unmount } = render(<SportsBall centred />);
+    await settle(1000);
+    expect(asked).toEqual([]);
+    await act(async () => visible(true));
+    await settle(100);
+    expect(shown(container)).toBe('moving');
+    const opening = films[0];
+    act(() => visible(false));
+    const paused = drawn.length;
+    await settle(500);
+    expect(opening.pause).toHaveBeenCalled();
+    expect(drawn).toHaveLength(paused);
+    await act(async () => visible(true));
+    await settle(100);
+    expect(films.at(-1)).toBe(opening);
+    expect(drawn.length).toBeGreaterThan(paused);
+    expect(asked).toHaveLength(2);
+    unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('switches to the still when reduced motion changes during playback', async () => {
+    const preference = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', () => preference);
+    const { container } = render(<SportsBall centred />);
+    await settle(1000);
+    expect(shown(container)).toBe('moving');
+    preference.matches = true;
+    act(() => { preference.dispatchEvent(new Event('change')); });
+    expect(picture(container)).toBe('/orrery/sports-open.webp');
+    const paused = drawn.length;
+    await settle(500);
+    expect(drawn).toHaveLength(paused);
+  });
+
   it('shows it open and still for people who asked for less motion', async () => {
     lessMotion(true);
     const { container } = render(<SportsBall centred />);
@@ -88,6 +135,39 @@ describe('the ball', () => {
     expect(picture(container)).toBe('/orrery/sports-open.webp');
     expect(shown(container)).toBe('open');
     expect(asked).toEqual([]);
+  });
+
+  it('keeps a still on low-memory devices without starting WebGL', async () => {
+    vi.stubGlobal('navigator', Object.create(navigator, { deviceMemory: { value: 2 } }));
+    const { container } = render(<SportsBall centred />);
+    await settle(1000);
+    expect(shown(container)).toBe('open');
+    expect(HTMLCanvasElement.prototype.getContext).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
+  });
+
+  it('respects data saving and hidden tabs throughout playback', async () => {
+    const connection = Object.assign(new EventTarget(), { saveData: true });
+    vi.stubGlobal('navigator', Object.create(navigator, { connection: { value: connection } }));
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { container } = render(<SportsBall centred />);
+    await settle(1000);
+    expect(asked).toEqual([]);
+    connection.saveData = false;
+    await act(async () => { connection.dispatchEvent(new Event('change')); });
+    await settle(100);
+    expect(shown(container)).toBe('moving');
+    hidden.mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(shown(container)).toBe('open');
+    const count = drawn.length;
+    await settle(100);
+    expect(drawn).toHaveLength(count);
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle(100);
+    expect(shown(container)).toBe('moving');
+    expect(asked).toHaveLength(2);
   });
 
   it.each([

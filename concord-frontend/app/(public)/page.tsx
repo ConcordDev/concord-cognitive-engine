@@ -15,7 +15,7 @@
  */
 
 import type { Metadata } from 'next';
-import { HomeClient } from '@/components/home/HomeClient';
+import { LandingSession } from '@/components/home/LandingSession';
 import { SplashHome } from '@/components/splash/SplashHome';
 import { quoteForDate } from '@/lib/splash/daily-quotes';
 
@@ -45,7 +45,7 @@ export default function HomePage() {
       </div>
 
       {/* Auth redirects + returning-user dashboard; keeps the splash for new visitors. */}
-      <HomeClient landing="ssr" />
+      <LandingSession />
     </>
   );
 }
