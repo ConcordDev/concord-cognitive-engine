@@ -19,6 +19,7 @@
 // Kill-switch: CONCORD_PROCGEN_NPCS=0.
 // Per-pass cap: CONCORD_WORLD_POPULATION_PER_PASS (default 30).
 
+import { settleNewcomers } from "../lib/npc/purpose.js";
 import logger from "../logger.js";
 import crypto from "node:crypto";
 import { generateNpc, persistGeneratedNpc, FACTION_PROFILES } from "../lib/npc-generator.js";
@@ -130,6 +131,7 @@ export async function runWorldPopulationCycle(ctx = {}) {
         }
       }
     }
+    settleNewcomers(db, worldId, perWorldStats[worldId].spawned);
   }
 
   if (spawned > 0) {
