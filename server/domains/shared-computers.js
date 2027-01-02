@@ -17,21 +17,21 @@ import {
 
 export default function registerSharedComputersActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction);
-  const act = (name, fn) => registerLensAction("shared_computers", name, async (ctx, _a, params) => {
+  const run = (fn) => async (ctx, _a, params) => {
     const me = actorId(ctx);
     if (!me) return { ok: false, error: "auth_required", message: "Sign in to see your computers." };
     if (!ctx?.db) return { ok: false, error: "no_database", message: "No database is available for your computers." };
     const r = await fn(ctx.db, me, params || {});
     return r.ok ? { ok: true, result: r } : { ...r, result: { errors: r.errors || (r.message ? [r.message] : []) } };
-  });
+  };
 
-  act("status", (db, me, p) => sharedStatus(db, { userId: me, limit: p.limit, offset: p.offset,
+  registerLensAction("shared_computers", "status", run((db, me, p) => sharedStatus(db, { userId: me, limit: p.limit, offset: p.offset,
     jobsLimit: p.jobsLimit, jobsOffset: p.jobsOffset,
-    ledgerLimit: p.ledgerLimit, ledgerOffset: p.ledgerOffset }));
-  act("pair-start", (db, me, p) => pairStart(db, { userId: me, name: p.name }));
-  act("pause", (db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "paused" }));
-  act("resume", (db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "active" }));
-  act("remove", (db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "removed" }));
-  act("enqueue", (db, me, p) => enqueueJob(db, {
-    userId: me, kind: p.kind, request: p.request, idempotencyKey: p.idempotencyKey }));
+    ledgerLimit: p.ledgerLimit, ledgerOffset: p.ledgerOffset })));
+  registerLensAction("shared_computers", "pair-start", run((db, me, p) => pairStart(db, { userId: me, name: p.name })));
+  registerLensAction("shared_computers", "pause", run((db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "paused" })));
+  registerLensAction("shared_computers", "resume", run((db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "active" })));
+  registerLensAction("shared_computers", "remove", run((db, me, p) => machineSetStatus(db, { userId: me, machineId: p.machineId || p.id, status: "removed" })));
+  registerLensAction("shared_computers", "enqueue", run((db, me, p) => enqueueJob(db, {
+    userId: me, kind: p.kind, request: p.request, idempotencyKey: p.idempotencyKey })));
 }
