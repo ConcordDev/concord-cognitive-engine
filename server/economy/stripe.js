@@ -155,9 +155,9 @@ async function settleOperatorShares(db, stripeClient, userId) {
   }
 }
 
-/** Send operators the shares whose hold has ended. Run hourly; does nothing while money is off for services too. */
+/** Send operators the shares whose hold has ended. Existing paid sales are a
+ * paid-checkout carve-out and continue after a stage switch is turned off. */
 export async function settleDueOperatorSales(db) {
-  if (!marketplaceLive() && !servicesMoneyLive()) return { ok: true, skipped: "money_off" };
   const stripeClient = await getStripe();
   return stripeClient ? settleWaitingSales(db, stripeClient) : { ok: true, skipped: "stripe_not_configured" };
 }
