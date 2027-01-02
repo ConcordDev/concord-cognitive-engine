@@ -52,7 +52,14 @@ function sale(id, age, moves = [], changes = {}) {
   moves.forEach((m, i) => db.prepare(`INSERT INTO ops_sale_moves (move_id, charge_id, seq, kind, cents, status, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(`${id}_${i}`, id, i + 1, m.kind || "transfer", m.cents, m.status, at, at));
 }
-const inbox = (ok = true) => { const got = []; return { got, alertFounder: async (t) => { got.push(t); return ok; } }; };
+const emptyStripe = {
+  events: { list: async () => ({ data: [], has_more: false }) },
+  balanceTransactions: { list: async () => ({ data: [], has_more: false }) },
+};
+const inbox = (ok = true) => {
+  const got = [];
+  return { got, stripeClient: emptyStripe, alertFounder: async (t) => { got.push(t); return ok; } };
+};
 const runs = () => db.prepare("SELECT COUNT(*) AS n FROM treasury_reconciliation_log").get().n;
 
 before(async () => {
@@ -70,18 +77,19 @@ afterEach(() => {
 });
 
 describe("reserve coverage", () => {
-  it("is full with no coins, and with coins backed one for one", () => {
+  it("is full with no coins, and with coins backed one for one", async () => {
     assert.deepEqual(reserveCoverage(db), { heldCents: 0, owedCents: 0, covered: true, ratio: 1 });
     backed("ann", 100);
     assert.deepEqual(reserveCoverage(db), { heldCents: 10_000, owedCents: 10_000, covered: true, ratio: 1 });
-    assert.equal(runDailyMoneyCheck(db).alert, null);
+    assert.equal((await runDailyMoneyCheck(db, { stripeClient: emptyStripe })).alert, null);
   });
-  it("drops under 100% when one cent is not backed", () => {
+  it("drops under 100% when one cent is not backed", async () => {
     backed("ann", 100); move(null, "bob", 0.01);
     const c = reserveCoverage(db);
     assert.equal(c.covered, false); assert.ok(c.ratio < 1);
     // Rounded down, so it never reads 100%.
-    assert.match(runDailyMoneyCheck(db).alert, /only 99\.9% backed: \$100\.00 held for \$100\.01 owed/);
+    assert.match((await runDailyMoneyCheck(db, { stripeClient: emptyStripe })).alert,
+      /only 99\.9% backed: \$100\.00 held for \$100\.01 owed/);
   });
   it("one account below zero can't hide what another is owed", () => {
     move("ann", "bob", 50);
@@ -113,16 +121,16 @@ describe("stuck payouts", () => {
 });
 
 describe("the daily run", () => {
-  it("runs all three reconciliations, and never marks a purchase while money is off", () => {
+  it("runs all three reconciliations, and never marks a purchase while money is off", async () => {
     backed("ann", 100);
     const id = "pur_left";
     createPurchase(db, { purchaseId: id, buyerId: "ann", sellerId: "bob", listingId: "l1", amount: 5 });
     db.prepare("UPDATE purchases SET updated_at = datetime('now', '-2 hours')").run();
-    const r = runDailyMoneyCheck(db);
+    const r = await runDailyMoneyCheck(db, { stripeClient: emptyStripe });
     assert.equal(r.report.purchases.actions, 1); assert.ok(r.report.treasury.id); assert.equal(r.report.stripe.openDiffs, 0);
     assert.equal(getPurchase(db, id).status, "CREATED");
     process.env.CONCORD_MONEY_LIVE = "1";
-    runDailyMoneyCheck(db);
+    await runDailyMoneyCheck(db, { stripeClient: emptyStripe });
     assert.equal(getPurchase(db, id).status, "FAILED");
   });
   it("asked every hour for three days, it checks three times and stays quiet when all is well", async () => {
@@ -132,9 +140,9 @@ describe("the daily run", () => {
     assert.equal(runs(), 3); assert.deepEqual(mail.got, []);
   });
   it("a restart doesn't run it again: the day is kept in the database", async () => {
-    await dailyMoneyCheckDue(db, { now: NOW });
+    await dailyMoneyCheckDue(db, { now: NOW, stripeClient: emptyStripe });
     const copy = new Database(db.serialize());
-    assert.equal((await dailyMoneyCheckDue(copy, { now: NOW + HOUR })).ran, false);
+    assert.equal((await dailyMoneyCheckDue(copy, { now: NOW + HOUR, stripeClient: emptyStripe })).ran, false);
     copy.close();
   });
   it("tells the founder once a day while something is wrong", async () => {
@@ -152,15 +160,19 @@ describe("the daily run", () => {
     const down = inbox(false); const up = inbox();
     for (let h = 0; h < 3; h += 1) assert.equal((await dailyMoneyCheckDue(db, { now: NOW + h * HOUR, ...down })).undelivered, true);
     const boom = async () => { throw new Error("network"); };
-    assert.equal((await dailyMoneyCheckDue(db, { now: NOW + 3 * HOUR, alertFounder: boom })).ok, false);
-    assert.equal((await dailyMoneyCheckDue(db, { now: NOW + 4 * HOUR })).undelivered, true);
+    assert.equal((await dailyMoneyCheckDue(db, {
+      now: NOW + 3 * HOUR, stripeClient: emptyStripe, alertFounder: boom,
+    })).ok, false);
+    assert.equal((await dailyMoneyCheckDue(db, {
+      now: NOW + 4 * HOUR, stripeClient: emptyStripe,
+    })).undelivered, true);
     assert.equal((await dailyMoneyCheckDue(db, { now: NOW + 5 * HOUR, ...up })).alerted, true);
     assert.equal((await dailyMoneyCheckDue(db, { now: NOW + 6 * HOUR, ...up })).alerted, false);
     assert.equal(up.got.length, 1); assert.equal(runs(), 1);
   });
-  it("a check that can't run is itself an alert, and the others still run", () => {
+  it("a check that can't run is itself an alert, and the others still run", async () => {
     db.exec("DROP TABLE economy_withdrawals");
-    const r = runDailyMoneyCheck(db);
+    const r = await runDailyMoneyCheck(db, { stripeClient: emptyStripe });
     assert.match(r.alert, /The payout check could not run/);
     assert.equal(r.report.coverage.covered, true);
   });
