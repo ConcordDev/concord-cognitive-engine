@@ -9,15 +9,11 @@ const plainDigits = (s) => s.replace(OTHER_DIGITS, (c) => {
   return String(cp - ZEROS.find((z) => cp >= z && cp < z + 10));
 });
 
-function luhn(d) {
-  let sum = 0;
-  for (let i = 0; i < d.length; i++) {
-    let n = Number(d[d.length - 1 - i]);
-    if (i % 2) { n *= 2; if (n > 9) n -= 9; }
-    sum += n;
-  }
-  return sum % 10 === 0;
-}
+// The last digit of a card number checks the rest: every second digit from the end counts double.
+const luhn = (number) => [...number].reverse().reduce((sum, c, i) => {
+  const n = Number(c) * (i % 2 ? 2 : 1);
+  return sum + (n > 9 ? n - 9 : n);
+}, 0) % 10 === 0;
 const CARD_LENGTHS = [[/^4/, [16, 13, 19]], [/^(?:5[1-5]|2[2-7])/, [16]], [/^3[47]/, [15]], [/^3[0689]/, [14]], [/^6/, [16, 17, 18, 19]]];
 const CARD = "[card number removed]";
 

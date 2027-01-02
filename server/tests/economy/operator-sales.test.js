@@ -163,6 +163,9 @@ describe("checkout at the operator's price", () => {
     const a = stripe.sessions[(await link({ service: "assistant", setup_amount_usd: 80.1 })).session_id];
     assert.equal(a.mode, "payment");
     assert.equal(a.line_items[0].price_data.unit_amount, 8010);
+    // The client has no account: these pages open without signing in (middleware.ts).
+    assert.match(a.success_url, /\/payment\/done$/);
+    assert.match(a.cancel_url, /\/payment\/stopped$/);
     assert.equal(a.payment_intent_data.metadata.operator_id, "op_a");
     const b = stripe.sessions[(await link({ service: "assistant", setup_amount_usd: 80.1, hosting: true })).session_id];
     assert.equal(b.mode, "subscription");
