@@ -21,9 +21,18 @@
 }
 .rail[data-expanded=true] .pins { flex: none; overflow: visible; border-bottom: var(--edge); padding-bottom: 10px; }
 .tools:empty { display: none; }
+.drawer .label button { min-width: var(--tap-target); min-height: var(--tap-target); }
 @media (prefers-reduced-motion: no-preference) {
   .rail { transition: width var(--os-reveal, 220ms) var(--os-ease, ease-out); }
+  .drawer[open] { transform-origin: bottom; transition: scale var(--os-reveal, 220ms) var(--os-ease, ease-out); }
+  @starting-style { .drawer[open] { scale: .96; } }
+  .drawer[open]::backdrop { animation: dim var(--os-reveal, 220ms) ease-out; }
+  @keyframes dim { from { background: transparent; } }
 }
+@media (min-width: 1024px) {
+  .drawer[open] { transform-origin: left center; }
+}
+:global(html.a11y-reduce-motion) .drawer[open]::backdrop { animation: none; }
 .spine {
   flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
   padding: 10px 4px; gap: 4px; overflow-y: auto;
@@ -101,7 +110,7 @@
 .search input::placeholder { color: #b9bfca; }
 .search:focus-within { border-color: var(--ivory); }
 .label { color: #c3c9d2; justify-content: space-between; font-size: 14px; font-weight: 500; margin: 20px 0 10px; }
-.label button { color: var(--ivory); min-width: var(--tap-target); min-height: var(--tap-target); padding: 9px; margin: -9px; border-radius: 9px; }
+.label button { color: var(--ivory); padding: 9px; margin: -9px; border-radius: 9px; }
 .shelf, .recent { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
 .shelf { border-bottom: var(--edge); padding-bottom: 16px; }
 .shelf > * { display: flex; flex-direction: column; gap: 8px; align-items: center; position: relative; text-align: center; padding: 5px 1px; font-size: 13px; border-radius: 12px; overflow-wrap: anywhere; }
@@ -129,14 +138,6 @@
   .panel { padding: 16px 18px calc(8px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .drawer[open] { animation: reveal var(--os-reveal, 220ms) cubic-bezier(.2,.8,.2,1); transform-origin: bottom; }
-  .drawer[open]::backdrop { animation: dim var(--os-reveal, 220ms) ease-out; }
-  @keyframes reveal { from { opacity: 0; transform: translateY(10px) scale(.96); } }
-  @keyframes dim { from { background: transparent; } }
-}
-@media (min-width: 1024px) {
-  .drawer[open] { transform-origin: left center; }
-}
-:global(html.a11y-reduce-motion) .drawer[open]::backdrop {
-  animation: none;
+  .drawer[open] { animation: reveal .19s ease-out; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(10px); } }
 }

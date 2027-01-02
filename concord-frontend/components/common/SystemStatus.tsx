@@ -103,19 +103,19 @@ function SystemStatus() {
   if (!statusSettled && !hasErrors && !expanded) return null;
 
   return (
-    <div className="shrink-0 text-sm peer-[.notice]:[&_.status-label]:sr-only">
+    <div className="text-sm peer-[.notice]:[&_.status-label]:sr-only">
       {/* Header */}
       <button
         {...triggerProps}
         title="Connection details"
-        className="flex items-center gap-2 min-h-11 px-3 rounded-xl hover:bg-white/10"
+        className="flex items-center justify-center gap-2 min-h-11 w-24 px-2 rounded-xl hover:bg-white/10"
       >
         {!isHealthy ? (
           <WifiOff className="w-4 h-4" />
         ) : (
           <Wifi className="w-4 h-4 text-neon-green" />
         )}
-        <span className="status-label font-medium">
+        <span className="status-label absolute inset-y-0 left-0 right-24 flex items-center justify-center font-medium">
           {showUnreachable ? 'Backend Unreachable' : !statusSettled ? 'Checking backend…' : 'System Status'}
         </span>
         {hasErrors && (

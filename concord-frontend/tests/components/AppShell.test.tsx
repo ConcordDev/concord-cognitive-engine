@@ -166,6 +166,28 @@ describe('AppShell', () => {
     mockApiGet.mockResolvedValue({ data: { ok: true, needsDob: false } });
   });
 
+  it('keeps the same scrollport across workspace changes and skips motion before leaving in reduced mode', () => {
+    mockPathname = '/hub';
+    const { getByRole, rerender } = render(<AppShell><div>Home</div></AppShell>);
+    const main = getByRole('main');
+    expect(main).toHaveAttribute('data-workspace', 'home');
+    const skipTransition = vi.fn();
+    const swap = () => window.dispatchEvent(Object.assign(new Event('pageswap'), { viewTransition: { skipTransition } }));
+    swap();
+    expect(skipTransition).not.toHaveBeenCalled();
+    mockPathname = '/lenses/calendar';
+    rerender(<AppShell><div>Calendar</div></AppShell>);
+    expect(getByRole('main')).toBe(main);
+    expect(main).toHaveAttribute('data-workspace', 'app');
+    document.documentElement.classList.add('a11y-reduce-motion');
+    try {
+      swap();
+      expect(skipTransition).toHaveBeenCalledOnce();
+    } finally {
+      document.documentElement.classList.remove('a11y-reduce-motion');
+    }
+  });
+
   it('renders full chrome once mounted', async () => {
     const { getByTestId, getByText } = render(<AppShell><div>Body</div></AppShell>);
     await waitFor(() => expect(getByTestId('sidebar')).toBeInTheDocument());

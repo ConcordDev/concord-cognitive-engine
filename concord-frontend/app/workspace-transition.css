@@ -1,0 +1,24 @@
+/* Home and the apps are separate Next roots. Only animate an actual
+   document swap; leave in-app view transitions (e.g. Social) alone. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+    types: workspace;
+  }
+
+  :root:active-view-transition-type(workspace):has(main[data-workspace="app"]) {
+    --arrival-scale: .98;
+  }
+  :root:active-view-transition-type(workspace):has(main[data-workspace="home"]) {
+    --arrival-scale: 1.02;
+  }
+  :root:active-view-transition-type(workspace)::view-transition-new(root) {
+    animation: enter-workspace var(--os-reveal, 220ms) var(--os-ease, ease-out) both;
+  }
+  :root:active-view-transition-type(workspace)::view-transition-old(root) {
+    animation-duration: var(--os-quick, 120ms);
+  }
+  @keyframes enter-workspace {
+    from { opacity: 0; transform: scale(var(--arrival-scale, 1)); }
+  }
+}

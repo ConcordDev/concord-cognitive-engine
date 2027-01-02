@@ -166,6 +166,14 @@ export function AppShell({ children }: AppShellProps) {
   useEventRouter();
   useEffect(() => installOverlayKeyboard(), []);
   useEffect(() => installAwayMark(), []);
+  useEffect(() => {
+    // The destination's accessibility store may not have hydrated at first paint.
+    const respectMotion = (event: PageSwapEvent) => {
+      if (document.documentElement.classList.contains('a11y-reduce-motion')) event.viewTransition?.skipTransition();
+    };
+    window.addEventListener('pageswap', respectMotion);
+    return () => window.removeEventListener('pageswap', respectMotion);
+  }, []);
 
   // Phase 11 (Item 4) — pan-social notification toasts. Subscribes
   // to the social:notification socket event so reactions / comments /
@@ -431,19 +439,22 @@ export function AppShell({ children }: AppShellProps) {
             }
           />}
         </div>
-        {mounted && (
-          <div className="relative flex shrink-0 items-center justify-center bg-[#211c18] text-amber-100 lg:ml-16">
-            <OfflineBanner />
-            <ConnectionStatus />
-            {!worldHudHidden && <SystemStatus />}
+        <div className={`shrink-0 has-[.notice]:bg-[#211c18] text-amber-100 lg:ml-16 ${pathname === '/hub' ? 'min-h-11' : ''} ${pathname === '/lenses/world' ? 'max-lg:pl-14' : ''}`}>
+          <div className="relative mx-auto flex max-w-[26rem] items-center justify-end [&>.notice]:flex-1">
+            {mounted && <>
+              <OfflineBanner />
+              <ConnectionStatus />
+              {!worldHudHidden && <SystemStatus />}
+            </>}
           </div>
-        )}
+        </div>
         {/* CB-1594: the guest banner duplicated the Topbar's Log in / Sign up
             and was clipped by the sidebar; the Topbar carries them alone. */}
         {mounted && <OperatorErrorBanner />}
 
         <main
           id="main-content"
+          data-workspace={pathname === '/hub' ? 'home' : isLensPath(pathname) ? 'app' : undefined}
           role="main"
           tabIndex={-1}
           className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad ${isLensPath(pathname) ? 'mobile-nav-pad--lens ' : ''}focus-visible:ring-inset focus-visible:ring-offset-0 lg:ml-16`}

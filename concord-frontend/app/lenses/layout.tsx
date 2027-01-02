@@ -1,5 +1,6 @@
 import AppRootLayout from '@/components/shell/AppRootLayout';
 import { LensChrome } from '@/components/lens/LensChrome';
+import '@/app/workspace-transition.css';
 
 export { generateMetadata, viewport } from '@/components/shell/AppRootLayout';
 
