@@ -319,7 +319,7 @@ const EXPOSED_TOOLS = [
   },
   {
     name: "concord.ops.booking.configure",
-    description: "Let the business's agent take bookings. Give services with their length in minutes, then mode: ask (the owner says yes to each), auto (booked at once) or off. Returns what is still missing, if anything. Fields left out stay as they are.",
+    description: "Let the business's agent take bookings: services with their minutes, and mode ask (the owner says yes to each), auto (booked at once) or off. Returns what's still missing. Left-out fields stay as is.",
     domain: "ops", macro: "booking.configure", opsTool: true, requiresAuth: true,
     inputSchema: {
       business_id: z.string(), mode: z.enum(["off", "ask", "auto"]).optional(),
