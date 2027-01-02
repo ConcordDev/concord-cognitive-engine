@@ -20,7 +20,11 @@ const CONFIG = {
   hosting: { name: "Test hosting", cents: 1100 }, operator_share_bps: 3000,
   hold_days: { setup: 0, hosting: 0 }, // the hold has its own tests below
 };
-const ENV = ["OPS_SALES_JSON", "OPS_PRICE_IDS_JSON", "CONCORD_MONEY_LIVE", "CONCORD_SERVICES_MONEY_LIVE", "STRIPE_WEBHOOK_SECRET", "STRIPE_SECRET_KEY"];
+const ENV = [
+  "OPS_SALES_JSON", "OPS_PRICE_IDS_JSON", "CONCORD_MONEY_LIVE",
+  "CONCORD_MARKETPLACE_LIVE", "CONCORD_SERVICES_MONEY_LIVE",
+  "STRIPE_WEBHOOK_SECRET", "STRIPE_SECRET_KEY",
+];
 const before = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 after(() => {
   _setStripeClientForTest(null);
@@ -123,6 +127,7 @@ async function soldFor(usd) {
 
 beforeEach(async () => {
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
   delete process.env.CONCORD_SERVICES_MONEY_LIVE;
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_test0123456789";
   process.env.OPS_SALES_JSON = JSON.stringify(CONFIG);
@@ -267,16 +272,16 @@ describe("the operator's share", () => {
     await refreshConnectStatus(db, "u_op");
     assert.equal(stripe.net(), 3000);
   });
-  it("money off: the sale is recorded, nothing moves, and it settles later", async () => {
+  it("money off after checkout: the paid sale remains a settlement carveout", async () => {
     connect();
     const made = await link({ service: "assistant", setup_amount_usd: 100 });
     const { done } = pay(made.session_id);
     delete process.env.CONCORD_MONEY_LIVE;
     await deliver(done);
-    assert.equal(stripe.calls.length, 0);
-    process.env.CONCORD_MONEY_LIVE = "1";
-    assert.deepEqual(await settleWaitingSales(db, stripe.client), { ok: true, checked: 1, settled: 1, waiting: 0, failed: 0 });
+    assert.equal(stripe.calls.length, 1);
     assert.equal(stripe.net(), 3000);
+    process.env.CONCORD_MONEY_LIVE = "1";
+    assert.deepEqual(await settleWaitingSales(db, stripe.client), { ok: true, checked: 0, settled: 0, waiting: 0, failed: 0 });
   });
   it("Stripe down: the event is left for retry, then paid once", async () => {
     connect();
@@ -412,12 +417,15 @@ describe("the hold before a payout", () => {
     await deliver(pay((await link({ business_id: other.business_id, service: "agent_setup", setup_amount_usd: 100 })).session_id).done);
     assert.deepEqual(stripe.sent.map((t) => t.amount), [26000]);
   });
-  it("the hourly run sends nothing while money is off", async () => {
+  it("the hourly run settles an already-paid sale after money is turned off", async () => {
     await hosted();
     db.prepare("UPDATE ops_sales SET release_at = 1").run();
     delete process.env.CONCORD_MONEY_LIVE;
-    assert.equal((await settleDueOperatorSales(db)).skipped, "money_off");
-    assert.equal(stripe.calls.length, 0);
+    delete process.env.CONCORD_MARKETPLACE_LIVE;
+    delete process.env.CONCORD_SERVICES_MONEY_LIVE;
+    const result = await settleDueOperatorSales(db);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(stripe.sent.length, 1);
   });
 
   const customerGetsIn = () => {
@@ -634,14 +642,14 @@ describe("the services-only switch", () => {
     await deliver(event("customer.subscription.deleted", { id: "sub_1", metadata: stripe.subscriptions.sub_1.metadata }));
     assert.equal(status(), "suspended");
   });
-  it("turned off again: nothing more is sold or sent, and a refund still takes the share back", async () => {
+  it("turned off again: new sales stop, paid settlement finishes, and a refund reverses it", async () => {
     connect();
     const charge = await soldFor100();
     db.prepare("UPDATE ops_sales SET release_at = 1").run();
     await settleDueOperatorSales(db);
     assert.equal(stripe.net(), 5000);
     delete process.env.CONCORD_SERVICES_MONEY_LIVE;
-    assert.equal((await settleDueOperatorSales(db)).skipped, "money_off");
+    assert.notEqual((await settleDueOperatorSales(db)).skipped, "money_off");
     assert.equal((await link(order)).error, "payments_not_enabled");
     charge.amount_refunded = 10000;
     await deliver(event("charge.refunded", { id: charge.id }));

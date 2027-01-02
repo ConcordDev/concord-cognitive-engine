@@ -18,6 +18,7 @@ import Database from "better-sqlite3";
 // Settlement subject: purchases/payouts must move here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
 
 import { runMigrations } from "../../migrate.js";
 import * as libStripe from "../../lib/stripe.js";
@@ -26,6 +27,7 @@ import { createCheckoutSession, handleWebhook, _setStripeClientForTest } from ".
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Checkout creation is money-gated; this suite is its subject, opt in explicitly.
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_purchase_limits";
 
 let db;

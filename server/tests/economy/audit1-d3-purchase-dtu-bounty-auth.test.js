@@ -32,12 +32,17 @@ beforeEach(() => {
   recordTransaction(db, { type: "TOKEN_PURCHASE", from: null, to: "buyer", amount: 500, fee: 0, net: 500 });
   recordTransaction(db, { type: "TOKEN_PURCHASE", from: null, to: "__ESCROW__", amount: 50, fee: 0, net: 50 });
 });
-afterEach(() => { delete process.env.CONCORD_MONEY_LIVE; db.close(); });
+afterEach(() => {
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+  db.close();
+});
 const bal = (u) => getBalance(db, u).balance;
 
 describe("D3 purchaseDTU listing verification", () => {
   it("nonexistent DTU / arbitrary seller refuses money-on, no movement", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     const r = purchaseDTU(db, { buyerId: "buyer", dtuId: "nope", sellerId: "mallory", amount: 200 });
     assert.equal(r.ok, false);
     assert.equal(bal("buyer"), 500);
@@ -45,6 +50,7 @@ describe("D3 purchaseDTU listing verification", () => {
   });
   it("seller or amount mismatch vs listing refuses", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     assert.equal(purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "mallory", amount: 100 }).ok, false);
     assert.equal(purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 200 }).ok, false);
     assert.equal(bal("buyer"), 500);
@@ -52,6 +58,7 @@ describe("D3 purchaseDTU listing verification", () => {
   });
   it("real listing settles 4% once; retry idempotent, no second charge", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     const r = purchaseDTU(db, { buyerId: "buyer", dtuId: "d1", sellerId: "seller", amount: 100 });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.purchase.fee, 4);
@@ -73,6 +80,7 @@ describe("D3 purchaseDTU listing verification", () => {
 describe("D3 bounty claim poster-as-actor", () => {
   it("copied posterId without poster actor cannot claim escrow", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     const r = claimBounty(db, { bountyId: "b1", claimerId: "mallory", posterId: "poster", actorId: "mallory", solutionDtuId: "s1" });
     assert.equal(r.ok, false);
     assert.equal(bal("mallory"), 0);
@@ -80,6 +88,7 @@ describe("D3 bounty claim poster-as-actor", () => {
   });
   it("poster as actor awards claimer in full", () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     const r = claimBounty(db, { bountyId: "b1", claimerId: "worker", posterId: "poster", actorId: "poster", solutionDtuId: "s1" });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(bal("worker"), 50);

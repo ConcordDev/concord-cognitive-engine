@@ -23,7 +23,7 @@ import {
   approveDisbursement, executeDisbursement,
 } from "../../economy/treasury-ops.js";
 
-let db, prev;
+let db, prev, prevMarketplace, prevCashout;
 const bal = (u) => Math.round(getBalance(db, u).balance * 100);
 function seed(user, dollars, ref = `seed:${user}`) {
   db.prepare(`INSERT INTO economy_ledger (id,type,from_user_id,to_user_id,amount,fee,net,status,metadata_json,created_at,ref_id)
@@ -32,7 +32,11 @@ function seed(user, dollars, ref = `seed:${user}`) {
 }
 beforeEach(() => {
   prev = process.env.CONCORD_MONEY_LIVE;
+  prevMarketplace = process.env.CONCORD_MARKETPLACE_LIVE;
+  prevCashout = process.env.CONCORD_CASHOUT_LIVE;
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
+  process.env.CONCORD_CASHOUT_LIVE = "1";
   db = new Database(":memory:");
   up002(db); up567(db); up564(db); up569(db);
   seed("buyer", 100000); seed("poster", 100000); seed("client", 100000);
@@ -41,6 +45,10 @@ afterEach(() => {
   db.close();
   if (prev === undefined) delete process.env.CONCORD_MONEY_LIVE;
   else process.env.CONCORD_MONEY_LIVE = prev;
+  if (prevMarketplace === undefined) delete process.env.CONCORD_MARKETPLACE_LIVE;
+  else process.env.CONCORD_MARKETPLACE_LIVE = prevMarketplace;
+  if (prevCashout === undefined) delete process.env.CONCORD_CASHOUT_LIVE;
+  else process.env.CONCORD_CASHOUT_LIVE = prevCashout;
 });
 
 const SPECS = (amt, i) => [

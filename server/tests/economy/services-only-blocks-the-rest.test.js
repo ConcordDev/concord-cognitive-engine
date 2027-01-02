@@ -24,7 +24,11 @@ import registerGovernment from "../../domains/government.js";
 import registerServices from "../../domains/services.js";
 import { connectedPayeeDb } from "../lib/connected-payee.js";
 
-const ENV = ["CONCORD_MONEY_LIVE", "CONCORD_SERVICES_MONEY_LIVE", "CONCORD_SERVICES_PAYMENTS", "STRIPE_SECRET_KEY"];
+const ENV = [
+  "CONCORD_MONEY_LIVE", "CONCORD_DEPOSITS_LIVE", "CONCORD_MARKETPLACE_LIVE",
+  "CONCORD_CASHOUT_LIVE", "CONCORD_SERVICES_MONEY_LIVE",
+  "CONCORD_SERVICES_PAYMENTS", "STRIPE_SECRET_KEY",
+];
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 const savedFetch = globalThis.fetch;
 const savedState = globalThis._concordSTATE;
@@ -41,6 +45,9 @@ before(() => {
 });
 beforeEach(() => {
   delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_DEPOSITS_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+  delete process.env.CONCORD_CASHOUT_LIVE;
   process.env.CONCORD_SERVICES_MONEY_LIVE = "1";
   process.env.CONCORD_SERVICES_PAYMENTS = "on";
   process.env.STRIPE_SECRET_KEY = "sk_test_notarealkey";
@@ -97,11 +104,16 @@ describe("the switch itself", () => {
 
 describe("services only: no app can charge a card", () => {
   for (const [app, charge] of Object.entries(charges)) {
-    it(`${app} refuses before reaching Stripe, and is as it was when the switch is off`, async () => {
+    it(`${app} refuses before reaching Stripe until the marketplace stage is live`, async () => {
       const refused = await charge();
       assert.equal(refused.ok, false);
       assert.deepEqual(reached, []);
       delete process.env.CONCORD_SERVICES_MONEY_LIVE;
+      process.env.CONCORD_MONEY_LIVE = "1";
+      const globalOnly = await charge();
+      assert.equal(globalOnly.ok, false);
+      assert.deepEqual(reached, []);
+      process.env.CONCORD_MARKETPLACE_LIVE = "1";
       const allowed = await charge();
       assert.equal(allowed.ok, true, JSON.stringify(allowed));
       assert.ok(reached.length > 0);

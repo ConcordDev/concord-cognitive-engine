@@ -7,7 +7,7 @@ import { requireOwner } from "../lib/lens-authz.js";
 import { getErApiLatest, ERAPI_ATTRIBUTION, ERAPI_ATTRIBUTION_URL } from "../lib/market-feed-sources.js";
 import { assertPayable } from "../lib/money-guards.js";
 import { stripeSecretKey, payeeConnectedAccount, shopFeeRate, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
-import { onlyServicesLive } from "../economy/services-money.js";
+import { marketplaceLive } from "../economy/money-gate.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -1558,7 +1558,7 @@ function seedDefaultCoA(userId, s) {
     if (!inv) return { ok: false, error: "not found" };
     if (inv.status === "paid") return { ok: false, error: "invoice already paid" };
 
-    if (onlyServicesLive()) return { ok: false, error: "Card payments for invoices aren't open yet.", code: "payments_off" };
+    if (!marketplaceLive()) return { ok: false, error: "Card payments for invoices aren't open yet.", code: "payments_off" };
     const stripeKey = stripeSecretKey();
     if (!stripeKey) {
       return {

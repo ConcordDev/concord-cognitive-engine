@@ -27,8 +27,6 @@
 // list_cents is optional: the price when the operator doesn't name one.
 
 import crypto from "node:crypto";
-import { moneyLive } from "./money-gate.js";
-import { servicesMoneyLive } from "./services-money.js";
 import { economyAudit } from "./audit.js";
 import { log } from "../logger.js";
 
@@ -107,8 +105,6 @@ export function ensureOperatorSalesSchema(db) {
 }
 
 const nowSec = (deps = {}) => Math.floor((deps.now ? deps.now() : Date.now()) / 1000);
-// Only service sales are ever recorded here, so the services-only switch is enough.
-const isLive = (deps = {}) => (deps.moneyLive !== undefined ? !!deps.moneyLive : moneyLive() || servicesMoneyLive());
 const isCents = (n, min = 0) => Number.isSafeInteger(n) && n >= min && n <= MAX_CENTS;
 
 const isDays = (n) => Number.isInteger(n) && n >= 0 && n <= 90;
@@ -232,7 +228,6 @@ function nextMove(db, sale, moves, deps) {
   const diff = operatorShareCents(sale) - heldCents(moves);
   if (diff === 0) return { done: true };
   if (diff > 0) {
-    if (!isLive(deps)) return { held: "money_off" };
     if (sale.release_at > nowSec(deps)) return { held: "on_hold" };
     const destination = payoutAccount(db, sale.operator_id);
     if (!destination) return { held: "payout_account_not_ready" };

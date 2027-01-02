@@ -16,10 +16,12 @@ import { settleTransaction } from "../../economy/transaction-engine.js";
 import { creatorStatement, statementToCsv } from "../../economy/creator-statements.js";
 import { projectLedgerEvents } from "../../economy/books-projection.js";
 
-let db, prev;
+let db, prev, prevMarketplace;
 beforeEach(() => {
   prev = process.env.CONCORD_MONEY_LIVE;
+  prevMarketplace = process.env.CONCORD_MARKETPLACE_LIVE;
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
   db = new Database(":memory:");
   up002(db); up567(db); up564(db);
   db.prepare(`INSERT INTO economy_ledger
@@ -30,6 +32,8 @@ afterEach(() => {
   db.close();
   if (prev === undefined) delete process.env.CONCORD_MONEY_LIVE;
   else process.env.CONCORD_MONEY_LIVE = prev;
+  if (prevMarketplace === undefined) delete process.env.CONCORD_MARKETPLACE_LIVE;
+  else process.env.CONCORD_MARKETPLACE_LIVE = prevMarketplace;
 });
 
 // Exact creative purchaseArtifact shape pre-fix: refId

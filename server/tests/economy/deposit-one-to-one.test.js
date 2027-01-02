@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_deposit_one_to_one";
 
 const { runMigrations } = await import("../../migrate.js");

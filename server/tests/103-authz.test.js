@@ -30,6 +30,7 @@ import { getBalance } from "../economy/balances.js";
 import { POLICY_VERSION } from "../economy/policy-registry.js";
 
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_MARKETPLACE_LIVE = "1";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

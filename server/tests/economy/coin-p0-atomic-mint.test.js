@@ -16,6 +16,8 @@ import Database from "better-sqlite3";
 
 // Payout processing is money-gated; this suite is its subject, opt in explicitly.
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
+process.env.CONCORD_CASHOUT_LIVE = "1";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_atomic_mint";
 
 const { runMigrations } = await import("../../migrate.js");
@@ -30,6 +32,8 @@ const { processWithdrawal } = await import("../../economy/withdrawals.js");
 // Settlement subject: mint/purchase must move here — money ON for this
 // file only (economy/money-gate.js; default OFF, Phase 1 slice 5).
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
+process.env.CONCORD_CASHOUT_LIVE = "1";
 
 function breakTreasury(db) {
   db.exec(`CREATE TRIGGER fail_treasury BEFORE INSERT ON treasury_events

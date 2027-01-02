@@ -17,6 +17,8 @@ import Database from "better-sqlite3";
 // Settlement-math subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
+process.env.CONCORD_MARKETPLACE_LIVE = "1";
 
 
 import * as mig002 from "../../migrations/002_economy_tables.js";

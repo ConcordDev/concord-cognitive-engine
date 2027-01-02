@@ -19,7 +19,7 @@ import { alternativeMusicDenial } from "../lib/dtu-product.js";
 import { marketplaceLicenseDenial, actualContentInfo, confineAssetPath } from "../lib/asset-license-gate.js";
 import { calculateFee } from "./fees.js";
 import { settleTransaction } from "./transaction-engine.js";
-import { assertPaidPurchaseAllowed, moneyLive } from "./money-gate.js";
+import { assertPaidPurchaseAllowed, marketplaceLive } from "./money-gate.js";
 import { storesEnabled, recordOnlyPurchase } from "../lib/storefront-record.js";
 import { economyAudit } from "./audit.js";
 import { validateBalance } from "./validators.js";
@@ -836,7 +836,7 @@ export function purchaseArtifact(db, {
   // (CI-17 licence re-verification already ran above, on every rail.)
   // Flag off: legacy behaviour below is unchanged (money_off refusal for
   // paid, invalid_price for price-0 on this settlement path).
-  if (storesEnabled() && !moneyLive()) {
+  if (storesEnabled() && !marketplaceLive()) {
     return recordOnlyPurchase(db, {
       buyerId, creatorId: artifact.creator_id, artifactId,
       tier: resolvedTier, price,

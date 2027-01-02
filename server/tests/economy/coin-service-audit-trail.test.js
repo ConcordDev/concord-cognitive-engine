@@ -35,6 +35,8 @@ import { mintCoins, burnCoins } from "../../economy/coin-service.js";
 // Simulates system mint/burn callers with money live (slice 5 gate);
 // carve-out trust itself is pinned in audit1-d11-carveout-trust.test.js.
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
+process.env.CONCORD_CASHOUT_LIVE = "1";
 
 let db;
 

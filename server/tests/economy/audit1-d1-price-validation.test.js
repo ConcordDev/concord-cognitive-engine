@@ -15,7 +15,9 @@ describe("D1 gate fail-closed on non-number price", () => {
     assert.deepEqual(assertPaidPurchaseAllowed(0, {}).ok, true);
     assert.equal(assertPaidPurchaseAllowed(0, {}).free, true);
     assert.equal(assertPaidPurchaseAllowed(100, {}).error, "money_off");
-    assert.equal(assertPaidPurchaseAllowed(100, { CONCORD_MONEY_LIVE: "1" }).ok, true);
+    assert.equal(assertPaidPurchaseAllowed(100, {
+      CONCORD_MONEY_LIVE: "1", CONCORD_MARKETPLACE_LIVE: "1",
+    }).ok, true);
   });
   it("string/negative/NaN/Infinity/object/null/undefined refuse invalid_price, money on or off", () => {
     for (const bad of ["100", "0", -5, NaN, Infinity, -Infinity, {}, [], null, undefined, true]) {

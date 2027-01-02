@@ -24,6 +24,7 @@ const legacyBal = (u) =>
 
 beforeEach(() => {
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
   db = new Database(":memory:");
   up002(db); up567(db);
   db.exec(`
@@ -55,7 +56,11 @@ beforeEach(() => {
              ('seed2','TOKEN_PURCHASE',NULL,'other',500,0,500,'complete','{}',datetime('now'),'seed:other');
   `);
 });
-afterEach(() => { db.close(); delete process.env.CONCORD_MONEY_LIVE; });
+afterEach(() => {
+  db.close();
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+});
 
 function legacyAuction({ leader = "legacy-leader", bid = 50 } = {}) {
   db.prepare(`INSERT INTO auctions

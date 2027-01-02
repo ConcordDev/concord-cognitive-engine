@@ -26,6 +26,7 @@ beforeEach(() => {
   // Phase 2b-1: DTU auction/buy-order/resident rails settle canonical
   // CC through the engine (money-on in test env, ledger-seeded buyer).
   process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
   db = new Database(":memory:");
   db.exec(`
     CREATE TABLE users (id TEXT PRIMARY KEY, concordia_credits REAL DEFAULT 0);
@@ -67,7 +68,11 @@ beforeEach(() => {
       1000,0,1000,'complete','{}',NULL,NULL,datetime('now'),'seed:bidder');
   `);
 });
-afterEach(() => { try { db?.close(); } catch { /* intentional */ } delete process.env.CONCORD_MONEY_LIVE; });
+afterEach(() => {
+  try { db?.close(); } catch { /* intentional */ }
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+});
 
 describe("D12 — 4% on every marketplace rail", () => {
   it("quote = settlement on the ledger rail", () => {

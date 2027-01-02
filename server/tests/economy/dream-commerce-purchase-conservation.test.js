@@ -61,6 +61,7 @@ import {
 // Settlement subject: paid purchases must settle here, so money is
 // explicitly ON for this file only (economy/money-gate.js; default OFF).
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_MARKETPLACE_LIVE = "1";
 
 
 const r2 = (n) => Math.round(n * 100) / 100;

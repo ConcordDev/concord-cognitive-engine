@@ -12,7 +12,10 @@ import { getBalance } from "../../economy/balances.js";
 describe("marketplace.purchase no-payment path (slice 2)", () => {
   let runMacro, STATE, ctx;
   before(async () => { ({ runMacro, STATE, ctx } = await macroRuntime("mkt-purchase-slice2")); });
-  afterEach(() => { delete process.env.CONCORD_MONEY_LIVE; });
+  afterEach(() => {
+    delete process.env.CONCORD_MONEY_LIVE;
+    delete process.env.CONCORD_MARKETPLACE_LIVE;
+  });
 
   function seed(id, price, sellerId) {
     STATE.dtus.set(id, {
@@ -33,6 +36,7 @@ describe("marketplace.purchase no-payment path (slice 2)", () => {
 
   it("paid listing, money ON, insufficient balance: refused, no clone", async () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     seed("slice2-paid-broke", 999999, "slice2-seller-b");
     const r = await runMacro("marketplace", "purchase", { dtuId: "slice2-paid-broke" }, ctx);
     assert.equal(r.ok, false);
@@ -42,6 +46,7 @@ describe("marketplace.purchase no-payment path (slice 2)", () => {
 
   it("paid listing, money ON, funded: settles (buyer debited) then grants", async () => {
     process.env.CONCORD_MONEY_LIVE = "1";
+    process.env.CONCORD_MARKETPLACE_LIVE = "1";
     seed("slice2-paid-ok", 40, "slice2-seller-c");
     setLedgerBalance(STATE.db, ctx.actor.userId, 500);
     const beforeBal = getBalance(STATE.db, ctx.actor.userId).balance;

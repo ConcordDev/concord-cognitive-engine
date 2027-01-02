@@ -12,6 +12,8 @@ import Database from "better-sqlite3";
 
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_fixture_phase5";
 process.env.CONCORD_MONEY_LIVE = "1";
+process.env.CONCORD_DEPOSITS_LIVE = "1";
+process.env.CONCORD_MARKETPLACE_LIVE = "1";
 
 const { runMigrations } = await import("../../migrate.js");
 const { handleWebhook, _setStripeClientForTest } = await import("../../economy/stripe.js");

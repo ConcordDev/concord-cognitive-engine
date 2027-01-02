@@ -4,7 +4,7 @@ import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 import { payeeConnectedAccount, shopFeeRate, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
-import { onlyServicesLive } from "../economy/services-money.js";
+import { marketplaceLive } from "../economy/money-gate.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 import { bookingAlerts, shopBusy, shopDay, shopSlug, tellShopOfBooking } from "../lib/ops-booking-alert.js";
 export default function registerServicesActions(registerLensAction) {
@@ -723,7 +723,7 @@ export default function registerServicesActions(registerLensAction) {
 
   registerLensAction("services", "bookingCreatePaymentIntent", async (ctx, artifact, params) => {
     if (isAirgapEnabled()) return airgapOfflineResult("stripe");
-    if (paymentsOff() || onlyServicesLive()) return PAYMENTS_OFF;
+    if (paymentsOff() || !marketplaceLive()) return PAYMENTS_OFF;
     try {
       const s = svcStore();
       const userId = svcActor(ctx);

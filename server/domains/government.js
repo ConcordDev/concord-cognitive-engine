@@ -4,7 +4,7 @@ import { nwsHeaders } from "../lib/keyless-atmosphere.js";
 import { stampIngestedRecord } from "../lib/provenance-ingest.js";
 import { moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { createPaymentIntent, isStripeSecretConfigured, stripeSecretKey, retrievePaymentIntent, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
-import { onlyServicesLive } from "../economy/services-money.js";
+import { marketplaceLive } from "../economy/money-gate.js";
 import { isAirgapEnabled, airgapOfflineResult } from "../lib/airgap.js";
 
 // api.congress.gov member-list `state` is the full name (swagger example
@@ -1973,7 +1973,7 @@ export default function registerGovernmentActions(registerLensAction) {
       // before any Stripe call (offline pay after checkout must not
       // become a second card charge).
       if (intentTarget.paid) return { ok: false, error: `${payment.kind} already paid` };
-      if (onlyServicesLive()) return { ok: false, error: "payments_off", message: "Card payments for fees aren't open yet." };
+      if (!marketplaceLive()) return { ok: false, error: "payments_off", message: "Card payments for fees aren't open yet." };
       if (!isStripeSecretConfigured()) {
         return { ok: false, error: "stripe_not_configured", message: "payment capture not wired" };
       }

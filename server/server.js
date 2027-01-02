@@ -2619,6 +2619,7 @@ import {
   ECONOMIC_POLICY,
   PUBLIC_ECONOMIC_POLICY,
   moneyLive,
+  depositsLive,
   POLICY_VERSION,
   PLATFORM_ACCOUNT_ID,
   recordTransactionBatch,
@@ -91064,8 +91065,8 @@ app.get('/api/economic/config', (req, res) => {
     policy: PUBLIC_ECONOMIC_POLICY,
     policyVersion: POLICY_VERSION,
     stripeEnabled: STRIPE_ENABLED,
-    // Coins can be bought only when both are on; checkout refuses otherwise.
-    purchasesOpen: STRIPE_ENABLED && moneyLive(),
+    // Coin purchases require the global and deposit stages.
+    purchasesOpen: STRIPE_ENABLED && depositsLive(),
   });
 });
 

@@ -50,8 +50,16 @@ import { getBalance } from "../economy/balances.js";
 import { executePurchase } from "../economy/transfer.js";
 
 // These exercise settlement, which is off unless this is set (economy/money-gate.js).
-before(() => { process.env.CONCORD_MONEY_LIVE = "1"; });
-after(() => { delete process.env.CONCORD_MONEY_LIVE; });
+before(() => {
+  process.env.CONCORD_MONEY_LIVE = "1";
+  process.env.CONCORD_DEPOSITS_LIVE = "1";
+  process.env.CONCORD_MARKETPLACE_LIVE = "1";
+});
+after(() => {
+  delete process.env.CONCORD_MONEY_LIVE;
+  delete process.env.CONCORD_DEPOSITS_LIVE;
+  delete process.env.CONCORD_MARKETPLACE_LIVE;
+});
 
 function createDb() {
   const db = new Database(":memory:");
