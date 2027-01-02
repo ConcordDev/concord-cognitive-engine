@@ -84,6 +84,14 @@ describe("Concordia's people", () => {
     assert.ok(made.crime > 0 && made.crime <= 12, JSON.stringify(made)); assert.equal(made["war-zone"], undefined); assert.equal(made.someones, undefined);
   });
 
+  for (const [name, run] of [["crowd job", runWorldPopulationCycle], ["faction job", runProceduralNpcSpawner]]) {it(`whoever the ${name} adds has a home and a job at once`, async () => {
+    const had = new Set(db.prepare("SELECT npc_id FROM procedural_npcs").all().map((r) => r.npc_id));
+    if (name === "faction job") { const gone = db.prepare("SELECT npc_id FROM procedural_npcs WHERE world_id = 'concordia-hub'").all(); for (const g of gone) db.prepare("UPDATE world_npcs SET is_dead = 1 WHERE id = ?").run(g.npc_id); }
+    await run({ db });
+    const came = db.prepare("SELECT p.npc_id AS id, n.home_building_id AS home, (SELECT COUNT(*) FROM npc_jobs j WHERE j.npc_id = n.id) AS jobs FROM procedural_npcs p JOIN world_npcs n ON n.id = p.npc_id").all().filter((n) => !had.has(n.id));
+    assert.ok(came.length > 0); assert.deepEqual(came.filter((n) => !n.home || !n.jobs), []);
+  });}
+
   it("every column that names a character is either cleaned or left on purpose", () => {
     const missed = [];
     for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) {

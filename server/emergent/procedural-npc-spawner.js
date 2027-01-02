@@ -21,6 +21,7 @@ import { generateNpc, persistGeneratedNpc, FACTION_PROFILES } from "../lib/npc-g
 import { seedNPCAsymmetry } from "../lib/npc-asymmetry.js";
 import { factionShare, worldsToFill } from "../lib/concordia-crowd.js";
 import { seedSecretForNpc } from "../lib/secrets.js";
+import { settleNewcomers } from "../lib/npc/purpose.js";
 
 const FACTION_TARGET = Number(process.env.CONCORD_FACTION_TARGET_POPULATION || 8);
 const MAX_PER_PASS = Number(process.env.CONCORD_PROCGEN_NPCS_PER_PASS || 12);
@@ -56,6 +57,7 @@ export async function runProceduralNpcSpawner({ db } = {}) {
   let spawned = 0;
   for (const worldId of activeWorlds) {
     if (spawned >= MAX_PER_PASS) break;
+    const before = spawned;
     for (const factionId of factionIds) {
       if (spawned >= MAX_PER_PASS) break;
       let alive = 0;
@@ -115,6 +117,7 @@ export async function runProceduralNpcSpawner({ db } = {}) {
         }
       }
     }
+    settleNewcomers(db, worldId, spawned - before);
   }
 
   return { ok: true, spawned, target_per_faction: FACTION_TARGET };

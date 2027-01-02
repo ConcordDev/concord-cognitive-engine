@@ -247,3 +247,9 @@ export function assignPurposesForWorld(db, worldId, opts = {}) {
   }
   return { ok: true, built, assigned, scanned: npcs.length };
 }
+
+/** A home and a job for whoever just came to this world, now rather than at the next start. Their day begins with the next one. */
+export function settleNewcomers(db, worldId, howMany) {
+  if (!howMany || !PURPOSE_ENABLED()) return 0;
+  try { return db.transaction(() => assignPurposesForWorld(db, worldId).assigned || 0)(); } catch { return 0; /* seen to at the next start */ }
+}
