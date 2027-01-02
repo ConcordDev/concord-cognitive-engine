@@ -10,10 +10,22 @@ import { useRecentLenses, lensIdFromPath } from '@/lib/recent-lenses';
 import { appName, resolveApps, searchApps, useAppDirectory } from '@/lib/shell/app-directory';
 import { SHELF_CATEGORIES } from '@/lib/shell/shelf';
 import { useUIStore, type LayoutSlice } from '@/store/ui';
+import dynamic from 'next/dynamic';
 import styles from './Rail.module.css';
 
 type View = LayoutSlice['sidebarView'] | 'all' | 'more';
-const titles = { apps: 'Apps', pins: 'Edit pins', recent: 'Recently opened', all: 'All apps', more: 'Account and data' };
+const titles = {
+  apps: 'Apps',
+  pins: 'Edit pins',
+  recent: 'Recently opened',
+  activity: 'Agent activity',
+  all: 'All apps',
+  more: 'Account and data',
+};
+const UndoTimeline = dynamic(
+  () => import('@/components/guidance/UndoTimeline').then((module) => ({ default: module.UndoTimeline })),
+  { ssr: false, loading: () => <div aria-busy="true" className="h-48 animate-pulse rounded-xl bg-white/5" /> },
+);
 
 export function AppDrawer({ children }: { children: ReactNode }) {
   const open = useUIStore((s) => s.sidebarOpen);
@@ -71,7 +83,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
           <h2 id="drawer-title" tabIndex={-1}>{titles[view]}</h2>
           <button onClick={() => setOpen(false)} aria-label="Close app drawer"><X /></button>
         </div>
-        {view === 'more' ? children : (
+        {view === 'activity' ? <UndoTimeline /> : view === 'more' ? children : (
           <>
             <div className={styles.search}>
               <Search />
@@ -139,6 +151,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
                   );
                 })}
                 <button className={styles.all} onClick={() => navigate('all')}>All apps <ArrowRight /></button>
+                <button className={styles.more} onClick={() => navigate('activity')}>Agent activity</button>
                 <button className={styles.more} onClick={() => navigate('more')}>Account and data</button>
                 <button className={styles.more} onClick={() => { setOpen(false); window.dispatchEvent(new Event('concord:open-help')); }}>Help &amp; feedback</button>
               </>

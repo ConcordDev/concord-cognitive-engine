@@ -6,7 +6,7 @@ const pinOf = (id: string) => (getShelfApp(id) ?? parentApp(id))?.id ?? id;
 
 export interface LayoutSlice {
   sidebarOpen: boolean;
-  sidebarView: 'apps' | 'pins' | 'recent';
+  sidebarView: 'apps' | 'pins' | 'recent' | 'activity';
   pinnedApps: string[];
   toggleAppPin: (id: string) => void;
   /** Home's sections in this person's order, and the ones they put away. */

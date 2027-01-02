@@ -7,6 +7,9 @@ vi.mock('next/link', () => ({
   default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: React.ReactNode; prefetch?: boolean }) => <a href={href} {...rest}>{children}</a>,
 }));
 vi.mock('@/components/shell/RailAccount', () => ({ RailAccount: () => <div data-testid="rail-account" /> }));
+vi.mock('@/components/guidance/UndoTimeline', () => ({
+  UndoTimeline: () => <div data-testid="agent-activity-timeline">Agent journal</div>,
+}));
 
 import { Rail } from '@/components/shell/Rail';
 import { AppDrawer } from '@/components/shell/AppDrawer';
@@ -74,6 +77,13 @@ describe('Rail', () => {
     expect(chat.getAttribute('aria-current')).toBe('page');
     expect(screen.getByLabelText('Concord home').getAttribute('href')).toBe('/hub');
     expect(screen.getByRole('button', { name: 'Apps' })).toHaveAttribute('aria-haspopup', 'dialog');
+  });
+
+  it('opens the full agent activity trail inside the app drawer', async () => {
+    render(<Navigation />);
+    fireEvent.click(openDrawer().getByRole('button', { name: 'Agent activity' }));
+    expect(await screen.findByTestId('agent-activity-timeline')).toHaveTextContent('Agent journal');
+    expect(screen.getByRole('dialog', { name: 'Agent activity' })).toBeInTheDocument();
   });
 
   it('opens one group at a time, with each tile linking to its lens', () => {

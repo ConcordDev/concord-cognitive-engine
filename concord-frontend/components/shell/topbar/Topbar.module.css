@@ -69,6 +69,7 @@
 
 .search { color: var(--muted); }
 .ask { color: var(--warm); }
+.activity { color: var(--warm); min-width: 2.75rem; min-height: 2.75rem; }
 .status { color: var(--muted); }
 .status:has(span:not(:empty)) { color: #ffd093; }
 
@@ -117,6 +118,10 @@
   background: linear-gradient(150deg, #292729, #13161d 40%);
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 40%);
   font-size: .8125rem;
+}
+.activityPanel {
+  width: min(29rem, calc(100vw - 1rem));
+  padding: .5rem;
 }
 
 /* The name of an app that has more pages is the button that lists them. */
@@ -208,6 +213,12 @@
     max-height: calc(100dvh - 5rem);
     overflow-y: auto;
     white-space: normal;
+  }
+  .bar .activityPanel {
+    position: fixed;
+    inset: 4rem .5rem auto;
+    width: auto;
+    max-height: calc(100dvh - 8rem);
   }
 }
 

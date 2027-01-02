@@ -16,6 +16,7 @@ import { DMIndicator } from '@/components/social/DMIndicator';
 import { LensTitle } from './topbar/LensTitle';
 import { StatusPopover } from './topbar/StatusPopover';
 import { UserMenu, useShellUser } from './topbar/UserMenu';
+import { UndoActivityButton } from './topbar/UndoActivityButton';
 import styles from './topbar/Topbar.module.css';
 import frame from './Frame.module.css';
 
@@ -106,6 +107,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
                 musicOnly={/^\/lenses\/studio(\/|$)/.test(pathname)}
                 trailing={trailing}
               />
+              <UndoActivityButton />
               <DMIndicator className={styles.messages} userId={userId} />
               <NotificationBell className={styles.notifications} userId={userId} />
               <div className="relative sm:ml-1">
