@@ -38,6 +38,7 @@ function SystemStatus() {
   const requestErrors = useUIStore((s) => s.requestErrors);
   const clearRequestErrors = useUIStore((s) => s.clearRequestErrors);
   const authPosture = useUIStore((s) => s.authPosture);
+  const collapsed = useUIStore((s) => s.sidebarCollapsed);
   const [expanded, setExpanded] = useState(false);
   // The Topbar health indicator opens this panel (SYSTEM_STATUS_OPEN_EVENT).
   useEffect(() => {
@@ -116,6 +117,7 @@ function SystemStatus() {
       style={{ zIndex: Z_INDEX.STATUS }}
       className={cn(
         'fixed left-4 rounded-lg border shadow-lg text-sm max-w-sm transition-[bottom] duration-300',
+        collapsed ? 'lg:left-20' : 'lg:left-64',
         bottomOffsetClass,
         showUnreachable ? 'bg-red-950/90 border-red-500/40' : 'bg-lattice-surface border-lattice-border'
       )}
@@ -123,14 +125,15 @@ function SystemStatus() {
       {/* Header */}
       <button
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 w-full px-3 py-2"
+        aria-expanded={expanded}
+        className="flex items-center gap-2 w-full min-h-11 px-3 py-2"
       >
         {showUnreachable ? (
-          <WifiOff className="w-4 h-4 text-red-400 animate-pulse" />
+          <WifiOff className="w-4 h-4 text-red-400" />
         ) : (
           <Wifi className="w-4 h-4 text-neon-green" />
         )}
-        <span className={cn('font-medium', showUnreachable ? 'text-red-300' : 'text-white')}>
+        <span className={cn('font-medium', !expanded && 'max-sm:sr-only', showUnreachable ? 'text-red-300' : 'text-white')}>
           {showUnreachable ? 'Backend Unreachable' : !statusSettled ? 'Checking backend…' : 'System Status'}
         </span>
         {hasErrors && (

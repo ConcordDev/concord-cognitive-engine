@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Pin, Plus, Search, X } from 'lucide-react';
 import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
+import { DESTINATIONS } from '@/lib/destinations';
 import { useGuest } from '@/lib/guest';
 import { useRecentLenses, lensIdFromPath } from '@/lib/recent-lenses';
 import { appName, resolveApps, searchApps, useAppDirectory } from '@/lib/shell/app-directory';
@@ -12,8 +13,8 @@ import { SHELF_CATEGORIES } from '@/lib/shell/shelf';
 import { useUIStore, type LayoutSlice } from '@/store/ui';
 import styles from './Rail.module.css';
 
-type View = LayoutSlice['sidebarView'] | 'all' | 'more';
-const titles = { apps: 'Apps', pins: 'Edit pins', recent: 'Recently opened', all: 'All apps', more: 'Account and data' };
+type View = LayoutSlice['sidebarView'] | 'all';
+const titles = { ...SHELF_CATEGORIES, destinations: 'Destinations', apps: 'Apps', pins: 'Edit pins', recent: 'Recently opened', all: 'All apps', more: 'Account and data' };
 
 export function AppDrawer({ children }: { children: ReactNode }) {
   const open = useUIStore((s) => s.sidebarOpen);
@@ -43,6 +44,8 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
   const recent = resolveApps(useRecentLenses().filter((id) => id !== here), apps);
   const searching = !!query.trim();
   const matches = searching ? searchApps(apps, query) : view === 'recent' ? recent
+    : view === 'destinations' ? resolveApps(DESTINATIONS.map(({ id }) => id), apps)
+    : view in SHELF_CATEGORIES ? apps.filter((app) => app.shelf?.category === view)
     : [...apps].sort((a, b) => a.name.localeCompare(b.name));
 
   useLayoutEffect(() => {
@@ -76,7 +79,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
             <div className={styles.search}>
               <Search />
               <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)}
-                placeholder="Find an app or tool" aria-label="Find an app or tool"
+                placeholder={view in SHELF_CATEGORIES ? 'Search all apps' : 'Find an app or tool'} aria-label="Find an app or tool"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && searching && matches.length && !e.nativeEvent.isComposing) {
                     dialog.current?.querySelector<HTMLElement>('[data-match]')?.click();
@@ -139,6 +142,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
                   );
                 })}
                 <button className={styles.all} onClick={() => navigate('all')}>All apps <ArrowRight /></button>
+                <button className={styles.more} onClick={() => navigate('destinations')}>Destinations</button>
                 <button className={styles.more} onClick={() => navigate('more')}>Account and data</button>
                 <button className={styles.more} onClick={() => { setOpen(false); window.dispatchEvent(new Event('concord:open-help')); }}>Help &amp; feedback</button>
               </>
@@ -151,7 +155,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
                   return (
                     <div key={app.id}>
                       <Link data-match href={app.path} prefetch={false} aria-current={pathname === app.path ? 'page' : undefined}>
-                        <LensIdentityMark lens={app} size={34} /><span>{appName(app)}{app.page && <small>{app.page}</small>}</span>
+                        <LensIdentityMark lens={app} size={34} /><span>{appName(app)}{app.page ? <small>{app.page}</small> : !searching && view in SHELF_CATEGORIES && <small>{app.description}</small>}</span>
                       </Link>
                       <button title={name} aria-label={name} aria-pressed={saved} onClick={() => toggle(app.id)}>
                         {saved ? <Check /> : <Pin />}

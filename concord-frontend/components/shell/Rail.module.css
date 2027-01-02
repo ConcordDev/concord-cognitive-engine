@@ -7,6 +7,23 @@
 }
 .brand, .gem { background: url(/orrery/gem.webp) center / 32px no-repeat; filter: drop-shadow(0 0 10px #a6d8ff44); }
 .brand { flex: 0 0 3.5rem; }
+.rail { width: 4rem; }
+.rail[data-expanded=true] { width: 15rem; }
+.mast { display: flex; align-items: center; justify-content: space-between; flex: none; }
+.mast a, .mast button { display: grid; place-items: center; height: 3.5rem; width: 100%; }
+.mast button { color: var(--os-muted, #bac5d6); width: 100%; }
+.rail[data-expanded=false] .mast { flex-direction: column; }
+.rail[data-expanded=true] .mast button { width: 3.5rem; }
+.rail[data-expanded=true] .spine { margin: 0 6px 8px; border-radius: 18px; scrollbar-width: thin; }
+.rail[data-expanded=true] .spine > :is(a,button), .rail[data-expanded=true] .pins > :is(a,button) {
+  justify-content: flex-start; flex-direction: row; gap: 12px; padding: 6px 12px; min-height: var(--tap-target);
+  font-size: 14px; white-space: nowrap;
+}
+.rail[data-expanded=true] .pins { flex: none; overflow: visible; border-bottom: var(--edge); padding-bottom: 10px; }
+.tools:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .rail { transition: width var(--os-reveal, 220ms) var(--os-ease, ease-out); }
+}
 .spine {
   flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
   padding: 10px 4px; gap: 4px; overflow-y: auto;

@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Menu, Search, Sparkles } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Menu, MessageSquare, Search, Sparkles } from 'lucide-react';
 import { useUIStore } from '@/store/ui';
 import { safeGetItem } from '@/lib/safe-storage';
 import { useGuest, useGuestAuth } from '@/lib/guest';
@@ -19,7 +20,13 @@ import { UserMenu, useShellUser } from './topbar/UserMenu';
 import styles from './topbar/Topbar.module.css';
 import frame from './Frame.module.css';
 
-export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
+interface TopbarProps {
+  trailing?: ReactNode;
+  railTools?: HTMLElement | null;
+  drawerTools?: HTMLElement | null;
+}
+
+export function Topbar({ trailing, railTools, drawerTools }: TopbarProps = {}) {
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const setSidebarOpen = useUIStore((s) => s.setSidebarOpen);
   const { isOnline } = useOnlineStatus();
@@ -27,6 +34,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   const guest = useGuest();
   const { openAuth } = useGuestAuth();
   const pathname = usePathname() ?? '';
+  const router = useRouter();
   const worn = frameProps(pathname);
   const base = worn.style.backgroundColor;
   // A phone paints its own status bar in this colour, so the frame runs to the top of the glass.
@@ -40,6 +48,21 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   const hasEntered = typeof window !== 'undefined' && !!safeGetItem(window.localStorage, 'concord_entered');
   const userData = useShellUser(!guest && hasEntered);
   const userId = userData?.user?.id || userData?.id || userData?._id;
+  const account = <UserMenu powerMode={powerMode} onTogglePowerMode={togglePowerMode} />;
+  const toolsHost = drawerTools ?? railTools;
+  const tools = guest && railTools && !drawerTools ? null : (
+    <div className={styles.tools}>
+      {(!railTools || drawerTools) && <Link href="/lenses/chat" prefetch={false} data-app-navigation className={styles.control} aria-label="Ask Concord" title="Ask Concord">
+        <MessageSquare size={18} aria-hidden />
+      </Link>}
+      {!guest && <>
+        <StatusPopover key={pathname} online={isOnline} powerMode={powerMode}
+          musicOnly={/^\/lenses\/studio(\/|$)/.test(pathname)} trailing={trailing} />
+        <DMIndicator className={styles.messages} userId={userId} />
+        {drawerTools && account}
+      </>}
+    </div>
+  );
 
   return (
     <header
@@ -84,12 +107,14 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
             title="Search or jump to… (⌘K / Ctrl+K)"
           >
             <Search size={18} aria-hidden />
+            <span className="hidden lg:inline">Search apps, actions and work</span>
             <kbd className="hidden font-sans text-xs sm:inline" aria-hidden>⌘K</kbd>
           </button>
-          <Link href="/lenses/chat" data-app-navigation className={`${styles.control} ${styles.ask}`} aria-label="Ask Concord" title="Ask Concord">
+          <Link href="/lenses/conkay" prefetch={false} data-app-navigation className={`${styles.control} ${styles.ask}`} aria-label="ConKay" title="ConKay">
             <Sparkles size={18} strokeWidth={1.6} aria-hidden />
-            <span className="hidden sm:inline">Ask Concord</span>
+            <span className="hidden sm:inline">ConKay</span>
           </Link>
+          {toolsHost ? createPortal(tools, toolsHost) : tools}
           <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" aria-hidden />
 
           {guest ? (
@@ -99,22 +124,14 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
             </>
           ) : (
             <>
-              <StatusPopover
-                key={pathname}
-                online={isOnline}
-                powerMode={powerMode}
-                musicOnly={/^\/lenses\/studio(\/|$)/.test(pathname)}
-                trailing={trailing}
-              />
-              <DMIndicator className={styles.messages} userId={userId} />
-              <NotificationBell className={styles.notifications} userId={userId} />
-              <div className="relative sm:ml-1">
-                <UserMenu powerMode={powerMode} onTogglePowerMode={togglePowerMode} />
+              <NotificationBell className={styles.notifications} userId={userId} onViewAll={() => router.push('/lenses/social?view=inbox')} />
+              {!drawerTools && <div className="relative hidden md:block sm:ml-1">
+                {account}
                 <span
                   className={`pointer-events-none absolute bottom-1 right-0.5 h-2.5 w-2.5 rounded-full border-2 border-lattice-surface ${isOnline ? 'bg-green-400' : 'bg-zinc-400'}`}
                   title={isOnline ? 'Online' : 'Offline'}
                 />
-              </div>
+              </div>}
             </>
           )}
         </div>

@@ -17,12 +17,15 @@
 }
 .nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
 .nav span { background: url(/orrery/gem.webp) left center / 30px no-repeat; padding-left: 40px; font-size: 21px; letter-spacing: -.05em; }
-.nav a { border: 1px solid #ffffff40; background: #0b0f1666; padding: 9px 18px; border-radius: 30px; font-size: 14px; }
+.nav a { border: 1px solid #ffffff40; background: #0b0f1666; padding: 11px 18px; border-radius: 30px; font-size: 14px; }
 .intro { max-width: 580px; padding: 40px 0 76px; align-self: center; }
 .intro h1 { font-size: clamp(54px,7vw,105px); margin: 20px 0; letter-spacing: -.062em; line-height: 1.02; font-weight: 500; }
 .intro p { color: #d2d5dc; font-size: clamp(16px,1.45vw,21px); line-height: 1.5; max-width: 400px; }
 .intro .tagline, .purpose h3 { color: var(--ivory); font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
 .intro a { display: inline-flex; justify-content: center; align-items: center; min-height: 48px; font-size: 15px; color: var(--ivory); }
+.shortcuts { display: flex; gap: 8px; flex-wrap: wrap; }
+.intro .shortcuts a { width: auto; padding: 6px 12px 6px 6px; gap: 8px; font-size: 14px; color: #fff; background: #121722de; border: 1px solid #ffffff30; border-radius: 16px; }
+.intro .shortcuts a:hover { border-color: var(--ivory); }
 .intro .enter { background: var(--ivory); border-radius: 15px; padding: 0 24px; font-weight: 650; gap: 12px; margin: 28px 24px 0 0; color: #1d150d; }
 .enter span { font-size: 21px; }
 .enter:hover { background: #fff5df; }
@@ -42,5 +45,8 @@
   .intro { padding: 0 0 max(24px,env(safe-area-inset-bottom)); align-self: end; margin: min(33svh,78vw) auto 0; }
   .intro h1 { font-size: clamp(42px,11vw,60px); margin: 14px 0; text-shadow: 0 2px 12px #000; }
   .intro a { width: 100%; }
+  .shortcuts { flex-wrap: nowrap; gap: 6px; }
+  .intro .shortcuts a { flex: 1; gap: 5px; padding: 4px; font-size: 13px; }
+  .shortcuts img { width: clamp(20px,7vw,32px); }
   .intro .enter { margin: 22px 0 8px; }
 }

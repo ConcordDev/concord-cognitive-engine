@@ -741,14 +741,14 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"
-            className="fixed inset-0 z-[61] flex items-start justify-center pt-[15vh] px-4 pointer-events-none"
+            className="fixed inset-0 z-[61] flex items-end sm:items-start justify-center sm:pt-[15vh] sm:px-4 pointer-events-none"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
           >
             <motion.div
-              className="w-full max-w-xl bg-lattice-surface border border-lattice-border rounded-xl shadow-2xl shadow-black/50 overflow-hidden pointer-events-auto"
+              className="flex flex-col w-full max-w-xl max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:pb-0 bg-lattice-surface border border-lattice-border rounded-t-2xl sm:rounded-xl shadow-2xl shadow-black/50 overflow-hidden pointer-events-auto"
               initial={{ scale: 0.95, y: -10 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: -10 }}
@@ -764,7 +764,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search apps, actions and your work"
-                  className="flex-1 bg-transparent text-white text-sm placeholder:text-gray-400 outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-white text-base sm:text-sm placeholder:text-gray-400 outline-none"
                   aria-label="Search apps, actions and your work"
                   aria-activedescendant={selectedItemId}
                   role="combobox"
@@ -772,7 +772,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                   aria-controls="command-palette-list"
                   aria-haspopup="listbox"
                 />
-                <button type="button" data-overlay-close="" aria-label="Close" onClick={() => setOpen(false)} className="text-[11px] text-gray-400 hover:text-white">Close</button>
+                <button type="button" data-overlay-close="" aria-label="Close" onClick={() => setOpen(false)} className="min-h-11 min-w-11 text-xs text-gray-300 hover:text-white">Close</button>
                 <kbd className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-gray-400 bg-lattice-elevated border border-lattice-border rounded">
                   ESC
                 </kbd>

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { Ref } from 'react';
 import { usePathname } from 'next/navigation';
 import type { LensEntry } from '@/lib/lens-registry';
 import { useAppDirectory } from '@/lib/shell/app-directory';
@@ -17,8 +18,8 @@ const OWN_ADDRESS: Place[] = [
 ];
 
 /** The app drawer, plus the pages that are not apps: account, data, and the site's own controls. */
-export function Sidebar() {
-  return <AppDrawer><Places /></AppDrawer>;
+export function Sidebar({ toolsRef }: { toolsRef?: Ref<HTMLDivElement> } = {}) {
+  return <AppDrawer><div ref={toolsRef} /><Places /></AppDrawer>;
 }
 
 function Places() {

@@ -10,6 +10,9 @@ vi.mock('@/components/shell/RailAccount', () => ({ RailAccount: () => <div data-
 
 import { Rail } from '@/components/shell/Rail';
 import { AppDrawer } from '@/components/shell/AppDrawer';
+import { AppShelves } from '@/components/shell/AppShelves';
+import { MobileNav } from '@/components/shell/MobileNav';
+import { SHELF_CATEGORIES } from '@/lib/shell/shelf';
 import { useUIStore } from '@/store/ui';
 import { RAIL_ANCHORS, activeAnchor } from '@/lib/shell/rail-anchors';
 import { getLensById } from '@/lib/lens-registry';
@@ -20,7 +23,7 @@ HTMLDialogElement.prototype.close ??= function () { this.open = false; };
 beforeEach(() => {
   pathname = '/';
   window.localStorage.clear();
-  useUIStore.setState({ sidebarOpen: false, pinnedApps: [] });
+  useUIStore.setState({ sidebarOpen: false, sidebarCollapsed: true, commandPaletteOpen: false, pinnedApps: [] });
 });
 
 function Navigation() {
@@ -65,6 +68,39 @@ describe('rail anchors data', () => {
 });
 
 describe('Rail', () => {
+  it('opens the same shelf from Home and the expanded rail, with a working pin and world artwork', () => {
+    render(<><AppShelves /><Navigation /></>);
+    const home = within(screen.getByRole('group', { name: 'App shelves' }));
+    expect(home.getAllByRole('button').map((btn) => btn.textContent)).toEqual(Object.values(SHELF_CATEGORIES));
+    fireEvent.click(home.getByRole('button', { name: 'Play' }));
+    const play = within(screen.getByRole('dialog', { name: 'Play' }));
+    const world = play.getByRole('link', { name: /^Concordia/ });
+    expect(world).toHaveAttribute('href', '/lenses/world');
+    expect(world.querySelector('img')).toHaveAttribute('src', '/lens-identity/game.webp');
+    expect(play.queryByRole('link', { name: /^Calendar/ })).toBeNull();
+    fireEvent.click(play.getByRole('button', { name: 'Pin Concordia' }));
+    fireEvent.click(play.getByLabelText('Close app drawer'));
+    const rail = within(screen.getByTestId('rail'));
+    fireEvent.click(rail.getByLabelText('Expand sidebar'));
+    expect(rail.getByRole('link', { name: 'Concordia' })).toHaveAttribute('href', '/lenses/world');
+    fireEvent.click(rail.getByRole('button', { name: 'Everyday' }));
+    expect(within(screen.getByRole('dialog')).getByRole('link', { name: /^Calendar/ })).toHaveAttribute('href', '/lenses/calendar');
+    fireEvent.click(screen.getByLabelText('Close app drawer'));
+    fireEvent.click(rail.getByLabelText('Collapse sidebar'));
+    expect(rail.queryByRole('group', { name: 'App shelves' })).toBeNull();
+  });
+
+  it('gives members search, ConKay, the activity inbox and an account sheet on mobile', () => {
+    render(<><MobileNav member /><AppDrawer>My profile</AppDrawer></>);
+    expect(screen.getByRole('link', { name: 'ConKay' })).toHaveAttribute('href', '/lenses/conkay');
+    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/lenses/social?view=inbox');
+    fireEvent.click(screen.getByRole('button', { name: 'Me' }));
+    expect(screen.getByRole('dialog', { name: 'Account and data' })).toHaveTextContent('My profile');
+    fireEvent.click(screen.getByLabelText('Close app drawer'));
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(useUIStore.getState().commandPaletteOpen).toBe(true);
+  });
+
   it('links Home and Chat directly and marks the current one', () => {
     pathname = '/lenses/chat';
     render(<Rail />);

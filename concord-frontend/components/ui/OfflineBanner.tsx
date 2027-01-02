@@ -33,7 +33,6 @@
  */
 
 import { WifiOff, RefreshCw } from 'lucide-react';
-import { Z_INDEX } from '@/lib/ui/z-index';
 import { useOnlineStatus } from '@/components/common/OfflineIndicator';
 
 export function OfflineBanner() {
@@ -45,15 +44,14 @@ export function OfflineBanner() {
     <div
       role="status"
       aria-live="polite"
-      style={{ zIndex: Z_INDEX.ACTION_REQUIRED }}
-      className="fixed top-0 left-0 right-0 bg-sovereignty-warning/90 text-black text-xs font-medium py-1.5 px-4 flex items-center justify-center gap-2"
+      className="shrink-0 lg:ml-16 bg-amber-100 text-black text-xs font-medium px-4 flex items-center justify-center gap-2"
     >
       <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
       <span>You are offline. Some features may be limited.</span>
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="ml-2 px-2 py-0.5 rounded bg-black/20 hover:bg-black/30 transition-colors flex items-center gap-1"
+        className="min-h-11 ml-2 px-2 rounded hover:bg-black/10 transition-colors flex items-center gap-1"
       >
         <RefreshCw className="w-3 h-3" aria-hidden="true" />
         Retry

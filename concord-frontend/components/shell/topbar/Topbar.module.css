@@ -38,6 +38,30 @@
   flex-shrink: 0;
 }
 
+.tools {
+  --warm: var(--os-brand, #ffe6be); --tap: var(--tap-target);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: var(--os-ink, #f5f6fa); padding-bottom: 8px;
+}
+.tools .messages, .tools .control { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; }
+.tools .status > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tools .popover { top: auto; bottom: 8px; left: calc(100% + 8px); width: min(23rem, 90vw); }
+.tools :is(a,button):focus-visible { outline: 2px solid var(--warm); }
+dialog .tools { flex-direction: row; justify-content: space-around; }
+dialog .tools .popover { inset: 68px 8px auto; width: auto; max-height: 65dvh; z-index: 1; }
+.bar .tools { flex-direction: row; padding: 0; }
+.bar .tools .popover { top: calc(100% + .5rem); left: auto; bottom: auto; }
+.tools:empty { display: none; }
+@media (max-width: 767px) {
+  .bar .notifications { display: none; }
+  .bar .control, .bar .login, .bar .signup { min-width: var(--tap-target); min-height: var(--tap-target); }
+  .bar .popover { position: fixed; inset: auto 0 0; width: 100%; max-height: 84dvh; border-radius: 20px 20px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1024px) {
+  .bar .search { min-width: min(27vw, 390px); height: 40px; border-radius: 99px; }
+  .bar .search kbd { margin-left: auto; color: var(--warm); }
+}
+
 .control,
 .bar .messages,
 .bar .notifications > button {

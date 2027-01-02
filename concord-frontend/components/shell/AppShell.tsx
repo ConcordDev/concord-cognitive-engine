@@ -181,6 +181,9 @@ export function AppShell({ children }: AppShellProps) {
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const fullPageMode = useUIStore((s) => s.fullPageMode);
+  const collapsed = useUIStore((s) => s.sidebarCollapsed);
+  const [railTools, setRailTools] = useState<HTMLDivElement | null>(null);
+  const [drawerTools, setDrawerTools] = useState<HTMLDivElement | null>(null);
   // The PWA install banner publishes its measured viewport footprint while
   // it is showing (0 when dismissed). <main> reserves it as bottom padding
   // so page content and the legal footer scroll fully into view instead of
@@ -355,7 +358,6 @@ export function AppShell({ children }: AppShellProps) {
     <div className="flex app-viewport-h overflow-hidden bg-lattice-void">
       {mounted && (
       <>
-      <ConnectionStatus />
       {/*
         FE-013: Skip-to-content link for keyboard navigation.
         `focus:z-[100]` corresponds to Z_INDEX.SKIP_LINK in lib/ui/z-index.ts —
@@ -385,21 +387,22 @@ export function AppShell({ children }: AppShellProps) {
       </a>
 
       {/* The rail and the phone controls open the same app drawer. */}
-      <Rail />
-      <Sidebar />
+      <Rail toolsRef={setRailTools} />
+      <Sidebar toolsRef={setDrawerTools} />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}
       </>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className={`flex-1 flex flex-col min-w-0 motion-safe:transition-[margin] ${mounted && !collapsed ? 'lg:ml-44' : ''}`}>
         {/* The lens bar, at every width (concept A + B, 2026-12-10): the
             rail navigates, the bar carries the open lens's identity, its
             own strip (LensBarSlot), ask/jump, and the account. */}
-        {mounted && (
-        <div>
-        <Topbar
+        <div className="h-14 shrink-0">
+          {mounted && <Topbar
+            railTools={railTools}
+            drawerTools={drawerTools}
             trailing={
               <>
                 <div className="hidden sm:block">
@@ -415,9 +418,10 @@ export function AppShell({ children }: AppShellProps) {
                 </button>
               </>
             }
-          />
+          />}
         </div>
-        )}
+        {mounted && <OfflineBanner />}
+        {mounted && <ConnectionStatus />}
         {/* CB-1594: the guest banner duplicated the Topbar's Log in / Sign up
             and was clipped by the sidebar; the Topbar carries them alone. */}
         {mounted && <OperatorErrorBanner />}
@@ -453,7 +457,6 @@ export function AppShell({ children }: AppShellProps) {
       {/* The 7-step "Welcome to Concord" platform tour was removed (Dutch,
           2026-10-07): a forced modal walkthrough is cumbersome on a platform
           this large. The cookie notice is now the only first-run gate. */}
-      <OfflineBanner />
       <InstallPrompt />
       <SyncIndicator />
       <CookieConsent />
@@ -462,7 +465,7 @@ export function AppShell({ children }: AppShellProps) {
         <QuickCapture isOpen={quickCapture.isOpen} onClose={quickCapture.close} />
       )}
       {showNowPlaying && <NowPlayingBar />}
-      <MobileNav />
+      <MobileNav member={!guest} />
       </>
       )}
     </div>

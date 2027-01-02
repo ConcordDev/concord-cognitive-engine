@@ -6,12 +6,12 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, ChevronLeft, ChevronRight, LayoutGrid, Plus, Send } from 'lucide-react';
 import { useGuest } from '@/lib/guest';
-import { useCookieConsentVisible } from '@/lib/first-run';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import type { LensEntry } from '@/lib/lens-registry';
 import { appName, resolveApp, resolveApps, useAppDirectory } from '@/lib/shell/app-directory';
 import { useUIStore } from '@/store/ui';
 import { SessionRail, type SessionRow } from '@/components/lens/SessionRail';
+import { AppShelves } from '@/components/shell/AppShelves';
 import { LensIdentityCard, LensIdentityMark } from './LensIdentityCard';
 import { HomeDesk } from './HomeDesk';
 import { SportsBall } from './SportsBall';
@@ -29,7 +29,6 @@ function Orrery({ sessions = [], refresh, error }: {
   error?: string | null;
 }) {
   const apps = useAppDirectory();
-  const consentVisible = useCookieConsentVisible();
   const pins = useUIStore((s) => s.pinnedApps);
   const show = useUIStore((s) => s.setSidebarOpen);
   const pinned = resolveApps(pins, apps);
@@ -48,13 +47,15 @@ function Orrery({ sessions = [], refresh, error }: {
   }
   const index = Math.max(0, items.findIndex((item) => item.key === selection));
   const current = items[index];
+  const resumable = items.filter((item): item is OrbitItem & { session: SessionRow } => !!item.session);
+  const conkay = resumable.find(({ app }) => app.id === 'conkay');
   const relative = (step: number) => items[(index + step + items.length) % items.length];
   const shift = (step: number) => setSelection(relative(step).key);
   const open = () => current.session ? setDetail(current.session.id) : router.push(current.app.path);
 
   return (
     <>
-    <section className={styles.orbit} data-desk={!!refresh} data-consent={consentVisible} aria-label="Workspaces" aria-roledescription="carousel"
+    <section className={styles.orbit} aria-label="Workspaces" aria-roledescription="carousel"
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -124,6 +125,26 @@ function Orrery({ sessions = [], refresh, error }: {
         <button onClick={() => show(true)}><LayoutGrid size={18} /> Apps</button>
       </div>
     </section>
+    {resumable.length > 0 && (
+      <section className={styles.resume} aria-label="Continue where you left off">
+        <div className={styles.heading}>
+          <h2>Continue where you left off</h2>
+          {conkay && <button onClick={() => setDetail(conkay.key)}>
+            ConKay · {conkay.session.status}{conkay.session.currentStep && ` · ${conkay.session.currentStep}`} <ArrowUpRight size={16} />
+          </button>}
+        </div>
+        <div>
+          {resumable.map(({ app, session, key }) => (
+            <button key={key} onClick={() => setDetail(key)}>
+              <LensIdentityMark lens={app} size={38} />
+              <span>{session.title || appName(app)}
+                <small>{appName(app)} · {session.status}{session.currentStep && ` · ${session.currentStep}`}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+    )}
     {detail && refresh && <SessionDetail sessionId={detail} onClose={() => setDetail(undefined)} onMutated={refresh} />}
     </>
   );
@@ -142,10 +163,7 @@ export function CalmHub({ onExplore }: { onExplore: () => void }) {
 
   const start = (
     <>
-        <div className={styles.heading}>
-          {guest && <h2>Where to start</h2>}
-          <button onClick={onExplore} data-testid="calm-hub-explore">Explore everything <ArrowUpRight size={18} /></button>
-        </div>
+        {guest && <div className={styles.heading}><h2>Where to start</h2></div>}
         <div className={styles.grid}>
           {resolveApps(TRY_LENSES.map(({ lensId }) => lensId), apps).map((app) => (
             <LensIdentityCard key={app.id} lens={app} variant="tile" />
@@ -168,6 +186,13 @@ export function CalmHub({ onExplore }: { onExplore: () => void }) {
         <SessionRail limit={8} renderSessions={(sessions, refresh, error) =>
           <Orrery sessions={sessions} refresh={refresh} error={error} />} />
       )}
+      <section className={styles.shelves} aria-label="Browse apps">
+        <div className={styles.heading}>
+          <h2>App shelves</h2>
+          <button onClick={onExplore} data-testid="calm-hub-explore">Explore everything <ArrowUpRight size={18} /></button>
+        </div>
+        <AppShelves />
+      </section>
       {guest ? <section className={styles.start}>{start}</section> : <HomeDesk start={start} />}
     </div>
   );

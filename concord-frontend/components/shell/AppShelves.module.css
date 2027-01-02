@@ -1,0 +1,35 @@
+.grid, .list { display: grid; gap: 12px; }
+.grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.grid button, .list button {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  color: var(--os-ink, #f5f6fa); min-height: var(--tap-target); font-weight: 500;
+}
+.grid button {
+  position: relative; flex-direction: column; align-items: start; justify-content: space-between;
+  padding: 20px; border-radius: var(--os-card-radius, 16px); border: 1px solid var(--os-edge, #ffffff24);
+  background: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--p) 23%, transparent), transparent 80%), var(--os-surface, #101620);
+  box-shadow: var(--os-lip, inset 0 1px #ffffff10);
+}
+.grid button > svg { position: absolute; right: 14px; top: 14px; opacity: .65; }
+.art { display: flex; align-items: center; perspective: 450px; }
+.grid .art { margin: 2px 0 10px; }
+.grid .art > span { box-shadow: -3px 5px 12px #0006; }
+.grid .art > span + span { margin-left: -10px; transform: rotateY(-18deg) translateY(3px); }
+.grid .art > span:nth-child(3) { transform: rotateY(-24deg) translateY(6px); }
+.list { width: 100%; gap: 2px; }
+.list button { padding: 6px 12px; border-radius: 12px; font-size: 14px; }
+.list button > svg { margin-left: auto; opacity: .55; }
+.list button:is(:hover,:focus-visible) { background: #ffffff12; }
+.grid button:is(:hover,:focus-visible) { border-color: var(--p); }
+@media (prefers-reduced-motion: no-preference) {
+  .grid .art > span { transition: transform var(--os-reveal, 220ms) var(--os-ease, ease-out); }
+  .grid button:is(:hover,:focus-visible) .art > span:nth-child(2) { transform: translate(4px,-3px); }
+  .grid button:is(:hover,:focus-visible) .art > span:nth-child(3) { transform: translate(8px,0); }
+}
+@media (max-width: 1130px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .grid button { padding: 14px 10px; font-size: 14px; }
+  .grid button > svg { top: 10px; right: 8px; width: 13px; }
+  .grid .art { transform: scale(.84); transform-origin: left; margin-bottom: 4px; }
+}
