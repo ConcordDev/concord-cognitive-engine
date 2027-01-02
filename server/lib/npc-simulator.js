@@ -270,7 +270,7 @@ function _getPlayerPositions(db, worldId) {
   try {
     // world_visits stores last_position as JSON; fall back to player_world_state
     const visits = _prep(db, `
-      SELECT wv.user_id, wv.last_position, pws.x as sx, pws.z as sz
+      SELECT wv.*, pws.x as sx, pws.z as sz
       FROM world_visits wv
       LEFT JOIN player_world_state pws ON pws.user_id = wv.user_id
       WHERE wv.world_id = ? AND wv.departed_at IS NULL
@@ -281,7 +281,7 @@ function _getPlayerPositions(db, worldId) {
       const x = pos?.x ?? v.sx ?? null;
       const z = pos?.z ?? v.sz ?? null;
       if (x === null || z === null) return null;
-      return { userId: v.user_id, x, z };
+      return { userId: v.user_id, x, z, arrivedAt: v.arrived_at };
     }).filter(Boolean);
   } catch {
     return [];
@@ -1669,7 +1669,7 @@ export class NPCSimulator {
     await settleInBatches(autonomousAgents, (a) => a._maybeGenerateQuests());
 
     // Faction coordination: enemy NPCs strategize together + leader gear enforcement
-    const watched = cachedPlayers.length > 0 && this._watched();
+    const watched = cachedPlayers.length > 0 && this._watched(cachedPlayers);
     await this._tickFactionCoordination(autonomousAgents, watched);
 
     // One conscious character at a time reconsiders what they want, and only while a player is here. This used to
@@ -2010,10 +2010,13 @@ export class NPCSimulator {
     return this._watched() || now - (this._lastWorldTickAt || 0) >= QUIET_EVERY_MS - 1000;
   }
 
-  _watched() {
+  /** Is anyone here? `players` is the list this tick already fetched, so it isn't asked for twice. */
+  _watched(players) {
     if (getWorldUserCount(this.worldId) > 0 || Date.now() - (this._arrivalAt || 0) < ARRIVAL_COUNTS_MS) return true;
     // A world in its own process has no live presence, only the visit log. Some visits were never closed, so a day is the most one counts for.
-    try { return !!_prep(this._db, "SELECT 1 FROM world_visits WHERE world_id = ? AND departed_at IS NULL AND arrived_at > ? LIMIT 1").get(this.worldId, Math.floor(Date.now() / 1000) - 86_400); } catch { return true; }
+    const since = Math.floor(Date.now() / 1000) - 86_400;
+    if (players) return players.some((p) => !(p.arrivedAt <= since));
+    try { return !!_prep(this._db, "SELECT 1 FROM world_visits WHERE world_id = ? AND departed_at IS NULL AND arrived_at > ? LIMIT 1").get(this.worldId, since); } catch { return true; }
   }
 
   start() {
