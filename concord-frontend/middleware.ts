@@ -390,6 +390,9 @@ const PUBLIC_PREFIXES = [
   // Public booking page — a customer with no account books an open slot from a business's link
   // (`/api/services/booking/:token`, itself public).
   '/book/',
+  // A client's own page — their agreement, messages and calls, for somebody with no account
+  // (`/api/client-page/:token`, itself public).
+  '/client/',
   // One shop's chat, for somebody with no account (the route in app/ask). The shop's own
   // on/off state is checked by `/api/channels/web/:slug/*`.
   '/ask/',

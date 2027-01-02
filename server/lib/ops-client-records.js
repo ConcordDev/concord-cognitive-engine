@@ -5,6 +5,7 @@ import { BOOKING_SCHEMA } from "./ops-booking.js";
 import { WAITLIST_SCHEMA } from "./ops-waitlist.js";
 import { ensurePapers, forgetPapers } from "./ops-papers.js";
 import { DOORS_SCHEMA } from "./ops-doors.js";
+import { CLIENT_PAGE_SCHEMA } from "./ops-client-page.js";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS ops_customers (
@@ -145,6 +146,7 @@ export function ensureClientRecordsSchema(db) {
   if (!known.has("no_follow_up")) db.exec("ALTER TABLE ops_customers ADD COLUMN no_follow_up INTEGER NOT NULL DEFAULT 0");
   ensurePapers(db);
   db.exec(DOORS_SCHEMA);
+  db.exec(CLIENT_PAGE_SCHEMA);
   if (!known.has("unreachable")) db.exec("ALTER TABLE ops_customers ADD COLUMN unreachable INTEGER NOT NULL DEFAULT 0");
   // One open row per question per person. The old rule was per question, so a second customer
   // with the same words was silently folded into the first one's and never got an answer.

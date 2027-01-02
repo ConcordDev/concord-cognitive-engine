@@ -18,13 +18,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 describe("public catalogue", () => {
   it("has lens.discover/lens.run/receipt.verify and no dead or internal tools", () => {
     const names = listExposedTools().map((t) => t.name);
-    for (const n of ["concord.lens.discover", "concord.lens.run", "concord.receipt.verify", "concord.ops.booking.configure"]) {
+    for (const n of ["concord.lens.discover", "concord.lens.run", "concord.receipt.verify", "concord.ops.booking.configure", "concord.ops.client.page"]) {
       assert.ok(names.includes(n), n);
     }
     for (const n of names) {
       assert.ok(!/lens\.list|web_search|pentester|security|sentinel/.test(n), n);
     }
-    assert.equal(names.length, 23, String(names.length));
+    assert.equal(names.length, 24, String(names.length));
   });
   it("descriptions stay within 200 chars", () => {
     for (const t of listExposedTools()) assert.ok(t.description.length <= 200, t.name);

@@ -336,6 +336,18 @@ const EXPOSED_TOOLS = [
     },
   },
   {
+    name: "concord.ops.client.page",
+    description: "Your client's private page: make the link, send the agreement to sign or the welcome, read and answer messages, and set a call. read lists the blanks to fill in.",
+    domain: "ops", macro: "client.page", opsTool: true, requiresAuth: true,
+    inputSchema: {
+      business_id: z.string(), do: z.enum(["link", "agreement", "welcome", "read", "reply", "call"]),
+      blanks: z.record(z.string(), z.string()).optional().describe("For agreement or welcome: every blank and its words"),
+      message: z.string().optional().describe("For reply"),
+      call_id: z.string().optional(), when: z.string().optional().describe("For call, like Tuesday at 3 PM Eastern"),
+      place: z.string().optional().describe("For call: a phone number or meeting link"),
+    },
+  },
+  {
     name: "concord.ops.knowledge.add",
     description: "Add knowledge from exactly one of text, an https URL, or a file payload.",
     domain: "ops", macro: "knowledge.add", opsTool: true, requiresAuth: true,

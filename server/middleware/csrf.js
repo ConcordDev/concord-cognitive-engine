@@ -39,10 +39,12 @@ export function isLocalDeviceRequest(method, path) {
 }
 
 // Client links opened by people with no Concord account: a shared deliverable, a
-// proposal to sign, a booking page. The token in the path is the only credential
+// proposal to sign, a booking page, a client's own page. The token in the path is the only credential
 // and resolves to one share, proposal or booking page. Exact shapes only.
-const CLIENT_LINK_GET_RE = /^\/api\/(consulting\/portal\/(proposal\/)?|services\/booking\/)[^/]+$/;
-const CLIENT_LINK_POST_RE = /^\/api\/(consulting\/portal\/([^/]+\/respond|proposal\/[^/]+\/sign)|services\/booking\/[^/]+\/book)$/;
+const CLIENT_LINK_GET_RE = /^\/api\/(consulting\/portal\/(proposal\/)?|services\/booking\/|client-page\/)[^/]+$/;
+const CLIENT_LINK_POST_RE = /^\/api\/(consulting\/portal\/([^/]+\/respond|proposal\/[^/]+\/sign)|services\/booking\/[^/]+\/book|client-page\/[^/]+\/(opened|sign|message|call))$/;
+const CLIENT_PAGE_WRITE_RE = /^\/api\/client-page\/[^/]+\/(opened|sign|message|call)$/;
+export const isClientPageWrite = (method, path) => method === "POST" && CLIENT_PAGE_WRITE_RE.test(path);
 export function isClientLinkRequest(method, path) {
   return (method === "GET" && CLIENT_LINK_GET_RE.test(path)) || (method === "POST" && CLIENT_LINK_POST_RE.test(path));
 }
