@@ -23,7 +23,6 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { Z_INDEX } from '@/lib/ui/z-index';
 import { useClientConfig } from '@/hooks/useClientConfig';
 import { onConnectionLost, onReconnected } from '@/lib/realtime/socket';
 import {
@@ -54,25 +53,6 @@ export function ConnectionStatus() {
   const [healthOk, setHealthOk] = useState(true);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState<ServerBusyDetail | null>(() => getServerBusy());
-  // OfflineFallback (components/pwa/OfflineFallback.tsx) renders its own
-  // full-width banner at this exact same top strip whenever the BROWSER goes
-  // offline. OfflineFallback is the more fundamental of the two and outranks
-  // this one (see lib/ui/z-index.ts), so drop below its height while the
-  // browser reports offline.
-  const [browserOffline, setBrowserOffline] = useState(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false
-  );
-
-  useEffect(() => {
-    const goOffline = () => setBrowserOffline(true);
-    const goOnline = () => setBrowserOffline(false);
-    window.addEventListener('offline', goOffline);
-    window.addEventListener('online', goOnline);
-    return () => {
-      window.removeEventListener('offline', goOffline);
-      window.removeEventListener('online', goOnline);
-    };
-  }, []);
 
   // Primary: confirmed socket loss / recovery. The grace period in
   // lib/realtime/socket.ts is long enough that a several-second stall
@@ -135,14 +115,11 @@ export function ConnectionStatus() {
     ? `Server busy. Retrying in ${busy.retryAfterS}s…`
     : online && stale
       ? 'Showing cached data. Reconnecting...'
-      : 'Connection lost. Working offline with cached data.';
+      : 'Connection lost. Changes may not save.';
 
   return (
     <div
-      style={{ zIndex: Z_INDEX.CONNECTION_BANNER }}
-      className={`pointer-events-none fixed left-0 right-0 bg-yellow-600/90 text-black text-center text-sm py-1 transition-[top] duration-300 ${
-        browserOffline ? 'top-8' : 'top-0'
-      }`}
+      className="pointer-events-none peer notice peer-[.offline]:hidden text-center text-xs sm:text-sm py-2 px-3"
       role="status"
     >
       {message}

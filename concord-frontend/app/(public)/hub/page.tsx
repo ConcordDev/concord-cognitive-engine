@@ -20,6 +20,7 @@ import { CosmicShell } from '@/components/hub/CosmicShell';
 import { LensIdentityCard } from '@/components/hub/LensIdentityCard';
 import { STARTER_GROUPS } from '@/lib/starter-apps';
 import { searchApps, useAppDirectory } from '@/lib/shell/app-directory';
+import '@/app/workspace-transition.css';
 
 const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3';
 

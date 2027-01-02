@@ -16,16 +16,16 @@
 :is(:global(.light), [data-theme="light"]) .root :is(:global(.text-gray-400),:global(.text-gray-600)) { color: #b8bfcb; }
 .orbit {
   position: relative;
-  min-height: calc(100dvh - 3.5rem);
+  min-height: clamp(440px, 58dvh, 630px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 0 30px;
+  padding: 0 0 14px;
   background: linear-gradient(#080b1159, transparent 30%, #080b1129 52%, #06080fd9 82%, #080b11),
     url(/orrery/horizon.webp) center / 100% 100% no-repeat;
 }
 .stage {
-  position: relative; width: 100%; flex: 1; min-height: 330px; overflow: hidden;
+  position: relative; width: 100%; flex: 1; min-height: 240px; overflow: hidden;
   touch-action: pan-y pinch-zoom; cursor: grab; user-select: none;
 }
 .stage:active { cursor: grabbing; }
@@ -71,7 +71,7 @@
 .selection, .actions, .dock, .ask, .heading, .prompts, .orbit button, .start button { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .selection { width: min(540px, 96%); padding-inline: 10px; text-align: center; }
 .selection > div { flex: 1; min-width: 0; }
-.selection h1 { font-size: clamp(32px, 4.2vw, 58px); letter-spacing: -.045em; margin: 7px 0; line-height: 1.1; font-weight: 500; text-wrap: balance; }
+.selection h1 { font-size: clamp(30px, 3vw, 42px); letter-spacing: -.045em; margin: 3px 0; line-height: 1.1; font-weight: 500; text-wrap: balance; }
 .selection :is(h1,p,span) { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .selection p { color: var(--cream); text-transform: uppercase; letter-spacing: .25em; font-size: 12px; }
 .selection span { color: #dddfe7; font-size: 15px; }
@@ -79,7 +79,7 @@
   border-radius: 36px; background: #11141cb3; border: 1px solid #ffffff36; backdrop-filter: blur(20px);
 }
 .selection button { width: 46px; height: 46px; flex: none; }
-.actions { margin: 20px 0 clamp(18px, 5vh, 50px); flex-wrap: wrap; }
+.actions { margin: 12px 0 16px; flex-wrap: wrap; }
 .actions a, .actions button, .ask button { border-radius: 99px; padding: 12px 24px; font-weight: 600; }
 .actions a { border: 1px solid #ffffff42; }
 .actions button, .ask button { background: var(--cream); color: #1c140e; }
@@ -89,7 +89,15 @@
 .root :is(button,a):hover { filter: brightness(1.18); }
 .root :is(button,a):focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
 .root .retry { color: #ffd8bb; margin: -8px 0 16px; font-size: 14px; text-decoration: underline; }
-.start { max-width: 1140px; margin: auto; padding: 48px 26px 80px; }
+.start, .shelves, .resume { max-width: 1200px; margin: auto; padding: 20px 26px; }
+.start { padding-block: 48px 80px; }
+.help { display: block; margin: 12px auto 0; min-height: var(--tap-target); color: var(--cream); font-size: 14px; }
+.resume h2 { font-size: 20px; margin-bottom: 12px; }
+.resume .heading button { max-width: 100%; overflow-wrap: anywhere; }
+.resume > div:last-child { display: flex; gap: 12px; overflow-x: auto; padding: 4px; scrollbar-width: thin; }
+.resume > div:last-child button { display: flex; align-items: center; gap: 12px; flex: 0 0 min(310px, 92%); min-width: 0; text-align: left; padding: 14px; border-radius: 16px; border: 1px solid #ffffff24; background: var(--os-surface, #101620); }
+.resume button > span:last-child, .resume small { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.resume small { color: var(--os-muted, #bac5d6); }
 .heading { justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; }
 .heading h2 { font-size: 26px; letter-spacing: -.025em; }
 .heading button { display: flex; align-items: center; gap: 8px; color: var(--cream); min-height: 44px; }
@@ -98,10 +106,10 @@
 .ask input { flex: 1; min-width: 0; padding: 10px 14px; color: white; outline: none; background: transparent; }
 .ask:focus-within { border-color: var(--cream); }
 .prompts { flex-wrap: wrap; }
-.prompts button { font-size: 13px; color: #d2d4de; padding: 10px 14px; }
+.prompts button { font-size: 13px; color: #d2d4de; padding: 10px 14px; min-height: var(--tap-target); }
 @media (max-width: 767px) {
-  .orbit { min-height: calc(100dvh - 7rem - env(safe-area-inset-bottom, 0px)); padding-bottom: 22px; background-size: cover; background-position: 83% center; }
-  .stage { min-height: 250px; }
+  .orbit { min-height: 58dvh; background-size: cover; background-position: 83% center; }
+  .stage { min-height: 190px; }
   .stage .object { width: 76%; left: 12%; top: 10%; height: 72%; }
   .object[data-position='-1'] { transform: translate(-63%, 8%) scale(.34); }
   .object[data-position='1'] { transform: translate(63%, 8%) scale(.34); }
@@ -109,26 +117,11 @@
   .sculpture.ball { width: 130%; left: -15%; }
   .selection { gap: 6px; }
   .selection span { font-size: 13px; }
-  .actions { margin-bottom: 20px; }
   .actions a, .actions button, .ask button { padding: 12px 15px; font-size: 14px; }
-  .dock { gap: 6px; padding-inline: 9px; max-width: calc(100% - 128px); }
-  .dock button:last-child { display: none; }
-  .start { padding-inline: 16px; }
-}
-/* Signed in, the day starts on the first screen, under a shorter scene. */
-.orbit[data-desk=true] { min-height: calc(74dvh - 3.5rem); padding-bottom: 14px; }
-.orbit[data-desk=true] .stage { min-height: 240px; }
-.orbit[data-desk=true] .selection h1 { font-size: clamp(26px, 3vw, 40px); margin: 3px 0; }
-.orbit[data-desk=true] .actions { margin: 12px 0 16px; }
-@media (max-width: 767px) {
-  .orbit[data-desk=true] { min-height: calc(70dvh - 7rem); }
-  .orbit[data-desk=true] .stage { min-height: 190px; }
-}
-@media (max-width: 639px) {
-  .orbit[data-consent=true] { padding-bottom: 100px; }
-}
-@media (min-width: 640px) and (max-width: 1099px) {
-  .orbit[data-consent=true] { padding-bottom: 225px; }
+  .dock { gap: 6px; padding-inline: 9px; max-width: calc(100% - 32px); }
+  .start, .shelves, .resume { padding-inline: 16px; }
+  .heading h2 { font-size: 22px; }
+  .heading button { font-size: 14px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .object { transition: transform .55s cubic-bezier(.22,.82,.23,1); }

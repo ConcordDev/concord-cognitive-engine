@@ -39,9 +39,16 @@ export function SplashHome({ quote }: SplashHomeProps) {
           <Link href="/login">Sign in</Link>
         </nav>
         <div className={styles.intro}>
-          <p className={styles.tagline}>A system for the people</p>
+          <p className={styles.tagline}>Concord OS</p>
           <h1>What will<br />you make?</h1>
-          <p>Compose a track, write a story or build a machine. Your tools live together here.</p>
+          <nav className={styles.shortcuts} aria-label="Try an app without an account">
+            {SPLASH_TRY_LENSES.filter(({ lensId }) => ['music', 'research', 'conkay'].includes(lensId)).map(({ href, name, lensId }) => (
+              <a key={href} href={href}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img alt="" src={`/orrery/${lensId}-icon.webp`} width={32} height={32} />{name}
+              </a>
+            ))}
+          </nav>
           <Link href={SPLASH_ENTER_HREF} className={styles.enter}>Create a free account <span aria-hidden="true">→</span></Link>
           <a href="/hub">Explore as a guest ↗</a>
         </div>

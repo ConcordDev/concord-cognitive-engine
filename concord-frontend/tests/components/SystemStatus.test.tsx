@@ -112,6 +112,17 @@ describe('SystemStatus', () => {
     expect(screen.getByText('Connected')).toBeInTheDocument();
   });
 
+  it('does not report a failed health response as connected and returns focus on Escape', () => {
+    mockQueryReturn.data = { ok: false };
+    render(<SystemStatus />);
+    const trigger = screen.getByRole('button', { name: 'System Status' });
+    fireEvent.click(trigger);
+    expect(screen.getByText('Unavailable')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByText('Collapse'), { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Connection details' })).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
   it('shows "Backend Unreachable" when backend is down', () => {
     mockQueryReturn.data = null;
     mockQueryReturn.isError = true;

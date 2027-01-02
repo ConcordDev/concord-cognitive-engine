@@ -60,7 +60,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
       <button
         {...triggerProps}
         type="button"
-        className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-lattice-elevated transition-colors"
+        className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-lattice-elevated transition-colors"
         aria-label="User menu"
         aria-haspopup="menu"
       >

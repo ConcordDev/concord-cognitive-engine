@@ -132,7 +132,9 @@ export function LensIdentityMark({
   const world = getLensWorld(lens);
   const [broken, setBroken] = useState(false);
   const Icon = lens.icon;
-  const art = SCULPTED_MARKS.has(lens.id) ? `/orrery/${lens.id}-icon.webp` : world.art;
+  const customMark = lens.id === 'world' ? '/lens-identity/game.webp'
+    : SCULPTED_MARKS.has(lens.id) ? `/orrery/${lens.id}-icon.webp` : undefined;
+  const art = customMark ?? world.art;
   const showArt = !!art && !broken;
   const vars = {
     '--p': world.palette.primary,
@@ -141,7 +143,7 @@ export function LensIdentityMark({
     width: size,
     height: size,
   } as CSSProperties;
-  const icon = lens.shelf && (broken || !SCULPTED_MARKS.has(lens.id)) ? APP_ICONS[lens.id] : undefined;
+  const icon = lens.shelf && (broken || !customMark) ? APP_ICONS[lens.id] : undefined;
   if (icon) {
     const [Glyph, hue] = icon;
     return (

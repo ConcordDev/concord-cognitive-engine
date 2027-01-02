@@ -7,6 +7,32 @@
 }
 .brand, .gem { background: url(/orrery/gem.webp) center / 32px no-repeat; filter: drop-shadow(0 0 10px #a6d8ff44); }
 .brand { flex: 0 0 3.5rem; }
+.rail { width: 4rem; }
+.rail[data-expanded=true] { width: 15rem; }
+.mast { display: flex; align-items: center; justify-content: space-between; flex: none; }
+.mast a, .mast button { display: grid; place-items: center; height: 3.5rem; width: 100%; }
+.mast button { color: var(--os-muted, #bac5d6); width: 100%; }
+.rail[data-expanded=false] .mast { flex-direction: column; }
+.rail[data-expanded=true] .mast button { width: 3.5rem; }
+.rail[data-expanded=true] .spine { margin: 0 6px 8px; border-radius: 18px; scrollbar-width: thin; }
+.rail[data-expanded=true] .spine > :is(a,button), .rail[data-expanded=true] .pins > :is(a,button) {
+  justify-content: flex-start; flex-direction: row; gap: 12px; padding: 6px 12px; min-height: var(--tap-target);
+  font-size: 14px; white-space: nowrap;
+}
+.rail[data-expanded=true] .pins { flex: none; overflow: visible; border-bottom: var(--edge); padding-bottom: 10px; }
+.tools:empty { display: none; }
+.drawer .label button { min-width: var(--tap-target); min-height: var(--tap-target); }
+@media (prefers-reduced-motion: no-preference) {
+  .rail { transition: width var(--os-reveal, 220ms) var(--os-ease, ease-out); }
+  .drawer[open] { transform-origin: bottom; transition: scale var(--os-reveal, 220ms) var(--os-ease, ease-out); }
+  @starting-style { .drawer[open] { scale: .96; } }
+  .drawer[open]::backdrop { animation: dim var(--os-reveal, 220ms) ease-out; }
+  @keyframes dim { from { background: transparent; } }
+}
+@media (min-width: 1024px) {
+  .drawer[open] { transform-origin: left center; }
+}
+:global(html.a11y-reduce-motion) .drawer[open]::backdrop { animation: none; }
 .spine {
   flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
   padding: 10px 4px; gap: 4px; overflow-y: auto;
@@ -74,7 +100,7 @@
 }
 .heading h2 { font-size: 28px; line-height: 1.2; font-weight: 500; letter-spacing: -.04em; flex: 1; }
 .heading button, .search button, .results button {
-  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; width: var(--tap-target); height: var(--tap-target); border-radius: 50%; flex: none;
 }
 .heading button { background: #ffffff08; border: var(--edge); }
 .search { margin-top: 18px; border: var(--edge); border-radius: 14px; padding: 0 6px 0 14px; background: #04070c88; }

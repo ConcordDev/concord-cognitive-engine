@@ -18,7 +18,7 @@ import { Topbar } from './Topbar';
 import { useUIStore } from '@/store/ui';
 import { Toasts } from '@/components/common/Toasts';
 import { OperatorErrorBanner } from '@/components/common/OperatorErrorBanner';
-import { SystemStatus } from '@/components/common/SystemStatus';
+import { SystemStatus, SYSTEM_STATUS_OPEN_EVENT } from '@/components/common/SystemStatus';
 import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { InstallPrompt } from '@/components/pwa/InstallPrompt';
 import { PWA_SERVICE_WORKER_SCOPE, PWA_SERVICE_WORKER_URL } from '@/lib/pwa/registration';
@@ -166,6 +166,20 @@ export function AppShell({ children }: AppShellProps) {
   useEventRouter();
   useEffect(() => installOverlayKeyboard(), []);
   useEffect(() => installAwayMark(), []);
+  useEffect(() => {
+    // Only Home and the app root opt in. The destination's accessibility
+    // store may not have hydrated at first paint, so check before leaving.
+    const guardTransition = (event: PageSwapEvent) => {
+      if (!event.viewTransition) return;
+      const url = event.activation?.entry.url;
+      const path = url && new URL(url).pathname;
+      if ((path !== '/hub' && !isLensPath(path)) || document.documentElement.classList.contains('a11y-reduce-motion')) {
+        event.viewTransition.skipTransition();
+      }
+    };
+    window.addEventListener('pageswap', guardTransition);
+    return () => window.removeEventListener('pageswap', guardTransition);
+  }, []);
 
   // Phase 11 (Item 4) — pan-social notification toasts. Subscribes
   // to the social:notification socket event so reactions / comments /
@@ -181,6 +195,10 @@ export function AppShell({ children }: AppShellProps) {
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const fullPageMode = useUIStore((s) => s.fullPageMode);
+  const collapsed = useUIStore((s) => s.sidebarCollapsed);
+  const setSidebarOpen = useUIStore((s) => s.setSidebarOpen);
+  const [railTools, setRailTools] = useState<HTMLDivElement | null>(null);
+  const [drawerTools, setDrawerTools] = useState<HTMLDivElement | null>(null);
   // The PWA install banner publishes its measured viewport footprint while
   // it is showing (0 when dismissed). <main> reserves it as bottom padding
   // so page content and the legal footer scroll fully into view instead of
@@ -312,6 +330,13 @@ export function AppShell({ children }: AppShellProps) {
   }, []);
 
   useEffect(() => {
+    if (!drawerTools) return;
+    const closeDrawer = () => setSidebarOpen(false);
+    window.addEventListener(SYSTEM_STATUS_OPEN_EVENT, closeDrawer);
+    return () => window.removeEventListener(SYSTEM_STATUS_OPEN_EVENT, closeDrawer);
+  }, [drawerTools, setSidebarOpen]);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Mod+K is NOT handled here — CommandPalette.tsx owns that binding
       // (its own document-level listener toggles the same store value).
@@ -355,7 +380,6 @@ export function AppShell({ children }: AppShellProps) {
     <div className="flex app-viewport-h overflow-hidden bg-lattice-void">
       {mounted && (
       <>
-      <ConnectionStatus />
       {/*
         FE-013: Skip-to-content link for keyboard navigation.
         `focus:z-[100]` corresponds to Z_INDEX.SKIP_LINK in lib/ui/z-index.ts —
@@ -385,28 +409,32 @@ export function AppShell({ children }: AppShellProps) {
       </a>
 
       {/* The rail and the phone controls open the same app drawer. */}
-      <Rail />
-      <Sidebar />
+      <Rail toolsRef={setRailTools} />
+      <Sidebar toolsRef={setDrawerTools} />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}
       </>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className={`flex-1 flex flex-col min-w-0 motion-safe:transition-[margin] ${mounted && !collapsed ? 'lg:ml-44' : ''}`}>
         {/* The lens bar, at every width (concept A + B, 2026-12-10): the
             rail navigates, the bar carries the open lens's identity, its
             own strip (LensBarSlot), ask/jump, and the account. */}
-        {mounted && (
-        <div>
-        <Topbar
+        <div className="h-14 shrink-0">
+          {mounted && <Topbar
+            railTools={railTools}
+            drawerTools={drawerTools}
             trailing={
               <>
                 <div className="hidden sm:block">
                   <ThemeToggle />
                 </div>
                 <button
-                  onClick={() => setSessionSidebarOpen(!sessionSidebarOpen)}
+                  onClick={() => {
+                    if (drawerTools) setSidebarOpen(false);
+                    setSessionSidebarOpen(!sessionSidebarOpen);
+                  }}
                   className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
                   title={activeSessionTitle ? `Sessions — ${activeSessionTitle} (Ctrl+Shift+S)` : 'Sessions (Ctrl+Shift+S)'}
                   aria-label="Open sessions"
@@ -415,15 +443,24 @@ export function AppShell({ children }: AppShellProps) {
                 </button>
               </>
             }
-          />
+          />}
         </div>
-        )}
+        <div className={`shrink-0 has-[.notice]:bg-[#211c18] text-amber-100 lg:ml-16 ${pathname === '/hub' ? 'min-h-11' : ''} ${pathname === '/lenses/world' ? 'max-lg:pl-14' : ''}`}>
+          <div className="relative mx-auto flex max-w-[26rem] items-center justify-end [&>.notice]:flex-1">
+            {mounted && <>
+              <OfflineBanner />
+              <ConnectionStatus />
+              {!worldHudHidden && <SystemStatus />}
+            </>}
+          </div>
+        </div>
         {/* CB-1594: the guest banner duplicated the Topbar's Log in / Sign up
             and was clipped by the sidebar; the Topbar carries them alone. */}
         {mounted && <OperatorErrorBanner />}
 
         <main
           id="main-content"
+          data-workspace={pathname === '/hub' ? 'home' : isLensPath(pathname) ? 'app' : undefined}
           role="main"
           tabIndex={-1}
           className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad ${isLensPath(pathname) ? 'mobile-nav-pad--lens ' : ''}focus-visible:ring-inset focus-visible:ring-offset-0 lg:ml-16`}
@@ -441,19 +478,17 @@ export function AppShell({ children }: AppShellProps) {
       <>
       <CommandPalette />
       <Toasts />
-      {!worldHudHidden && <SystemStatus />}
       <SystemGuidePanel />
       <FirstWinWizard />
       <HelpButton />
       {/* CK1 — ambient ConKay widget, top-right (the one corner not already
-          claimed by SystemStatus/FirstWinWizard/CookieConsent bottom-left or
+          claimed by FirstWinWizard/CookieConsent bottom-left or
           HelpButton/SyncIndicator/InstallPrompt/ConKayOverlay's own summon
           button bottom-right — see ConKayWidgetLayer.tsx's position note). */}
       {!guest && <ConKayWidgetLayer />}
       {/* The 7-step "Welcome to Concord" platform tour was removed (Dutch,
           2026-10-07): a forced modal walkthrough is cumbersome on a platform
           this large. The cookie notice is now the only first-run gate. */}
-      <OfflineBanner />
       <InstallPrompt />
       <SyncIndicator />
       <CookieConsent />
@@ -462,7 +497,7 @@ export function AppShell({ children }: AppShellProps) {
         <QuickCapture isOpen={quickCapture.isOpen} onClose={quickCapture.close} />
       )}
       {showNowPlaying && <NowPlayingBar />}
-      <MobileNav />
+      <MobileNav member={!guest} />
       </>
       )}
     </div>
