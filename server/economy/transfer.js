@@ -130,10 +130,13 @@ export function executeTransfer(db, { from, to, amount, type = "TRANSFER", metad
 
 /**
  * Execute a marketplace purchase: buyer pays seller, platform takes
- * the ruled 6%. Canonical engine settlement (Phase 2b-1); price-0
+ * the ruled 4%. Canonical engine settlement (Phase 2b-1); price-0
  * never reaches here (free listings settle ledger-free upstream).
  */
-export function executeMarketplacePurchase(db, { buyerId, sellerId, amount, listingId, metadata = {}, refId, requestId, ip }) {
+export function executeMarketplacePurchase(db, {
+  buyerId, sellerId, amount, listingId, metadata = {}, refId, requestId, ip,
+  royaltyRecipients = [], emergent = false, contentId = null,
+}) {
   if (refId) {
     const existing = checkRefIdProcessed(db, refId);
     if (existing.exists) return { ok: true, idempotent: true, entries: existing.entries };
@@ -148,10 +151,15 @@ export function executeMarketplacePurchase(db, { buyerId, sellerId, amount, list
   // paying themselves would launder purchased CC into cash-out-able
   // earnings, so no marketplace path may settle a self-sale.
   if (String(buyerId) === String(sellerId)) return { ok: false, error: "cannot_buy_from_self" };
+  const settleRefId = refId || `marketplace:${generateTxId()}`;
   const result = settleTransaction(db, {
     type: "marketplace", payerId: buyerId, payeeId: sellerId, amount,
-    refId: refId || `marketplace:${generateTxId()}`,
-    listingId, metadata, requestId, ip,
+    refId: settleRefId,
+    listingId, metadata, royaltyRecipients, emergent,
+    contentId, sourceTxId: settleRefId,
+    royaltyRole: "royalty", royaltyRefId: royaltyRecipients.length
+      ? `${settleRefId}:royalties` : undefined,
+    requestId, ip,
   });
   if (!result.ok) return result;
   return { ...result, buyerId, sellerId, listingId };

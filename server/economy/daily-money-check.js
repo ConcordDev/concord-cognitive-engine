@@ -52,7 +52,7 @@ export function reserveCoverage(db) {
 export function stuckPayouts(db, now = Date.now()) {
   const cashOuts = db.prepare(`
     SELECT id, status, net FROM economy_withdrawals
-    WHERE status IN ('pending', 'approved', 'processing') AND julianday(created_at) <= julianday(?)
+    WHERE status IN ('pending', 'approved', 'processing') AND julianday(created_at) < julianday(?)
     ORDER BY created_at`).all(new Date(now - STUCK_CASH_OUT_MS).toISOString());
   // The operator-sale tables are made on the first sale.
   if (!tableExists(db, "ops_sales") || !tableExists(db, "ops_sale_moves")) return { cashOuts, operatorSales: [] };

@@ -134,7 +134,17 @@ export function applyConnectAccountState(db, accountId, account, source) {
   // The kind of business decides Concord's share of its card payments
   // (lib/stripe.js#shopFeeRate).
   const mcc = account?.business_profile?.mcc;
-  if (mcc) db.prepare("UPDATE stripe_connected_accounts SET business_mcc = ? WHERE stripe_account_id = ?").run(String(mcc), accountId);
+  if (account?.business_profile && Object.hasOwn(account.business_profile, "mcc")) {
+    // Stripe owns this field. Persist a cleared value too, so a later
+    // account.updated event cannot leave an old fee exemption in place.
+    try {
+      db.prepare("UPDATE stripe_connected_accounts SET business_mcc = ?, updated_at = ? WHERE stripe_account_id = ?")
+        .run(mcc == null || mcc === "" ? null : String(mcc), nowISO(), accountId);
+    } catch {
+      // Pre-605 minimal schemas do not have business_mcc. Onboarding state
+      // still applies; the production migration supplies the column.
+    }
+  }
   const ready = accountReadyForPayouts(account);
   if (ready !== Boolean(row.onboarding_complete)) {
     setOnboardingComplete(db, row.user_id, ready);
@@ -1266,6 +1276,7 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
           batchId,
           role: "debit",
           payoutStatus: "pending_payout",
+          stripeAccountId: account.stripe_account_id,
         },
         requestId,
         ip,
@@ -1281,7 +1292,10 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
           fee: 0,
           net: wd.fee,
           status: "pending",
-          metadata: { withdrawalId, batchId, role: "fee", sourceType: "WITHDRAWAL", payoutStatus: "pending_payout" },
+          metadata: {
+            withdrawalId, batchId, role: "fee", sourceType: "WITHDRAWAL",
+            payoutStatus: "pending_payout", stripeAccountId: account.stripe_account_id,
+          },
           requestId,
           ip,
         });
@@ -1385,7 +1399,10 @@ export async function processStripeWithdrawal(db, { withdrawalId, requestId, ip 
             id: generateTxId(), type: row.type, from: row.from_user_id, to: row.to_user_id,
             amount: row.amount, fee: row.fee, net: row.net, status: "complete",
             refId: `withdrawal_payout_settled:${withdrawalId}`,
-            metadata: { ...meta, payoutStatus: "settled", supersedesPendingTxId: row.id, stripeTransferId: transfer.id },
+            metadata: {
+              ...meta, payoutStatus: "settled", supersedesPendingTxId: row.id,
+              stripeTransferId: transfer.id, stripeAccountId: account.stripe_account_id,
+            },
             requestId, ip,
           };
         });

@@ -295,7 +295,7 @@ export function ledgerSummary(db, userId) {
     FROM (
       SELECT type, created_at,
              CAST(ROUND(net * 100) AS INTEGER) AS cents,
-             created_at > datetime('now', ?) AS pending
+             julianday(created_at) > julianday('now', ?) AS pending
       FROM economy_ledger
       WHERE to_user_id = ?
         AND status = 'complete'

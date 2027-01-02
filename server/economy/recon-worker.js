@@ -364,9 +364,26 @@ export function checkVelocity(db, { userId, action, amountCents = 0 } = {}) {
       count = row?.c || 0; totalCents = row?.cents || 0;
     } catch { /* withdrawals table absent on minimal builds */ }
   } else if (action === "deposit") {
-    const row = db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) AS cents
-      FROM economy_ledger WHERE type = 'TOKEN_PURCHASE' AND to_user_id = ? AND status = 'complete'
-        AND created_at >= datetime('now', ?)`).get(userId, windowStart);
+    // The checkout-session row is the rolling control record for both open
+    // and completed deposits. Counting only settled TOKEN_PURCHASE rows
+    // lets a user create repeated/parallel checkouts before any webhook
+    // lands, and double-counting sessions plus ledger rows overstates usage
+    // after settlement. Expired sessions stop counting, just like the hard
+    // per-day cap in createCheckoutSession().
+    let row;
+    try {
+      row = db.prepare(`SELECT COUNT(*) AS c,
+          COALESCE(SUM(CAST(ROUND(coins * 100) AS INTEGER)), 0) AS cents
+        FROM coin_checkout_sessions
+        WHERE user_id = ? AND status != 'expired'
+          AND created_at >= datetime('now', ?)`).get(userId, windowStart);
+    } catch {
+      // Minimal/older databases without checkout-session storage retain the
+      // settled-ledger fallback; production migrations create the table.
+      row = db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) AS cents
+        FROM economy_ledger WHERE type = 'TOKEN_PURCHASE' AND to_user_id = ? AND status = 'complete'
+          AND created_at >= datetime('now', ?)`).get(userId, windowStart);
+    }
     count = row?.c || 0; totalCents = row?.cents || 0;
   }
   const exceeded = count >= limit.maxCount || totalCents + amountCents > limit.maxAmountCents;

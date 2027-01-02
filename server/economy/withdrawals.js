@@ -69,7 +69,10 @@ export function earnedWithdrawableBalance(db, userId, { excludeWithdrawalId = nu
     FROM economy_ledger
     WHERE to_user_id = ?
       AND status = 'complete'
-      AND created_at <= datetime('now', '-${WITHDRAWAL_HOLD_HOURS} hours')
+      AND (
+        created_at <= datetime('now', '-${WITHDRAWAL_HOLD_HOURS} hours')
+        OR julianday(created_at) <= julianday('now', '-${WITHDRAWAL_HOLD_HOURS} hours')
+      )
       AND (
         (type = 'MARKETPLACE_PURCHASE' AND from_user_id IS NULL)
         OR (type = 'ROYALTY_PAYOUT'
