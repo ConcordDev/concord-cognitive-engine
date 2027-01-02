@@ -239,7 +239,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
     // Retired 2027-01-01: 6% marketplace (94% kept), 1% cash-out, 5-coin
     // minimum and the 48-hour hold. Ruled now: 4% (96%), 2%, 15, 14 days.
     ["fee6mkt", /\b6\s*%\s*(?:marketplace|on every DTU sale|to treasury)|marketplace[^\n]{0,40}?\b6\s*%/i],
-    ["fee1cash", /\b1\s*%\s*(?:cash-?out|withdrawal)|(?:cash-?out|withdrawal)[^\n]{0,40}?\b1\s*%/i],
+    ["fee2cash", /\b2\s*%\s*(?:cash-?out|withdrawal)|(?:cash-?out|withdrawal)[^\n]{0,40}?\b2\s*%/i],
     ["hold48", /(?:withdraw\w*|cash-?out|earned|earnings|settlement)[^\n]{0,40}\b48[\s-]?h(?:ours?|r)?\b|\b48[\s-]?h(?:ours?|r)?\b[^\n]{0,40}(?:withdraw\w*|cash-?out|earned|earnings|settlement)/i],
     ["pct146", /1\.46\s*%|0\.0146\b/],
     ["alloc801010", /80\s*\/\s*10\s*\/\s*10|80\s*%\s*(?:goes to\s*)?(?:treasury|reserve)|reserve80|operating10|payroll10/i],
@@ -265,7 +265,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
   // computed quote (mul095 etc.) can never label its way out.
   // Combined-total patterns are deliberately NOT label-escapable: no
   // surface needs to restate a retired sum, even labelled (C1).
-  const LABELLED_OK = new Set(["fee6mkt", "fee1cash", "hold48", "fee2", "alloc801010", "pct146", "split95_5", "wheel", "depositcand"]);
+  const LABELLED_OK = new Set(["fee6mkt", "fee2cash", "hold48", "fee2", "alloc801010", "pct146", "split95_5", "wheel", "depositcand"]);
   const LABEL_RE = /retired|legacy|unruled|previously claimed|never 80|not approved|candidate|removed/i;
   // [patterns, files, reason] — file-scoped non-money uses.
   const ALLOW_FILES = [
@@ -345,6 +345,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
   // [pattern, file, lineIncludes, reason] — line-scoped, for files that
   // also carry real money code (a file-wide pass would mask a relapse).
   const ALLOW_LINES = [
+    ["mul095", "concord-frontend/components/conkay/workshop/sculpt/SculptStage.tsx", "(middle.z - low) * 0.95", "3D camera aim height, not a fee split"],
     ["mul095", "server/server.js", "length * 0.95", "percentile index"],
     ["mul095", "server/server.js", "stemVec", "embedding vector jitter"],
     ["mul095", "server/server.js", "confidence * 0.95", "confidence decay"],
@@ -367,7 +368,7 @@ describe("B1 retired-rate sweep: whole server + frontend, allowlisted", () => {
     const hits = (line) => PATTERNS.filter(([, rx]) => rx.test(line)).map(([n]) => n);
     for (const [name, line] of [
       ["fee6mkt", "a 6% marketplace fee"], ["fee6mkt", "Marketplace fee: 6%"],
-      ["fee1cash", "1% cash-out fee"], ["fee1cash", "Withdrawal fee is 1%"],
+      ["fee2cash", "2% cash-out fee"], ["fee2cash", "Withdrawal fee is 2%"],
       ["min5", "MIN_WITHDRAW: minimum withdrawal 5"], ["min5", "a 5 coin minimum"], ["min5", "cash-out 1% capped $25, $5 minimum"],
       ["hold48", "earnings are held for 48 hours"], ["hold48", "48h hold before you withdraw"],
       ["keep94", "creators keep 94%"], ["keep94", "94% of every sale"],

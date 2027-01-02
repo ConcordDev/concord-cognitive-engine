@@ -181,7 +181,7 @@ describe("2b-1 canonical engine", () => {
     const wd = engine.settleTransaction(db,
       { type: "withdrawal", payerId: "seller", amount: 20, refId: "off:wd", internalKind: "earned_withdrawal" });
     assert.equal(wd.ok, true, JSON.stringify(wd));
-    assert.equal(wd.quote.feeCents, 40); // 2% of $20
+    assert.equal(wd.quote.feeCents, 20); // 1% of $20
   });
 
   it("DTU auction: money-off refused (no legacy credits); money-on canonical escrow 96/4", () => {

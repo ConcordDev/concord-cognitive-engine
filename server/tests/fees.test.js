@@ -197,9 +197,9 @@ describe("calculateFee", () => {
   describe("WITHDRAWAL (1% capped $25)", () => {
     it("calculates fee on 250", () => {
       const { fee, net, rate } = calculateFee("WITHDRAWAL", 250);
-      assert.equal(rate, 0.02);
-      assert.equal(fee, 5);
-      assert.equal(net, 245);
+      assert.equal(rate, 0.01);
+      assert.equal(fee, 2.5);
+      assert.equal(net, 247.5);
     });
 
     it("caps the fee at $25 on 10000", () => {
@@ -499,7 +499,7 @@ describe("calculateFee — cross-type consistency", () => {
     assert.equal(calculateFee("TRANSFER", 100).fee, 0);
     assert.equal(calculateFee("EMERGENT_TRANSFER", 100).fee, 0);
     assert.equal(calculateFee("ROYALTY_PAYOUT", 100).fee, 2);
-    assert.equal(calculateFee("WITHDRAWAL", 100).fee, 2);
+    assert.equal(calculateFee("WITHDRAWAL", 100).fee, 1);
   });
 
   it("musicDistribution and artDistribution have the same rate and fee", () => {

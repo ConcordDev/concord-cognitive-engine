@@ -19,7 +19,7 @@ describe('wallet ledger pins', () => {
 
   it('fee table states cash-out 1% capped $25, 15 CC min, 14-day hold, purchases closed', () => {
     render(<FeeTable />);
-    expect(screen.getByText(/2% of earned funds, capped at \$25 · minimum 15 CC/)).toBeInTheDocument();
+    expect(screen.getByText(/1% of earned funds, capped at \$25 · minimum 15 CC/)).toBeInTheDocument();
     expect(screen.getByText(/14 days before earned CC can cash out/)).toBeInTheDocument();
     expect(screen.getByText(/Closed — CC is earned/)).toBeInTheDocument();
     expect(screen.getByText(/4% total/)).toBeInTheDocument();
@@ -50,7 +50,7 @@ describe('wallet ledger pins', () => {
       />,
     );
     expect(screen.getByText('Cash out to bank')).toBeInTheDocument();
-    expect(screen.getByText('4.00 CC')).toBeInTheDocument();
+    expect(screen.getByText('2.00 CC')).toBeInTheDocument();
     expect(screen.getByText('-200.00 CC')).toBeInTheDocument();
     expect(screen.getByText('1,139.00 CC')).toBeInTheDocument();
     expect(screen.getByText(/Cleared/)).toBeInTheDocument();

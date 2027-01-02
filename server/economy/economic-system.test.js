@@ -246,7 +246,7 @@ describe("Concord Economic System", () => {
 
     it("no coin skim: transfer 0%, cash-out 1% capped", () => {
       assert.equal(FEES.TRANSFER, 0);
-      assert.equal(FEES.TOKEN_PURCHASE, 0.0146); // legacy deposit rate
+      assert.equal(FEES.TOKEN_PURCHASE, 0); // 1:1; card costs go on the card charge
       assert.equal(FEES.WITHDRAWAL, 0.01);
     });
 

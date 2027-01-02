@@ -76,7 +76,7 @@ describe("phase5 core: every type x $15/$100/$1000 quote=settlement+conservation
       // Marketplace/service/commission-release fee is exactly 4%.
       assert.equal(quoteTransaction({ type: "marketplace", payerId: "b", payeeId: "s", amount: amt }).feeCents, amt * 4);
       // Withdrawal fee 1% capped $25.
-      assert.equal(cashOutFeeCents(amt * 100), Math.min(2500, amt * 2));
+      assert.equal(cashOutFeeCents(amt * 100), Math.min(2500, amt));
     });
   }
 

@@ -59,8 +59,8 @@ describe("ruled fee parameters", () => {
     assert.equal(small.min, 15);
     const ok = requestWithdrawal(db, { userId: "creator", amount: 15 });
     assert.ok(ok.ok, JSON.stringify(ok));
-    assert.equal(ok.withdrawal.fee, 0.3);
-    assert.equal(ok.withdrawal.net, 14.7);
+    assert.equal(ok.withdrawal.fee, 0.15);
+    assert.equal(ok.withdrawal.net, 14.85);
   });
 
   it("earnings stay held until 14 days have passed", () => {

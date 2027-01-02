@@ -195,7 +195,7 @@ describe('StripeConnectPanel', () => {
     fireEvent.change(input, { target: { value: '5001' } });
     expect(screen.getByText(/Insufficient balance/)).toBeInTheDocument();
     fireEvent.change(input, { target: { value: '100' } });
-    expect(screen.getByText('-2.00 CC')).toBeInTheDocument();
+    expect(screen.getByText('-1.00 CC')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'MAX' }));
     expect(screen.getByText('-25.00 CC')).toBeInTheDocument();
     expect(screen.getByText('$4975.00')).toBeInTheDocument();

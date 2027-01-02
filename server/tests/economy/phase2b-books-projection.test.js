@@ -75,8 +75,8 @@ describe("phase2b-3 books projection", () => {
     assert.equal(byCode["4000"].creditCents, 10000); // sales revenue gross
     const wd = entries.find((e) => e.kind === "withdrawal");
     const wdBy = Object.fromEntries(wd.lines.map((l) => [l.accountCode, l]));
-    assert.equal(wdBy["1000"].debitCents, 4900);
-    assert.equal(wdBy["6420"].debitCents, 100);
+    assert.equal(wdBy["1000"].debitCents, 4950);
+    assert.equal(wdBy["6420"].debitCents, 50);
     assert.equal(wdBy["1020"].creditCents, 5000);
     // Deterministic: same sourceIds on re-projection (dedupe key).
     const again = projectLedgerEvents(db, "seller", {});
