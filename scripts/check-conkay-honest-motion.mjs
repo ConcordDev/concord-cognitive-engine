@@ -74,6 +74,12 @@ export const ALLOWLIST = [
     reason:
       "event-race deadline, not animation: real completion is the Unity `glb_loaded` event (the onUnityEvent listener resolves + clearTimeout on receipt); this one-shot setTimeout only bounds the wait at waitMs (15s default) so a silent Unity never hangs the caller. Fires once, no poll loop, no motion.",
   },
+  {
+    file: "concord-frontend/components/conkay/workshop/sculpt/SculptPanel.tsx",
+    snippet: "timer = setTimeout(() => void ask(), ASK_AGAIN_MS);",
+    reason:
+      "asks the server how a real shape job is going, not animation: a one-shot wait between two status reads, started only while the server says the job is working and cleared when it ends or the panel closes. The step shown is the server's own.",
+  },
 ];
 
 // ---------------------------------------------------------------------------

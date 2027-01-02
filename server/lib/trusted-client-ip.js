@@ -48,6 +48,9 @@
 import net from "node:net";
 import promClient from "prom-client";
 import logger from "../logger.js";
+import { isLoopbackAddress, normalizeIp } from "./ip-address.js";
+
+export { isLoopbackAddress, normalizeIp };
 
 const SHARED_BUCKET_METRIC = "concord_client_ip_shared_bucket_total";
 
@@ -68,31 +71,6 @@ function sharedBucketCounter() {
     name: SHARED_BUCKET_METRIC,
     help: "Requests from a loopback proxy whose real client IP was unknown, so per-IP rate limits used one shared bucket",
   });
-}
-
-/** @param {string} raw */
-export function normalizeIp(raw) {
-  if (raw == null) return "";
-  let s = String(raw).trim();
-  if (!s) return "";
-  if (s.startsWith("[") && s.includes("]")) s = s.slice(1, s.indexOf("]"));
-  const zone = s.indexOf("%");
-  if (zone !== -1) s = s.slice(0, zone);
-  s = s.toLowerCase();
-  if (s.startsWith("::ffff:")) {
-    const v4 = s.slice("::ffff:".length);
-    if (net.isIP(v4) === 4) return v4;
-  }
-  return s;
-}
-
-/** @param {string} ip */
-export function isLoopbackAddress(ip) {
-  const s = normalizeIp(ip);
-  if (s === "::1") return true;
-  if (net.isIP(s) !== 4) return false;
-  const n = Number(s.split(".")[0]);
-  return n === 127;
 }
 
 function headerValue(header) {

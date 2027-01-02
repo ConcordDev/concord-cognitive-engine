@@ -13,7 +13,7 @@
 // they always add CF-Connecting-IP / X-Forwarded-For, so they do not count as
 // direct-local.
 
-import { isLoopbackAddress, normalizeIp } from "./trusted-client-ip.js";
+import { isLoopbackAddress, normalizeIp } from "./ip-address.js";
 
 export const MCP_TOOLS_LOCAL_OR_REAL_AUTH = new Set([
   "rt_tick",

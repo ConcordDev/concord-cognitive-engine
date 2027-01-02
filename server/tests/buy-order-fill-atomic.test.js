@@ -50,7 +50,7 @@ describe("G8 — buy-order fill atomicity", () => {
     assert.equal(f.ok, true);
     assert.equal(orderRow(db, r.buyOrderId).quantity_filled, 40);
     assert.equal(fillCount(db, r.buyOrderId), 1);
-    assert.equal(db.prepare(`SELECT sparks c FROM users WHERE id='seller'`).get().c, 188); // 200 gross - 6% fee (D12/2b-1 sparks)
+    assert.equal(db.prepare(`SELECT sparks c FROM users WHERE id='seller'`).get().c, 192); // 200 gross - 4% fee (policy-registry.js marketplace.rate)
   });
 
   it("a credit that can't land rolls back: order NOT advanced, no orphan fill row", () => {

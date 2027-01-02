@@ -16,9 +16,9 @@ For the user-facing install flow (VS Code extension + MCP client config), use
 
 ## Tools
 
-23 tools in total: 10 anonymous read/compute tools, plus 13 that require an
+24 tools in total: 10 anonymous read/compute tools, plus 14 that require an
 authenticated token (`concord.event_timeline.recent`, `concord.dtu.create`,
-`concord.solver.list`, `concord.solver.solve`, and 9 operator provisioning
+`concord.solver.list`, `concord.solver.solve`, and 10 operator provisioning
 tools, which are not listed in the table below).
 Anonymous calls save nothing: no DTU is minted, no billing/log row is
 written, and `concord.verify` runs its deterministic citation check only
