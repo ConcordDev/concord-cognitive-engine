@@ -86,7 +86,7 @@ function Toast({ type, message, href, linkLabel, duration = TOAST_DURATION, onCl
       icon: AlertCircle,
       bg: 'bg-red-500/10',
       border: 'border-red-500/30',
-      text: 'text-red-500',
+      text: 'text-red-300',
     },
     warning: {
       icon: AlertTriangle,
@@ -98,7 +98,7 @@ function Toast({ type, message, href, linkLabel, duration = TOAST_DURATION, onCl
       icon: Info,
       bg: 'bg-neon-blue/10',
       border: 'border-neon-blue/30',
-      text: 'text-neon-blue',
+      text: 'text-[var(--os-brand)]',
     },
   };
 
@@ -106,12 +106,12 @@ function Toast({ type, message, href, linkLabel, duration = TOAST_DURATION, onCl
 
   return (
     <div
-      className={`flex items-center gap-3 px-4 py-3 rounded-lg border ${bg} ${border} w-full sm:w-auto sm:min-w-[300px] max-w-md animate-slide-in shadow-lg`}
+      className={`flex items-center gap-3 pl-4 pr-1 py-1 rounded-2xl border ${bg} ${border} w-full sm:w-auto sm:min-w-[300px] max-w-md motion-safe:animate-slide-in`}
       // Solid under the tint: a message has to be readable over a light app as well as a dark one.
-      style={{ backgroundColor: '#17171f', color: '#fff' }}
+      style={{ backgroundColor: 'var(--os-raised)', color: 'var(--os-ink)', boxShadow: 'var(--os-shadow)' }}
     >
       <Icon className={`w-5 h-5 ${text} flex-shrink-0`} />
-      <p className="flex-1 text-sm">{message}</p>
+      <p className="min-w-0 flex-1 [overflow-wrap:anywhere] text-sm">{message}</p>
       {href && href.startsWith('/') && (
         <a href={href} className={`text-sm underline ${text}`}>
           {linkLabel || 'Open'}
@@ -119,7 +119,7 @@ function Toast({ type, message, href, linkLabel, duration = TOAST_DURATION, onCl
       )}
       <button
         onClick={onClose}
-        className="p-1 rounded hover:bg-white/10 transition-colors flex-shrink-0"
+        className="grid h-11 w-11 place-items-center rounded-xl hover:bg-white/10 transition-colors flex-shrink-0"
         aria-label="Dismiss notification"
       >
         <X className="w-4 h-4 text-gray-400" />

@@ -26,10 +26,10 @@ import type { CSSProperties } from 'react';
 
 /** Panel / Card — the standard container used by most lenses. */
 const panel =
-  'bg-lattice-surface border border-lattice-border rounded-xl p-4 shadow-lattice-sm';
+  'os-card bg-lattice-surface border border-lattice-border rounded-xl p-4 shadow-lattice-sm';
 
 const panelHover =
-  'bg-lattice-surface border border-lattice-border rounded-xl p-4 shadow-lattice-sm hover:shadow-lattice-md hover:border-white/15 transition-all duration-150 cursor-pointer';
+  `${panel} hover:shadow-lattice-md hover:border-white/15 transition-all duration-150 cursor-pointer`;
 
 /**
  * Panel without padding — for components that manage their own inner
@@ -77,7 +77,7 @@ const btnBase =
 // with a DARK label reads restrained and premium (Linear-style) and clears WCAG
 // contrast that white-on-cyan did not. Motion is a plain color transition.
 const btnPrimary =
-  'bg-neon-blue text-lattice-void font-semibold rounded-lg px-4 py-2 hover:bg-neon-blue/90 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-neon-blue/50 focus:ring-offset-2 focus:ring-offset-lattice-void disabled:opacity-50 disabled:cursor-not-allowed';
+  'os-primary bg-neon-blue text-lattice-void font-semibold rounded-lg px-4 py-2 hover:bg-neon-blue/90 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-neon-blue/50 focus:ring-offset-2 focus:ring-offset-lattice-void disabled:opacity-50 disabled:cursor-not-allowed';
 
 const btnSecondary =
   'bg-lattice-elevated text-gray-200 font-medium rounded-lg px-4 py-2 border border-lattice-border hover:border-white/20 hover:bg-white/[0.08] transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/20 disabled:opacity-50 disabled:cursor-not-allowed';
@@ -101,7 +101,7 @@ const btnNeon = (color: 'blue' | 'purple' | 'cyan' | 'green' | 'pink' = 'blue') 
 // theme: 1.0:1). `text-lattice-text` flips with the theme (#e4e4e7 dark /
 // #18181b light): typed-text contrast 14.68:1 dark, 17.72:1 light.
 const input =
-  'w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-lattice-text placeholder:text-gray-500 outline-none focus:border-neon-blue transition-colors';
+  'os-field w-full px-3 py-2 bg-lattice-surface border border-lattice-border rounded-lg text-lattice-text placeholder:text-gray-500 outline-none focus:border-neon-blue transition-colors';
 
 const textarea = `${input} resize-none`;
 
@@ -137,15 +137,15 @@ const tabBar =
   'flex gap-1 border-b border-lattice-border px-4 overflow-x-auto no-scrollbar';
 
 const tabActive = (color: string = 'neon-blue') =>
-  `flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px text-${color} border-${color}`;
+  `os-tab ${color === 'neon-blue' ? 'os-tab-current' : ''} flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px text-${color} border-${color}`;
 
 const tabInactive =
-  'flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px text-gray-400 border-transparent hover:text-white hover:border-gray-600 transition-colors';
+  'os-tab flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px text-gray-400 border-transparent hover:text-white hover:border-gray-600 transition-colors';
 
 /** Loading placeholder — the skeleton/shimmer token. Single source for
  * every loading-state surface (components/ui/Skeleton.tsx migrated to it
  * in audit Q71/B#11; components/common/Skeleton.tsx uses the same tone). */
-const skeleton = 'animate-pulse bg-lattice-border/50';
+const skeleton = 'animate-pulse bg-lattice-border/50 motion-reduce:animate-none';
 
 /** Focus ring utility — visible focus for keyboard navigation */
 const focusRing =

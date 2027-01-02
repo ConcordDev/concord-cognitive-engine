@@ -7,9 +7,9 @@
   --lattice-elevated-rgb: 34 37 45;
   --lattice-border-rgb: 53 56 64;
   --lattice-text-rgb: 245 244 242;
-  --warm: #ffe7c5;
+  --warm: var(--os-brand);
   --muted: #d0d2d9;
-  --tap: 2.5rem;
+  --tap: var(--tap-target);
   position: relative;
   display: flex;
   align-items: center;
@@ -46,7 +46,7 @@
   align-items: center;
   justify-content: center;
   width: var(--tap);
-  height: 2.5rem;
+  height: var(--tap);
   padding: 0;
   white-space: nowrap;
   border-radius: .625rem;
@@ -88,7 +88,7 @@
 .signup {
   white-space: nowrap;
   padding: 0 .75rem;
-  height: 2.25rem;
+  height: var(--tap);
   font-size: .875rem;
   border-radius: 2rem;
 }
@@ -198,7 +198,7 @@
 .lensMark > span { border-radius: inherit; }
 
 @media (max-width: 479px) {
-  .bar { padding: 0 .25rem; --tap: 2.25rem; }
+  .bar { padding: 0 .25rem; }
   .login, .signup { font-size: .8125rem; padding: 0 .5rem; }
   .signup { margin-left: 0; }
   .bar .notifications { position: static; }
@@ -213,10 +213,6 @@
 
 @media (max-width: 379px) {
   .lensMark > span { max-width: 1.25rem; max-height: 1.25rem; }
-}
-
-@media (max-width: 359px) {
-  .bar { --tap: clamp(2rem, 10.5vw, 2.5rem); }
 }
 
 .topics { border-top: 1px solid rgb(255 255 255 / 10%); margin-top: 6px; padding: 4px 10px 8px; font-size: 13px; }

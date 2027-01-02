@@ -101,7 +101,7 @@ export function Modal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="os-dialog-host fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop: pointer-only dismiss. Keyboard users get Escape and the
           close button; a focusable aria-hidden backdrop is a dead stop. */}
       <div
@@ -115,11 +115,11 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? 'modal-title' : undefined}
-        className={`relative w-full ${sizeStyles[size]} bg-lattice-surface border border-lattice-border rounded-xl shadow-2xl overflow-hidden`}
+        className={`os-overlay os-dialog relative w-full ${sizeStyles[size]} border overflow-hidden`}
       >
         {/* Header */}
         {(title || showCloseButton) && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-lattice-border">
+          <div className="flex shrink-0 items-center justify-between px-6 py-2 border-b border-lattice-border">
             {title && (
               <h2 id="modal-title" className="text-lg font-semibold">
                 {title}
@@ -127,8 +127,9 @@ export function Modal({
             )}
             {showCloseButton && (
               <button
+                type="button"
                 onClick={onClose}
-                className="p-2 rounded-lg hover:bg-lattice-elevated transition-colors ml-auto"
+                className="grid h-11 w-11 place-items-center rounded-lg hover:bg-lattice-elevated transition-colors ml-auto"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -138,7 +139,7 @@ export function Modal({
         )}
 
         {/* Content */}
-        <div className="p-6">{children}</div>
+        <div className="overflow-y-auto overscroll-contain p-6">{children}</div>
       </div>
     </div>
   );

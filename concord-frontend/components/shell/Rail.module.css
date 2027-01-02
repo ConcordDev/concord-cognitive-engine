@@ -1,9 +1,8 @@
 .spine, .drawer, .mobile {
   color-scheme: dark;
-  color: #edf0f5;
-  --edge: 1px solid #ffffff24;
-  --ivory: #ffe6be;
-  --glass: #0b0e15f5;
+  color: var(--os-ink);
+  --edge: 1px solid var(--os-edge);
+  --ivory: var(--os-brand);
 }
 .brand, .gem { background: url(/orrery/gem.webp) center / 32px no-repeat; filter: drop-shadow(0 0 10px #a6d8ff44); }
 .brand { flex: 0 0 3.5rem; }
@@ -50,11 +49,11 @@
 .drawer {
   position: fixed; inset: 68px auto auto 88px; padding: 0; margin: 0;
   max-height: calc(100dvh - 88px); width: 390px; max-width: 100%; overflow-y: auto;
-  scrollbar-width: thin; overscroll-behavior: contain; border-radius: 28px; border: var(--edge);
-  background: linear-gradient(140deg,#ffffff0a,transparent 40%),#0e1119eb;
-  box-shadow: 0 16px 60px #0007, inset 0 1px #ffffff21; backdrop-filter: blur(30px);
+  scrollbar-width: thin; overscroll-behavior: contain; border-radius: var(--os-sheet-radius); border: var(--edge);
+  background: linear-gradient(140deg, var(--os-raised), transparent 35%), var(--os-surface);
+  box-shadow: var(--os-shadow);
 }
-.drawer::backdrop { background: #02060c4a; }
+.drawer::backdrop { background: #02060c80; }
 :is(:global(.light), [data-theme="light"]) .drawer {
   --lattice-deep-rgb: 13 13 20;
   --lattice-elevated-rgb: 26 26 36;
@@ -63,7 +62,7 @@
 :is(:global(.light), [data-theme="light"]) .drawer :is(:global(.text-white),:global(.text-gray-200),:global(.text-gray-300)) { color: #f1f3f8; }
 :is(:global(.light), [data-theme="light"]) .drawer :is(:global(.text-gray-400),:global(.text-gray-600)) { color: #b8bfcb; }
 .drawer .heading h2:focus { outline: none; }
-.panel { position: relative; padding: 22px 24px 14px; }
+.panel { position: relative; padding: var(--space-md) var(--space-lg); }
 .panel::before {
   content: ''; position: absolute; pointer-events: none; inset: 0 0 auto auto; height: 125px; width: 55%;
   background: url(/orrery/eclipse.webp) center -22px / cover; opacity: .55;
@@ -72,19 +71,19 @@
 .heading, .label, .search, .results > div, .results a, .recent a, .group, .tile, .all {
   display: flex; align-items: center; gap: 12px;
 }
-.heading h2 { font-size: 28px; line-height: 1.2; font-weight: 500; letter-spacing: -.04em; flex: 1; }
+.heading h2 { font-size: var(--os-title); line-height: 1.2; font-weight: 550; letter-spacing: -.035em; flex: 1; }
 .heading button, .search button, .results button {
-  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; width: var(--tap-target); height: var(--tap-target); border-radius: 50%; flex: none;
 }
 .heading button { background: #ffffff08; border: var(--edge); }
-.search { margin-top: 18px; border: var(--edge); border-radius: 14px; padding: 0 6px 0 14px; background: #04070c88; }
-.search input { width: 100%; min-width: 0; background: transparent; height: 46px; outline: none; font-size: 16px; color: #fff; }
+.search { margin-top: var(--space-md); border: 1px solid var(--os-control-edge); border-radius: var(--os-control-radius); padding: 0 6px 0 14px; background: var(--os-base); }
+.search input { width: 100%; min-width: 0; background: transparent; height: 46px; outline: none; font-size: var(--os-body); color: var(--os-ink); }
 /* The whole field shows focus (below), so the bare input doesn't draw a second box. */
 .search input:focus-visible { outline: none !important; box-shadow: none !important; }
-.search input::placeholder { color: #b9bfca; }
-.search:focus-within { border-color: var(--ivory); }
-.label { color: #c3c9d2; justify-content: space-between; font-size: 14px; font-weight: 500; margin: 20px 0 10px; }
-.label button { color: var(--ivory); padding: 9px; margin: -9px; border-radius: 9px; }
+.search input::placeholder { color: var(--os-muted); }
+.search:focus-within { border-color: var(--ivory); box-shadow: var(--os-glow); }
+.label { color: var(--os-muted); justify-content: space-between; font-size: var(--os-label); font-weight: 500; margin: 20px 0 10px; }
+.label button { min-height: var(--tap-target); min-width: var(--tap-target); color: var(--ivory); padding: 9px; margin: -9px; border-radius: var(--os-control-radius); }
 .shelf, .recent { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
 .shelf { border-bottom: var(--edge); padding-bottom: 16px; }
 .shelf > * { display: flex; flex-direction: column; gap: 8px; align-items: center; position: relative; text-align: center; padding: 5px 1px; font-size: 13px; border-radius: 12px; overflow-wrap: anywhere; }
@@ -93,7 +92,11 @@
 .recent { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .recent a { font-size: 14px; gap: 9px; background: #ffffff08; border: var(--edge); border-radius: 14px; padding: 12px 9px; overflow-wrap: anywhere; }
 .group, .tile, .results a { width: 100%; text-align: left; min-height: 49px; border-radius: 12px; padding: 6px; }
-.group small, .tile small, .results small, .recent small { color: #b8bfc9; font-size: 12px; display: block; }
+.group { min-height: 60px; padding: 8px 12px; gap: 2px 12px; display: grid; grid-template-columns: 1fr auto; font-size: var(--os-label); }
+.group + .tile { margin-top: var(--space-xs); }
+.group[aria-expanded=true] { background: var(--os-overlay); color: var(--ivory); }
+.group svg:last-child { grid-column: 2; grid-row: 1 / 3; }
+.group small, .tile small, .results small, .recent small { color: var(--os-muted); font-size: var(--os-caption); display: block; }
 .group svg:last-child { margin-left: auto; width: 16px; }
 .group[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
 .place { display: block; padding: 9px 6px; border-radius: 12px; }
@@ -108,10 +111,10 @@
 .more { font-size: 13px; color: #c3c9d2; }
 .brand:focus-visible, .spine :focus-visible, .drawer :is(a,button):focus-visible, .mobile :focus-visible { outline: 2px solid #ffe7bf; outline-offset: -2px; }
 @media (max-width: 1023px) {
-  .drawer { inset: auto 0 0; margin: auto; width: min(100%, 500px); max-height: 90dvh; border-radius: 26px 26px 0 0; }
+  .drawer { inset: auto 0 0; margin: auto; width: min(100%, 500px); max-height: 90dvh; border-radius: var(--os-sheet-radius) var(--os-sheet-radius) 0 0; }
   .panel { padding: 16px 18px calc(8px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .drawer[open] { animation: reveal .19s ease-out; }
+  .drawer[open] { animation: reveal var(--os-reveal) var(--os-ease); }
   @keyframes reveal { from { opacity: 0; transform: translateY(10px); } }
 }

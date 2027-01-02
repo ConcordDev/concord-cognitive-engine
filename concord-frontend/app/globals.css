@@ -47,10 +47,72 @@
   --space-3xl: 64px;
   --tap-target: 44px;
 
+  /* Shared chrome only. App materials and ink still belong to each lens. */
+  --os-base: #080b11;
+  --os-surface: #101620;
+  --os-raised: #19212e;
+  --os-overlay: #232d3b;
+  --os-ink: #f5f6fa;
+  --os-muted: #bac5d6;
+  --os-brand: #ffe6be;
+  --os-on-brand: #24190e;
+  --os-edge: #ffffff24;
+  --os-control-edge: #78869b;
+  --os-caption: .75rem;
+  --os-label: .875rem;
+  --os-body: 1rem;
+  --os-title: 1.5rem;
+  --os-control-radius: .75rem;
+  --os-card-radius: 1rem;
+  --os-sheet-radius: 1.5rem;
+  --os-lip: inset 0 1px #ffffff10;
+  --os-shadow: var(--os-lip), 0 16px 48px #0006, 0 3px 8px #0003;
+  --os-glow: 0 0 0 3px #ffe6be26;
+  --os-quick: 120ms;
+  --os-reveal: 220ms;
+  --os-ease: cubic-bezier(.2,.75,.25,1);
+  --os-settle: cubic-bezier(.32,0,.18,1);
+
   /* ── Lens identity (overridden per-lens via useLensIdentity) ── */
   --lens-accent: var(--accent-primary);
   --lens-secondary: var(--text-secondary);
   --lens-gradient: linear-gradient(135deg, transparent, transparent);
+}
+
+.os-card, .os-overlay, .os-field {
+  color: var(--os-ink);
+  background: var(--os-surface);
+  border-color: var(--os-edge);
+  border-radius: var(--os-card-radius);
+  box-shadow: var(--os-lip);
+}
+.os-overlay {
+  background: var(--os-raised);
+  border-radius: var(--os-sheet-radius);
+  box-shadow: var(--os-shadow);
+}
+.os-field {
+  background: var(--os-base);
+  border-color: var(--os-control-edge);
+  border-radius: var(--os-control-radius);
+  min-height: var(--tap-target);
+}
+.os-field::placeholder { color: var(--os-muted); }
+.os-field:focus, .os-field:focus-within { border-color: var(--os-brand); box-shadow: var(--os-glow); }
+.os-primary, .os-primary:hover {
+  background: var(--inlay, var(--os-brand));
+  color: var(--os-on-brand);
+  border-radius: var(--os-control-radius);
+  transition: box-shadow var(--os-quick) var(--os-ease);
+}
+.os-primary:is(:hover, :focus-visible):not(:disabled) { box-shadow: var(--os-glow); }
+.os-tab { min-height: var(--tap-target); font-size: var(--os-label); }
+.os-tab-current { color: var(--inlay, var(--os-brand)); border-color: currentColor; }
+.os-dialog { display: flex; flex-direction: column; max-height: 90dvh; }
+@media (max-width: 639px) {
+  .os-dialog-host { padding: 0; align-items: flex-end; }
+  .os-dialog { max-width: none; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .os-field { font-size: var(--os-body); }
 }
 
 /* FIX-translation-007: native form controls (select dropdown popups,
@@ -1001,12 +1063,25 @@ html.a11y-high-contrast :focus-visible {
 
 /* Reduced motion — kill CSS animation/transition everywhere; the 3D world +
    GameJuice additionally gate on window.__CONCORD_REDUCE_MOTION__. */
+@media (prefers-reduced-motion: reduce) {
+  :root, *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+html.a11y-reduce-motion,
 html.a11y-reduce-motion *,
 html.a11y-reduce-motion *::before,
 html.a11y-reduce-motion *::after {
   animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+  transition-delay: 0s !important;
   scroll-behavior: auto !important;
 }
 
