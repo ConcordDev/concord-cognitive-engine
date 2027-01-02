@@ -304,6 +304,7 @@ export function useOfflineFirst<T = unknown>(
  */
 export function useSyncStatus() {
   const [pending, setPending] = useState(0);
+  const [conflicted, setConflicted] = useState(0);
   const [online, setOnline] = useState(isOnline());
 
   // Check pending actions count. This mounts globally (SyncIndicator, part
@@ -314,8 +315,10 @@ export function useSyncStatus() {
   const check = useCallback(async () => {
     try {
       const db = getDB();
-      const count = await db.pendingActions.filter(a => !a.quarantined).count();
+      const actions = await db.pendingActions.toArray();
+      const count = actions.filter(a => !a.quarantined && !a.conflict).length;
       setPending(count);
+      setConflicted(actions.filter(a => a.conflict).length);
     } catch {
       // IDB not available
     }
@@ -334,5 +337,5 @@ export function useSyncStatus() {
     };
   }, [check]);
 
-  return { pending, online, syncing: false };
+  return { pending, conflicted, online, syncing: false };
 }

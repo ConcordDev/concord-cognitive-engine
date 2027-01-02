@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useSyncStatus } from '@/hooks/useOfflineFirst';
 import { Z_INDEX } from '@/lib/ui/z-index';
 import { SYNC_INDICATOR_VISIBILITY_EVENT } from '@/lib/ui/overlay-events';
@@ -15,13 +15,8 @@ import { SYNC_INDICATOR_VISIBILITY_EVENT } from '@/lib/ui/overlay-events';
  *   - Offline, nothing queued: gray "Offline"
  */
 export default function SyncIndicator() {
-  const { pending, online } = useSyncStatus();
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    // Show when offline or when there are pending items
-    setVisible(!online || pending > 0);
-  }, [online, pending]);
+  const { pending, conflicted, online } = useSyncStatus();
+  const visible = !online || pending > 0 || conflicted > 0;
 
   // Toasts.tsx listens for this to move the transient-notification stack out
   // of the way instead of sharing this exact bottom-right corner with us.
@@ -62,6 +57,15 @@ export default function SyncIndicator() {
         <div className="flex items-center gap-2 bg-gray-500/20 border border-gray-500/40 text-gray-400 px-3 py-2 rounded-lg">
           <span className="inline-block w-2 h-2 bg-gray-500 rounded-full" />
           Offline
+        </div>
+      )}
+      {conflicted > 0 && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 bg-rose-500/20 border border-rose-500/40 text-rose-300 px-3 py-2 rounded-lg"
+        >
+          <span className="inline-block w-2 h-2 bg-rose-400 rounded-full" />
+          {conflicted} sync conflict{conflicted !== 1 ? 's' : ''} need review
         </div>
       )}
     </div>
