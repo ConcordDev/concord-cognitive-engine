@@ -61,9 +61,10 @@ export function calculateFeeMicro(amountMicro, rateBps) {
 // this bps table alone cannot express the cap, so WITHDRAWAL pricing
 // must go through calculateFee), royalty payouts at the coin fee,
 // emergent/typed-transfer 0%.
-// TOKEN_PURCHASE keeps the legacy 1.46% deposit rate.
+// TOKEN_PURCHASE is fee-free; card processing and the deposit service fee
+// are recovered on the card charge through depositChargeCents().
 export const FEE_RATES_BPS = {
-  TOKEN_PURCHASE: 146,        // legacy 1.46% deposit rate
+  TOKEN_PURCHASE: 0,
   TRANSFER: 0,
   WITHDRAWAL: 100,            // 1%, capped $25 in fees.js
   MARKETPLACE_PURCHASE: 400,  // 4% flat total

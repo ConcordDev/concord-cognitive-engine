@@ -11,10 +11,10 @@ Concord is operated by [Your LLC Name], a Delaware limited liability company.
 
 ## 2. What Concord Is
 
-Concord is a cognitive operating system — a platform where users create, share, trade, and discover knowledge across 112 domain lenses. The Platform includes:
+Concord is a cognitive operating system — a platform where users create, share, trade, and discover knowledge across its domain lenses. The Platform includes:
 
 - **Knowledge Units (DTUs):** Structured knowledge objects you create, share, and trade
-- **Lenses:** Domain-specific interfaces (Music, Finance, Legal, Code, Art, and 107 more)
+- **Lenses:** Domain-specific interfaces for work, creation, services, and everyday tasks
 - **Marketplace:** A marketplace where users buy and sell DTUs and digital artifacts
 - **Concord Coin (CC):** A platform currency used for all transactions within Concord
 - **Emergent Entities:** Autonomous AI agents that create content, trade, and participate in the economy
@@ -81,7 +81,7 @@ Concord Coin (CC) is a platform currency. It is not a cryptocurrency, security, 
 
 ### 5.2 Purchasing CC
 
-You purchase CC using US dollars through Stripe. Every dollar spent to purchase CC is held in the Creator Vault, a dedicated account that backs every coin in circulation at a 1:1 ratio.
+You purchase CC using US dollars through Stripe. The buyer receives every Concord Coin requested. The card charge adds Stripe processing costs and the Platform's 10¢ deposit service fee, grossed up so the purchased coins remain 1:1 backed.
 
 ### 5.3 Spending CC
 
@@ -107,10 +107,12 @@ You may list DTUs and digital artifacts for sale on the Marketplace. You set the
 
 ### 6.2 Fees
 
-- Platform transaction fee: 1.46% on all CC transactions
-- Marketplace fee: 4% on marketplace sales
-- Total maximum fee on marketplace sale: 5.46%
-- Seller receives minimum 64.54% of the sale price after fees and royalties (30% royalty cap)
+- Coin deposits: 2.9% plus 30¢ card processing and a 10¢ service fee, grossed up so the buyer receives every coin requested
+- Marketplace fee: 4% total on marketplace sales
+- Royalty payout fee: 2% when an accrued royalty reaches a creator balance
+- Cash-out fee: 1%, capped at $25
+- Small-business card fee: 2% plus recovered Stripe processing for standard businesses; 0% for healthcare and government MCCs, as defined by Stripe account classification
+- Seller receives at least 70% of the sale's net proceeds after the 4% marketplace fee and before any royalty payout fee; this is 67.2% of the sale price after all marketplace and royalty deductions at the 30% royalty cap
 
 ### 6.3 Seller Responsibilities
 
@@ -128,7 +130,7 @@ When you sell a DTU that cites other creators' work, a portion of the sale (up t
 
 ### 7.2 Royalty Cap
 
-Total royalties on any single sale never exceed 30% of the sale price. The seller always receives at least 64.54% after fees and royalties.
+Total royalties on any single sale never exceed 30% of the net sale proceeds after the 4% marketplace fee. The seller always receives at least 70% of net proceeds, equal to 67.2% of the original sale price at the royalty cap.
 
 ### 7.3 Citation is Opt-In
 
@@ -199,7 +201,7 @@ The following commitments are enforced by the Platform's architecture and cannot
 
 ### 10.2 Pricing
 
-Platform fees (1.46% transaction, 4% marketplace) are fixed. We do not plan to increase them.
+The current fee schedule is 4% on marketplace sales, a 2% royalty payout fee, a 1% cash-out fee capped at $25, and deposit processing plus a 10¢ service fee. Small-business card fees and their category exemptions are listed in Section 6.2.
 
 ## 11. Limitations
 

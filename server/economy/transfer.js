@@ -130,7 +130,8 @@ export function executeTransfer(db, { from, to, amount, type = "TRANSFER", metad
 
 /**
  * Execute a marketplace purchase: buyer pays seller, platform takes
- * the ruled 6%. Canonical engine settlement (Phase 2b-1); price-0
+ * the versioned 4% marketplace policy rate. Canonical engine settlement
+ * (Phase 2b-1); price-0
  * never reaches here (free listings settle ledger-free upstream).
  */
 export function executeMarketplacePurchase(db, { buyerId, sellerId, amount, listingId, metadata = {}, refId, requestId, ip }) {

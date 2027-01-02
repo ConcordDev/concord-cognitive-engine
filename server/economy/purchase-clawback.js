@@ -7,7 +7,7 @@
 // Shape of a clawback, for a card purchase found by its PaymentIntent:
 //   - the buyer is debited their share (the CC credited to them, pro rata to
 //     the cash returned) — a REVERSAL row from the buyer;
-//   - the platform is debited its legacy 1.46% purchase-fee share the same way;
+//   - the platform is debited its recorded purchase-fee share the same way;
 //   - the coins leave the treasury, with the cash that actually left Concord
 //     (the refund, or the disputed amount plus Stripe's dispute fee).
 // The buyer's balance may go below zero when they already spent the coin.
