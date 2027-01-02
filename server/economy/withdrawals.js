@@ -127,7 +127,8 @@ const MAX_WITHDRAW_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 
 export function requestWithdrawal(db, { userId, amount }) {
   const amountCheck = validateAmount(amount);
   if (!amountCheck.ok) return amountCheck;
-  // Ruled minimum cash-out is $5, on every path (not only the route).
+  // The versioned policy minimum cash-out is 15 coins on every path (not
+  // only the route).
   const minCoins = minWithdrawCoins();
   if (amount < minCoins) {
     return { ok: false, error: "below_minimum_withdrawal", min: minCoins };
