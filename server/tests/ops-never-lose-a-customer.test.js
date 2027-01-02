@@ -299,7 +299,8 @@ describe("nothing is lost when things break", () => {
     d.telegram.fail = null; const before = d.to(ANA).length;
     d.later(30); await d.desk.tick(); assert.equal(d.to(ANA).length, before);
     d.later(15); await d.desk.tick(); assert.equal(d.to(ANA).length, before + 1);
-    let tries = 0; d.telegram.fail = () => { tries++; return { error_code: 403, description: "blocked" }; };
+    // Only tries to reach her: run in the morning, the jump below also sends the owner's daily summary.
+    let tries = 0; d.telegram.fail = ({ chat_id }) => { if (String(chat_id) === String(ANA)) tries++; return { error_code: 403, description: "blocked" }; };
     await d.send(ANA, "How much is a full detail?"); d.later(7200); await d.desk.tick();
     assert.equal(tries, 1);
   });
