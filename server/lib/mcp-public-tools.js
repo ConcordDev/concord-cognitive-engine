@@ -1420,7 +1420,9 @@ function _allowlistedValueOk(folded, v) {
   // smith", host "victim.smith", target "victim:smith") are a
   // person reference unless every segment is a legit label word
   // ("general chat" survives, capitalised "Aurora Borealis" too).
-  if (nameLike && /^[a-z][a-z_-]*(?:[\s.:/_-]+[A-Za-z][a-z_-]*)+$/.test(t)) {
+  // Each dash or underscore can match in one place only, so a long
+  // value that doesn't fit is turned down at once.
+  if (nameLike && /^[a-z]+(?:[\s.:/_-]+[A-Za-z][a-z]*)+[_-]*$/.test(t)) {
     const segments = t.split(/[\s.:/_-]+/).filter(Boolean);
     if (!segments.every((seg) => _LEGIT_BARE.has(_foldKey(seg)))) { return false; }
   }
