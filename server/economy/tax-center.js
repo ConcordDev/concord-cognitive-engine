@@ -365,6 +365,80 @@ const DEADLINES = Object.freeze([
  * Year-round Tax Center position (§K): ledger-derived income, missing
  * records, deadlines, unresolved queue, documents. Honest empty states.
  */
+export function connectedAccountPayoutTotals(db, ownerId, { taxYear } = {}) {
+  const year = Number.isInteger(taxYear) ? taxYear : new Date().getUTCFullYear();
+  const from = `${year}-01-01`, to = `${year + 1}-01-01`;
+  let accounts = [];
+  try {
+    accounts = db.prepare(`
+      SELECT stripe_account_id, onboarding_complete, business_mcc
+      FROM stripe_connected_accounts WHERE user_id = ?
+      ORDER BY created_at, stripe_account_id
+    `).all(ownerId);
+  } catch {
+    try {
+      accounts = db.prepare(`
+        SELECT stripe_account_id, onboarding_complete, NULL AS business_mcc
+        FROM stripe_connected_accounts WHERE user_id = ?
+      `).all(ownerId);
+    } catch {
+      return [];
+    }
+  }
+
+  const totals = new Map(accounts.map((account) => [
+    account.stripe_account_id,
+    {
+      stripeAccountId: account.stripe_account_id,
+      onboardingComplete: Boolean(account.onboarding_complete),
+      businessMcc: account.business_mcc || null,
+      payoutCount: 0,
+      grossCents: 0,
+      feeCents: 0,
+      netCents: 0,
+    },
+  ]));
+  try {
+    const notReversed = notReversedPredicate(db, "economy_ledger");
+    const rows = db.prepare(`
+      SELECT json_extract(metadata_json, '$.stripeAccountId') AS stripe_account_id,
+        COUNT(*) AS payout_count,
+        COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0) AS gross_cents,
+        COALESCE(SUM(CAST(ROUND(fee * 100) AS INTEGER)), 0) AS fee_cents,
+        COALESCE(SUM(CAST(ROUND(net * 100) AS INTEGER)), 0) AS net_cents
+      FROM economy_ledger
+      WHERE type = 'WITHDRAWAL' AND status = 'complete'
+        AND from_user_id = ?
+        AND json_extract(metadata_json, '$.payoutStatus') = 'settled'
+        AND json_extract(metadata_json, '$.stripeAccountId') IS NOT NULL
+        AND created_at >= ? AND created_at < ?
+        ${notReversed ? `AND ${notReversed}` : ""}
+      GROUP BY json_extract(metadata_json, '$.stripeAccountId')
+    `).all(ownerId, from, to);
+    for (const row of rows) {
+      const current = totals.get(row.stripe_account_id) || {
+        stripeAccountId: row.stripe_account_id,
+        onboardingComplete: false,
+        businessMcc: null,
+        payoutCount: 0, grossCents: 0, feeCents: 0, netCents: 0,
+      };
+      current.payoutCount = row.payout_count || 0;
+      current.grossCents = row.gross_cents || 0;
+      current.feeCents = row.fee_cents || 0;
+      current.netCents = row.net_cents || 0;
+      totals.set(row.stripe_account_id, current);
+    }
+  } catch {
+    // Older/minimal ledgers do not carry payout metadata. The account rows
+    // remain visible with honest zero totals instead of a fabricated total.
+  }
+  return [...totals.values()].map((row) => ({
+    ...row,
+    taxYear: year,
+    basis: "settled Stripe Connect cash-out ledger rows; reversals excluded",
+  }));
+}
+
 export function taxCenterPosition(db, ownerId, { taxYear } = {}) {
   ensureTaxCenterTables(db);
   const year = Number.isInteger(taxYear) ? taxYear : new Date().getUTCFullYear();
@@ -394,6 +468,7 @@ export function taxCenterPosition(db, ownerId, { taxYear } = {}) {
       totalCents: incomeRow?.cents || 0, entries: incomeRow?.c || 0,
       basis: "ledger marketplace credit + royalty payout rows in tax year; taxes separate, never blended",
     },
+    connectedAccountPayouts: connectedAccountPayoutTotals(db, ownerId, { taxYear: year }),
     documents,
     unresolved,
     missing,

@@ -7,6 +7,9 @@
 //
 // x²-x=0 — a value is either exact (integer) or wrong (float).
 
+import { FEES } from "./fees.js";
+import { ECONOMIC_POLICY } from "./policy-registry.js";
+
 const MICRO = 1_000_000; // 1 CC = 1,000,000 micro
 
 // ── Conversion Functions ───────────────────────────────────────────────────
@@ -46,7 +49,7 @@ export function stripeCentsToMicro(cents, tokensPerUsd = 1) {
  * e.g., 4% = 400 bps → fee = amount * 400 / 10000
  *
  * @param {number} amountMicro — amount in micro-CC (integer)
- * @param {number} rateBps — rate in basis points (e.g., 600 for 6%)
+ * @param {number} rateBps — rate in basis points (e.g., 400 for 4%)
  * @returns {{ fee: number, net: number }}
  */
 export function calculateFeeMicro(amountMicro, rateBps) {
@@ -61,16 +64,18 @@ export function calculateFeeMicro(amountMicro, rateBps) {
 // this bps table alone cannot express the cap, so WITHDRAWAL pricing
 // must go through calculateFee), royalty payouts at the coin fee,
 // emergent/typed-transfer 0%.
-// TOKEN_PURCHASE keeps the legacy 1.46% deposit rate.
+// TOKEN_PURCHASE is 0%: checkout gross-up charges card costs without
+// reducing the coin amount credited.
+const toBps = (type) => Math.round(FEES[type] * 10_000);
 export const FEE_RATES_BPS = {
-  TOKEN_PURCHASE: 146,        // legacy 1.46% deposit rate
+  TOKEN_PURCHASE: toBps("TOKEN_PURCHASE"),
   TRANSFER: 0,
-  WITHDRAWAL: 100,            // 1%, capped $25 in fees.js
-  MARKETPLACE_PURCHASE: 400,  // 4% flat total
+  WITHDRAWAL: toBps("WITHDRAWAL"),
+  MARKETPLACE_PURCHASE: toBps("MARKETPLACE_PURCHASE"),
   EMERGENT_TRANSFER: 0,
-  ROYALTY_PAYOUT: 200,        // coin fee on payout
-  musicDistribution: 400,
-  artDistribution: 400,
+  ROYALTY_PAYOUT: toBps("ROYALTY_PAYOUT"),
+  musicDistribution: toBps("musicDistribution"),
+  artDistribution: toBps("artDistribution"),
 };
 
 /**
@@ -91,7 +96,7 @@ export function calculateFeeForType(type, amountMicro) {
   let { fee, net } = calculateFeeMicro(amountMicro, rateBps);
   if (type === "WITHDRAWAL") {
     // Cash-out cap: $25 = 25 CC (policy-registry cashOut.feeCap).
-    const capMicro = 25 * MICRO;
+    const capMicro = ECONOMIC_POLICY.cashOut.feeCap * MICRO;
     if (fee > capMicro) { fee = capMicro; net = amountMicro - fee; }
   }
   return { fee, net, rateBps };

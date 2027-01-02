@@ -272,7 +272,12 @@ export function executeCorrection(db, {
   const purchase = getPurchase(db, purchaseId);
   if (!purchase) return { ok: false, error: "purchase_not_found" };
 
-  const correctionRefId = `correction:${correctionType.toLowerCase()}:${purchaseId}:${Date.now()}`;
+  // A reversal is a state transition for a purchase, not a new occurrence on
+  // each admin click. Give it a stable ref so retries are idempotent without
+  // depending on two calls landing in the same millisecond.
+  const correctionRefId = correctionType === "REVERSAL"
+    ? `correction:reversal:${purchaseId}`
+    : `correction:${correctionType.toLowerCase()}:${purchaseId}:${Date.now()}`;
   const batchId = generateTxId();
 
   // Check if this exact correction was already done
@@ -303,20 +308,53 @@ export function executeCorrection(db, {
  * Reverse an entire purchase settlement. Creates counter-entries for all original entries.
  */
 function executeReversalCorrection(db, purchase, { correctionRefId, batchId, reason, actor }) {
-  const refId = purchase.ref_id || `purchase:${purchase.purchase_id}`;
-  const originalEntries = checkRefIdProcessed(db, refId);
+  const purchaseRefId = purchase.ref_id || `purchase:${purchase.purchase_id}`;
 
-  if (!originalEntries.exists || !originalEntries.entries?.length) {
+  // Older marketplace rows recorded `purchase:<id>` while the cash move used
+  // a generated marketplace ref. Locate the real settlement by the immutable
+  // purchaseId stamp, then include every royalty leg linked through the sale
+  // ref/batch. Reversing only purchase.ref_id left the seller/fee or royalty
+  // legs behind and made a "full refund" non-conserving.
+  let originals = db.prepare(`
+    SELECT * FROM economy_ledger
+    WHERE status = 'complete'
+      AND (
+        ref_id = ?
+        OR json_extract(metadata_json, '$.purchaseId') = ?
+        OR json_extract(metadata_json, '$.batchId') = ?
+      )
+  `).all(purchaseRefId, purchase.purchase_id, purchase.settlement_batch_id || "");
+
+  const sourceIds = new Set([
+    purchaseRefId,
+    purchase.settlement_batch_id,
+    ...originals.map((row) => row.ref_id),
+    ...originals.map((row) => {
+      try { return JSON.parse(row.metadata_json || "{}").batchId; } catch { return null; }
+    }),
+  ].filter(Boolean));
+  if (sourceIds.size) {
+    const ids = [...sourceIds];
+    const placeholders = ids.map(() => "?").join(",");
+    const royaltyRows = db.prepare(`
+      SELECT * FROM economy_ledger
+      WHERE status = 'complete'
+        AND (
+          json_extract(metadata_json, '$.sourceTxId') IN (${placeholders})
+          OR ref_id IN (${placeholders})
+        )
+    `).all(...ids, ...ids);
+    const byId = new Map([...originals, ...royaltyRows].map((row) => [row.id, row]));
+    originals = [...byId.values()];
+  }
+  originals = originals.filter((o) => (
+    !["TOKEN_PURCHASE", "WITHDRAWAL"].includes(o.type)
+    && effectiveLedgerStatus(db, o.id) !== "reversed"
+  ));
+
+  if (!originals.length) {
     return { ok: false, error: "no_ledger_entries_to_reverse" };
   }
-
-  // Build reversal entries — fetch full originals to get from/to
-  // Append-only (Phase 3-1): originals stay 'complete' forever; ones
-  // already reversed via status history are excluded so a second
-  // correction under a different ref cannot double-reverse.
-  const originals = db.prepare(
-    "SELECT * FROM economy_ledger WHERE ref_id = ? AND status = 'complete'"
-  ).all(refId).filter((o) => effectiveLedgerStatus(db, o.id) !== "reversed");
 
   const reversalEntries = compensatingEntriesFor(originals, {
     refId: correctionRefId,
@@ -339,19 +377,18 @@ function executeReversalCorrection(db, purchase, { correctionRefId, batchId, rea
       });
     }
 
+    transitionPurchase(db, purchase.purchase_id, "REFUNDED", {
+      reason: `REVERSAL: ${reason}`,
+      actor,
+      metadata: { correctionRefId, batchId },
+    });
+
     return results;
   });
 
   try {
     const results = doReversal();
     if (results.idempotent) return { ok: true, idempotent: true, entries: results.entries };
-
-    // Transition purchase to REFUNDED
-    transitionPurchase(db, purchase.purchase_id, "REFUNDED", {
-      reason: `REVERSAL: ${reason}`,
-      actor,
-      metadata: { correctionRefId, batchId },
-    });
 
     economyAudit(db, {
       action: "correction_reversal",

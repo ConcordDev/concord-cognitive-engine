@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from "crypto";
 import { executeMarketplacePurchase } from "./transfer.js";
 import { assertPaidPurchaseAllowed } from "./money-gate.js";
-import { distributeRoyalties } from "./royalty-cascade.js";
+import { getAncestorChain } from "./royalty-cascade.js";
 import { createPurchase, transitionPurchase, recordSettlement } from "./purchases.js";
 import { economyAudit } from "./audit.js";
 import { isEmergentAccount } from "./emergent-accounts.js";
@@ -226,13 +226,26 @@ export function purchaseListing(db, { buyerId, listingId, refId, requestId, ip }
     source: "marketplace",
   });
 
-  // 2. Execute the marketplace purchase (applies fees, debits buyer, credits seller)
+  // 2. Resolve the immutable lineage and settle the marketplace purchase in
+  // one transaction: fee, seller proceeds and royalty allocations are a
+  // single conserved write, based on net proceeds after the 4% fee.
+  const royaltyChain = safeJsonParse(listing.royalty_chain_json);
+  const royaltyRecipients = royaltyChain.length > 0
+    ? getAncestorChain(db, listing.content_id).map((a) => ({
+        recipientId: a.creatorId,
+        contentId: a.contentId,
+        generation: a.generation,
+        weight: a.weight,
+      }))
+    : [];
   const txResult = executeMarketplacePurchase(db, {
     buyerId,
     sellerId: listing.seller_id,
     amount: listing.price,
     listingId: listing.id,
     metadata: { purchaseId, contentType: listing.content_type },
+    contentId: listing.content_id,
+    royaltyRecipients,
     refId: purchaseRefId,
     requestId,
     ip,
@@ -253,27 +266,42 @@ export function purchaseListing(db, { buyerId, listingId, refId, requestId, ip }
     actor: "marketplace_service",
   });
 
-  // 4. Distribute royalties to ancestor creators
-  let royaltyResult = { ok: true, totalRoyalties: 0, payouts: [] };
-  const royaltyChain = safeJsonParse(listing.royalty_chain_json);
-  if (royaltyChain.length > 0) {
-    royaltyResult = distributeRoyalties(db, {
-      contentId: listing.content_id,
-      transactionAmount: listing.price,
-      sourceTxId: txResult.batchId,
-      buyerId,
-      sellerId: listing.seller_id,
-      refId: `royalty:${purchaseRefId}`,
-      requestId,
-      ip,
-    });
+  // 4. The canonical settle already allocated every royalty leg atomically.
+  const royaltyResult = txResult.royaltySettlement || {
+    ok: true, totalRoyalties: 0, payouts: [],
+  };
+  // Keep the creator-facing royalty history aligned with the canonical
+  // allocations. Its display tables were intentionally retained when the
+  // old two-step settlement moved into transaction-engine.
+  if (royaltyResult.payouts?.length) {
+    try {
+      const stmt = db.prepare(`
+        INSERT INTO royalty_payouts
+          (id, transaction_id, content_id, recipient_id, amount, generation,
+           royalty_rate, source_tx_id, ledger_entry_id, metadata_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const payout of royaltyResult.payouts) {
+        stmt.run(
+          uid("rpy"), royaltyResult.batchId, payout.contentId,
+          payout.recipientId, payout.amount, payout.generation, payout.rate,
+          purchaseRefId, payout.allocationId,
+          JSON.stringify({ status: payout.status, purchaseId }),
+          nowISO(),
+        );
+      }
+    } catch {
+      // The canonical royalty_allocations row is authoritative; legacy
+      // history is a display compatibility seam on older/minimal builds.
+    }
   }
+  const sellerNet = txResult.quote?.seller ?? txResult.net;
 
   // 5. Record settlement details
   recordSettlement(db, purchaseId, {
     settlementBatchId: txResult.batchId,
     marketplaceFee: txResult.fee,
-    sellerNet: txResult.net,
+    sellerNet,
     totalRoyalties: royaltyResult.totalRoyalties || 0,
     royaltyDetails: royaltyResult.payouts || [],
   });
@@ -311,7 +339,7 @@ export function purchaseListing(db, { buyerId, listingId, refId, requestId, ip }
       listingId,
       sellerId: listing.seller_id,
       fee: txResult.fee,
-      sellerNet: txResult.net,
+      sellerNet,
       totalRoyalties: royaltyResult.totalRoyalties || 0,
       royaltyPayouts: (royaltyResult.payouts || []).length,
     },
@@ -327,7 +355,7 @@ export function purchaseListing(db, { buyerId, listingId, refId, requestId, ip }
     sellerId: listing.seller_id,
     amount: listing.price,
     fee: txResult.fee,
-    sellerNet: txResult.net,
+    sellerNet,
     royalties: {
       total: royaltyResult.totalRoyalties || 0,
       payouts: royaltyResult.payouts || [],
