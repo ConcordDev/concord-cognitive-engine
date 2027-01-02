@@ -87,7 +87,7 @@ export function MeshSignal() {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <section>
         <div className="mb-2 flex items-center gap-2">
           <SignalHigh className="h-4 w-4 text-teal-400" aria-hidden />

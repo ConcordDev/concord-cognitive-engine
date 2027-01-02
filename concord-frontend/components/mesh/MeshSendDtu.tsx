@@ -107,7 +107,7 @@ export function MeshSendDtu() {
     || !!result?.channel && (!resultChannel?.available || resultChannel.status !== 'active');
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="rounded-lg border border-teal-900/40 bg-teal-950/10 p-4">
         <h3 className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-teal-200">
           <Radio className="h-4 w-4" aria-hidden /> Transmit a DTU over the mesh
