@@ -207,7 +207,9 @@ describe("checkout at the operator's price", () => {
     assert.deepEqual(cents({ service: "website_ai_bot", hosting: true }), [50000, 2000]);
     assert.deepEqual(cents({ service: "website_ai_bot", setup_amount_usd: 400 }), [40000]);
     assert.equal(cents({ service: "website_ai_bot", setup_amount_usd: 399 }), "below_minimum_price");
+    assert.deepEqual(cents({ service: "website_ai_bot", setup_amount_usd: 400, hosting: true }), [40000, 2000]);
     assert.deepEqual(cents({ service: "security_check" }), [75000]);
+    assert.deepEqual(cents({ service: "security_check", setup_amount_usd: 600 }), [60000]);
     assert.equal(cents({ service: "security_check", setup_amount_usd: 599 }), "below_minimum_price");
     assert.equal(cents({ service: "agent_setup", setup_amount_usd: 100, hosting: 10 }), "invalid_hosting");
     assert.equal(salesConfig().operator_share_bps, 5000);
@@ -240,7 +242,7 @@ describe("the operator's share", () => {
     assert.equal(stripe.sent.length, 1);
     assert.equal(listOperatorSales(db).length, 1);
   });
-  it("hosting: first bill once, then every month", async () => {
+  it("hosting: checkout completes, invoice.paid records the first bill, then every month records once", async () => {
     connect();
     const made = await link({ service: "assistant", setup_amount_usd: 100, hosting: true });
     const { done } = pay(made.session_id);
@@ -248,7 +250,9 @@ describe("the operator's share", () => {
     await deliver(done);
     assert.equal(stripe.sent.length, 0, "the invoice carries this payment, not the session");
     assert.equal(status(), "paid");
-    await deliver(invoice(made.session_id, "in_1", 11100));
+    const paid = invoice(made.session_id, "in_1", 11100);
+    paid.type = "invoice.paid";
+    await deliver(paid);
     await deliver(invoice(made.session_id, "in_2", 1100));
     assert.deepEqual(stripe.sent.map((t) => t.amount), [3330, 330]);
   });

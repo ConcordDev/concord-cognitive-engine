@@ -476,6 +476,7 @@ export async function handleOperatorSaleEvent(db, stripe, event, deps = {}) {
     if (!chargeId) return { ok: false, error: "charge_not_ready" };
     return recordCharge(db, stripe, chargeId, session.metadata, deps);
   }
+  case "invoice.paid":
   case "invoice.payment_succeeded": {
     if (!obj.subscription && !obj.parent?.subscription_details) return null;
     // Read it back: event payloads follow the endpoint's API version, the
