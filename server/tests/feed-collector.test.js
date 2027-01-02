@@ -214,3 +214,18 @@ test("collector off: straight to the site, and it isn't waited for every time", 
   assert.equal(collectorStatus().resting, true);
   assert.deepEqual(await missedCopies("https://www.nasa.gov/", 0), []);
 });
+
+test("anything else answering at that address, or sending us elsewhere, counts as no collector", async () => {
+  const http = await import("node:http");
+  let sendTo = null;
+  const stranger = http.createServer((_q, r) => { if (sendTo) r.writeHead(302, { location: sendTo }); r.end("hello"); });
+  await new Promise((r) => { stranger.listen(0, "127.0.0.1", r); });
+  try {
+    process.env.CONCORD_FEED_COLLECTOR_URL = `http://127.0.0.1:${stranger.address().port}`; process.env.CONCORD_FEED_COLLECTOR_TOKEN = TOKEN;
+    assert.equal(await askCollector("https://www.nasa.gov/a", {}, { ttlMs: MIN }), null);
+    assert.match(collectorStatus().lastError, /wasn't the collector/);
+    sendTo = "http://127.0.0.1:5050/api/health";
+    assert.equal(await askCollector("https://www.nasa.gov/b", {}, { ttlMs: MIN }), null);
+    assert.match(collectorStatus().lastError, /refused/);
+  } finally { stranger.close(); }
+});
