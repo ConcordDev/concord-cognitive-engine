@@ -53,7 +53,8 @@ export function assemblyCom(parts) {
 /**
  * Explode parts: newPos = pos + (centroid - COM) * factor.
  * factor=0 → no change; factor>0 → push outward from COM.
- * Undoable via existing pushAssemblyRevision / undo.
+ * Undoable via the assembly's own history, which is intentionally separate
+ * from the agent tool undo journal.
  */
 export function explodeAssembly(db, assemblyId, factor = 1) {
   const asm = getAssembly(db, assemblyId);
@@ -99,7 +100,7 @@ export function explodeAssembly(db, assemblyId, factor = 1) {
     updates,
     parts: listParts(db, assemblyId),
     honesty: {
-      note: 'Centroid-from-COM explode of transforms — undoable via history. NOT physics explode / SolidWorks table.',
+      note: 'Centroid-from-COM explode of transforms — assembly-history undo only; no agent-journal entry. NOT physics explode / SolidWorks table.',
     },
   };
 }

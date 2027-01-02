@@ -29,6 +29,7 @@ export function ensureUndoSchema(db) {
       actor_id TEXT NOT NULL,
       tool TEXT NOT NULL,
       label TEXT,
+      session_id TEXT,
       reversal_json TEXT,
       status TEXT NOT NULL DEFAULT 'available',
       created_at INTEGER NOT NULL DEFAULT (unixepoch()),
@@ -38,6 +39,10 @@ export function ensureUndoSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_tool_undo_actor
       ON tool_undo_journal (actor_id, created_at DESC);
   `);
+  const columns = db.prepare("PRAGMA table_info(tool_undo_journal)").all();
+  if (!columns.some((column) => column.name === "session_id")) {
+    db.exec("ALTER TABLE tool_undo_journal ADD COLUMN session_id TEXT");
+  }
   ensured.add(db);
 }
 
@@ -77,7 +82,7 @@ export function cleanReversal(reversal) {
  * not undoable from here). Returns the entry id, or null when there is
  * no database to record in.
  */
-export function registerUndo(db, { actorId, tool, label = null, reversal = null, ttlMs = UNDO_JOURNAL_TTL_MS, now } = {}) {
+export function registerUndo(db, { actorId, tool, label = null, sessionId = null, reversal = null, ttlMs = UNDO_JOURNAL_TTL_MS, now } = {}) {
   if (!db || !actorId || !tool) return null;
   const clean = cleanReversal(reversal);
   const t = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
@@ -85,11 +90,12 @@ export function registerUndo(db, { actorId, tool, label = null, reversal = null,
   try {
     ensureUndoSchema(db);
     db.prepare(`
-      INSERT INTO tool_undo_journal (id, actor_id, tool, label, reversal_json, status, created_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, 'available', ?, ?)
+      INSERT INTO tool_undo_journal (id, actor_id, tool, label, session_id, reversal_json, status, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'available', ?, ?)
     `).run(
       id, String(actorId), String(tool),
       label ? String(label).slice(0, 200) : null,
+      sessionId ? String(sessionId).slice(0, 256) : null,
       clean ? JSON.stringify(clean) : null,
       Math.floor(t / 1000),
       Math.floor((t + Math.min(Math.max(Number(ttlMs) || UNDO_JOURNAL_TTL_MS, 1000), UNDO_JOURNAL_TTL_MS)) / 1000),
@@ -108,6 +114,7 @@ function rowToEntry(row, nowSec) {
     actorId: row.actor_id,
     tool: row.tool,
     label: row.label,
+    sessionId: row.session_id || null,
     reversal,
     undoable: !!reversal && row.status === "available" && row.expires_at > nowSec,
     // undoing/uncertain: a reversal may already have landed; it is

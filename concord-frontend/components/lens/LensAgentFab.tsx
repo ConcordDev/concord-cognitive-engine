@@ -15,13 +15,14 @@
  *   <LensAgentFab lensId="studio" lensPrompt="..." />
  *
  * That's it. The lens now has voice input, BYO model picker, streaming,
- * tool calls across 200+ apps, inline artifact rendering — same as the
+ * tool calls across registered apps, inline artifact rendering — same as the
  * main chat lens.
  */
 
 import { useCallback, useState } from 'react';
 import { useLensTool } from '@/lib/lens-dock';
 import dynamic from 'next/dynamic';
+import { SHELF } from '@/lib/shell/shelf';
 
 const LensAgentPanel = dynamic(() => import('./LensAgentPanel'), { ssr: false });
 
@@ -48,7 +49,7 @@ export default function LensAgentFab({ lensId, lensPrompt, label, position = 'bo
       {floating && <button
         onClick={() => setOpen(true)}
         className={`${posClass} z-30 flex items-center gap-2 px-4 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-amber-50 shadow-2xl ring-2 ring-amber-700/30 text-sm font-medium`}
-        title={`Agent Mode for ${lensId} — 200+ tools, web, compute, citations`}
+        title={`Agent Mode for ${lensId} — ${SHELF.length} apps, web, compute, citations`}
         data-testid={`agent-fab-${lensId}`}
       >
         <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

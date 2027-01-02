@@ -35266,7 +35266,7 @@ registerExpertModeMacros(register);
 
 // Sprint 11 — Agent Mode chat orchestrator. Runs the agentic tool-use
 // loop where the brain calls into web_search / run_compute / browse_url
-// / run_lens_action (any of 200+ lens domain actions) / create_dtu /
+// / run_lens_action (registered lens domain actions) / create_dtu /
 // expert_mode. Routes through the Sprint 10 BYO router so the user's
 // API key kicks in if set. Returns toolCalls + artifacts inline so the
 // UI can render them as they happen.

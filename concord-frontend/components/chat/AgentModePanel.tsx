@@ -8,8 +8,8 @@
  *
  *   • Single-input "do this" prompt at the top
  *   • Inline trace of every tool call as it executes (web_search,
- *     run_compute, browse_url, run_lens_action across any of 200+
- *     lenses, create_dtu, expert_mode)
+ *     run_compute, browse_url, registered lens actions, create_dtu,
+ *     expert_mode)
  *   • Artifact panel — clickable links to any DTUs minted during
  *     the conversation
  *   • Provider chip — shows which brain (BYO Claude/GPT/Grok/Gemini
@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useMediaStore } from '@/store/media';
 import type { ComposedSong } from '@/lib/daw/render-song';
+import { SHELF } from '@/lib/shell/shelf';
 import MarathonPanel from './MarathonPanel';
 import { SongArtifactPlayer } from './SongArtifactPlayer';
 
@@ -258,7 +259,7 @@ export default function AgentModePanel({ open, onClose }: AgentModePanelProps) {
           <Bot className="w-5 h-5 text-[color:var(--nb-ochre,#fbbf24)]" />
           <div>
             <h2 className="text-sm font-semibold text-[color:var(--nb-ink,#f4f4f5)]">Agent Mode</h2>
-            <p className="text-[11px] text-[color:var(--nb-muted,#a1a1aa)]">Tool-using assistant — 200+ apps, web, compute, citations</p>
+            <p className="text-[11px] text-[color:var(--nb-muted,#a1a1aa)]">Tool-using assistant — {SHELF.length} apps, web, compute, citations</p>
           </div>
         </div>
         <button onClick={onClose} className="p-1.5 rounded-md text-[color:var(--nb-muted,#a1a1aa)] hover:text-[color:var(--nb-ink,#f4f4f5)] hover:bg-[var(--nb-wash,#27272a)]" aria-label="Close">
@@ -291,7 +292,7 @@ export default function AgentModePanel({ open, onClose }: AgentModePanelProps) {
         {conversation.length === 0 && (
           <div className="text-center text-sm text-[color:var(--nb-muted,#a1a1aa)] mt-12 px-4">
             <p className="mb-3">
-              Tell Concord to do something. It can call web search, any of the 200+ lens domain
+              Tell Concord to do something. It can call web search, registered lens domain
               actions (legal, finance, music, code, atlas, world…), run physics/math/chemistry
               compute, browse pages, mint cited DTUs.
             </p>

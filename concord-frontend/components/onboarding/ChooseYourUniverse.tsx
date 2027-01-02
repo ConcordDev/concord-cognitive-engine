@@ -27,9 +27,10 @@ import { useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import { Globe, MapPin, Flag, Sparkles, ArrowRight, SkipForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { LENS_REGISTRY } from '@/lib/lens-registry';
 
 // The six core lenses that dominate the onboarding choice. Users can
-// explore all 177 lenses later — this picker is intentionally narrow
+// explore the registered lenses later — this picker is intentionally narrow
 // so new users aren't overwhelmed.
 const PRIMARY_LENSES = [
   { id: 'chat',    label: 'Chat',    description: 'Talk to AI, get answers, think out loud' },
@@ -92,7 +93,7 @@ export function ChooseYourUniverse({ onComplete, onSkip }: Props) {
           </div>
           <h1 className="text-3xl font-bold text-white mb-2">Choose your universe</h1>
           <p className="text-gray-400 max-w-xl mx-auto">
-            Concord has 177 lenses. Pick where you want to start — you can explore all of them later.
+            Concord has {LENS_REGISTRY.length} lenses. Pick where you want to start — you can explore all of them later.
             Your region and country scope what other people see and how they find you.
           </p>
         </div>

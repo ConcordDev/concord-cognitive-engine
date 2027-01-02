@@ -335,6 +335,7 @@ export async function runLensActionMcp(db, args = {}, STATE = null, callCtx = nu
         actorId: imp.actorId,
         tool: `run_lens_action:${domain}.${action}`,
         label: `${domain}.${action}`,
+        sessionId: callCtx?.reqMeta?.sessionId || callCtx?.sessionId || actor?.sessionId || null,
         reversal: result?.undo || result?.result?.undo || null,
       })
       : null;

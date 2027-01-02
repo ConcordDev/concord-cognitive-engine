@@ -91,5 +91,5 @@ export default function registerChatAgentMacros(register) {
     }).finally(_progress.stop);
     // CKPT-19: one reply field every panel can read (the loop's text is `answer`).
     return _loop && typeof _loop === "object" ? { ..._loop, reply: _loop.answer ?? null } : _loop;
-  }, { note: "Agent Mode — runs an agentic tool-use loop with web search, compute, browse_url, run_lens_action (any of 200+ lens domain actions), create_dtu, expert_mode. Routes through Sprint 10 BYO router so user's API key kicks in. Returns answer + toolCalls + artifacts + provenance. Accepts input.message or input.task (alias)." });
+  }, { note: "Agent Mode — runs an agentic tool-use loop with web search, compute, browse_url, run_lens_action (registered lens domain actions), create_dtu, expert_mode. Routes through Sprint 10 BYO router so user's API key kicks in. Returns answer + toolCalls + artifacts + provenance. Accepts input.message or input.task (alias)." });
 }
