@@ -60840,7 +60840,7 @@ app.get("/api/substrate/export", requireAuth(), async (req, res) => {
   res.send(compressed);
 });
 
-app.post("/api/substrate/import", requireAuth(), express.raw({ type: "application/gzip", limit: "50mb" }), async (req, res) => {
+app.post("/api/substrate/import", requireAuth(), ...(uploadRateLimiter ? [uploadRateLimiter] : []), express.raw({ type: "application/gzip", limit: "50mb" }), async (req, res) => {
   const userId = req.user.id;
   // A gzipped file, {data:"<base64 gzip>"}, or a plain {dtus:[...]} object.
   // Anything else is a 400. ?check=1 counts without writing.
