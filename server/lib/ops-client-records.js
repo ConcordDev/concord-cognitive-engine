@@ -2,6 +2,7 @@
 // what was said. Card and ID numbers are blanked before anything here is written.
 import crypto from "node:crypto";
 import { BOOKING_SCHEMA } from "./ops-booking.js";
+import { WAITLIST_SCHEMA } from "./ops-waitlist.js";
 import { ensurePapers, forgetPapers } from "./ops-papers.js";
 import { DOORS_SCHEMA } from "./ops-doors.js";
 
@@ -125,6 +126,7 @@ const days = (name, fallback) => {
 export function ensureClientRecordsSchema(db) {
   db.exec(SCHEMA);
   db.exec(BOOKING_SCHEMA);
+  db.exec(WAITLIST_SCHEMA);
   const has = new Set(db.prepare("PRAGMA table_info(ops_escalations)").all().map((c) => c.name));
   if (!has.has("ref")) db.exec("ALTER TABLE ops_escalations ADD COLUMN ref INTEGER");
   if (!has.has("customer_id")) db.exec("ALTER TABLE ops_escalations ADD COLUMN customer_id TEXT");
@@ -240,6 +242,7 @@ export function forgetCustomer(db, businessId, identity) {
     db.prepare("DELETE FROM ops_customer_routes WHERE identity = ? AND business_id = ?").run(identity, businessId);
     db.prepare("UPDATE ops_audit SET actor_id = NULL WHERE actor_id = ? AND business_id = ?").run(identity, businessId);
     db.prepare("DELETE FROM ops_booking_drafts WHERE customer_id = ?").run(customer.customer_id);
+    db.prepare("DELETE FROM ops_waitlist WHERE customer_id = ?").run(customer.customer_id);
     // The shop keeps the time it set aside, without whose it was.
     db.prepare("UPDATE ops_bookings SET customer_id = NULL, name = NULL, phone = NULL, email = NULL, note = NULL WHERE customer_id = ?").run(customer.customer_id);
     forgetPapers(db, customer.customer_id);
@@ -266,6 +269,7 @@ export function cleanClientRecords(db, deps = {}) {
     ops_door_log: drop("DELETE FROM ops_door_log WHERE rowid IN (SELECT rowid FROM ops_door_log WHERE at < ? AND what IN ('wrote', 'called') LIMIT 2000)", now - days("OPS_DOOR_PROOF_DAYS", 1826)),
     ops_chases: drop("DELETE FROM ops_chases WHERE rowid IN (SELECT rowid FROM ops_chases WHERE since < ? LIMIT 2000)", now - 60 * 86400),
     ops_booking_drafts: drop("DELETE FROM ops_booking_drafts WHERE rowid IN (SELECT rowid FROM ops_booking_drafts WHERE updated_at < ? LIMIT 2000)", now - 86400),
+    ops_waitlist: drop("DELETE FROM ops_waitlist WHERE rowid IN (SELECT rowid FROM ops_waitlist WHERE ends_at < ? LIMIT 2000)", now - 30 * 86400),
     ops_booking_cells: drop("DELETE FROM ops_booking_cells WHERE (business_id, place, cell) IN (SELECT business_id, place, cell FROM ops_booking_cells WHERE booking_id IN (SELECT booking_id FROM ops_bookings WHERE end_at < ?) LIMIT 5000)", now - 7 * 86400),
     ops_special_days: drop("DELETE FROM ops_special_days WHERE rowid IN (SELECT rowid FROM ops_special_days WHERE day < date(?, 'unixepoch') LIMIT 2000)", now - 30 * 86400),
   };

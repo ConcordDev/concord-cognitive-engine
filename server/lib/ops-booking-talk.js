@@ -9,10 +9,11 @@ import { addDays, localNow, sayDay, sayNear, sayTime } from "./ops-days.js";
 import { canWriteFirst, isVisitor, saveMessage } from "./ops-client-records.js";
 import { ownerOf } from "./ops-escalations.js";
 import { aboutMessage, enqueue } from "./ops-outbox.js";
-import { bookingWish, namedServices, notNow, readWhenFor, YES } from "./ops-booking-read.js";
+import { bookingWish, namedServices, notNow, readWhenFor, waitWish, YES } from "./ops-booking-read.js";
 import {
-  acceptBooking, bookingByRef, cancelBooking, comingFor, declineBooking, expireHolds, freeTimes, moveBooking, nextFree, requestBooking, rulesOf, servicesOf, takesBookings,
+  acceptBooking, bookingByRef, cancelBooking, comingFor, declineBooking, expireHolds, freeTimes, moveBooking, nextFree, opensOn, requestBooking, rulesOf, servicesOf, takesBookings,
 } from "./ops-booking.js";
+import { joinWaitlist, leaveWaitlist, passOn, waitingAt, waitlistClock, waitsOf } from "./ops-waitlist.js";
 
 const nowMs = (deps) => (deps?.now ? deps.now() : Date.now());
 const nowSec = (deps) => Math.floor(nowMs(deps) / 1000);
@@ -103,6 +104,7 @@ function place(db, business, customer, draft, day, minute, deps) {
     if (!r.ok) return { error: r.error };
     const b = r.booking, until = `${sayTime(b.minute)} to ${sayTime(b.minute + b.minutes)}`;
     dropDraft(db, customer);
+    const offList = !old && !r.again && leaveWaitlist(db, customer.customer_id, service.service_id, "done", deps) ? ` You're off the waiting list for ${service.name} now.` : "";
     if (r.again) return { say: statusLine(b, today, customer) };
     if (old && b.state === "held" && !moveNow) {
       tellOwner(db, business, `B${old.ref} ${whoIs(b)} wants to move ${old.service}.\nFrom ${sayWhen(old, today)}\nTo ${sayWhen(b, today)}\n\nIs that okay? The old time stays theirs until you say yes.`, { ref: b.ref, buttons: yesNo(b.ref) }, deps);
@@ -110,10 +112,10 @@ function place(db, business, customer, draft, day, minute, deps) {
     }
     if (b.state === "held") {
       tellOwner(db, business, `${old ? `B${b.ref} ${whoIs(b)} picked another time.` : `B${b.ref} New booking request from ${whoIs(b)}`}\n${b.service} (${sayLength(b.minutes)}${b.price ? `, ${b.price}` : ""})\n${sayDay(b.day, today)}, ${until}\n\nBook it? I'm holding the time until ${sayHeld(b, business, today)}.`, { ref: b.ref, buttons: yesNo(b.ref) }, deps);
-      return { say: `I've asked ${shopName(business)} for ${sayJob(b, today)}. It isn't booked yet, but I'm holding the time for you. ${waitLine(customer)}` };
+      return { say: `I've asked ${shopName(business)} for ${sayJob(b, today)}. It isn't booked yet, but I'm holding the time for you. ${waitLine(customer)}${offList}` };
     }
     tellOwner(db, business, old ? `B${b.ref} ${whoIs(b)} moved ${b.service}.\nFrom ${sayWhen(old, today)}\nTo ${sayWhen(b, today)}` : `B${b.ref} New booking: ${whoIs(b)}\n${b.service} (${sayLength(b.minutes)}${b.price ? `, ${b.price}` : ""})\n${sayDay(b.day, today)}, ${until}`, { ref: b.ref }, deps);
-    return { say: old ? `Done. Your ${b.service} is now ${sayWhen(b, today)}.` : `You're booked: ${sayJob(b, today)}. ${CHANGE_IT}` };
+    return { say: old ? `Done. Your ${b.service} is now ${sayWhen(b, today)}.` : `You're booked: ${sayJob(b, today)}. ${CHANGE_IT}${offList}` };
   }).immediate();
 }
 const CHANGE_IT = "To change it, write \"move my booking\" or \"cancel my booking\" here.";
@@ -131,6 +133,58 @@ function cancelTheirs(db, business, customer, b, deps) {
   }).immediate();
 }
 
+// ── The waiting list ────────────────────────────────────────────────────────
+
+const sayPart = (w) => (w.near_min !== null ? ` around ${sayTime(w.near_min)}` : w.from_min > 0 || w.to_min < 1440 ? `, ${w.to_min <= 720 ? "morning" : w.from_min >= 1020 ? "evening" : "afternoon"}` : "");
+const sayWait = (w, today) => `${w.service}, ${w.days_json ? listed(JSON.parse(w.days_json).filter((d) => d >= today).map((d) => sayDay(d, today))) : "any day"}${sayPart(w)}`;
+const HOW_OFF = "To come off it, write \"off the waiting list\".";
+
+/** One message about the waiting list. Null when they can't be written to, so a person answers. */
+function waitTurn(db, business, customer, said, want, draft, deps) {
+  const today = todayAt(business, deps), mine = waitsOf(db, customer.customer_id, deps);
+  if (want === "leave") { const n = leaveWaitlist(db, customer.customer_id, null, "left", deps); return n ? "Done, you're off the waiting list." : "You're not on the waiting list."; }
+  if (want === "where") return mine.length ? `You're on the waiting list for ${mine.map((w) => sayWait(w, today)).join("; ")}. I'll write to you here if it opens up. ${HOW_OFF}` : "You're not on the waiting list.";
+  if (!canWriteFirst(customer, nowSec(deps))) return null;
+  const services = servicesOf(db, business.business_id), named = namedServices(said, services), when = readWhenFor(said, today), book = draft?.kind === "book" ? draft : null;
+  const service = named.length === 1 ? named[0] : services.length === 1 ? services[0] : services.find((s) => s.service_id === book?.service);
+  if (!service) return `What is it for? Write it with the day, like "waiting list ${services[0].name} Friday".\n${services.map((s) => s.name).join("\n")}`;
+  const wanted = when.days ? { days: when.days, part: when.clock?.part || null, near: when.clock?.minutes ? settleTime(db, business, { minutes: service.minutes, clock: when.clock.minutes }, when.days[0], deps) : null } : book?.want || { days: null, part: null, near: null };
+  if (wanted.days) {
+    wanted.days = wanted.days.filter((d) => d >= today && opensOn(db, business, d));
+    if (!wanted.days.length) return "We're closed then. Which other day would you like?";
+  }
+  // Something they'd take is free already: no need to wait.
+  const draftNow = { kind: "book", key: crypto.randomBytes(8).toString("hex"), service: service.service_id, minutes: service.minutes, ...(wanted.days ? { days: wanted.days } : {}), ...(wanted.part ? { part: wanted.part } : {}) };
+  const room = (wanted.days || []).some((day) => freeTimes(db, business, { minutes: service.minutes, day }, deps).some((t) => (wanted.near === null ? inPart([t], wanted.part).length : Math.abs(t - wanted.near) <= 60))), free = room || !wanted.days ? offer(db, business, draftNow, deps) : null;
+  if (free) {
+    keepDraft(db, business, customer, { ...draftNow, part: undefined, ...(free.one ? { days: [free.one] } : {}), asked: "time" }, deps);
+    return `There's no need to wait. These times are free for ${service.name}:\n${free.text}\nWhich one suits you?${wanted.days ? "" : ` If it has to be another day, write it like "waiting list ${service.name} Friday".`}`;
+  }
+  return db.transaction(() => {
+    const r = joinWaitlist(db, business, customer, { service, ...wanted }, deps);
+    if (!r.ok) return `You're already waiting for ${mine.length} things, which is the most I can keep. ${HOW_OFF}`;
+    dropDraft(db, customer);
+    const w = { ...r.wait, service: service.name };
+    tellOwner(db, business, `${whoIs(customer)} is ${r.again ? "now waiting" : "on the waiting list"} for ${sayWait(w, today)}. If a time opens up, I'll offer it to them. Send "waiting list" to see everyone.`, {}, deps);
+    return `You're on the waiting list for ${sayWait(w, today)}. Nothing is booked yet. I'll write to you here if it opens up${w.days_json ? "" : " in the next three weeks"}.${/^(?:fb|ig|wa):/.test(customer.identity) ? " This app only lets me write within a day of your last message, so check back with me too." : ""} ${HOW_OFF}`;
+  }).immediate();
+}
+
+/** Tell the next in line that a time opened. Their "yes" then books it like any other pick. */
+function tellWaiting(db, business, w, { service, day, minute }, deps) {
+  const customer = db.prepare("SELECT * FROM ops_customers WHERE customer_id = ?").get(w.customer_id);
+  if (!customer || !takesBookings(db, business) || !canWriteFirst(customer, nowSec(deps)) || readDraft(db, customer, deps)) return false; // in the middle of something else: later
+  const today = todayAt(business, deps);
+  keepDraft(db, business, customer, { kind: "book", key: crypto.randomBytes(8).toString("hex"), service: service.service_id, minutes: service.minutes, days: [day], clock: [minute], asked: "sure", wait: w.wait_id }, deps);
+  return tellCustomer(db, business, { customer_id: w.customer_id }, `A time opened up at ${shopName(business)}: ${service.name}, ${sayWhen({ day, minute }, today)}${service.price ? ` (${service.price})` : ""}. Would you like it? Write yes, or no to pass. You're the first I'm telling, but I can't hold it, so it goes to whoever takes it first.`, deps);
+}
+
+/** Who is waiting, for the owner. */
+export function waitingList(db, business, deps = {}) {
+  const today = business.config?.timezone ? todayAt(business, deps) : "", rows = waitingAt(db, business.business_id, deps);
+  return rows.length ? `Waiting list, first come first:\n${rows.slice(0, 30).map((w, i) => `${i + 1}. ${whoIs(w)}: ${sayWait(w, today)}${w.state === "offered" ? ` (I offered them ${sayWhen({ day: w.offered_day, minute: w.offered_minute }, today)})` : ""}`).join("\n")}${rows.length > 30 ? `\nand ${rows.length - 30} more` : ""}\nWhen a time opens up, I offer it to the first one it fits.` : "Nobody is on the waiting list.";
+}
+
 const numbered = (rows, line) => rows.map((r, i) => `${i + 1}. ${line(r)}`).join("\n");
 const WANTS_IT = /\b(?:let['’]?s (?:do|get)|i['’]?d like|i(?:['’]?ll)? (?:want|need|take)|can (?:i|we) (?:get|have|do)|looking (?:for|to get)|interested in)\b/i;
 
@@ -144,6 +198,8 @@ export function bookingTurn(db, { business, customer, text, language = "en" }, d
   if (rules.mode === "ask" && !ownerOf(db, business.business_id)) return null; // nobody there to say yes
   const said = String(text).trim(), today = todayAt(business, deps), services = servicesOf(db, business.business_id);
   let draft = readDraft(db, customer, deps);
+  const list = waitWish(said) || (draft?.asked === "list" && YES.test(said) ? "join" : null);
+  if (list) return waitTurn(db, business, customer, said, list, draft, deps);
   let wish = bookingWish(said);
   const named = namedServices(said, services);
   if (!wish && named.length && WANTS_IT.test(said)) wish = "book";
@@ -153,6 +209,7 @@ export function bookingTurn(db, { business, customer, text, language = "en" }, d
   if (!draft && !wish) return null;
   if (draft && !wish && notNow(said)) {
     dropDraft(db, customer);
+    if (draft.wait) { passOn(db, business, draft.wait, deps); return `Okay, I'll offer it to someone else. ${waitsOf(db, customer.customer_id, deps).some((w) => w.wait_id === draft.wait) ? `You're still on the waiting list. ${HOW_OFF}` : "You're off the waiting list now."}`; }
     return draft.kind === "cancel" ? "Okay, I left your booking as it was." : draft.kind === "move" ? "Okay, your booking stays as it was." : "Okay, nothing is booked. Write any time if you change your mind.";
   }
 
@@ -204,12 +261,20 @@ export function bookingTurn(db, { business, customer, text, language = "en" }, d
     return wait("service", `Happy to. What would you like to book?\n${numbered(services, (s) => `${s.name} (${sayLength(s.minutes)}${s.price ? `, ${s.price}` : ""})`)}${some.length < services.length ? `\nDid you mean ${listed(some.map((s) => s.name))}?` : ""}`);
   }
   const what = draft.kind === "move" ? "your booking" : services.find((s) => s.service_id === draft.service).name;
-  const choices = (lead) => {
-    const free = offer(db, business, draft, deps);
-    if (!free) { dropDraft(db, customer); return null; } // full for weeks: the owner should hear about that
+  const choices = (lead, near = null) => {
+    const free = offer(db, business, draft, deps), line = draft.kind === "book" && canWriteFirst(customer, nowSec(deps));
+    if (!free) { // full for weeks: the owner should hear about that
+      dropDraft(db, customer);
+      if (!line || !tellOwner(db, business, `${whoIs(customer)} asked for ${what}, and you have no free time to offer. I told them about the waiting list.`, {}, deps)) return null;
+      keepDraft(db, business, customer, { kind: "book", key: draft.key, service: draft.service, minutes: draft.minutes, asked: "list" }, deps);
+      return `${shopName(business)} has nothing free for ${what} right now. Write "waiting list" and I'll tell you if something opens up.`;
+    }
+    // What they really wanted, in case they'd rather wait for it.
+    const open = line && (near !== null || free.missed) ? draft.days.filter((d) => d >= today && opensOn(db, business, d)) : [];
+    const want = open.length ? { days: open, part: draft.part || null, near } : null;
     if (free.one) draft = { ...draft, days: [free.one] };
-    draft = { ...draft, clock: undefined, part: undefined };
-    return wait("time", `${[lead || (free.missed ? "Nothing is free then." : ""), `These times are free for ${what}:`].filter(Boolean).join(" ")}\n${free.text}\nWhich one suits you?`);
+    draft = { ...draft, clock: undefined, part: undefined, want: want || undefined };
+    return wait("time", `${[lead || (free.missed ? "Nothing is free then." : ""), `These times are free for ${what}:`].filter(Boolean).join(" ")}\n${free.text}\nWhich one suits you?${want ? " If only what you asked for works, write \"waiting list\" and I'll tell you if it opens up." : ""}`);
   };
   if (!draft.clock || draft.days?.length !== 1) return choices("");
 
@@ -223,7 +288,7 @@ export function bookingTurn(db, { business, customer, text, language = "en" }, d
   if (rules.mode === "auto" && !agreed && check.includes(minute)) return wait("sure", `${what[0].toUpperCase()}${what.slice(1)}, ${sayWhen({ day, minute }, today)}. Shall I ${draft.moving ? "move" : "book"} it?`);
   const done = place(db, business, customer, draft, day, minute, deps);
   if (done.say) return done.say;
-  return HAPPENS_TO[done.error] ? choices(HAPPENS_TO[done.error]) : (dropDraft(db, customer), null);
+  return HAPPENS_TO[done.error] ? choices(HAPPENS_TO[done.error], done.error === "taken" ? minute : null) : (dropDraft(db, customer), null);
 }
 
 // ── The owner's side ────────────────────────────────────────────────────────
@@ -357,7 +422,7 @@ export function bookingList(db, business, deps = {}) {
  * in the same step that writes the message, so a restart sends it once.
  */
 export function bookingClock(db, { toBusiness, active }, deps = {}) {
-  const now = nowSec(deps), out = { expired: 0, reminders: 0 };
+  const now = nowSec(deps), out = { expired: 0, reminders: 0, offered: 0 };
   const shops = new Map();
   const shopOf = (id) => {
     if (!shops.has(id)) { const row = db.prepare("SELECT * FROM ops_businesses WHERE business_id = ?").get(id); shops.set(id, row && active(row) ? toBusiness(row) : null); }
@@ -373,6 +438,7 @@ export function bookingClock(db, { toBusiness, active }, deps = {}) {
       out.expired += 1;
     }
   }).immediate();
+  out.offered = waitlistClock(db, { shopOf, tell: (...a) => tellWaiting(db, ...a) }, deps);
   const due = db.prepare("SELECT * FROM ops_bookings WHERE state = 'booked' AND reminded < 3 AND start_at > ? AND (start_at <= ? OR (reminded = 0 AND start_at <= ?)) ORDER BY start_at LIMIT 200").all(now, now + 7200, now + 86400);
   for (const b of due) {
     const business = shopOf(b.business_id), soon = b.start_at - now <= 7200;
